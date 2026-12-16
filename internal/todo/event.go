@@ -23,9 +23,12 @@ const (
 	TaskUpdated EventKind = "task.updated"
 	TaskDeleted EventKind = "task.deleted"
 
-	// ViewCreated and ViewUpdated: a view was saved. ViewID is set.
+	// ViewCreated and ViewUpdated: a view was saved. ViewDeleted: a
+	// view was deleted; the canvases whose widgets showed it each get a
+	// CanvasUpdated too. ViewID is set.
 	ViewCreated EventKind = "view.created"
 	ViewUpdated EventKind = "view.updated"
+	ViewDeleted EventKind = "view.deleted"
 
 	// CanvasCreated and CanvasUpdated: a canvas was saved. CanvasID is
 	// set.

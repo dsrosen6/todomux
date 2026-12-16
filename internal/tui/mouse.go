@@ -10,7 +10,7 @@ import (
 // click handles a mouse click. A left click on a divider starts dragging
 // it. A left click on a widget focuses it, and a click inside its body
 // goes to the widget with coordinates relative to the body. Clicks are
-// ignored while a confirm is open.
+// ignored while a confirm or overlay is open.
 func (m *Model) click(ms tea.Mouse) tea.Cmd {
 	if ms.Button != tea.MouseLeft || !m.mouseOn() {
 		return nil
@@ -34,9 +34,9 @@ func (m *Model) click(ms tea.Mouse) tea.Cmd {
 }
 
 // mouseOn reports whether the canvas takes mouse input: it has widgets and
-// no confirm is open.
+// no confirm or overlay is open.
 func (m *Model) mouseOn() bool {
-	return m.confirm == nil && m.canvas != nil && m.canvas.root != nil
+	return m.confirm == nil && m.overlay == nil && m.canvas != nil && m.canvas.root != nil
 }
 
 // dragTo moves the divider being dragged to the mouse.

@@ -6,7 +6,11 @@
 // A widget never knows where it sits on the canvas. The canvas tags the
 // messages produced by a widget's commands, so results come back to the
 // widget that asked for them, and handles the requests in this package
-// ([AssignViewMsg], [ErrorMsg]) on the widget's behalf.
+// ([AssignViewMsg], [ConfirmMsg], [ErrorMsg]) on the widget's behalf.
+//
+// Overlays (View settings, and later the manager, pickers and help) send
+// the same requests, plus [CloseMsg]. An overlay's AssignViewMsg is for
+// the widget it was opened from.
 package widget
 
 import (
@@ -108,6 +112,13 @@ type ConfirmMsg struct {
 func Confirm(prompt string, yes tea.Cmd) tea.Cmd {
 	return func() tea.Msg { return ConfirmMsg{Prompt: prompt, Yes: yes} }
 }
+
+// CloseMsg asks the canvas to close the overlay that sent it.
+type CloseMsg struct{}
+
+// Close is a command asking the canvas to close the overlay that runs it.
+// See [CloseMsg].
+func Close() tea.Msg { return CloseMsg{} }
 
 // ErrorMsg reports a failed command to the user in the status bar.
 type ErrorMsg struct {

@@ -1,0 +1,150 @@
+package tui
+
+import (
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
+
+	"github.com/dsrosen6/todomux/internal/tui/keymap"
+	"github.com/dsrosen6/todomux/internal/tui/layout"
+	"github.com/dsrosen6/todomux/internal/tui/widget"
+)
+
+// An overlay is a modal panel drawn in a box over the canvas, such as
+// View settings. While one is open it sits in front of the widgets: keys
+// resolve against its contexts and then Global, every action goes to it
+// alone (Cancel, if it doesn't handle it, closes it; Quit quits), and
+// mouse input is ignored. A confirm can still open on top of it.
+//
+// Its commands' results come back to it through Update, as do service
+// events and pastes. It asks the canvas for things with the widget
+// package's requests: [widget.ErrorMsg], [widget.ConfirmMsg],
+// [widget.AssignViewMsg] (for the widget it was opened from) and
+// [widget.CloseMsg].
+type overlay interface {
+	// Init returns the overlay's first command, such as loading its data.
+	Init() tea.Cmd
+	// Contexts returns the keymap contexts the overlay puts on the stack,
+	// most specific first, without Global. With a text field open,
+	// keymap.Editing goes first, and keys it leaves unbound go to Text.
+	Contexts() []keymap.Context
+	// Action handles a resolved action, reporting whether it did.
+	Action(a keymap.Action, count int) (cmd tea.Cmd, handled bool)
+	// Text receives a key for the overlay's open text field.
+	Text(msg tea.KeyPressMsg) tea.Cmd
+	// Update receives every other message for the overlay.
+	Update(msg tea.Msg) tea.Cmd
+	// Title is shown in the box's top border.
+	Title() string
+	// Hints lists the actions worth showing in the status bar now.
+	Hints() []keymap.Action
+	// View renders the overlay's body width cells wide and at most
+	// maxHeight lines tall. The box is as tall as the body.
+	View(width, maxHeight int) string
+}
+
+// Overlay box sizing: at most overlayWidth wide, and kept overlayMargin
+// cells inside the canvas on each side when it is smaller.
+const (
+	overlayWidth  = 64
+	overlayMargin = 2
+)
+
+// openOverlay is the overlay on screen.
+type openOverlay struct {
+	overlay
+	// leaf is the widget it was opened from, 0 for none. Its
+	// AssignViewMsg goes there.
+	leaf layout.LeafID
+	// gen tells this overlay's results from those of overlays closed
+	// before it opened, which are dropped.
+	gen int
+}
+
+// overlayMsg is a message produced by an overlay's command, tagged with
+// the overlay's generation.
+type overlayMsg struct {
+	gen int
+	msg tea.Msg
+}
+
+// openOverlay opens o in front of everything, replacing any overlay
+// already open. leaf is the widget it acts on, or 0.
+func (m *Model) openOverlay(o overlay, leaf layout.LeafID) tea.Cmd {
+	m.overlayGen++
+	m.overlay = &openOverlay{overlay: o, leaf: leaf, gen: m.overlayGen}
+	return m.toOverlay(o.Init())
+}
+
+// closeOverlay closes the open overlay, if any.
+func (m *Model) closeOverlay() {
+	m.overlay = nil
+}
+
+// toOverlay tags cmd's results as the open overlay's.
+func (m *Model) toOverlay(cmd tea.Cmd) tea.Cmd {
+	if m.overlay == nil {
+		return nil
+	}
+	gen := m.overlay.gen
+	return tag(cmd, func(msg tea.Msg) tea.Msg { return overlayMsg{gen: gen, msg: msg} })
+}
+
+// overlayMsg handles an overlay command's result: requests are carried out
+// here, and anything else goes back to the overlay. Results for an
+// overlay that has closed are dropped.
+func (m *Model) overlayMsg(msg overlayMsg) tea.Cmd {
+	o := m.overlay
+	if o == nil || o.gen != msg.gen {
+		return nil
+	}
+	switch inner := msg.msg.(type) {
+	case nil:
+		return nil
+	case widget.ErrorMsg:
+		m.status = inner.Err.Error()
+		return nil
+	case widget.ConfirmMsg:
+		m.ask(inner.Prompt, m.toOverlay(inner.Yes))
+		return nil
+	case widget.CloseMsg:
+		m.closeOverlay()
+		return nil
+	case widget.AssignViewMsg:
+		if m.canvas == nil {
+			return nil
+		}
+		if _, ok := m.canvas.leaves[o.leaf]; !ok {
+			return nil // the widget has gone
+		}
+		return m.assign(o.leaf, inner.View)
+	}
+	return m.toOverlay(o.Update(msg.msg))
+}
+
+// overlayAction handles an action while an overlay is open.
+func (m *Model) overlayAction(a keymap.Action, count int) tea.Cmd {
+	if cmd, ok := m.overlay.Action(a, count); ok {
+		return m.toOverlay(cmd)
+	}
+	switch a {
+	case keymap.Quit:
+		return tea.Quit
+	case keymap.Cancel:
+		m.closeOverlay()
+	}
+	return nil
+}
+
+// overlayLayer draws the open overlay in a box centred on the canvas.
+func (m *Model) overlayLayer() *lipgloss.Layer {
+	area := m.canvasArea()
+	w := min(overlayWidth, area.W-2*overlayMargin)
+	maxBody := area.H - 2*overlayMargin - 2 // less the borders
+	if w < 8 || maxBody < 1 {
+		w, maxBody = area.W, max(1, area.H-2) // tiny screens: use it all
+	}
+	box := m.chrome.overlay(m.overlay.Title(), m.overlay.View(w-4, maxBody), w)
+	x := area.X + (area.W-w)/2
+	y := area.Y + max(0, (area.H-lipgloss.Height(box))/2)
+	return lipgloss.NewLayer(box).X(x).Y(y)
+}

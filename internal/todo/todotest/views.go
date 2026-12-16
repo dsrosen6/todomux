@@ -99,10 +99,155 @@ func testViews(t *testing.T, newService func(t *testing.T) todo.Service) {
 		}
 	})
 
+	t.Run("RejectsBadUpdate", func(t *testing.T) {
+		svc := newService(t)
+		home := mustCreateCollection(t, svc, "Home")
+		mustSaveView(t, svc, todo.View{Name: "Home", Type: todo.ViewChecklist, Sources: []todo.CollectionID{home.ID}})
+		v := mustSaveView(t, svc, todo.View{Name: "Chores", Type: todo.ViewChecklist, Sources: []todo.CollectionID{home.ID}})
+
+		renamed := v
+		renamed.Name = "HOME"
+		if _, err := svc.SaveView(t.Context(), renamed); !errors.Is(err, todo.ErrConflict) {
+			t.Errorf("renaming a view to another's name in a different case: error = %v, want ErrConflict", err)
+		}
+		sourceless := v
+		sourceless.Sources = nil
+		if _, err := svc.SaveView(t.Context(), sourceless); !errors.Is(err, todo.ErrInvalid) {
+			t.Errorf("removing a view's last source: error = %v, want ErrInvalid", err)
+		}
+		if got, err := svc.GetView(t.Context(), v.ID); err != nil || !reflect.DeepEqual(got, v) {
+			t.Errorf("after rejected updates, GetView = %+v, %v; want %+v unchanged", got, err, v)
+		}
+	})
+
 	t.Run("GetMissing", func(t *testing.T) {
 		svc := newService(t)
 		if _, err := svc.GetView(t.Context(), 999); !errors.Is(err, todo.ErrNotFound) {
 			t.Errorf("GetView(999) error = %v, want ErrNotFound", err)
+		}
+	})
+}
+
+func testDuplicateView(t *testing.T, newService func(t *testing.T) todo.Service) {
+	t.Run("Naming", func(t *testing.T) {
+		svc := newService(t)
+		home := mustCreateCollection(t, svc, "Home")
+		work := mustCreateCollection(t, svc, "Work")
+		v := mustSaveView(t, svc, todo.View{Name: "Today", Type: todo.ViewTable, Sources: []todo.CollectionID{work.ID, home.ID}})
+
+		for _, name := range []string{"Today copy", "Today copy 2", "Today copy 3"} {
+			dup, err := svc.DuplicateView(t.Context(), v.ID)
+			if err != nil {
+				t.Fatalf("DuplicateView: %v", err)
+			}
+			want := todo.View{ID: dup.ID, Name: name, Type: v.Type, Sources: v.Sources}
+			if dup.ID == v.ID || !reflect.DeepEqual(dup, want) {
+				t.Errorf("DuplicateView = %+v, want a new view %+v", dup, want)
+			}
+		}
+		if n := len(mustListViews(t, svc)); n != 4 {
+			t.Errorf("after three duplicates, %d views exist, want 4", n)
+		}
+	})
+
+	t.Run("SkipsTakenNamesIgnoringCase", func(t *testing.T) {
+		svc := newService(t)
+		home := mustCreateCollection(t, svc, "Home")
+		src := []todo.CollectionID{home.ID}
+		v := mustSaveView(t, svc, todo.View{Name: "Home", Type: todo.ViewChecklist, Sources: src})
+		mustSaveView(t, svc, todo.View{Name: "HOME COPY", Type: todo.ViewChecklist, Sources: src})
+		dup, err := svc.DuplicateView(t.Context(), v.ID)
+		if err != nil {
+			t.Fatalf("DuplicateView: %v", err)
+		}
+		if dup.Name != "Home copy 2" {
+			t.Errorf("DuplicateView name = %q, want %q", dup.Name, "Home copy 2")
+		}
+	})
+
+	t.Run("Independent", func(t *testing.T) {
+		svc := newService(t)
+		home := mustCreateCollection(t, svc, "Home")
+		work := mustCreateCollection(t, svc, "Work")
+		v := mustSaveView(t, svc, todo.View{Name: "Home", Type: todo.ViewChecklist, Sources: []todo.CollectionID{home.ID}})
+		dup, err := svc.DuplicateView(t.Context(), v.ID)
+		if err != nil {
+			t.Fatalf("DuplicateView: %v", err)
+		}
+		dup.Sources = []todo.CollectionID{work.ID}
+		mustSaveView(t, svc, dup)
+		if got, err := svc.GetView(t.Context(), v.ID); err != nil || !reflect.DeepEqual(got, v) {
+			t.Errorf("after changing the copy, the original is %+v, %v; want %+v", got, err, v)
+		}
+	})
+
+	t.Run("Missing", func(t *testing.T) {
+		svc := newService(t)
+		if _, err := svc.DuplicateView(t.Context(), 999); !errors.Is(err, todo.ErrNotFound) {
+			t.Errorf("DuplicateView(999) error = %v, want ErrNotFound", err)
+		}
+	})
+}
+
+func testDeleteView(t *testing.T, newService func(t *testing.T) todo.Service) {
+	t.Run("EmptiesWidgetsOnEveryCanvas", func(t *testing.T) {
+		svc := newService(t)
+		home := mustCreateCollection(t, svc, "Home")
+		src := []todo.CollectionID{home.ID}
+		gone := mustSaveView(t, svc, todo.View{Name: "Gone", Type: todo.ViewChecklist, Sources: src})
+		kept := mustSaveView(t, svc, todo.View{Name: "Kept", Type: todo.ViewChecklist, Sources: src})
+
+		main := mustSaveCanvas(t, svc, todo.Canvas{Name: "Main", Root: todo.Split{
+			Dir: todo.LeftRight, Ratio: 0.5,
+			A: todo.WidgetNode{ViewID: gone.ID, TitleOverride: "Mine"},
+			B: todo.Split{Dir: todo.TopBottom, Ratio: 0.3, A: todo.WidgetNode{ViewID: kept.ID}, B: todo.WidgetNode{ViewID: gone.ID}},
+		}})
+		other := mustSaveCanvas(t, svc, todo.Canvas{Name: "Other", Root: todo.WidgetNode{ViewID: gone.ID}})
+		untouched := mustSaveCanvas(t, svc, todo.Canvas{Name: "Untouched", Root: todo.WidgetNode{ViewID: kept.ID}})
+
+		events := svc.Subscribe(t.Context())
+		if err := svc.DeleteView(t.Context(), gone.ID); err != nil {
+			t.Fatalf("DeleteView: %v", err)
+		}
+
+		if got, want := mustListViews(t, svc), []todo.View{kept}; !reflect.DeepEqual(got, want) {
+			t.Errorf("after DeleteView, ListViews = %+v, want %+v", got, want)
+		}
+		if _, err := svc.GetView(t.Context(), gone.ID); !errors.Is(err, todo.ErrNotFound) {
+			t.Errorf("GetView of the deleted view: error = %v, want ErrNotFound", err)
+		}
+		main.Root = todo.Split{
+			Dir: todo.LeftRight, Ratio: 0.5,
+			A: todo.WidgetNode{},
+			B: todo.Split{Dir: todo.TopBottom, Ratio: 0.3, A: todo.WidgetNode{ViewID: kept.ID}, B: todo.WidgetNode{}},
+		}
+		other.Root = todo.WidgetNode{}
+		if got, want := mustListCanvases(t, svc), []todo.Canvas{main, other, untouched}; !reflect.DeepEqual(got, want) {
+			t.Errorf("after DeleteView, ListCanvases = %+v, want %+v", got, want)
+		}
+
+		wantEvent(t, events, todo.Event{Kind: todo.ViewDeleted, ViewID: gone.ID})
+		wantEvent(t, events, todo.Event{Kind: todo.CanvasUpdated, CanvasID: main.ID})
+		wantEvent(t, events, todo.Event{Kind: todo.CanvasUpdated, CanvasID: other.ID})
+	})
+
+	t.Run("KeepsTasks", func(t *testing.T) {
+		svc := newService(t)
+		home := mustCreateCollection(t, svc, "Home")
+		mustCreateTask(t, svc, home.ID, "Milk")
+		v := mustSaveView(t, svc, todo.View{Name: "Home", Type: todo.ViewChecklist, Sources: []todo.CollectionID{home.ID}})
+		if err := svc.DeleteView(t.Context(), v.ID); err != nil {
+			t.Fatalf("DeleteView: %v", err)
+		}
+		if got := mustList(t, svc); len(got) != 1 || got[0].TaskCount != 1 {
+			t.Errorf("after DeleteView, collections = %+v, want Home with its 1 task", got)
+		}
+	})
+
+	t.Run("Missing", func(t *testing.T) {
+		svc := newService(t)
+		if err := svc.DeleteView(t.Context(), 999); !errors.Is(err, todo.ErrNotFound) {
+			t.Errorf("DeleteView(999) error = %v, want ErrNotFound", err)
 		}
 	})
 }

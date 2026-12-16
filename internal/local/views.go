@@ -69,6 +69,82 @@ func (s *Service) ListViews(ctx context.Context) ([]todo.View, error) {
 	return s.store.ListViews(ctx)
 }
 
+// DuplicateView implements [todo.Service].
+func (s *Service) DuplicateView(ctx context.Context, id todo.ViewID) (todo.View, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	v, err := s.store.GetView(ctx, id)
+	if err != nil {
+		return todo.View{}, err
+	}
+	views, err := s.store.ListViews(ctx)
+	if err != nil {
+		return todo.View{}, err
+	}
+	v.ID = 0
+	v.Name = copyName(v.Name, views)
+	if v, err = s.store.CreateView(ctx, v); err != nil {
+		return todo.View{}, err
+	}
+	s.events.publish(todo.Event{Kind: todo.ViewCreated, ViewID: v.ID})
+	return v, nil
+}
+
+// copyName returns the first of "<name> copy", "<name> copy 2", "<name>
+// copy 3", … that no view in views has, ignoring case.
+func copyName(name string, views []todo.View) string {
+	taken := func(n string) bool {
+		return slices.ContainsFunc(views, func(v todo.View) bool { return strings.EqualFold(v.Name, n) })
+	}
+	candidate := name + " copy"
+	for n := 2; taken(candidate); n++ {
+		candidate = fmt.Sprintf("%s copy %d", name, n)
+	}
+	return candidate
+}
+
+// DeleteView implements [todo.Service].
+func (s *Service) DeleteView(ctx context.Context, id todo.ViewID) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	if _, err := s.store.GetView(ctx, id); err != nil {
+		return err
+	}
+	canvases, err := s.store.ListCanvases(ctx)
+	if err != nil {
+		return err
+	}
+	var changed []todo.Canvas
+	for _, c := range canvases {
+		root, n := todo.EmptyWidgets(c.Root, id)
+		if n > 0 {
+			c.Root = root
+			changed = append(changed, c)
+		}
+	}
+	err = s.store.InTx(ctx, func(tx Store) error {
+		if err := tx.DeleteView(ctx, id); err != nil {
+			return err
+		}
+		for _, c := range changed {
+			if err := tx.UpdateCanvas(ctx, c); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	s.events.publish(todo.Event{Kind: todo.ViewDeleted, ViewID: id})
+	for _, c := range changed {
+		s.events.publish(todo.Event{Kind: todo.CanvasUpdated, CanvasID: c.ID})
+	}
+	return nil
+}
+
 // QueryView implements [todo.Service].
 func (s *Service) QueryView(ctx context.Context, id todo.ViewID, opts todo.QueryOptions) (todo.ViewResult, error) {
 	v, err := s.store.GetView(ctx, id)

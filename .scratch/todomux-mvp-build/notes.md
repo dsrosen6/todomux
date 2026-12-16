@@ -61,3 +61,8 @@ Kept up to date by the coordinator after each merge. Read this before coding.
 - **QueryView** returns `ViewResult.Columns []todo.ViewColumn{Name, Type, Members}` with `Member(collectionID)` and `Value(task)`. Alignment is `local.align` in `compute.go` (ticket 12's ordering and hiding go there).
 - **Transactions:** `Store.InTx(ctx, func(local.Store) error)`. Inside it use only the tx Store: the database has one connection, so a call on the outer Store deadlocks. `DeleteColumn` has a `yagni` spot to remove filter, sort and column-entry references (ticket 18).
 - **Table widget** (`internal/tui/table`): `table.widths`/`customWidth`, `columnsOf(result)`, `table.parse`/`format`, `column.typed`, `menu.columnTypes`, `itemLabels`, `menu.enabled`. The `m` menu is inline inside the widget, not a root overlay. Multi-source add uses `view.Sources[0]`; rename and delete loop over members without a transaction (ticket 13 fixes this). Test helper `h.wantCell(title, column)`.
+
+## From ticket 08
+- `local.WithPollInterval(d)` (default 1s); call `(*local.Service).Close()` before closing the store. `local.Store` gains `DataVersion(ctx)` (hand-written query, because sqlc generates nothing for PRAGMA statements). Inside `InTx` it returns an error.
+- Changes that can't be described (e.g. another process deleting a view) arrive only as `Resync`, so "the widget's view is gone" must also be checked after a Resync.
+- TUI synctest tests run a 1s poller. To see a write from a second service: `synctest.Sleep(time.Second)`, then `h.settle()`. A leaked poller hangs the test until timeout.

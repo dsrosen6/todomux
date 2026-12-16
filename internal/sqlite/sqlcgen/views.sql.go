@@ -27,6 +27,18 @@ func (q *Queries) CreateView(ctx context.Context, arg CreateViewParams) (int64, 
 	return id, err
 }
 
+const deleteView = `-- name: DeleteView :execrows
+DELETE FROM views WHERE id = ?1
+`
+
+func (q *Queries) DeleteView(ctx context.Context, id int64) (int64, error) {
+	result, err := q.db.ExecContext(ctx, deleteView, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const getView = `-- name: GetView :one
 SELECT id, name, type, definition FROM views WHERE id = ?1
 `

@@ -57,6 +57,15 @@ type Service interface {
 	GetView(ctx context.Context, id ViewID) (View, error)
 	// ListViews returns every view in creation order.
 	ListViews(ctx context.Context) ([]View, error)
+	// DuplicateView saves an independent copy of the view with the given
+	// ID and returns it. The copy is named "<name> copy", or "<name> copy
+	// 2", "<name> copy 3" and so on when that name is taken. A missing
+	// view is [ErrNotFound].
+	DuplicateView(ctx context.Context, id ViewID) (View, error)
+	// DeleteView deletes the view with the given ID and, in the same
+	// change, empties every widget showing it on every canvas. A missing
+	// view is [ErrNotFound].
+	DeleteView(ctx context.Context, id ViewID) error
 	// QueryView computes what the view shows.
 	QueryView(ctx context.Context, id ViewID, opts QueryOptions) (ViewResult, error)
 

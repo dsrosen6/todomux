@@ -28,6 +28,10 @@ type chrome interface {
 	dividerAt(t layout.Tiling, x, y int) (layout.Divider, bool)
 	// statusBar draws the bottom line.
 	statusBar(width int, s status) string
+	// overlay draws an overlay's box, width cells wide, around its body:
+	// a border with the title in its top edge and one cell of padding on
+	// each side, so the body is width-4 cells wide.
+	overlay(title, body string, width int) string
 }
 
 // frame is the canvas's state of one widget, which its chrome shows.
@@ -65,6 +69,7 @@ var (
 	focusedTitleStyle = lipgloss.NewStyle().Foreground(colorInk).Background(colorAccent).Bold(true)
 	dividerStyle      = lipgloss.NewStyle().Foreground(colorDim)
 	statusStyle       = lipgloss.NewStyle().Foreground(colorInk).Background(colorAccent)
+	overlayStyle      = lipgloss.NewStyle().Foreground(colorAccent)
 )
 
 func (tmuxChrome) gutter() int { return 1 }
@@ -197,4 +202,23 @@ func (tmuxChrome) statusBar(width int, s status) string {
 		b.WriteString(statusStyle.Render(strings.Repeat(" ", left)))
 	}
 	return b.String()
+}
+
+func (tmuxChrome) overlay(title, body string, width int) string {
+	inner := width - 2
+	if inner < 2 {
+		return ""
+	}
+	// Each part is rendered on its own, so the body's styles survive.
+	head := "─ " + title + " "
+	if ansi.StringWidth(head) > inner {
+		head = ansi.Truncate(head, inner, "…")
+	}
+	lines := []string{overlayStyle.Render("╭" + head + strings.Repeat("─", inner-ansi.StringWidth(head)) + "╮")}
+	side := overlayStyle.Render("│")
+	for l := range strings.SplitSeq(body, "\n") {
+		lines = append(lines, side+" "+widget.Fit(l, inner-2)+" "+side)
+	}
+	lines = append(lines, overlayStyle.Render("╰"+strings.Repeat("─", inner)+"╯"))
+	return strings.Join(lines, "\n")
 }

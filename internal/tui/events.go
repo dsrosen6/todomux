@@ -43,8 +43,9 @@ func nextEvent(ctx context.Context, events <-chan todo.Event) tea.Cmd {
 	}
 }
 
-// event hands a service event to every widget, each of which decides
-// whether it needs to re-read, and waits for the next one.
+// event keeps the canvas's widgets in step with their views, hands a
+// service event to every widget (and the open overlay), each of which
+// decides whether it needs to re-read, and waits for the next one.
 func (m *Model) event(msg eventMsg) tea.Cmd {
-	return tea.Batch(m.broadcast(msg.event), nextEvent(m.env.Ctx, m.events))
+	return tea.Batch(m.followViews(msg.event), m.broadcast(msg.event), nextEvent(m.env.Ctx, m.events))
 }

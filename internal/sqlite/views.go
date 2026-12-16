@@ -73,6 +73,19 @@ func (s *Store) ListViews(ctx context.Context) ([]todo.View, error) {
 	return views, nil
 }
 
+// DeleteView deletes the view with the given ID. A missing view gives an
+// error wrapping [todo.ErrNotFound].
+func (s *Store) DeleteView(ctx context.Context, id todo.ViewID) error {
+	n, err := s.q.DeleteView(ctx, int64(id))
+	if err != nil {
+		return fmt.Errorf("deleting view %d: %w", id, err)
+	}
+	if n == 0 {
+		return fmt.Errorf("view %d: %w", id, todo.ErrNotFound)
+	}
+	return nil
+}
+
 func encodeView(v todo.View) (string, error) {
 	b, err := json.Marshal(viewDefinition{Sources: v.Sources})
 	if err != nil {

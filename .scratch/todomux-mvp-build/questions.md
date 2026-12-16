@@ -63,3 +63,8 @@ Recorded during the autonomous MVP build. Each entry gives the ticket, the quest
 - **`m` column menu: overlay or inline?** → Inline inside the widget, since everything in it is about this table. Rename and delete are skipped (and drawn faint) on Done and Title.
 - **Interim widths:** a simple fit with Title taking the rest; ticket 12 replaces it.
 - **Layering:** `sqlite` imports `local` for the `Store`/`InTx` interface type. → Simplest way to type `InTx`. It inverts the usual direction (adapter depends on the core's port), which is common in Go "ports" layouts, but it could move to `todo` if you prefer.
+
+## 08 Cross-process sync
+
+- **When does the poller run?** → Only while the service has at least one subscriber; `Close()` stops it. → One-shot commands like `todomux add` never start a goroutine.
+- **Failed polls?** → Ignored and retried on the next tick.

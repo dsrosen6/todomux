@@ -11,3 +11,6 @@ SELECT id, name, type, definition FROM views WHERE id = @id;
 
 -- name: ListViews :many
 SELECT id, name, type, definition FROM views ORDER BY id;
+
+-- name: DeleteView :execrows
+DELETE FROM views WHERE id = @id;

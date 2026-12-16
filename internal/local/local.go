@@ -48,6 +48,7 @@ type Store interface {
 	UpdateView(ctx context.Context, v todo.View) error
 	GetView(ctx context.Context, id todo.ViewID) (todo.View, error)
 	ListViews(ctx context.Context) ([]todo.View, error)
+	DeleteView(ctx context.Context, id todo.ViewID) error
 
 	CreateCanvas(ctx context.Context, c todo.Canvas) (todo.Canvas, error)
 	UpdateCanvas(ctx context.Context, c todo.Canvas) error

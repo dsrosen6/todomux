@@ -34,6 +34,21 @@ type canvas struct {
 type leaf struct {
 	node   todo.WidgetNode
 	widget widget.Widget
+	// viewType is the type of the view shown, "" for an empty widget.
+	// When a view's type changes, its widgets are rebuilt.
+	viewType todo.ViewType
+}
+
+// show makes l show v, with a new widget for v's type.
+func (m *Model) show(l *leaf, v todo.View) {
+	l.node.ViewID, l.viewType = v.ID, v.Type
+	l.widget = m.viewWidget(v)
+}
+
+// empty makes l an empty widget.
+func (m *Model) empty(l *leaf) {
+	l.node, l.viewType = todo.WidgetNode{}, ""
+	l.widget = emptywidget.New(m.env)
 }
 
 // canvasLoadedMsg carries the canvas to open and the views its widgets
@@ -130,10 +145,9 @@ func (m *Model) fromTodo(c *canvas, n todo.Node, views map[todo.ViewID]todo.View
 		id := m.lastLeaf
 		l := &leaf{node: n}
 		if v, ok := views[n.ViewID]; ok {
-			l.widget = m.viewWidget(v)
+			m.show(l, v)
 		} else {
-			l.node.ViewID = 0
-			l.widget = emptywidget.New(m.env)
+			m.empty(l)
 		}
 		c.leaves[id] = l
 		return layout.Leaf{ID: id}
@@ -166,8 +180,7 @@ func (m *Model) viewWidget(v todo.View) widget.Widget {
 // assign shows v in the widget at id and saves the canvas.
 func (m *Model) assign(id layout.LeafID, v todo.View) tea.Cmd {
 	l := m.canvas.leaves[id]
-	l.node.ViewID = v.ID
-	l.widget = m.viewWidget(v)
+	m.show(l, v)
 	return tea.Batch(m.toLeaf(id, l.widget.Init()), m.saveCanvas())
 }
 

@@ -61,6 +61,23 @@ func testEvents(t *testing.T, newService func(t *testing.T) todo.Service) {
 			t.Fatalf("DeleteColumn: %v", err)
 		}
 		wantEvent(t, events, todo.Event{Kind: todo.ColumnDeleted, CollectionID: c.ID})
+
+		dup, err := svc.DuplicateView(ctx, v.ID)
+		if err != nil {
+			t.Fatalf("DuplicateView: %v", err)
+		}
+		wantEvent(t, events, todo.Event{Kind: todo.ViewCreated, ViewID: dup.ID})
+
+		// The view is on the canvas, so deleting it changes the canvas.
+		if err := svc.DeleteView(ctx, v.ID); err != nil {
+			t.Fatalf("DeleteView: %v", err)
+		}
+		wantEvent(t, events, todo.Event{Kind: todo.ViewDeleted, ViewID: v.ID})
+		wantEvent(t, events, todo.Event{Kind: todo.CanvasUpdated, CanvasID: canvas.ID})
+		if err := svc.DeleteView(ctx, dup.ID); err != nil {
+			t.Fatalf("DeleteView: %v", err)
+		}
+		wantEvent(t, events, todo.Event{Kind: todo.ViewDeleted, ViewID: dup.ID})
 	})
 
 	t.Run("NoneForFailedChanges", func(t *testing.T) {
@@ -92,6 +109,8 @@ func testEvents(t *testing.T, newService func(t *testing.T) todo.Service) {
 				return err
 			},
 			func() error { return svc.DeleteColumn(ctx, 999) },
+			func() error { _, err := svc.DuplicateView(ctx, 999); return err },
+			func() error { return svc.DeleteView(ctx, 999) },
 		}
 		for i, fail := range failures {
 			if err := fail(); err == nil {

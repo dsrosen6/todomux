@@ -2,6 +2,7 @@ package tui
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"time"
 
@@ -35,8 +36,14 @@ type Model struct {
 	// when it finishes.
 	saving, saveAgain bool
 
-	// confirm is the open yes/no question, if any.
+	// confirm is the open yes/no question, if any. It sits in front of
+	// an open overlay.
 	confirm *confirmation
+
+	// overlay is the open overlay, if any; overlayGen counts the overlays
+	// opened, to drop results meant for closed ones.
+	overlay    *openOverlay
+	overlayGen int
 
 	// status is an error or notice for the status bar, cleared by the next
 	// key.
@@ -100,6 +107,9 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.MouseWheelMsg:
 		return m, m.wheel(msg.Mouse())
 	case tea.PasteMsg:
+		if m.overlay != nil {
+			return m, m.toOverlay(m.overlay.Update(msg))
+		}
 		if id, w := m.focused(); w != nil {
 			return m, m.toLeaf(id, w.Update(msg))
 		}
@@ -121,6 +131,10 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.status = msg.Err.Error()
 	case leafMsg:
 		return m, m.leafMsg(msg)
+	case overlayMsg:
+		return m, m.overlayMsg(msg)
+	case viewsCheckedMsg:
+		return m, m.viewsChecked(msg)
 	case closeWidgetMsg:
 		return m, m.closeWidget(msg.leaf)
 	default:
@@ -154,12 +168,16 @@ func (m *Model) leafMsg(msg leafMsg) tea.Cmd {
 	return m.toLeaf(msg.leaf, l.widget.Update(msg.msg))
 }
 
-// broadcast offers a message that isn't for one widget to all of them.
+// broadcast offers a message that isn't for one widget to all of them,
+// and to the open overlay.
 func (m *Model) broadcast(msg tea.Msg) tea.Cmd {
-	if m.canvas == nil {
-		return nil
-	}
 	var cmds []tea.Cmd
+	if m.overlay != nil {
+		cmds = append(cmds, m.toOverlay(m.overlay.Update(msg)))
+	}
+	if m.canvas == nil {
+		return tea.Batch(cmds...)
+	}
 	for _, id := range layout.Leaves(m.canvas.root) {
 		cmds = append(cmds, m.toLeaf(id, m.canvas.leaves[id].widget.Update(msg)))
 	}
@@ -169,6 +187,11 @@ func (m *Model) broadcast(msg tea.Msg) tea.Cmd {
 // toLeaf tags cmd's result (each result, for a batch) with the leaf whose
 // widget returned it, so it comes back to that widget.
 func (m *Model) toLeaf(id layout.LeafID, cmd tea.Cmd) tea.Cmd {
+	return tag(cmd, func(msg tea.Msg) tea.Msg { return leafMsg{leaf: id, msg: msg} })
+}
+
+// tag wraps cmd's result (each result, for a batch) with wrap.
+func tag(cmd tea.Cmd, wrap func(tea.Msg) tea.Msg) tea.Cmd {
 	if cmd == nil {
 		return nil
 	}
@@ -177,11 +200,11 @@ func (m *Model) toLeaf(id layout.LeafID, cmd tea.Cmd) tea.Cmd {
 		if batch, ok := msg.(tea.BatchMsg); ok {
 			cmds := make(tea.BatchMsg, len(batch))
 			for i, c := range batch {
-				cmds[i] = m.toLeaf(id, c)
+				cmds[i] = tag(c, wrap)
 			}
 			return cmds
 		}
-		return leafMsg{leaf: id, msg: msg}
+		return wrap(msg)
 	}
 }
 
@@ -193,11 +216,14 @@ func (m *Model) focused() (layout.LeafID, widget.Widget) {
 	return m.canvas.focus, m.canvas.leaves[m.canvas.focus].widget
 }
 
-// stack is the keymap context stack: an open confirm's, or the focused
-// widget's.
+// stack is the keymap context stack: an open confirm's, an open
+// overlay's, or the focused widget's.
 func (m *Model) stack() []keymap.Context {
 	if m.confirm != nil {
 		return confirmStack
+	}
+	if m.overlay != nil {
+		return slices.Concat(m.overlay.Contexts(), []keymap.Context{keymap.Global})
 	}
 	if _, w := m.focused(); w != nil {
 		return widget.Stack(w)
@@ -219,6 +245,9 @@ func (m *Model) key(msg tea.KeyPressMsg) tea.Cmd {
 		}
 	case keymap.Unbound:
 		if stack[0] == keymap.Editing {
+			if m.overlay != nil {
+				return m.toOverlay(m.overlay.Text(msg))
+			}
 			id, w := m.focused()
 			return m.toLeaf(id, w.Text(msg))
 		}
@@ -226,11 +255,14 @@ func (m *Model) key(msg tea.KeyPressMsg) tea.Cmd {
 	return nil
 }
 
-// action carries out a resolved action: the focused widget gets it first,
-// then the canvas.
+// action carries out a resolved action: an open confirm or overlay takes
+// it alone; otherwise the focused widget gets it first, then the canvas.
 func (m *Model) action(a keymap.Action, count int) tea.Cmd {
 	if m.confirm != nil {
 		return m.answer(a)
+	}
+	if m.overlay != nil {
+		return m.overlayAction(a, count)
 	}
 	if id, w := m.focused(); w != nil {
 		if cmd, ok := w.Action(a, count); ok {
@@ -242,7 +274,10 @@ func (m *Model) action(a keymap.Action, count int) tea.Cmd {
 		return tea.Quit
 	case keymap.Cancel:
 		// esc never quits. The status message is already cleared by
-		// the key; overlays will close here.
+		// the key.
+		return nil
+	case keymap.ViewSettings:
+		return m.openViewSettings()
 	}
 	if m.canvas != nil {
 		return m.canvasAction(a)
@@ -270,6 +305,9 @@ func (m *Model) render() string {
 		lipgloss.NewLayer(strings.TrimSuffix(strings.Repeat(blank+"\n", m.height), "\n")),
 	}
 	layers = append(layers, m.canvasLayers(m.canvasArea())...)
+	if m.overlay != nil {
+		layers = append(layers, m.overlayLayer())
+	}
 	layers = append(layers, lipgloss.NewLayer(m.chrome.statusBar(m.width, m.statusLine())).Y(m.height-1))
 	return lipgloss.NewCompositor(layers...).Render()
 }
@@ -348,7 +386,9 @@ func (m *Model) statusLine() status {
 func (m *Model) hints() string {
 	stack := m.stack()
 	var actions []keymap.Action
-	if _, w := m.focused(); w != nil {
+	if m.overlay != nil {
+		actions = m.overlay.Hints()
+	} else if _, w := m.focused(); w != nil {
 		actions = w.Hints()
 	}
 	actions = append(actions, keymap.Help)
