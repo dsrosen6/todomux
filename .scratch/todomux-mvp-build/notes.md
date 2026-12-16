@@ -160,3 +160,8 @@ Kept up to date by the coordinator after each merge. Read this before coding.
 - `internal/tui/canvassync.go`. Any new local layout change must go through `saveCanvas` or bump `canvas.edits`, or a re-read may overwrite it before it saves.
 - Shared helpers: `canvasesLeft(env)` (canvases.go), `loadViews(env, root)` (canvas.go).
 
+## From polish ticket 06 (natural dates)
+
+- `todo.ParseDay(s, now, weekStart)` (`internal/todo/dayword.go`) and `datefmt.Format.ParseAt(s, now, weekStart)` are the entry points for any future date entry. Filters still use `Parse` + `ParseRelative`.
+- Table: `Model.parseDate`, `Model.cellPatch`, `datePreview()` in `table/view.go`; an editing date column widens after `naturalWidths`.
+

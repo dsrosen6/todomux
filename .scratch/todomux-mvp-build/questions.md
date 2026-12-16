@@ -234,3 +234,24 @@ Decided with Danny in conversation (the five calls below approved by Danny on 20
 - **Open canvas deleted elsewhere?** → Moves to the next canvas; footer says `canvas "X" was deleted elsewhere` until the next key.
 - **Known gaps (pre-existing):** events between reading the canvas at launch and opening it are missed; two processes starting on a fresh database can both try to create Main, and the second fails.
 
+### Polish 06 Natural-language dates
+
+- **Bare weekday (`fri`)?** → The next Friday, today included. `next fri` is always 7 days after `fri`.
+- **`next week` / `next month` in a cell?** → The first day of that period (uses `week_start`). Ranges like `past 7 days` are rejected.
+- **`dec 20` with no year?** → Next occurrence, today included. Years must be 4 digits.
+- **Times?** → `fri 2pm`, `fri at 2pm`, `tomorrow 14:30`; a time alone is rejected. `last fri` isn't supported.
+- **Clock?** → The TUI's own clock (same process as the service today).
+- **Preview?** → Shown faintly while typing, only when the text parses to something different from what's typed.
+- English only.
+
+## Status design (Danny, 2026-12-16)
+
+- Each Status column owns its categories and statuses.
+- Default categories `Not started`, `In progress`, `Complete`; default statuses `To do`, `Doing`, `Done`, plus `Cancelled` in Complete.
+- Categories and statuses: add, rename, delete, reorder; statuses can move between categories; at least one category; deleting a non-empty category asks to move or delete its statuses.
+- No per-column defaults. Instead each collection gets default values for new tasks, like Notion's default page template. → Ticket 09.
+- Filters: is / is not a status, in / not in a category, empty / not empty. Sort by category, then status.
+- Checklists (and Tables' `space`) check with a chosen Checkbox column, a particular status, or a status category. → Tickets 07 and 08.
+- Only Title is required; Done becomes an ordinary Checkbox column made by default; Title and Done renamable. → Ticket 07.
+- Repo hygiene: a `post-merge` git hook (`.githooks/`) removes merged branches and their worktrees.
+

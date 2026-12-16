@@ -12,7 +12,7 @@ Context: [README](../README.md). Decided by Danny on 2026-12-16: small in-house 
 
 **Blocked by:** None (can start immediately)
 
-**Status:** in-progress
+**Status:** done
 
 - [ ] Each form above parses to the right date relative to an injected clock (table-driven tests, including month/year rollover and weekday edge cases)
 - [ ] Table date cells accept them, with a live preview while editing
