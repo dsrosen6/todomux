@@ -43,20 +43,37 @@ func goldenWith(t *testing.T, name string, opts []tui.Option, arrange func(t *te
 }
 
 func TestGoldenFirstRun(t *testing.T) {
-	// The empty widget with no views, on the canvas created at first run.
+	// An empty Inbox checklist, on the canvas created at first run.
 	golden(t, "first-run", nil, nil)
 }
 
+// arrangeEmptyWidget saves Main holding one empty widget, so the app
+// opens to an empty widget instead of creating the Inbox.
+func arrangeEmptyWidget(t *testing.T, svc todo.Service) {
+	t.Helper()
+	mustSaveCanvas(t, svc, todo.Canvas{Name: "Main", Root: todo.WidgetNode{}})
+}
+
 func TestGoldenNamingCollection(t *testing.T) {
-	golden(t, "naming-collection", nil, func(h *harness) {
-		h.press("enter")
+	golden(t, "naming-collection", arrangeEmptyWidget, func(h *harness) {
+		h.press("enter", "enter", "enter") // + New view…, Checklist, + New collection…
 		h.typeText("Groceries")
 	})
 }
 
+func TestGoldenNewViewSources(t *testing.T) {
+	// A new Table's sources, with "+ New collection…" among them.
+	golden(t, "new-view-sources", func(t *testing.T, svc todo.Service) {
+		mustCreateCollection(t, svc, "Home")
+		mustCreateCollection(t, svc, "Work")
+	}, func(h *harness) {
+		h.press("enter", "down", "enter", "space")
+	})
+}
+
 func TestGoldenEmptyChecklist(t *testing.T) {
-	golden(t, "empty-checklist", nil, func(h *harness) {
-		h.press("enter")
+	golden(t, "empty-checklist", arrangeEmptyWidget, func(h *harness) {
+		h.press("enter", "enter", "enter")
 		h.typeText("Groceries")
 		h.press("enter")
 	})
@@ -91,26 +108,67 @@ func TestGoldenViewList(t *testing.T) {
 	}, nil)
 }
 
-func TestFirstRunCreatesMain(t *testing.T) {
+func TestFirstRunOpensInbox(t *testing.T) {
 	test(t, func(t *testing.T) {
 		svc := localtest.New(t)
 		h := start(t, svc, 80, 24)
 
-		canvases := mustListCanvases(t, svc)
-		if len(canvases) != 1 || canvases[0].Name != "Main" || !reflect.DeepEqual(canvases[0].Root, todo.WidgetNode{}) {
-			t.Fatalf("after first run, canvases = %+v, want only Main holding one empty widget", canvases)
+		collections := mustListCollections(t, svc)
+		if len(collections) != 1 || collections[0].Name != "Inbox" {
+			t.Fatalf("after first run, collections = %+v, want only Inbox", collections)
 		}
-		h.wantScreen("Empty widget", "No views yet", "› + New collection…", "◆ Main", "? help")
+		views := mustListViews(t, svc)
+		want := todo.View{ID: views[0].ID, Name: "Inbox", Type: todo.ViewChecklist, Sources: []todo.CollectionID{collections[0].ID}}
+		if len(views) != 1 || !reflect.DeepEqual(views[0], want) {
+			t.Fatalf("after first run, views = %+v, want only %+v", views, want)
+		}
+		canvases := mustListCanvases(t, svc)
+		if len(canvases) != 1 || canvases[0].Name != "Main" || !reflect.DeepEqual(canvases[0].Root, todo.WidgetNode{ViewID: want.ID}) {
+			t.Fatalf("after first run, canvases = %+v, want only Main showing Inbox", canvases)
+		}
+		h.wantScreen("Inbox · checklist ▾", "0 tasks", "Nothing here yet", "press a to add your first task", "◆ Main", "a add task", "? help")
+
+		// The user can start typing at once.
+		h.press("a")
+		h.typeText("Call the plumber")
+		h.press("enter")
+		h.wantTasks(views[0], "Call the plumber")
 	})
 }
 
-func TestFirstCollection(t *testing.T) {
+func TestFirstRunOnlyOnAFreshDatabase(t *testing.T) {
 	test(t, func(t *testing.T) {
+		// A collection made from the CLI, but no canvas yet: Main opens
+		// with an empty widget, and no Inbox is made.
 		svc := localtest.New(t)
+		mustCreateCollection(t, svc, "Work")
 		h := start(t, svc, 80, 24)
 
+		if n := len(mustListCollections(t, svc)); n != 1 {
+			t.Errorf("%d collections exist, want only Work", n)
+		}
+		if root := mustListCanvases(t, svc)[0].Root; !reflect.DeepEqual(root, todo.WidgetNode{}) {
+			t.Errorf("canvas root = %+v, want an empty widget", root)
+		}
+		h.wantScreen("No views yet", "› + New view…")
+	})
+}
+
+func TestNewCollectionFromEmptyWidget(t *testing.T) {
+	test(t, func(t *testing.T) {
+		svc := localtest.New(t)
+		arrangeEmptyWidget(t, svc)
+		h := start(t, svc, 80, 24)
+
+		// The look comes first: a new view's type, then its sources.
+		h.wantScreen("No views yet", "› + New view…")
+		h.noScreen("New collection")
 		h.press("enter")
-		h.wantScreen("New collection", "Name:", "enter save · esc cancel edit")
+		h.wantScreen("New view: choose a type", "› Checklist", "Table", "Number")
+		h.press("down", "enter")
+		h.wantScreen("New Table view: choose collections", "› + New collection…", "enter select · esc cancel")
+		h.press("enter")
+		h.wantScreen("New collection for the new Table view", "Name:", "enter save · esc cancel edit")
 		h.typeText("Groceries")
 		h.wantScreen("Name: Groceries")
 		h.press("enter")
@@ -120,7 +178,7 @@ func TestFirstCollection(t *testing.T) {
 			t.Fatalf("collections = %+v, want only Groceries", collections)
 		}
 		views := mustListViews(t, svc)
-		want := todo.View{ID: views[0].ID, Name: "Groceries", Type: todo.ViewChecklist, Sources: []todo.CollectionID{collections[0].ID}}
+		want := todo.View{ID: views[0].ID, Name: "Groceries Table", Type: todo.ViewTable, Sources: []todo.CollectionID{collections[0].ID}}
 		if len(views) != 1 || !reflect.DeepEqual(views[0], want) {
 			t.Fatalf("views = %+v, want only %+v", views, want)
 		}
@@ -128,8 +186,30 @@ func TestFirstCollection(t *testing.T) {
 		if len(canvases) != 1 || !reflect.DeepEqual(canvases[0].Root, todo.WidgetNode{ViewID: want.ID}) {
 			t.Fatalf("canvases = %+v, want Main showing view %d", canvases, want.ID)
 		}
-		h.wantScreen(" Groceries", "checklist ▾", "0 tasks", "No tasks yet · a to add")
+		h.wantScreen(" Groceries Table", "table ▾", "0 tasks")
 		h.noScreen("Empty widget")
+	})
+}
+
+func TestNewCollectionWithOtherSources(t *testing.T) {
+	test(t, func(t *testing.T) {
+		svc := localtest.New(t)
+		home := mustCreateCollection(t, svc, "Home")
+		h := start(t, svc, 80, 24)
+
+		// Tick Home, then add a new collection: the view shows both.
+		h.press("enter", "enter")
+		h.wantScreen("› [ ] Home", "+ New collection…")
+		h.press("space", "down", "enter")
+		h.typeText("Work")
+		h.press("enter")
+
+		work := mustListCollections(t, svc)[1]
+		views := mustListViews(t, svc)
+		if len(views) != 1 || views[0].Name != "Home & Work" || !reflect.DeepEqual(views[0].Sources, []todo.CollectionID{home.ID, work.ID}) {
+			t.Fatalf("views = %+v, want Home & Work over both", views)
+		}
+		h.wantScreen(" Home & Work", "checklist ▾")
 	})
 }
 
@@ -137,9 +217,9 @@ func TestRestartShowsSavedCanvas(t *testing.T) {
 	test(t, func(t *testing.T) {
 		path := filepath.Join(t.TempDir(), "todomux.db")
 		h := start(t, localtest.Open(t, path), 80, 24)
-		h.press("enter")
-		h.typeText("Groceries")
-		h.press("enter", "q")
+		h.press("a")
+		h.typeText("Milk")
+		h.press("enter", "esc", "q")
 		if !h.quit {
 			t.Fatal("q did not quit")
 		}
@@ -149,9 +229,12 @@ func TestRestartShowsSavedCanvas(t *testing.T) {
 		if got := restarted.screen(); got != before {
 			t.Errorf("after restart the screen is\n%s\nwant\n%s", got, before)
 		}
-		restarted.wantScreen("Groceries", "checklist ▾", "0 tasks")
+		restarted.wantScreen("Inbox", "checklist ▾", "1 task", "Milk")
 		if n := len(mustListCanvases(t, restarted.svc)); n != 1 {
 			t.Errorf("after restart, %d canvases exist, want 1", n)
+		}
+		if n := len(mustListCollections(t, restarted.svc)); n != 1 {
+			t.Errorf("after restart, %d collections exist, want only Inbox", n)
 		}
 	})
 }
@@ -180,7 +263,7 @@ func TestAssignExistingView(t *testing.T) {
 		chores := mustSaveView(t, svc, todo.View{Name: "Chores", Type: todo.ViewChecklist, Sources: []todo.CollectionID{home.ID}})
 		h := start(t, svc, 80, 24)
 
-		h.wantScreen("Choose a view", "› Home", "Chores", "+ New view…", "+ New collection…")
+		h.wantScreen("Choose a view", "› Home", "Chores", "+ New view…")
 		h.press("down", "enter")
 		if root := mustListCanvases(t, svc)[0].Root; !reflect.DeepEqual(root, todo.WidgetNode{ViewID: chores.ID}) {
 			t.Errorf("canvas root = %+v, want a widget showing Chores", root)
@@ -192,8 +275,9 @@ func TestAssignExistingView(t *testing.T) {
 func TestNamingKeys(t *testing.T) {
 	test(t, func(t *testing.T) {
 		svc := localtest.New(t)
+		arrangeEmptyWidget(t, svc)
 		h := start(t, svc, 80, 24)
-		h.press("enter")
+		h.press("enter", "enter", "enter")
 
 		// Printable keys are text while naming, even quit and help.
 		h.typeText("big shop q?")
@@ -213,10 +297,10 @@ func TestNamingKeys(t *testing.T) {
 			t.Errorf("saving an empty name created %d collections", n)
 		}
 
-		// esc goes back to the menu without creating anything.
+		// esc goes back to the list of sources without creating anything.
 		h.typeText("Groceries")
 		h.press("esc")
-		h.wantScreen("No views yet", "+ New collection…")
+		h.wantScreen("choose collections", "› + New collection…")
 		if n := len(mustListCollections(t, svc)); n != 0 {
 			t.Errorf("esc created %d collections", n)
 		}
@@ -228,8 +312,8 @@ func TestDuplicateCollectionName(t *testing.T) {
 		svc := localtest.New(t)
 		mustCreateCollection(t, svc, "Groceries")
 		h := start(t, svc, 120, 24)
-		h.wantScreen("› + New view…", "+ New collection…")
-		h.press("down", "enter")
+		h.wantScreen("› + New view…")
+		h.press("enter", "enter", "down", "enter")
 		h.typeText("groceries")
 		h.press("enter")
 
@@ -249,7 +333,7 @@ func TestViewNameTakenGetsSuffix(t *testing.T) {
 		home := mustCreateCollection(t, svc, "Home")
 		mustSaveView(t, svc, todo.View{Name: "Work", Type: todo.ViewChecklist, Sources: []todo.CollectionID{home.ID}})
 		h := start(t, svc, 80, 24)
-		h.press("end", "enter")
+		h.press("end", "enter", "enter", "end", "enter")
 		h.typeText("Work")
 		h.press("enter")
 
@@ -273,12 +357,12 @@ func TestQuit(t *testing.T) {
 			})
 		})
 	}
-	t.Run("ctrl+c while naming", func(t *testing.T) {
+	t.Run("ctrl+c while typing", func(t *testing.T) {
 		test(t, func(t *testing.T) {
 			h := start(t, localtest.New(t), 80, 24)
-			h.press("enter", "ctrl+c")
+			h.press("a", "ctrl+c")
 			if !h.quit {
-				t.Error("ctrl+c did not quit while naming")
+				t.Error("ctrl+c did not quit while typing a task")
 			}
 		})
 	})
@@ -291,7 +375,7 @@ func TestEscNeverQuits(t *testing.T) {
 		if h.quit {
 			t.Error("esc quit")
 		}
-		h.wantScreen("No views yet")
+		h.wantScreen("Nothing here yet")
 	})
 }
 

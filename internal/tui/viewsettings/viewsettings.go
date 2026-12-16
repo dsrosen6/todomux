@@ -1,6 +1,7 @@
 // Package viewsettings is the View settings overlay: a form for one view,
-// opened with `v` from any widget showing it. It renames the view, changes
-// its type and its sources, shows, hides and orders a Table's columns,
+// opened with `v` from any widget showing it, or by clicking the view type
+// tag in a widget's top border. It switches how the view shows (its type),
+// renames it, changes its sources, shows, hides and orders a Table's columns,
 // says how many widgets on how many canvases show it, and duplicates or
 // deletes it.
 //
@@ -35,7 +36,8 @@ var (
 	editingContexts = []keymap.Context{keymap.Editing, keymap.ViewForm, keymap.List}
 )
 
-// viewTypes are the view types in the order the Type row cycles through.
+// viewTypes are the view types in the order the Show as row cycles
+// through.
 var viewTypes = []todo.ViewType{todo.ViewChecklist, todo.ViewTable, todo.ViewNumber}
 
 // labelWidth is the width of the label column, padding included.
@@ -155,6 +157,7 @@ func (m *Model) sections() [][]row {
 		return m.draftSections()
 	}
 	return [][]row{
+		m.showAs(),
 		m.general(),
 		m.sources(),
 		m.filter(),
@@ -166,7 +169,32 @@ func (m *Model) sections() [][]row {
 	}
 }
 
-// general is the Name and Type rows.
+// showAs is the Show as row: the view's type among every type, which
+// switches it to the next type in place, keeping its sources, filter and
+// sorts. A view switched to Number for the first time counts its tasks
+// (the zero Number settings).
+func (m *Model) showAs() []row {
+	names := make([]string, len(viewTypes))
+	for i, t := range viewTypes {
+		names[i] = widget.Faint.Render(widget.TypeName(t))
+		if t == m.view.Type {
+			names[i] = widget.Accent.Render("● " + widget.TypeName(t))
+		}
+	}
+	r := row{label: "Show as", value: strings.Join(names, "  "), hints: []keymap.Action{keymap.ToggleItem}}
+	r.act = func(a keymap.Action) (tea.Cmd, bool) {
+		if a != keymap.Select && a != keymap.ToggleItem {
+			return nil, false
+		}
+		v := m.view
+		i := slices.Index(viewTypes, v.Type)
+		v.Type = viewTypes[(i+1)%len(viewTypes)]
+		return m.save(v), true
+	}
+	return []row{r}
+}
+
+// general is the Name row.
 func (m *Model) general() []row {
 	name := row{label: "Name", value: m.view.Name, hints: []keymap.Action{keymap.Select}}
 	name.act = func(a keymap.Action) (tea.Cmd, bool) {
@@ -176,17 +204,7 @@ func (m *Model) general() []row {
 		m.edit = &editor{field: textfield.New(m.view.Name), done: m.rename}
 		return nil, true
 	}
-	typ := row{label: "Type", value: widget.TypeName(m.view.Type), hints: []keymap.Action{keymap.ToggleItem}}
-	typ.act = func(a keymap.Action) (tea.Cmd, bool) {
-		if a != keymap.Select && a != keymap.ToggleItem {
-			return nil, false
-		}
-		v := m.view
-		i := slices.Index(viewTypes, v.Type)
-		v.Type = viewTypes[(i+1)%len(viewTypes)]
-		return m.save(v), true
-	}
-	return []row{name, typ}
+	return []row{name}
 }
 
 // rename saves a new name. A blank name keeps the field open; an

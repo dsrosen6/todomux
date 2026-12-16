@@ -63,6 +63,9 @@ type editor struct {
 	// at is where a new task's row is drawn: the index in tasks it is
 	// inserted before.
 	at int
+	// after is set on the draft opened by saving the one before it: it
+	// stays just below the task the cursor follows.
+	after bool
 }
 
 var _ widget.Widget = (*Model)(nil)
@@ -164,9 +167,11 @@ func (m *Model) editAction(a keymap.Action) (tea.Cmd, bool) {
 	return nil, true
 }
 
-// save stores the open field's title. A new task with an empty title is
-// discarded. An existing task can't be given an empty title, so the field
-// stays open; an unchanged title just closes it.
+// save stores the open field's title. Saving a new task opens the next
+// one's draft below it, so the user can add task after task; saving an
+// empty draft discards it and stops adding. An existing task can't be
+// given an empty title, so the field stays open; an unchanged title just
+// closes it.
 func (m *Model) save() tea.Cmd {
 	e := m.edit
 	title := strings.TrimSpace(e.field.Value())
@@ -175,7 +180,9 @@ func (m *Model) save() tea.Cmd {
 		if title == "" {
 			return nil
 		}
-		return m.create(title, e.at)
+		cmd := m.create(title, e.at)
+		m.edit = &editor{at: m.cursor + 1, after: true}
+		return cmd
 	}
 	i := m.index(e.task)
 	switch {
@@ -315,6 +322,9 @@ func (m *Model) load(r todo.ViewResult) {
 	} else {
 		m.moveTo(m.cursor)
 	}
+	if m.edit != nil && m.edit.task == 0 && m.edit.after {
+		m.edit.at = min(m.cursor+1, len(m.tasks))
+	}
 	if m.edit != nil && m.edit.task != 0 && m.index(m.edit.task) < 0 {
 		m.edit = nil // the task being renamed has gone
 	}
@@ -336,6 +346,17 @@ func taskCount(n int) string {
 	return fmt.Sprintf("%d tasks", n)
 }
 
+// adding reports whether a new task's title is being typed.
+func (m *Model) adding() bool {
+	return m.edit != nil && m.edit.task == 0
+}
+
+// HintLabel implements [widget.HintLabeler]: while adding, saving opens
+// the next task and cancelling stops adding.
+func (m *Model) HintLabel(a keymap.Action) string {
+	return widget.AddingHint(a, m.adding())
+}
+
 // Hints implements [widget.Widget].
 func (m *Model) Hints() []keymap.Action {
 	switch {
@@ -344,7 +365,7 @@ func (m *Model) Hints() []keymap.Action {
 	case len(m.tasks) > 0:
 		return []keymap.Action{keymap.ToggleDone, keymap.AddTask, keymap.DeleteTask}
 	}
-	return nil
+	return []keymap.Action{keymap.AddTask}
 }
 
 // row is one line of the list: a task, or the draft of a new one.
@@ -376,8 +397,11 @@ func (m *Model) View(width, height int, focused bool) string {
 	}
 	rows, cursor := m.rows()
 	if len(rows) == 0 {
-		msg := widget.NoTasks(m.hidden, m.env.KeyFor(keymap.AddTask, widget.Stack(m)))
-		return widget.Block([]string{" " + widget.Faint.Render(msg)}, width, height)
+		if m.hidden > 0 {
+			msg := widget.NoTasks(m.hidden, "")
+			return widget.Block([]string{" " + widget.Faint.Render(msg)}, width, height)
+		}
+		return widget.Nothing(m.env.KeyFor(keymap.AddTask, widget.Stack(m)), width, height)
 	}
 
 	m.page = max(1, height)

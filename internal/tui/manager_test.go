@@ -59,7 +59,7 @@ func TestManagerAssign(t *testing.T) {
 		if got := h.root(); !reflect.DeepEqual(got, want) {
 			t.Errorf("after assigning Work, canvas = %+v, want %+v", got, want)
 		}
-		h.wantScreen("No tasks")
+		h.wantScreen("Nothing here yet")
 
 		// On a collection, enter does nothing.
 		h.press("ctrl+w", "m", "end", "up", "enter")

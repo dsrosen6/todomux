@@ -26,6 +26,9 @@ var (
 // Styles shared by widget bodies, overlays and the chrome. Golden
 // snapshots strip them.
 var (
+	// Primary is body text in the palette's text colour, for text that
+	// must stand out among faint text.
+	Primary = lipgloss.NewStyle().Foreground(ColorText)
 	// Faint is secondary text: details, notes, empty states.
 	Faint = lipgloss.NewStyle().Foreground(ColorMuted)
 	// Fainter is tertiary text, such as separators.

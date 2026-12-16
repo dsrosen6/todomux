@@ -5,8 +5,9 @@
 │  [ ]  Taxes                                                                                                          │
 │                                                                                                                      │
 │                           ╭─ View settings ──────────────────────────────────────────────╮                           │
+│                           │   Show as   Checklist  ● Table  Number                       │                           │
+│                           │                                                              │                           │
 │                           │   Name      Work                                             │                           │
-│                           │   Type      Table                                            │                           │
 │                           │                                                              │                           │
 │                           │   Sources   [x] Work                                         │                           │
 │                           │                                                              │                           │
@@ -30,7 +31,6 @@
 │                           │             Duplicate view                                   │                           │
 │                           │             Delete view…                                     │                           │
 │                           ╰──────────────────────────────────────────────────────────────╯                           │
-│                                                                                                                      │
 │                                                                                                                      │
 │                                                                                                                      │
 │                                                                                                                      │

@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"cmp"
 	"context"
 	"slices"
 	"strings"
@@ -457,7 +458,8 @@ func (m *Model) hints() []hint {
 		return m.pendingHints(pending, stack)
 	}
 	var actions []keymap.Action
-	switch _, w := m.focused(); {
+	_, w := m.focused()
+	switch {
 	case m.confirm != nil:
 		actions = []keymap.Action{keymap.ConfirmYes, keymap.ConfirmNo}
 	case m.help != nil:
@@ -472,11 +474,22 @@ func (m *Model) hints() []hint {
 	if m.confirm == nil {
 		actions = append(actions, keymap.Help)
 	}
+	// A focused widget may word its own hints.
+	labeler, _ := w.(widget.HintLabeler)
+	if m.confirm != nil || m.help != nil || m.overlay != nil {
+		labeler = nil
+	}
 	var hints []hint
 	for _, a := range actions {
-		if key := m.env.KeyFor(a, stack); key != "" {
-			hints = append(hints, hint{key, a.Description()})
+		key := m.env.KeyFor(a, stack)
+		if key == "" {
+			continue
 		}
+		desc := a.Description()
+		if labeler != nil {
+			desc = cmp.Or(labeler.HintLabel(a), desc)
+		}
+		hints = append(hints, hint{key, desc})
 	}
 	return hints
 }

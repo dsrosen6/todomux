@@ -209,7 +209,7 @@ func TestViewSettingsNumber(t *testing.T) {
 		h.wantScreen("Hours left", "7.5 h", "number ▾", "Sum of Est ─╮")
 
 		// Other view types have no Number settings.
-		h.press("v", "down", "space")
+		h.press("v", "space")
 		h.noScreen("Aggregate")
 	})
 }

@@ -1,5 +1,4 @@
 ╭─ Groceries · checklist ▾ ────────────────────────────────────────── 0 tasks ─╮
-│  No tasks yet · a to add                                                     │
 │                                                                              │
 │                                                                              │
 │                                                                              │
@@ -9,7 +8,8 @@
 │                                                                              │
 │                                                                              │
 │                                                                              │
-│                                                                              │
+│                               Nothing here yet                               │
+│                        press a to add your first task                        │
 │                                                                              │
 │                                                                              │
 │                                                                              │
@@ -21,4 +21,4 @@
 │                                                                              │
 │                                                                              │
 ╰──────────────────────────────────────────────────────────────────────────────╯
- ◆ Main                                                                  ? help
+ ◆ Main                                                     a add task · ? help

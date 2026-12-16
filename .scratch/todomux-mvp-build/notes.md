@@ -130,3 +130,13 @@ Kept up to date by the coordinator after each merge. Read this before coding.
 ## From ticket 18
 - Service: `RenameCollection`, `DeleteCollection` (one transaction; events: view.deleted…, view.updated…, collection.deleted, canvas.updated…). `unrefColumn` now cleans filters, sorts, column entries and `Number.Column` (pure `repoint`).
 - Manager: `internal/tui/manager`, `ctrl+w m`. An overlay's `AssignViewMsg` is echoed back to its `Update` after it's applied.
+
+## From polish ticket 01 (rounded chrome)
+
+- Palette and styles: `internal/tui/widget/render.go` (`widget.ColorAccent`, `ColorBorder`, `ColorText`, `ColorMuted`, `ColorFaint`, `ColorDone`, `ColorWarning`, `ColorSelection`; styles `Faint`, `Fainter`, `Accent`, `Warning`, `Done`, `Bold`, `CursorCell`). `Cursor` is only the text field caret.
+- Row highlight: `widget.Highlight(line, width)`; build the line with normal inner styles.
+- Widget titles: `widget.Title{Name, Type, Detail}`; `Type` via `widget.TypeTag(viewType)` (chrome adds ` ▾`). The tag starts at column `r.X + 3 + width(Name) + 3` on row `r.Y`; `mouse.go` only focuses on top-border clicks today.
+- Chrome: `roundedChrome` in `internal/tui/chrome.go`: `widget()`, `topEdge()`, `body(r)` = `{X+2, Y+1, W-4, H-2}`, `dividerAt()`, `footer()`, `hintText([]hint)`, `modal(title, body, width)` (a title like `"Inbox · collection settings"` draws the first part bold, rest muted).
+- Overlays go through `m.openOverlay` → `overlayBox` (`overlay.go`) → `chrome.modal`. Confirms: `m.confirmLayer()` in `confirm.go`. The canvas dims whenever an overlay, help or confirm is open. `m.hints()` returns `[]hint{key, desc}`.
+- Test helpers: `h.wantConfirm(prompt)`, `h.modal(title)`, `h.content()` (screen without a full-width widget's border), `h.rawLine(y)` and `cells(line)` in `chrome_test.go`. In an 80×24 single-widget layout, body row 0 is screen row 1 and body column 0 is screen column 2.
+

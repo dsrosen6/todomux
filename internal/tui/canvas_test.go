@@ -138,7 +138,8 @@ func TestSplit(t *testing.T) {
 		if got := h.root(); !reflect.DeepEqual(got, want) {
 			t.Fatalf("after split right, root = %+v, want %+v", got, want)
 		}
-		h.wantScreen("Empty widget", "Choose a view", "+ New view…", "+ New collection…")
+		h.wantScreen("Empty widget", "Choose a view", "+ New view…")
+		h.noScreen("+ New collection…")
 
 		// enter assigns the view under the cursor to the new widget.
 		h.press("down", "enter")
@@ -370,7 +371,9 @@ func TestCloseWidget(t *testing.T) {
 
 func TestCloseEmptyWidget(t *testing.T) {
 	test(t, func(t *testing.T) {
-		h := start(t, localtest.New(t), 80, 24)
+		svc := localtest.New(t)
+		arrangeEmptyWidget(t, svc)
+		h := start(t, svc, 80, 24)
 		h.press("ctrl+w", "x")
 		h.wantConfirm("Close the empty widget?")
 	})
@@ -383,7 +386,7 @@ func TestNewView(t *testing.T) {
 		work := mustCreateCollection(t, svc, "Work")
 		h := start(t, svc, 80, 24)
 
-		h.wantScreen("No views yet", "› + New view…", "+ New collection…")
+		h.wantScreen("No views yet", "› + New view…")
 		h.press("enter")
 		h.wantScreen("New view: choose a type", "› Checklist", "Table", "Number")
 
@@ -391,7 +394,7 @@ func TestNewView(t *testing.T) {
 		h.press("esc")
 		h.wantScreen("› + New view…")
 		h.press("enter", "down", "enter")
-		h.wantScreen("New Table view: choose collections", "› [ ] Home", "[ ] Work")
+		h.wantScreen("New Table view: choose collections", "› [ ] Home", "[ ] Work", "+ New collection…")
 		h.press("esc")
 		h.wantScreen("› Table")
 		h.press("enter")
@@ -437,6 +440,7 @@ func TestNewViewWithoutChoosingUsesCursor(t *testing.T) {
 func TestEmptyWidgetListsNewViews(t *testing.T) {
 	test(t, func(t *testing.T) {
 		svc := localtest.New(t)
+		arrangeEmptyWidget(t, svc)
 		h := start(t, svc, 80, 24)
 		h.wantScreen("No views yet")
 

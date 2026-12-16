@@ -15,7 +15,7 @@ Context: [README](../README.md). Reference look: `prototype/chrome/main.go` on b
 
 **Blocked by:** None (can start immediately)
 
-**Status:** in-progress
+**Status:** done
 
 - [ ] No tmux-style title bars or green status bar remain; every widget has a rounded border with title and view-type tag in the top edge
 - [ ] Focus is shown by border and title colour; the footer shows the canvas name and key hints

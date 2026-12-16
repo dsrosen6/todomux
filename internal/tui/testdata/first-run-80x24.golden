@@ -1,7 +1,4 @@
-╭─ Empty widget ───────────────────────────────────────────────────────────────╮
-│  No views yet                                                                │
-│                                                                              │
-│  › + New collection…                                                         │
+╭─ Inbox · checklist ▾ ────────────────────────────────────────────── 0 tasks ─╮
 │                                                                              │
 │                                                                              │
 │                                                                              │
@@ -10,6 +7,9 @@
 │                                                                              │
 │                                                                              │
 │                                                                              │
+│                                                                              │
+│                               Nothing here yet                               │
+│                        press a to add your first task                        │
 │                                                                              │
 │                                                                              │
 │                                                                              │
@@ -21,4 +21,4 @@
 │                                                                              │
 │                                                                              │
 ╰──────────────────────────────────────────────────────────────────────────────╯
- ◆ Main                                                   enter select · ? help
+ ◆ Main                                                     a add task · ? help

@@ -180,3 +180,14 @@ Decided with Danny in conversation (the five calls below approved by Danny on 20
 - **Changing a column's type?** → A new service operation that keeps the column's ID and place in views, clears its values in every task, and drops filters and sorts that refer to it. The UI warns first. Converting values (for example text "3" to number 3) is not attempted.
 - **Colours?** → One fixed palette (from the prototype), not the terminal theme. A theme option can come with customisation.
 
+### Polish 01 Rounded-border chrome
+
+- **Footer canvas name?** → Every canvas stays a clickable tab (` ◆ Main  Work`, open one marked ◆). With one canvas it reads `◆ Main`. → Tab clicks came from ticket 07.
+- **Confirms?** → Now a small `Confirm` modal instead of footer text; the footer shows `y yes · n no`.
+- **What the top edge shows?** → Name, ` · type ▾`, and on the right a detail (task count, or what a Number view counts, such as `Sum of Est`). Narrow widgets drop detail, then zoom flag, then type tag, then cut the name.
+- **Grabbing dividers with two borders?** → A left-right divider can be grabbed on either border. A top-bottom divider only by the upper widget's bottom edge, since the lower widget's top edge holds its title (a click there focuses it).
+- **16-colour terminals?** → The selection colour turns black there, so the highlight uses reverse video instead. This made `github.com/charmbracelet/colorprofile` (Charm, already indirect) a direct dependency.
+- **Two dimming levels?** → `dim_unfocused` uses the muted colour; the canvas behind a modal uses the fainter one.
+- **Table popups?** → The table's column menu and option picker stay small popups inside the table, now with rounded borders.
+- **Done tasks?** → The `[x]` of a done task is green.
+

@@ -1,8 +1,9 @@
 // Package emptywidget is the empty widget: a widget with no view yet. It
-// lists the existing views to assign, then "+ New view…", which asks for a
-// view type and source collections, and "+ New collection…", which asks
-// for a name and creates the collection with a same-named Checklist view.
-// With no collections yet, only "+ New collection…" is offered.
+// asks how to show something before what to show: it lists the existing
+// views to assign, then "+ New view…", which asks for a view type and then
+// its source collections. "+ New collection…" is one of the sources: it
+// asks for a name, creates the collection, and makes the view from it
+// (with any other collections ticked).
 package emptywidget
 
 import (
@@ -35,7 +36,7 @@ type step int
 const (
 	// choosing from the menu.
 	choosing step = iota
-	// naming a new collection.
+	// naming a new collection, from the list of sources.
 	naming
 	// choosingType of a new view.
 	choosingType
@@ -53,9 +54,9 @@ type Model struct {
 	step step
 	// cursor is the row under the cursor in the current step's list.
 	cursor int
-	// menuCursor and typeCursor keep the cursor of earlier steps, for
-	// going back.
-	menuCursor, typeCursor int
+	// menuCursor, typeCursor and sourceCursor keep the cursor of earlier
+	// steps, for going back.
+	menuCursor, typeCursor, sourceCursor int
 
 	// name is the new collection's name while naming.
 	name textfield.Field
@@ -79,27 +80,31 @@ type item struct {
 }
 
 func (m *Model) items() []item {
-	if len(m.collections) == 0 {
-		return []item{{label: newCollectionLabel}}
-	}
-	items := make([]item, 0, len(m.views)+2)
+	items := make([]item, 0, len(m.views)+1)
 	for i := range m.views {
 		items = append(items, item{view: &m.views[i]})
 	}
-	return append(items, item{label: newViewLabel}, item{label: newCollectionLabel})
+	return append(items, item{label: newViewLabel})
 }
 
-// rows is the number of rows in the current step's list.
+// rows is the number of rows in the current step's list. The list of
+// sources ends with "+ New collection…".
 func (m *Model) rows() int {
 	switch m.step {
 	case choosingType:
 		return len(viewTypes)
 	case choosingSources:
-		return len(m.collections)
+		return len(m.collections) + 1
 	case naming:
 		return 0
 	}
 	return len(m.items())
+}
+
+// onNewCollection reports whether the cursor is on "+ New collection…" in
+// the list of sources.
+func (m *Model) onNewCollection() bool {
+	return m.step == choosingSources && m.cursor == len(m.collections)
 }
 
 type loadedMsg struct {
@@ -183,7 +188,12 @@ func (m *Model) selectRow() tea.Cmd {
 		m.step, m.cursor, m.sources = choosingSources, 0, map[todo.CollectionID]bool{}
 		return nil
 	case choosingSources:
-		return m.createView()
+		if m.onNewCollection() {
+			m.sourceCursor = m.cursor
+			m.step, m.name = naming, textfield.Field{}
+			return nil
+		}
+		return m.createView(nil)
 	}
 	it := m.items()[m.cursor]
 	if it.view != nil {
@@ -191,11 +201,7 @@ func (m *Model) selectRow() tea.Cmd {
 		return func() tea.Msg { return widget.AssignViewMsg{View: view} }
 	}
 	m.menuCursor = m.cursor
-	if it.label == newViewLabel {
-		m.step, m.cursor = choosingType, 0
-	} else {
-		m.step, m.name = naming, textfield.Field{}
-	}
+	m.step, m.cursor = choosingType, 0
 	return nil
 }
 
@@ -213,6 +219,11 @@ func (m *Model) back() bool {
 }
 
 func (m *Model) toggleSource() {
+	if m.onNewCollection() {
+		m.sourceCursor = m.cursor
+		m.step, m.name = naming, textfield.Field{}
+		return
+	}
 	if m.cursor < len(m.collections) {
 		id := m.collections[m.cursor].ID
 		m.sources[id] = !m.sources[id]
@@ -230,7 +241,7 @@ func (m *Model) namingAction(a keymap.Action) (tea.Cmd, bool) {
 		return m.createCollection(name), true
 	case keymap.CancelEdit:
 		if !m.busy {
-			m.step, m.cursor = choosing, m.menuCursor
+			m.step, m.cursor = choosingSources, m.sourceCursor
 		}
 	case keymap.DeleteWord:
 		m.name.DeleteWord()
@@ -240,8 +251,8 @@ func (m *Model) namingAction(a keymap.Action) (tea.Cmd, bool) {
 	return nil, true
 }
 
-// createCollection makes the collection and its same-named Checklist
-// view.
+// createCollection makes the collection, then the new view over it and
+// the other ticked collections.
 func (m *Model) createCollection(name string) tea.Cmd {
 	env := m.env
 	return func() tea.Msg {
@@ -249,26 +260,33 @@ func (m *Model) createCollection(name string) tea.Cmd {
 		if err != nil {
 			return createFailedMsg{err: err}
 		}
-		v, err := saveNew(env, todo.View{Name: c.Name, Type: todo.ViewChecklist, Sources: []todo.CollectionID{c.ID}})
-		if err != nil {
-			return createFailedMsg{err: err}
-		}
-		return createdMsg{view: v}
+		return collectionCreatedMsg{collection: c}
 	}
 }
 
-// createView makes a view of the chosen type over the chosen collections,
-// or the one under the cursor when none is chosen. It is named after its
-// sources, plus its type unless it is a Checklist: "Home & Work Table".
-func (m *Model) createView() tea.Cmd {
+// collectionCreatedMsg reports a collection made from the list of
+// sources; the view over it is made next.
+type collectionCreatedMsg struct {
+	collection todo.Collection
+}
+
+// createView makes a view of the chosen type over the ticked collections
+// and extra, if any, or else the one under the cursor. It is named after
+// its sources, plus its type unless it is a Checklist: "Home & Work
+// Table".
+func (m *Model) createView(extra *todo.Collection) tea.Cmd {
 	var sources []todo.CollectionID
 	var names []string
-	none := !slices.ContainsFunc(m.collections, func(c todo.Collection) bool { return m.sources[c.ID] })
+	none := extra == nil && !slices.ContainsFunc(m.collections, func(c todo.Collection) bool { return m.sources[c.ID] })
 	for i, c := range m.collections {
 		if m.sources[c.ID] || (none && i == m.cursor) {
 			sources = append(sources, c.ID)
 			names = append(names, c.Name)
 		}
+	}
+	if extra != nil && !slices.Contains(sources, extra.ID) {
+		sources = append(sources, extra.ID)
+		names = append(names, extra.Name)
 	}
 	if len(sources) == 0 {
 		return nil
@@ -331,9 +349,6 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 	switch msg := msg.(type) {
 	case loadedMsg:
 		m.views, m.collections, m.loaded = msg.views, msg.collections, true
-		if m.step == choosingSources && len(m.collections) == 0 {
-			m.step = choosing
-		}
 		m.cursor = max(0, min(m.cursor, m.rows()-1))
 	case todo.Event:
 		switch msg.Kind {
@@ -342,6 +357,12 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 		default:
 			return m.Init()
 		}
+	case collectionCreatedMsg:
+		// Should making the view fail, the list of sources shows with
+		// the new collection ticked.
+		c := msg.collection
+		m.step, m.cursor, m.sources[c.ID] = choosingSources, m.sourceCursor, true
+		return m.createView(&c)
 	case createdMsg:
 		m.busy, m.step = false, choosing
 		return func() tea.Msg { return widget.AssignViewMsg{View: msg.view} }
@@ -369,6 +390,9 @@ func (m *Model) Hints() []keymap.Action {
 	case choosingType:
 		return []keymap.Action{keymap.Select, keymap.Cancel}
 	case choosingSources:
+		if m.onNewCollection() {
+			return []keymap.Action{keymap.Select, keymap.Cancel}
+		}
 		return []keymap.Action{keymap.ToggleItem, keymap.Select, keymap.Cancel}
 	}
 	return []keymap.Action{keymap.Select}
@@ -383,7 +407,7 @@ func (m *Model) View(width, height int, focused bool) string {
 	case naming:
 		const label = " Name: "
 		return widget.Block([]string{
-			" " + widget.Bold.Render("New collection"),
+			" " + widget.Bold.Render("New collection") + widget.Faint.Render(" for the new "+widget.TypeName(viewTypes[m.typeCursor])+" view"),
 			"",
 			label + m.name.View(width-len(label)-1),
 		}, width, height)
@@ -402,6 +426,7 @@ func (m *Model) View(width, height int, focused bool) string {
 			}
 			lines = append(lines, menuRow(box+c.Name, "", i == m.cursor, focused, width))
 		}
+		lines = append(lines, menuRow(newCollectionLabel, "", m.onNewCollection(), focused, width))
 		return widget.Block(lines, width, height)
 	}
 

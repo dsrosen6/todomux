@@ -280,12 +280,19 @@ func TestTableAdd(t *testing.T) {
 		h.wantRows(v, "[ ]|Milk|Aldi|2|[ ]", "[x]|Eggs||12|[x]")
 		h.press("enter")
 		h.wantRows(v, "[ ]|Milk|Aldi|2|[ ]", "[x]|Eggs||12|[x]", "[ ]|Butter|Lidl|1|[ ]")
-		h.wantCell("Butter", "Qty")
 
-		// tab past the last typed cell creates it too.
-		h.press("a")
+		// The next task's draft opens below it, typing the title; tab
+		// past the last typed cell creates it too.
+		h.wantScreen("enter save & next · tab next cell · esc stop adding")
 		h.typeText("Jam")
 		h.press("tab", "tab", "tab")
+		h.wantRows(v, "[ ]|Milk|Aldi|2|[ ]", "[x]|Eggs||12|[x]", "[ ]|Butter|Lidl|1|[ ]", "[ ]|Jam|||[ ]")
+
+		// esc stops adding, and the cursor is on the last task added.
+		h.wantScreen("esc stop adding")
+		h.press("esc")
+		h.noScreen("esc stop adding")
+		h.wantCell("Jam", "Title")
 		h.wantRows(v, "[ ]|Milk|Aldi|2|[ ]", "[x]|Eggs||12|[x]", "[ ]|Butter|Lidl|1|[ ]", "[ ]|Jam|||[ ]")
 	})
 }
@@ -317,6 +324,9 @@ func TestTableAddDiscards(t *testing.T) {
 		h.wantScreen(`"x" isn't a number`)
 		h.press("backspace", "enter")
 		h.wantRows(v, "[ ]|Butter|||[ ]")
+		h.wantScreen("esc stop adding") // the next draft
+		h.press("esc")
+		h.noScreen("esc stop adding")
 	})
 }
 

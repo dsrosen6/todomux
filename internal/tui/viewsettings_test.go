@@ -60,11 +60,11 @@ func TestViewSettingsOpensAndCloses(t *testing.T) {
 	test(t, func(t *testing.T) {
 		h, _ := startShared(t)
 		h.press("v")
-		h.wantScreen("View settings", "Name      Groceries", "Type      Checklist", "[x] Groceries", "[ ] Work",
+		h.wantScreen("View settings", "› Show as   ● Checklist  Table  Number", "Name      Groceries", "[x] Groceries", "[ ] Work",
 			"Shown in 2 widgets on 1 canvas", "Duplicate view", "Delete view…", "esc cancel")
 
 		// Widget keys don't reach the widget while it is open.
-		h.press("space")
+		h.press("down", "space")
 		h.wantScreen("[ ] Milk")
 		h.press("esc")
 		h.noScreen("View settings")
@@ -78,7 +78,7 @@ func TestViewSettingsOpensAndCloses(t *testing.T) {
 func TestViewSettingsRename(t *testing.T) {
 	test(t, func(t *testing.T) {
 		h, s := startShared(t)
-		h.press("v", "enter", "ctrl+w")
+		h.press("v", "down", "enter", "ctrl+w")
 		h.typeText("Shopping")
 		h.press("enter")
 		if got := h.view(s.view.ID).Name; got != "Shopping" {
@@ -108,25 +108,78 @@ func TestViewSettingsRename(t *testing.T) {
 	})
 }
 
-func TestViewSettingsType(t *testing.T) {
+func TestViewSettingsShowAs(t *testing.T) {
 	test(t, func(t *testing.T) {
 		h, s := startShared(t)
-		h.press("v", "down", "space")
+		// Show as is the first row, where the form opens.
+		h.press("v")
+		h.wantScreen("› Show as   ● Checklist  Table  Number", "space toggle · esc cancel")
+		h.press("space")
 		if got := h.view(s.view.ID).Type; got != todo.ViewTable {
-			t.Fatalf("after cycling the type, view type = %q, want table", got)
+			t.Fatalf("after switching, view type = %q, want table", got)
 		}
+		h.wantScreen("Show as   Checklist  ● Table  Number")
 		h.press("esc")
 		// Both widgets are rebuilt as Tables.
 		if n := strings.Count(h.screen(), "table ▾"); n != 2 {
 			t.Errorf("%d widgets show a Table, want 2:\n%s", n, h.screen())
 		}
-		// View settings opens from a Table too, and cycles on.
-		h.press("v", "down", "enter")
+		// View settings opens from a Table too, and switches on.
+		h.press("v", "enter")
 		if got := h.view(s.view.ID).Type; got != todo.ViewNumber {
 			t.Fatalf("view type = %q, want number", got)
 		}
 		h.press("esc", "v")
-		h.wantScreen("View settings", "Type      Number")
+		h.wantScreen("View settings", "Show as   Checklist  Table  ● Number")
+	})
+}
+
+func TestShowAsKeepsTheView(t *testing.T) {
+	test(t, func(t *testing.T) {
+		svc := localtest.New(t)
+		s := arrangeShared(t, svc)
+		v := s.view
+		v.Sources = []todo.CollectionID{s.groceries.ID, s.work.ID}
+		v.Filter = todo.Filter{Join: todo.Or, Conditions: []todo.Condition{{Column: todo.TitleColumnID, Op: todo.OpContains, Text: "i"}}}
+		v.Sorts = []todo.Sort{{Column: todo.TitleColumnID, Desc: true}}
+		v = mustSaveView(t, svc, v)
+		h := start(t, svc, 120, 40)
+
+		// Checklist → Table → Number: sources, filter and sorts stay,
+		// and the Number counts the tasks.
+		h.press("v", "space", "space")
+		got := h.view(v.ID)
+		if got.Type != todo.ViewNumber {
+			t.Fatalf("view type = %q, want number", got.Type)
+		}
+		want := v
+		want.Type = todo.ViewNumber
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("after switching to Number, view = %+v, want %+v", got, want)
+		}
+		h.wantScreen("Aggregate Count")
+		h.press("esc")
+		h.wantScreen("number ▾", "Count")
+	})
+}
+
+func TestTypeTagOpensShowAs(t *testing.T) {
+	test(t, func(t *testing.T) {
+		h, s := startShared(t)
+		// The right widget's top edge, at 120 wide: "╭─ Groceries · checklist ▾".
+		line := screenLine(h.screen(), 0)
+		x := strings.LastIndex(line, "checklist ▾")
+		x = len([]rune(line[:x])) // in cells
+		h.click(x+2, 0)
+		h.wantScreen("View settings", "› Show as   ● Checklist")
+		h.press("space", "esc")
+		if got := h.view(s.view.ID).Type; got != todo.ViewTable {
+			t.Errorf("after switching from the tag, view type = %q, want table", got)
+		}
+
+		// Clicking the name only focuses the widget.
+		h.click(4, 0)
+		h.noScreen("View settings")
 	})
 }
 
@@ -171,7 +224,7 @@ func TestViewSettingsDuplicate(t *testing.T) {
 		}
 		h.wantScreen("Name      Groceries copy", "Shown in 1 widget on 1 canvas")
 
-		h.press("home", "enter", "ctrl+w", "ctrl+w")
+		h.press("home", "down", "enter", "ctrl+w", "ctrl+w")
 		h.typeText("Mine")
 		h.press("enter")
 		if got := h.view(s.view.ID).Name; got != "Groceries" {

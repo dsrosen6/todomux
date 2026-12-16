@@ -349,6 +349,9 @@ func (m *Model) load(r todo.ViewResult) {
 		m.followCol = 0
 	}
 
+	if m.edit != nil && m.edit.draft != nil && m.edit.draft.after {
+		m.edit.draft.at = min(m.row+1, len(m.tasks))
+	}
 	if m.edit != nil {
 		i := m.columnIndex(editCol)
 		if i < 0 || (m.edit.draft == nil && m.index(m.edit.task) < 0) {
@@ -386,6 +389,17 @@ func taskCount(n int) string {
 	return fmt.Sprintf("%d tasks", n)
 }
 
+// HintLabel implements [widget.HintLabeler]: while a new task's draft is
+// open, saving opens the next task, the next-cell key only moves along
+// the draft, and cancelling stops adding.
+func (m *Model) HintLabel(a keymap.Action) string {
+	adding := m.menu == nil && m.picker == nil && m.edit != nil && m.edit.draft != nil
+	if adding && a == keymap.SaveEditNext {
+		return "next cell"
+	}
+	return widget.AddingHint(a, adding)
+}
+
 // Hints implements [widget.Widget].
 func (m *Model) Hints() []keymap.Action {
 	switch {
@@ -416,6 +430,9 @@ type editor struct {
 type draft struct {
 	task todo.Task
 	at   int
+	// after is set on the draft opened by creating the one before it: it
+	// stays just below the task the cursor follows.
+	after bool
 }
 
 // add starts a new task below the cursor, typing its title.
@@ -487,8 +504,10 @@ func (m *Model) editAction(a keymap.Action) (tea.Cmd, bool) {
 
 // save stores the cell being edited. With next, it moves on to the next
 // cell to the right that takes typing and edits that; otherwise, or when
-// there is none, editing ends. A draft is created when editing ends, unless
-// its title is empty, which discards it.
+// there is none, editing ends. A draft is created when editing ends, and
+// the next task's draft opens below it, so the user can add task after
+// task; a draft with an empty title is discarded instead, which stops
+// adding.
 //
 // A value that doesn't parse, or an empty title for an existing task,
 // leaves the field open.
@@ -527,7 +546,12 @@ func (m *Model) save(next bool) tea.Cmd {
 	}
 	m.edit = nil
 	if e.draft != nil {
-		return m.create(e.draft)
+		cmd := m.create(e.draft)
+		if cmd != nil {
+			m.col = pinned(m.columns) - 1 // Title
+			m.edit = &editor{col: m.col, draft: &draft{task: todo.Task{CollectionID: e.draft.task.CollectionID}, at: m.row + 1, after: true}}
+		}
+		return cmd
 	}
 	return cmd
 }

@@ -82,26 +82,61 @@ func TestChecklistAdd(t *testing.T) {
 
 		// The new task's row opens below the cursor, ready for typing.
 		h.press("a")
-		h.wantScreen(" [ ] Milk\n [ ]\n [ ] Eggs", "enter save · esc cancel edit")
+		h.wantScreen(" [ ] Milk\n [ ]\n [ ] Eggs", "enter save & next · esc stop adding")
 		h.typeText("Bread and jam")
 		h.wantScreen(" [ ] Milk\n [ ] Bread and jam\n [ ] Eggs")
 		h.press("enter")
 
-		// Tasks keep creation order, so it lands at the end, and the
-		// cursor follows it.
+		// Tasks keep creation order, so it lands at the end, the cursor
+		// follows it, and the next task's row opens below it.
 		h.wantTasks(v, "Milk", "Eggs", "Bread and jam")
-		h.wantScreen(" [ ] Milk\n [ ] Eggs\n [ ] Bread and jam", "checklist ▾", "3 tasks")
+		h.wantScreen(" [ ] Milk\n [ ] Eggs\n [ ] Bread and jam\n [ ]\n", "checklist ▾", "3 tasks", "enter save & next · esc stop adding")
+
+		// esc stops adding, discarding the empty row.
+		h.press("esc")
+		h.noScreen("Bread and jam\n [ ]")
+		h.wantScreen("space toggle done")
 		h.wantCursor("Bread and jam")
+	})
+}
+
+func TestChecklistAddContinues(t *testing.T) {
+	test(t, func(t *testing.T) {
+		h, v := checklistApp(t, "Milk", "Eggs")
+
+		// Each enter saves the task and opens the next, below it.
+		h.press("a")
+		h.typeText("Bread")
+		h.press("enter")
+		h.typeText("Jam")
+		h.press("tab") // saves like enter
+		h.typeText("Tea")
+		h.wantScreen(" [ ] Bread\n [ ] Jam\n [ ] Tea")
+		h.press("enter")
+		h.wantTasks(v, "Milk", "Eggs", "Bread", "Jam", "Tea")
+
+		// enter on the empty row stops adding.
+		h.press("enter")
+		h.wantTasks(v, "Milk", "Eggs", "Bread", "Jam", "Tea")
+		h.wantScreen("space toggle done")
+		h.wantCursor("Tea")
+
+		// A half-typed task is discarded by esc.
+		h.press("a")
+		h.typeText("Cof")
+		h.press("esc")
+		h.wantTasks(v, "Milk", "Eggs", "Bread", "Jam", "Tea")
+		h.noScreen("Cof")
 	})
 }
 
 func TestChecklistAddToEmpty(t *testing.T) {
 	test(t, func(t *testing.T) {
 		h, v := checklistApp(t)
-		h.wantScreen("No tasks yet · a to add")
+		h.wantScreen("Nothing here yet", "press a to add your first task", "a add task")
 		h.press("a")
 		h.typeText("Milk")
-		h.press("enter")
+		h.press("enter", "esc")
 		h.wantTasks(v, "Milk")
 		h.wantScreen(" [ ] Milk", "checklist ▾", "1 task")
 	})

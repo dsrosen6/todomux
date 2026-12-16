@@ -69,8 +69,9 @@ func TestFooterHints(t *testing.T) {
 			want:    " ctrl+w | split right · ? help",
 		},
 		{
-			name: "empty widget",
-			want: "enter select · ? help",
+			name:    "empty widget",
+			arrange: arrangeEmptyWidget,
+			want:    "enter select · ? help",
 		},
 		{
 			name:    "checklist",
@@ -80,13 +81,25 @@ func TestFooterHints(t *testing.T) {
 		{
 			name:    "empty checklist",
 			arrange: func(t *testing.T, svc todo.Service) { arrangeChecklist(t, svc) },
-			want:    "◆ Main                                                                  ? help",
+			want:    "◆ Main                                                     a add task · ? help",
 		},
 		{
 			name:    "editing",
 			arrange: func(t *testing.T, svc todo.Service) { arrangeChecklist(t, svc, "Milk") },
 			keys:    []string{"e"},
 			want:    "enter save · esc cancel edit",
+		},
+		{
+			name:    "adding",
+			arrange: func(t *testing.T, svc todo.Service) { arrangeChecklist(t, svc, "Milk") },
+			keys:    []string{"a"},
+			want:    "enter save & next · esc stop adding",
+		},
+		{
+			name:    "adding in a table",
+			arrange: func(t *testing.T, svc todo.Service) { arrangeTable(t, svc, groceries...) },
+			keys:    []string{"a"},
+			want:    "enter save & next · tab next cell · esc stop adding",
 		},
 		{
 			name:    "table",
@@ -190,7 +203,7 @@ func TestRemapChangesBindingHintsAndHelp(t *testing.T) {
 		h := start(t, svc, 120, 40, tui.WithKeymap(k))
 
 		// The empty state and footer name the new keys.
-		h.wantScreen("No tasks yet · n to add")
+		h.wantScreen("press n to add your first task")
 		h.wantFooter("h help")
 
 		// The old key does nothing; the new one adds.
@@ -198,7 +211,7 @@ func TestRemapChangesBindingHintsAndHelp(t *testing.T) {
 		h.noScreen("enter save")
 		h.press("n")
 		h.typeText("Milk")
-		h.press("enter")
+		h.press("enter", "esc")
 		h.wantTasks(v, "Milk")
 		h.wantFooter("space toggle done · n add task · d delete task · h help")
 

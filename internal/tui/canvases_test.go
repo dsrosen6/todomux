@@ -83,7 +83,7 @@ func TestNewCanvas(t *testing.T) {
 
 		h.noScreen("New canvas")
 		h.wantTabs("Main  ◆ Work")
-		h.wantScreen("No views yet")
+		h.wantScreen("Choose a view", "› Inbox", "+ New view…")
 		cs := mustListCanvases(t, svc)
 		if len(cs) != 2 || cs[1].Name != "Work" || !reflect.DeepEqual(cs[1].Root, todo.WidgetNode{}) {
 			t.Errorf("canvases = %+v, want Main and Work with one empty widget", cs)

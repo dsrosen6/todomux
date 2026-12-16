@@ -111,7 +111,7 @@ type canvasSavedMsg struct {
 }
 
 // loadCanvas returns a command that loads the canvas target names,
-// creating Main with one empty widget when no canvas exists.
+// creating Main when no canvas exists (see [createFirstCanvas]).
 func (m *Model) loadCanvas(target canvasTarget) tea.Cmd {
 	env := m.env
 	return func() tea.Msg {
@@ -143,14 +143,46 @@ func (m *Model) loadCanvas(target canvasTarget) tea.Cmd {
 	}
 }
 
-// createFirstCanvas creates Main holding one empty widget: the canvas
-// there is when there is no other.
+// firstCollectionName is the collection created on a fresh database.
+const firstCollectionName = "Inbox"
+
+// createFirstCanvas creates Main: the canvas there is when there is no
+// other. On a fresh database, with no collections either, it also creates
+// the Inbox collection and a Checklist view of it, and Main shows that
+// view, so the user can start adding tasks at once. Otherwise Main holds
+// one empty widget.
 func createFirstCanvas(env widget.Env) (todo.Canvas, error) {
-	c, err := env.Service.SaveCanvas(env.Ctx, todo.Canvas{Name: firstCanvasName, Root: todo.WidgetNode{}})
+	root := todo.WidgetNode{}
+	collections, err := env.Service.ListCollections(env.Ctx)
+	if err != nil {
+		return todo.Canvas{}, fmt.Errorf("loading collections: %w", err)
+	}
+	if len(collections) == 0 {
+		v, err := createInbox(env)
+		if err != nil {
+			return todo.Canvas{}, err
+		}
+		root.ViewID = v.ID
+	}
+	c, err := env.Service.SaveCanvas(env.Ctx, todo.Canvas{Name: firstCanvasName, Root: root})
 	if err != nil {
 		return todo.Canvas{}, fmt.Errorf("creating canvas %s: %w", firstCanvasName, err)
 	}
 	return c, nil
+}
+
+// createInbox creates the Inbox collection and a same-named Checklist view
+// showing it.
+func createInbox(env widget.Env) (todo.View, error) {
+	c, err := env.Service.CreateCollection(env.Ctx, firstCollectionName)
+	if err != nil {
+		return todo.View{}, fmt.Errorf("creating collection %s: %w", firstCollectionName, err)
+	}
+	v, err := env.Service.SaveView(env.Ctx, todo.View{Name: c.Name, Type: todo.ViewChecklist, Sources: []todo.CollectionID{c.ID}})
+	if err != nil {
+		return todo.View{}, fmt.Errorf("creating view %s: %w", c.Name, err)
+	}
+	return v, nil
 }
 
 // viewIDs lists the views shown in a layout tree.

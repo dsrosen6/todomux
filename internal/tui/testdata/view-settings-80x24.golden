@@ -2,8 +2,9 @@
 │  [ ] Milk                            ││ ›[ ] Milk                            │
 │                                      ││                                      │
 │       ╭─ View settings ──────────────────────────────────────────────╮       │
-│       │ › Name      Groceries                                        │       │
-│       │   Type      Checklist                                        │       │
+│       │ › Show as   ● Checklist  Table  Number                       │       │
+│       │                                                              │       │
+│       │   Name      Groceries                                        │       │
 │       │                                                              │       │
 │       │   Sources   [x] Groceries                                    │       │
 │       │             [ ] Work                                         │       │
@@ -19,6 +20,5 @@
 │       ╰──────────────────────────────────────────────────────────────╯       │
 │                                      ││                                      │
 │                                      ││                                      │
-│                                      ││                                      │
 ╰──────────────────────────────────────╯╰──────────────────────────────────────╯
- ◆ Main                                      enter select · esc cancel · ? help
+ ◆ Main                                      space toggle · esc cancel · ? help

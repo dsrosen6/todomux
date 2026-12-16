@@ -99,6 +99,16 @@ type Widget interface {
 	View(width, height int, focused bool) string
 }
 
+// A HintLabeler is a widget that describes some of its hints in its own
+// words for the moment, such as "stop adding" for the action that
+// cancels an edit while the user adds task after task. The canvas asks it
+// for each hint.
+type HintLabeler interface {
+	// HintLabel returns how the footer describes a, or "" for the
+	// action's own description.
+	HintLabel(a keymap.Action) string
+}
+
 // Title is what a widget's border says in its top edge.
 type Title struct {
 	// Name is the view's name (or a title override), shown first.
@@ -183,6 +193,35 @@ func NoTasks(hidden int, addKey string) string {
 		return "No tasks yet"
 	}
 	return "No tasks yet · " + addKey + " to add"
+}
+
+// Nothing is the body of a view whose sources have no tasks yet, width ×
+// height cells: "Nothing here yet" and, given the key that adds a task (if
+// any), "press a to add your first task", centred.
+func Nothing(addKey string, width, height int) string {
+	lines := []string{Center(Primary.Render("Nothing here yet"), width)}
+	if addKey != "" {
+		lines = append(lines, Center(Faint.Render("press ")+Accent.Render(addKey)+Faint.Render(" to add your first task"), width))
+	}
+	top := max(0, (height-len(lines))/2)
+	return Block(append(make([]string, top), lines...), width, height)
+}
+
+// AddingHint is how a view that adds task after task describes a hint
+// while a new task is being typed: saving opens the next one, and
+// cancelling stops adding. It returns "" for any other hint, or when not
+// adding.
+func AddingHint(a keymap.Action, adding bool) string {
+	if !adding {
+		return ""
+	}
+	switch a {
+	case keymap.SaveEdit:
+		return "save & next"
+	case keymap.CancelEdit:
+		return "stop adding"
+	}
+	return ""
 }
 
 // KeyFor returns the first key sequence that triggers action from stack in
