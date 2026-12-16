@@ -459,12 +459,17 @@ func (m *Model) View(width, maxHeight int) string {
 	return widget.Block(lines[m.offset:m.offset+height], width, height)
 }
 
-// line renders one row: the label column, then the value or, on the row
-// being edited, the text field. The cursor row is reversed.
+// line renders one row: the cursor marker, the label column, then the
+// value or, on the row being edited, the text field. The cursor row is
+// also reversed.
 func (m *Model) line(r row, cursor bool, width int) string {
-	label := r.label + strings.Repeat(" ", max(0, labelWidth-ansi.StringWidth(r.label)))
+	marker := "  "
+	if cursor {
+		marker = "› "
+	}
+	label := marker + r.label + strings.Repeat(" ", max(0, labelWidth-ansi.StringWidth(r.label)))
 	if cursor && m.edit != nil {
-		return label + m.edit.field.View(width-labelWidth)
+		return label + m.edit.field.View(width-ansi.StringWidth(label))
 	}
 	if cursor {
 		return widget.Cursor.Render(widget.Fit(label+ansi.Strip(r.value), width))

@@ -1,0 +1,242 @@
+package tui_test
+
+import (
+	"reflect"
+	"strings"
+	"testing"
+
+	"github.com/dsrosen6/todomux/internal/local/localtest"
+	"github.com/dsrosen6/todomux/internal/todo"
+)
+
+// shared is a Groceries Checklist shown in two widgets side by side, plus
+// a Work collection and its own view.
+type shared struct {
+	groceries, work todo.Collection
+	view, workView  todo.View
+}
+
+func arrangeShared(t *testing.T, svc todo.Service) shared {
+	t.Helper()
+	var s shared
+	s.groceries = mustCreateCollection(t, svc, "Groceries")
+	s.work = mustCreateCollection(t, svc, "Work")
+	if _, err := svc.CreateTask(t.Context(), todo.Task{CollectionID: s.groceries.ID, Title: "Milk"}); err != nil {
+		t.Fatal(err)
+	}
+	s.view = mustSaveView(t, svc, todo.View{Name: "Groceries", Type: todo.ViewChecklist, Sources: []todo.CollectionID{s.groceries.ID}})
+	s.workView = mustSaveView(t, svc, todo.View{Name: "Work", Type: todo.ViewChecklist, Sources: []todo.CollectionID{s.work.ID}})
+	mustSaveCanvas(t, svc, todo.Canvas{Name: "Main", Root: todo.Split{
+		Dir: todo.LeftRight, Ratio: 0.5, A: todo.WidgetNode{ViewID: s.view.ID}, B: todo.WidgetNode{ViewID: s.view.ID},
+	}})
+	return s
+}
+
+func startShared(t *testing.T) (*harness, shared) {
+	t.Helper()
+	svc := localtest.New(t)
+	s := arrangeShared(t, svc)
+	// Wide enough for the delete confirm.
+	return start(t, svc, 120, 40), s
+}
+
+// view returns the view as the service has it.
+func (h *harness) view(id todo.ViewID) todo.View {
+	h.t.Helper()
+	v, err := h.svc.GetView(h.t.Context(), id)
+	if err != nil {
+		h.t.Fatalf("GetView: %v", err)
+	}
+	return v
+}
+
+func TestGoldenViewSettings(t *testing.T) {
+	golden(t, "view-settings", func(t *testing.T, svc todo.Service) { arrangeShared(t, svc) }, func(h *harness) {
+		h.press("v")
+	})
+}
+
+func TestViewSettingsOpensAndCloses(t *testing.T) {
+	test(t, func(t *testing.T) {
+		h, _ := startShared(t)
+		h.press("v")
+		h.wantScreen("View settings", "Name      Groceries", "Type      Checklist", "[x] Groceries", "[ ] Work",
+			"Shown in 2 widgets on 1 canvas", "Duplicate view", "Delete view…", "esc cancel")
+
+		// Widget keys don't reach the widget while it is open.
+		h.press("space")
+		h.wantScreen("[ ] Milk")
+		h.press("esc")
+		h.noScreen("View settings")
+
+		// An empty widget has no view to set.
+		h.press("ctrl+w", "|", "v")
+		h.noScreen("View settings")
+	})
+}
+
+func TestViewSettingsRename(t *testing.T) {
+	test(t, func(t *testing.T) {
+		h, s := startShared(t)
+		h.press("v", "enter", "ctrl+w")
+		h.typeText("Shopping")
+		h.press("enter")
+		if got := h.view(s.view.ID).Name; got != "Shopping" {
+			t.Fatalf("after rename, view name = %q, want Shopping", got)
+		}
+		// Both widgets follow, and the form shows the new name.
+		if n := strings.Count(h.screen(), "Shopping"); n != 3 {
+			t.Errorf("Shopping shows %d times, want 3 (two title bars and the form):\n%s", n, h.screen())
+		}
+
+		// A name taken by another view, in any case, is refused.
+		h.press("enter", "ctrl+w")
+		h.typeText("WORK")
+		h.press("enter")
+		h.wantScreen(`view "Work" already exists`, "Name      Shopping")
+		if got := h.view(s.view.ID).Name; got != "Shopping" {
+			t.Errorf("after a refused rename, view name = %q, want Shopping", got)
+		}
+
+		// esc cancels typing, and a second esc closes the form.
+		h.press("enter")
+		h.typeText("x")
+		h.press("esc")
+		h.wantScreen("View settings", "Name      Shopping")
+		h.press("esc")
+		h.noScreen("View settings")
+	})
+}
+
+func TestViewSettingsType(t *testing.T) {
+	test(t, func(t *testing.T) {
+		h, s := startShared(t)
+		h.press("v", "down", "space")
+		if got := h.view(s.view.ID).Type; got != todo.ViewTable {
+			t.Fatalf("after cycling the type, view type = %q, want table", got)
+		}
+		h.press("esc")
+		// Both widgets are rebuilt as Tables.
+		if n := strings.Count(h.screen(), "Table ·"); n != 2 {
+			t.Errorf("%d widgets show a Table, want 2:\n%s", n, h.screen())
+		}
+		// View settings opens from a Table too, and cycles on.
+		h.press("v", "down", "enter")
+		if got := h.view(s.view.ID).Type; got != todo.ViewNumber {
+			t.Fatalf("view type = %q, want number", got)
+		}
+		h.press("esc", "v")
+		h.wantScreen("View settings", "Type      Number")
+	})
+}
+
+func TestViewSettingsSources(t *testing.T) {
+	test(t, func(t *testing.T) {
+		h, s := startShared(t)
+		// Add Work, then remove Groceries.
+		h.press("v", "down", "down", "down", "space")
+		if got, want := h.view(s.view.ID).Sources, []todo.CollectionID{s.groceries.ID, s.work.ID}; !reflect.DeepEqual(got, want) {
+			t.Fatalf("after adding Work, sources = %v, want %v", got, want)
+		}
+		h.press("up", "space")
+		if got, want := h.view(s.view.ID).Sources, []todo.CollectionID{s.work.ID}; !reflect.DeepEqual(got, want) {
+			t.Fatalf("after removing Groceries, sources = %v, want %v", got, want)
+		}
+		h.noScreen("Milk")
+
+		// The last source stays.
+		h.press("down", "space")
+		h.wantScreen("a view needs at least one source", "[x] Work")
+		if got, want := h.view(s.view.ID).Sources, []todo.CollectionID{s.work.ID}; !reflect.DeepEqual(got, want) {
+			t.Errorf("after removing the last source, sources = %v, want %v", got, want)
+		}
+	})
+}
+
+func TestViewSettingsDuplicate(t *testing.T) {
+	test(t, func(t *testing.T) {
+		h, s := startShared(t)
+		h.press("v", "end", "up", "enter")
+
+		views := mustListViews(t, h.svc)
+		if len(views) != 3 || views[2].Name != "Groceries copy" {
+			t.Fatalf("after Duplicate view, views = %+v, want a third named Groceries copy", views)
+		}
+		dup := views[2]
+		// The focused widget shows the copy, the other keeps the
+		// original, and the form now edits the copy.
+		want := todo.Node(todo.Split{Dir: todo.LeftRight, Ratio: 0.5, A: todo.WidgetNode{ViewID: dup.ID}, B: todo.WidgetNode{ViewID: s.view.ID}})
+		if got := h.root(); !reflect.DeepEqual(got, want) {
+			t.Errorf("after Duplicate view, root = %+v, want %+v", got, want)
+		}
+		h.wantScreen("Name      Groceries copy", "Shown in 1 widget on 1 canvas")
+
+		h.press("home", "enter", "ctrl+w", "ctrl+w")
+		h.typeText("Mine")
+		h.press("enter")
+		if got := h.view(s.view.ID).Name; got != "Groceries" {
+			t.Errorf("after renaming the copy, the original is named %q", got)
+		}
+		if got := h.view(dup.ID).Name; got != "Mine" {
+			t.Errorf("after renaming the copy, it is named %q, want Mine", got)
+		}
+	})
+}
+
+func TestViewSettingsDelete(t *testing.T) {
+	test(t, func(t *testing.T) {
+		h, s := startShared(t)
+		h.press("v", "end", "enter")
+		h.wantScreen(`Delete view "Groceries"? 2 widgets on 1 canvas will be emptied. y/n`)
+
+		// No keeps everything, with the form still open.
+		h.press("n")
+		h.wantScreen("View settings")
+		if n := len(mustListViews(t, h.svc)); n != 2 {
+			t.Fatalf("after declining, %d views, want 2", n)
+		}
+
+		h.press("enter", "y")
+		h.noScreen("View settings", "Milk")
+		if got := mustListViews(t, h.svc); len(got) != 1 || got[0].ID != s.workView.ID {
+			t.Fatalf("after Delete view, views = %+v, want only Work", got)
+		}
+		want := todo.Node(todo.Split{Dir: todo.LeftRight, Ratio: 0.5, A: todo.WidgetNode{}, B: todo.WidgetNode{}})
+		if got := h.root(); !reflect.DeepEqual(got, want) {
+			t.Errorf("after Delete view, root = %+v, want %+v", got, want)
+		}
+		if n := strings.Count(h.screen(), "Empty widget"); n != 2 {
+			t.Errorf("%d empty widgets show, want 2:\n%s", n, h.screen())
+		}
+	})
+}
+
+func TestViewDeletedElsewhere(t *testing.T) {
+	test(t, func(t *testing.T) {
+		h, s := startShared(t)
+		h.press("v")
+		if err := h.svc.DeleteView(t.Context(), s.view.ID); err != nil {
+			t.Fatal(err)
+		}
+		h.settle()
+		// The form closes and both widgets empty.
+		h.noScreen("View settings", "Milk")
+		if n := strings.Count(h.screen(), "Empty widget"); n != 2 {
+			t.Errorf("%d empty widgets show, want 2:\n%s", n, h.screen())
+		}
+	})
+}
+
+func TestViewSettingsFollowsOtherChanges(t *testing.T) {
+	test(t, func(t *testing.T) {
+		h, s := startShared(t)
+		h.press("v")
+		v := s.view
+		v.Name = "Food"
+		mustSaveView(t, h.svc, v)
+		mustSaveCanvas(t, h.svc, todo.Canvas{Name: "Other", Root: todo.WidgetNode{ViewID: s.view.ID}})
+		mustCreateCollection(t, h.svc, "Home")
+		h.settle()
+		h.wantScreen("Name      Food", "Shown in 3 widgets on 2 canvases", "[ ] Home")
+	})
+}
