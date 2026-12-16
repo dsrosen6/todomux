@@ -1,0 +1,183 @@
+// Package todotest is the contract suite for [todo.Service]
+// implementations, in the style of testing/fstest.TestFS. Every
+// implementation (the local service now, an HTTP client later) runs it to
+// prove it behaves the same through the interface.
+package todotest
+
+import (
+	"errors"
+	"reflect"
+	"testing"
+
+	"github.com/dsrosen6/todomux/internal/todo"
+)
+
+// Run runs the contract suite. newService must return a fresh, empty
+// service for each call; it is called once per subtest.
+func Run(t *testing.T, newService func(t *testing.T) todo.Service) {
+	t.Run("Collections", func(t *testing.T) { testCollections(t, newService) })
+	t.Run("Tasks", func(t *testing.T) { testTasks(t, newService) })
+}
+
+func testCollections(t *testing.T, newService func(t *testing.T) todo.Service) {
+	t.Run("ListEmpty", func(t *testing.T) {
+		svc := newService(t)
+		got, err := svc.ListCollections(t.Context())
+		if err != nil {
+			t.Fatalf("ListCollections: %v", err)
+		}
+		if len(got) != 0 {
+			t.Errorf("ListCollections on a new service = %v, want none", got)
+		}
+	})
+
+	t.Run("CreateTrimsName", func(t *testing.T) {
+		svc := newService(t)
+		c, err := svc.CreateCollection(t.Context(), "  Groceries ")
+		if err != nil {
+			t.Fatalf("CreateCollection: %v", err)
+		}
+		if c.ID == 0 {
+			t.Error("CreateCollection returned ID 0")
+		}
+		if c.Name != "Groceries" || c.TaskCount != 0 {
+			t.Errorf("CreateCollection = %+v, want Name %q and TaskCount 0", c, "Groceries")
+		}
+	})
+
+	t.Run("ListInCreationOrder", func(t *testing.T) {
+		svc := newService(t)
+		work := mustCreateCollection(t, svc, "Work")
+		home := mustCreateCollection(t, svc, "Home")
+		got, err := svc.ListCollections(t.Context())
+		if err != nil {
+			t.Fatalf("ListCollections: %v", err)
+		}
+		if want := []todo.Collection{work, home}; !reflect.DeepEqual(got, want) {
+			t.Errorf("ListCollections = %+v, want %+v", got, want)
+		}
+	})
+
+	t.Run("RejectsEmptyName", func(t *testing.T) {
+		svc := newService(t)
+		for _, name := range []string{"", "   "} {
+			if _, err := svc.CreateCollection(t.Context(), name); !errors.Is(err, todo.ErrInvalid) {
+				t.Errorf("CreateCollection(%q) error = %v, want ErrInvalid", name, err)
+			}
+		}
+	})
+
+	t.Run("RejectsDuplicateName", func(t *testing.T) {
+		svc := newService(t)
+		mustCreateCollection(t, svc, "Groceries")
+		for _, name := range []string{"Groceries", "groceries", " GROCERIES "} {
+			if _, err := svc.CreateCollection(t.Context(), name); !errors.Is(err, todo.ErrConflict) {
+				t.Errorf("CreateCollection(%q) error = %v, want ErrConflict", name, err)
+			}
+		}
+		if n := len(mustList(t, svc)); n != 1 {
+			t.Errorf("after rejected duplicates, %d collections exist, want 1", n)
+		}
+	})
+}
+
+func testTasks(t *testing.T, newService func(t *testing.T) todo.Service) {
+	t.Run("Create", func(t *testing.T) {
+		svc := newService(t)
+		c := mustCreateCollection(t, svc, "Groceries")
+		got, err := svc.CreateTask(t.Context(), todo.Task{CollectionID: c.ID, Title: " Buy milk "})
+		if err != nil {
+			t.Fatalf("CreateTask: %v", err)
+		}
+		if got.ID == 0 {
+			t.Error("CreateTask returned ID 0")
+		}
+		want := todo.Task{ID: got.ID, CollectionID: c.ID, Title: "Buy milk"}
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("CreateTask = %+v, want %+v", got, want)
+		}
+	})
+
+	t.Run("CreateDone", func(t *testing.T) {
+		svc := newService(t)
+		c := mustCreateCollection(t, svc, "Groceries")
+		got, err := svc.CreateTask(t.Context(), todo.Task{CollectionID: c.ID, Title: "Buy milk", Done: true})
+		if err != nil {
+			t.Fatalf("CreateTask: %v", err)
+		}
+		if !got.Done {
+			t.Errorf("CreateTask(Done: true) = %+v, want Done", got)
+		}
+	})
+
+	t.Run("CountedPerCollection", func(t *testing.T) {
+		svc := newService(t)
+		groceries := mustCreateCollection(t, svc, "Groceries")
+		work := mustCreateCollection(t, svc, "Work")
+		for _, title := range []string{"Milk", "Eggs"} {
+			mustCreateTask(t, svc, groceries.ID, title)
+		}
+		mustCreateTask(t, svc, work.ID, "Report")
+
+		counts := map[string]int{}
+		for _, c := range mustList(t, svc) {
+			counts[c.Name] = c.TaskCount
+		}
+		if want := map[string]int{"Groceries": 2, "Work": 1}; !reflect.DeepEqual(counts, want) {
+			t.Errorf("task counts = %v, want %v", counts, want)
+		}
+	})
+
+	t.Run("RejectsEmptyTitle", func(t *testing.T) {
+		svc := newService(t)
+		c := mustCreateCollection(t, svc, "Groceries")
+		for _, title := range []string{"", "  "} {
+			if _, err := svc.CreateTask(t.Context(), todo.Task{CollectionID: c.ID, Title: title}); !errors.Is(err, todo.ErrInvalid) {
+				t.Errorf("CreateTask(title %q) error = %v, want ErrInvalid", title, err)
+			}
+		}
+	})
+
+	t.Run("RejectsUnknownColumn", func(t *testing.T) {
+		svc := newService(t)
+		c := mustCreateCollection(t, svc, "Groceries")
+		task := todo.Task{CollectionID: c.ID, Title: "Milk", Values: map[todo.ColumnID]todo.Value{999: todo.Text("x")}}
+		if _, err := svc.CreateTask(t.Context(), task); !errors.Is(err, todo.ErrInvalid) {
+			t.Errorf("CreateTask with an unknown column error = %v, want ErrInvalid", err)
+		}
+	})
+
+	t.Run("MissingCollection", func(t *testing.T) {
+		svc := newService(t)
+		if _, err := svc.CreateTask(t.Context(), todo.Task{CollectionID: 999, Title: "Milk"}); !errors.Is(err, todo.ErrNotFound) {
+			t.Errorf("CreateTask in a missing collection error = %v, want ErrNotFound", err)
+		}
+	})
+}
+
+func mustCreateCollection(t *testing.T, svc todo.Service, name string) todo.Collection {
+	t.Helper()
+	c, err := svc.CreateCollection(t.Context(), name)
+	if err != nil {
+		t.Fatalf("CreateCollection(%q): %v", name, err)
+	}
+	return c
+}
+
+func mustCreateTask(t *testing.T, svc todo.Service, id todo.CollectionID, title string) todo.Task {
+	t.Helper()
+	task, err := svc.CreateTask(t.Context(), todo.Task{CollectionID: id, Title: title})
+	if err != nil {
+		t.Fatalf("CreateTask(%q): %v", title, err)
+	}
+	return task
+}
+
+func mustList(t *testing.T, svc todo.Service) []todo.Collection {
+	t.Helper()
+	cs, err := svc.ListCollections(t.Context())
+	if err != nil {
+		t.Fatalf("ListCollections: %v", err)
+	}
+	return cs
+}

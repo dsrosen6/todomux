@@ -1,0 +1,108 @@
+// Package local implements [todo.Service] in-process, on top of a [Store].
+// It owns the rules (names, validation) so that every Store adapter behaves
+// the same.
+package local
+
+import (
+	"context"
+	"fmt"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/dsrosen6/todomux/internal/todo"
+)
+
+// Store is the persistence the service needs. It does plain CRUD; the
+// service enforces the rules before calling it. Errors wrap todo sentinels
+// where one applies (a missing collection is [todo.ErrNotFound], a
+// duplicate name is [todo.ErrConflict]).
+type Store interface {
+	CreateCollection(ctx context.Context, name string) (todo.Collection, error)
+	ListCollections(ctx context.Context) ([]todo.Collection, error)
+	CreateTask(ctx context.Context, t todo.Task, now time.Time) (todo.Task, error)
+}
+
+// Service is the local [todo.Service].
+type Service struct {
+	store Store
+	now   func() time.Time
+
+	// mu serialises writes, so that a check-then-write such as the
+	// unique-name rule can't race within one process.
+	mu sync.Mutex
+}
+
+var _ todo.Service = (*Service)(nil)
+
+// An Option configures a [Service].
+type Option func(*Service)
+
+// WithClock makes the service read the time from now instead of
+// [time.Now].
+func WithClock(now func() time.Time) Option {
+	return func(s *Service) { s.now = now }
+}
+
+// New returns a service backed by store.
+func New(store Store, opts ...Option) *Service {
+	s := &Service{store: store, now: time.Now}
+	for _, opt := range opts {
+		opt(s)
+	}
+	return s
+}
+
+// CreateCollection implements [todo.Service].
+func (s *Service) CreateCollection(ctx context.Context, name string) (todo.Collection, error) {
+	name, err := cleanName("collection", name)
+	if err != nil {
+		return todo.Collection{}, err
+	}
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	existing, err := s.store.ListCollections(ctx)
+	if err != nil {
+		return todo.Collection{}, err
+	}
+	for _, c := range existing {
+		if strings.EqualFold(c.Name, name) {
+			return todo.Collection{}, fmt.Errorf("collection %q already exists: %w", c.Name, todo.ErrConflict)
+		}
+	}
+	return s.store.CreateCollection(ctx, name)
+}
+
+// ListCollections implements [todo.Service].
+func (s *Service) ListCollections(ctx context.Context) ([]todo.Collection, error) {
+	return s.store.ListCollections(ctx)
+}
+
+// CreateTask implements [todo.Service].
+func (s *Service) CreateTask(ctx context.Context, t todo.Task) (todo.Task, error) {
+	t.Title = strings.TrimSpace(t.Title)
+	if t.Title == "" {
+		return todo.Task{}, fmt.Errorf("task title is empty: %w", todo.ErrInvalid)
+	}
+	// Columns don't exist yet, so any custom value names an unknown column.
+	for id := range t.Values {
+		return todo.Task{}, fmt.Errorf("column %d not in collection %d: %w", id, t.CollectionID, todo.ErrInvalid)
+	}
+	t.ID = 0
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.store.CreateTask(ctx, t, s.now())
+}
+
+// cleanName trims a user-supplied name and rejects an empty one. what names
+// the kind of thing being named, for the error.
+func cleanName(what, name string) (string, error) {
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return "", fmt.Errorf("%s name is empty: %w", what, todo.ErrInvalid)
+	}
+	return name, nil
+}

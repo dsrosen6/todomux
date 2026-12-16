@@ -1,0 +1,14 @@
+# binaries
+/todomux
+/dist/
+*.test
+*.out
+
+# local databases
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+*.bak-v*
+
+.DS_Store

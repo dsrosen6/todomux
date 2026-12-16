@@ -1,0 +1,71 @@
+package cli
+
+import (
+	"errors"
+	"fmt"
+	"strings"
+
+	"github.com/spf13/cobra"
+
+	"github.com/dsrosen6/todomux/internal/todo"
+)
+
+var errNoCollections = errors.New("no collections yet: run todomux to create one")
+
+func newAddCmd(env Environment) *cobra.Command {
+	var collection string
+	cmd := &cobra.Command{
+		Use:   "add <title>",
+		Short: "Add a task to a collection",
+		Long: `Add a task to a collection without opening the TUI.
+
+-c is optional when exactly one collection exists. Collection names are
+matched ignoring case.`,
+		Args: cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return withService(cmd, env, func(svc todo.Service) error {
+				cs, err := svc.ListCollections(cmd.Context())
+				if err != nil {
+					return err
+				}
+				c, err := pickCollection(cs, collection)
+				if err != nil {
+					return err
+				}
+				_, err = svc.CreateTask(cmd.Context(), todo.Task{CollectionID: c.ID, Title: args[0]})
+				return err
+			})
+		},
+	}
+	cmd.Flags().StringVarP(&collection, "collection", "c", "", "collection to add the task to")
+	return cmd
+}
+
+// pickCollection finds the collection named name, ignoring case. An empty
+// name picks the only collection.
+func pickCollection(cs []todo.Collection, name string) (todo.Collection, error) {
+	if len(cs) == 0 {
+		return todo.Collection{}, errNoCollections
+	}
+	name = strings.TrimSpace(name)
+	if name == "" {
+		if len(cs) == 1 {
+			return cs[0], nil
+		}
+		return todo.Collection{}, fmt.Errorf("several collections exist, choose one with -c: %s", names(cs))
+	}
+	for _, c := range cs {
+		if strings.EqualFold(c.Name, name) {
+			return c, nil
+		}
+	}
+	return todo.Collection{}, fmt.Errorf("no collection named %q; collections: %s", name, names(cs))
+}
+
+func names(cs []todo.Collection) string {
+	ns := make([]string, len(cs))
+	for i, c := range cs {
+		ns[i] = c.Name
+	}
+	return strings.Join(ns, ", ")
+}

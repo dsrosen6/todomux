@@ -1,0 +1,399 @@
+package cli_test
+
+import (
+	"bytes"
+	"context"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/dsrosen6/todomux/internal/cli"
+	"github.com/dsrosen6/todomux/internal/local"
+	"github.com/dsrosen6/todomux/internal/sqlite"
+	"github.com/dsrosen6/todomux/internal/todo"
+)
+
+// result is what one CLI run produced.
+type result struct {
+	code           int
+	stdout, stderr string
+}
+
+// harness runs the CLI in-process with an environment rooted in a temp dir.
+type harness struct {
+	t    *testing.T
+	home string
+	env  map[string]string
+	// tuiRan reports whether the TUI runner was called.
+	tuiRan bool
+}
+
+func newHarness(t *testing.T) *harness {
+	home := t.TempDir()
+	return &harness{t: t, home: home, env: map[string]string{"HOME": home}}
+}
+
+func (h *harness) run(args ...string) result {
+	h.t.Helper()
+	var stdout, stderr bytes.Buffer
+	env := cli.Environment{
+		Args: args,
+		LookupEnv: func(k string) (string, bool) {
+			v, ok := h.env[k]
+			return v, ok
+		},
+		Stdout: &stdout,
+		Stderr: &stderr,
+	}
+	runTUI := func(context.Context, todo.Service) error {
+		h.tuiRan = true
+		return nil
+	}
+	code := cli.Execute(h.t.Context(), env, runTUI)
+	return result{code, stdout.String(), stderr.String()}
+}
+
+// defaultDB is the database path when no XDG variable, env var or flag
+// overrides it.
+func (h *harness) defaultDB() string {
+	return filepath.Join(h.home, ".local", "share", "todomux", "todomux.db")
+}
+
+// service opens the database at path directly, for arranging and checking
+// data around a CLI run.
+func (h *harness) service(path string) todo.Service {
+	h.t.Helper()
+	store, err := sqlite.Open(h.t.Context(), path)
+	if err != nil {
+		h.t.Fatalf("sqlite.Open: %v", err)
+	}
+	h.t.Cleanup(func() { store.Close() })
+	return local.New(store)
+}
+
+func (h *harness) writeConfig(path, content string) {
+	h.t.Helper()
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		h.t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+		h.t.Fatal(err)
+	}
+}
+
+func taskCounts(t *testing.T, svc todo.Service) map[string]int {
+	t.Helper()
+	cs, err := svc.ListCollections(t.Context())
+	if err != nil {
+		t.Fatalf("ListCollections: %v", err)
+	}
+	counts := map[string]int{}
+	for _, c := range cs {
+		counts[c.Name] = c.TaskCount
+	}
+	return counts
+}
+
+func createCollections(t *testing.T, svc todo.Service, names ...string) {
+	t.Helper()
+	for _, n := range names {
+		if _, err := svc.CreateCollection(t.Context(), n); err != nil {
+			t.Fatalf("CreateCollection(%q): %v", n, err)
+		}
+	}
+}
+
+func wantSuccess(t *testing.T, r result) {
+	t.Helper()
+	if r.code != 0 || r.stderr != "" {
+		t.Fatalf("exit %d, stderr %q; want success", r.code, r.stderr)
+	}
+}
+
+func wantFailure(t *testing.T, r result, msg string) {
+	t.Helper()
+	if r.code != 1 {
+		t.Errorf("exit code = %d, want 1", r.code)
+	}
+	if !strings.Contains(r.stderr, msg) {
+		t.Errorf("stderr = %q, want it to contain %q", r.stderr, msg)
+	}
+	if n := strings.Count(r.stderr, "\n"); n != 1 {
+		t.Errorf("stderr has %d lines, want the error printed once: %q", n, r.stderr)
+	}
+}
+
+func TestAddToOnlyCollection(t *testing.T) {
+	h := newHarness(t)
+	createCollections(t, h.service(h.defaultDB()), "Groceries")
+
+	r := h.run("add", "Buy milk")
+	wantSuccess(t, r)
+	if r.stdout != "" {
+		t.Errorf("stdout = %q, want nothing", r.stdout)
+	}
+	if got := taskCounts(t, h.service(h.defaultDB())); got["Groceries"] != 1 {
+		t.Errorf("task counts = %v, want Groceries: 1", got)
+	}
+}
+
+func TestAddChoosesCollectionIgnoringCase(t *testing.T) {
+	h := newHarness(t)
+	createCollections(t, h.service(h.defaultDB()), "Groceries", "Work")
+
+	wantSuccess(t, h.run("add", "Report", "-c", "work"))
+	wantSuccess(t, h.run("add", "Milk", "--collection", "GROCERIES"))
+
+	got := taskCounts(t, h.service(h.defaultDB()))
+	if got["Work"] != 1 || got["Groceries"] != 1 {
+		t.Errorf("task counts = %v, want one task in each", got)
+	}
+}
+
+func TestAddErrors(t *testing.T) {
+	tests := []struct {
+		name        string
+		collections []string
+		args        []string
+		want        string
+	}{
+		{"no collections", nil, []string{"add", "Milk"}, "no collections yet: run todomux to create one"},
+		{"several without -c", []string{"Groceries", "Work"}, []string{"add", "Milk"}, "choose one with -c: Groceries, Work"},
+		{"unknown -c", []string{"Groceries"}, []string{"add", "Milk", "-c", "Home"}, `no collection named "Home"; collections: Groceries`},
+		{"empty title", []string{"Groceries"}, []string{"add", "  "}, "task title is empty"},
+		{"no title", []string{"Groceries"}, []string{"add"}, "accepts 1 arg(s), received 0"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			h := newHarness(t)
+			createCollections(t, h.service(h.defaultDB()), tt.collections...)
+
+			wantFailure(t, h.run(tt.args...), tt.want)
+
+			for name, n := range taskCounts(t, h.service(h.defaultDB())) {
+				if n != 0 {
+					t.Errorf("collection %s has %d tasks after a failed add, want 0", name, n)
+				}
+			}
+		})
+	}
+}
+
+func TestAddUsesDBFromFlagEnvAndFile(t *testing.T) {
+	tests := []struct {
+		name  string
+		setup func(h *harness, db string) []string // returns extra args
+	}{
+		{"flag", func(h *harness, db string) []string { return []string{"--db", db} }},
+		{"env", func(h *harness, db string) []string { h.env["TODOMUX_DB"] = db; return nil }},
+		{"file", func(h *harness, db string) []string {
+			h.writeConfig(filepath.Join(h.home, ".config", "todomux", "config.json"), `{"db": "`+db+`"}`)
+			return nil
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			h := newHarness(t)
+			db := filepath.Join(t.TempDir(), "other.db")
+			createCollections(t, h.service(db), "Groceries")
+
+			wantSuccess(t, h.run(append([]string{"add", "Milk"}, tt.setup(h, db)...)...))
+
+			if got := taskCounts(t, h.service(db)); got["Groceries"] != 1 {
+				t.Errorf("task counts in %s = %v, want Groceries: 1", db, got)
+			}
+		})
+	}
+}
+
+func TestConfigPath(t *testing.T) {
+	tests := []struct {
+		name string
+		env  map[string]string // added to HOME
+		args []string
+		want func(home string) string
+	}{
+		{
+			name: "defaults",
+			want: func(home string) string {
+				return "config:   " + home + "/.config/todomux/config.json\n" +
+					"database: " + home + "/.local/share/todomux/todomux.db\n" +
+					"state:    " + home + "/.local/state/todomux/state.json\n"
+			},
+		},
+		{
+			name: "XDG variables",
+			env:  map[string]string{"XDG_CONFIG_HOME": "/xdg/config", "XDG_DATA_HOME": "/xdg/data", "XDG_STATE_HOME": "/xdg/state"},
+			want: func(string) string {
+				return "config:   /xdg/config/todomux/config.json\n" +
+					"database: /xdg/data/todomux/todomux.db\n" +
+					"state:    /xdg/state/todomux/state.json\n"
+			},
+		},
+		{
+			name: "relative XDG variables are ignored",
+			env:  map[string]string{"XDG_CONFIG_HOME": "rel/config"},
+			want: func(home string) string {
+				return "config:   " + home + "/.config/todomux/config.json\n" +
+					"database: " + home + "/.local/share/todomux/todomux.db\n" +
+					"state:    " + home + "/.local/state/todomux/state.json\n"
+			},
+		},
+		{
+			name: "flags",
+			args: []string{"--config", "/etc/todomux.json", "--db", "/data/my.db"},
+			want: func(home string) string {
+				return "config:   /etc/todomux.json\n" +
+					"database: /data/my.db\n" +
+					"state:    " + home + "/.local/state/todomux/state.json\n"
+			},
+		},
+		{
+			name: "env db",
+			env:  map[string]string{"TODOMUX_DB": "/env/my.db"},
+			want: func(home string) string {
+				return "config:   " + home + "/.config/todomux/config.json\n" +
+					"database: /env/my.db\n" +
+					"state:    " + home + "/.local/state/todomux/state.json\n"
+			},
+		},
+		{
+			name: "flag beats env",
+			env:  map[string]string{"TODOMUX_DB": "/env/my.db"},
+			args: []string{"--db", "/flag/my.db"},
+			want: func(home string) string {
+				return "config:   " + home + "/.config/todomux/config.json\n" +
+					"database: /flag/my.db\n" +
+					"state:    " + home + "/.local/state/todomux/state.json\n"
+			},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			h := newHarness(t)
+			for k, v := range tt.env {
+				h.env[k] = v
+			}
+			r := h.run(append([]string{"config", "path"}, tt.args...)...)
+			wantSuccess(t, r)
+			if want := tt.want(h.home); r.stdout != want {
+				t.Errorf("stdout =\n%s\nwant\n%s", r.stdout, want)
+			}
+		})
+	}
+}
+
+func TestConfigFileBeatsDefaultAndEnvBeatsFile(t *testing.T) {
+	h := newHarness(t)
+	cfg := filepath.Join(h.home, "custom.json")
+	h.writeConfig(cfg, `{"db": "/file/my.db"}`)
+
+	r := h.run("config", "path", "--config", cfg)
+	wantSuccess(t, r)
+	if !strings.Contains(r.stdout, "database: /file/my.db\n") {
+		t.Errorf("stdout = %q, want the database from the file", r.stdout)
+	}
+
+	h.env["TODOMUX_DB"] = "/env/my.db"
+	r = h.run("config", "path", "--config", cfg)
+	wantSuccess(t, r)
+	if !strings.Contains(r.stdout, "database: /env/my.db\n") {
+		t.Errorf("stdout = %q, want the database from the env var", r.stdout)
+	}
+}
+
+func TestStrictConfigValidation(t *testing.T) {
+	tests := []struct {
+		name    string
+		content string
+		env     map[string]string
+		want    []string
+	}{
+		{
+			name:    "unknown key",
+			content: `{"db": "/x.db", "colour": "red"}`,
+			want:    []string{"config file ", `unknown key "colour"`, "known keys: db"},
+		},
+		{
+			name:    "bad value type",
+			content: `{"db": 5}`,
+			want:    []string{"config file ", `key "db"`, "want a file path"},
+		},
+		{
+			name:    "empty value",
+			content: `{"db": ""}`,
+			want:    []string{"config file ", `key "db"`, "want a file path"},
+		},
+		{
+			name:    "empty env value",
+			content: `{}`,
+			env:     map[string]string{"TODOMUX_DB": ""},
+			want:    []string{"environment variable TODOMUX_DB", `key "db"`, "want a file path"},
+		},
+		{
+			name:    "malformed JSON",
+			content: `{"db": `,
+			want:    []string{"config file "},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			h := newHarness(t)
+			for k, v := range tt.env {
+				h.env[k] = v
+			}
+			cfg := filepath.Join(h.home, ".config", "todomux", "config.json")
+			h.writeConfig(cfg, tt.content)
+
+			for _, args := range [][]string{{"config", "path"}, {"add", "Milk"}, {}} {
+				r := h.run(args...)
+				for _, w := range append(tt.want, cfg) {
+					if tt.env != nil && w == cfg {
+						continue // an env error names the variable, not the file
+					}
+					wantFailure(t, r, w)
+				}
+			}
+			if h.tuiRan {
+				t.Error("the TUI ran despite an invalid config")
+			}
+		})
+	}
+}
+
+func TestMissingConfigFileIsFine(t *testing.T) {
+	h := newHarness(t)
+	wantSuccess(t, h.run("config", "path", "--config", filepath.Join(h.home, "nope.json")))
+}
+
+func TestBareLaunchRunsTUI(t *testing.T) {
+	h := newHarness(t)
+	wantSuccess(t, h.run())
+	if !h.tuiRan {
+		t.Error("bare todomux didn't run the TUI")
+	}
+	if _, err := os.Stat(h.defaultDB()); err != nil {
+		t.Errorf("first launch didn't create the database: %v", err)
+	}
+}
+
+func TestVersion(t *testing.T) {
+	r := newHarness(t).run("--version")
+	wantSuccess(t, r)
+	if r.stdout != "todomux version dev\n" {
+		t.Errorf("stdout = %q, want %q", r.stdout, "todomux version dev\n")
+	}
+}
+
+func TestCompletion(t *testing.T) {
+	r := newHarness(t).run("completion", "zsh")
+	wantSuccess(t, r)
+	if !strings.Contains(r.stdout, "compdef") {
+		t.Errorf("completion zsh output doesn't look like a zsh completion script")
+	}
+}
+
+func TestUnknownCommand(t *testing.T) {
+	wantFailure(t, newHarness(t).run("serve"), `unknown command "serve"`)
+}
