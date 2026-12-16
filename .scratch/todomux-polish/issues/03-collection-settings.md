@@ -17,7 +17,7 @@ Context: [README](../README.md). Reference behaviour: the prototype's `C` page (
 
 **Blocked by:** 01 (modal style)
 
-**Status:** in-progress
+**Status:** done
 
 - [ ] `C` on a widget and `enter` on a collection in the manager both open the page
 - [ ] Rename collection; add, rename, retype and delete custom columns; built-ins are read-only

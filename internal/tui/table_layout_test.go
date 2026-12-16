@@ -111,12 +111,12 @@ func TestTableSpaceWithDoneHidden(t *testing.T) {
 		h.press("m", "end", "enter")
 		h.noScreen("Done")
 		h.wantCell("Milk", "Title")
-		// space on a row does nothing while Done is hidden …
+		// space on a row still marks the task done while Done is hidden …
 		h.press("space")
-		h.wantRows(v, "[ ]|Milk|Aldi|2|[ ]")
-		// … but still toggles a Checkbox cell.
+		h.wantRows(v, "[x]|Milk|Aldi|2|[ ]")
+		// … and toggles a Checkbox cell when on one.
 		h.press("right", "right", "right", "space")
-		h.wantRows(v, "[ ]|Milk|Aldi|2|[x]")
+		h.wantRows(v, "[x]|Milk|Aldi|2|[x]")
 	})
 }
 

@@ -60,6 +60,7 @@ Recorded during the autonomous MVP build. Each entry gives the ticket, the quest
 ## 10 Table view with basic columns
 
 - **`space` on a non-checkbox cell?** → Toggles Done. → Ticket 12's "while Done is hidden, space does nothing" implies it works on any cell otherwise.
+  - **Changed 2026-12-16:** Danny: `space` always toggles Done (wherever Done sits, even hidden), except on a custom Checkbox cell. Done.
 - **`tab` while editing?** → Saves and moves to the next cell that takes typing, skipping checkboxes.
 - **Adding a task in a Table?** → A draft row collects values across cells, and the task is created with all of them in one call when editing ends.
 - **`m` column menu: overlay or inline?** → Inline inside the widget, since everything in it is about this table. Rename and delete are skipped (and drawn faint) on Done and Title.
@@ -199,4 +200,15 @@ Decided with Danny in conversation (the five calls below approved by Danny on 20
 - **`tab` while adding?** → Also continues (in a Table it moves cells first). `enter` on an empty draft stops adding.
 - **Empty Table?** → Keeps its one-line message under the header; only the Checklist gets "Nothing here yet".
 - **Collections exist but no canvas?** → Main opens with an empty widget (no Inbox is made). Deleting the last canvas with no collections left re-creates the Inbox.
+
+### Polish 03 Collection settings page
+
+- **Listing a collection's columns?** → Added `Service.ListColumns`, since a collection may have no views to query.
+- **Retyping an aligned column in a multi-source view?** → Filters, sorts and the Number column repoint to a surviving column of the same name in another source, as deletes do; dropped if none.
+- **Cursor on Title and Done?** → Skipped; they are drawn as `built-in`.
+- **Date → Date?** → Toggles time of day instead (turning it off asks first).
+- **Select options?** → Not in the ticket, but added: `o` edits them on the page; adding or retyping to Select opens the list at once. Options change per collection here (the Table menu spreads them across same-named columns).
+- **`C` in footer hints?** → Shown on Number views; on Checklist and Table only in `?` help (their hints don't list `v` either).
+- **`esc` on a page opened from the manager?** → Closes it; doesn't return to the manager.
+- **Warnings:** `Delete column "X"? Its values go from every task in <collection>.` and `Change "X" from A to B? Its values go from every task, and filters and sorts on it are removed.`
 

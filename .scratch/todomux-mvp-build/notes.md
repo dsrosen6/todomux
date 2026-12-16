@@ -149,3 +149,9 @@ Kept up to date by the coordinator after each merge. Read this before coding.
 - Empty widget: sources list has `len(collections)+1` rows (`onNewCollection()`); `createView(extra *todo.Collection)`.
 - Continuous-add drafts carry `after: true`; `load()` places them below the followed task.
 
+## From polish ticket 03 (collection settings)
+
+- New on `todo.Service`: `ChangeColumnType` and `ListColumns` (any other Service impl needs both). Cascade in `internal/local/filterrefs.go` (`retypeRefs`, `splitEntry`). `local.Store.UpdateColumn` now writes the type; the service guards it.
+- Page: `internal/tui/collsettings` (`New(env, collectionID)`, `ForView(env, viewID)`, `Icon(ColumnType)`). Opened by `Model.openCollectionSettings` (`views.go`) or by sending `widget.CollectionSettingsMsg{Collection}` from an overlay.
+- Keymap: context `CollectionForm`; actions `collection.settings` (`C`), `column.change-type` (`t`), `column.options` (`o`). A new context needs entries in `keymap/context.go` `contexts` and `help.go` `contextTitles`.
+

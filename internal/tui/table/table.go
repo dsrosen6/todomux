@@ -165,22 +165,18 @@ func (m *Model) index(id todo.TaskID) int {
 	return slices.IndexFunc(m.tasks, func(t todo.Task) bool { return t.ID == id })
 }
 
-// toggle flips the checkbox under the cursor. On any other cell it flips
-// the task's Done state, as space does in a Checklist, unless the view
-// hides Done: then it does nothing.
+// toggle flips the custom Checkbox cell under the cursor. On any other
+// cell it flips the task's Done state, as space does in a Checklist,
+// wherever the Done column sits and even when the view hides it.
 func (m *Model) toggle() tea.Cmd {
 	t, ok := m.current()
 	if !ok {
 		return nil
 	}
-	c := m.columns[m.col]
-	if !c.toggled(t) {
-		if m.columns[0].kind != doneColumn {
-			return nil
-		}
-		c = m.columns[0]
+	if c := m.columns[m.col]; c.toggled(t) {
+		return m.flip(c, t)
 	}
-	return m.flip(c, t)
+	return m.flip(column{kind: doneColumn}, t)
 }
 
 // flip toggles column c's checkbox in task t.
