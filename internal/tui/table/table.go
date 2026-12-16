@@ -34,6 +34,7 @@ type Model struct {
 	all     []todo.ViewColumn
 	columns []column
 	tasks   []todo.Task
+	hidden  int // tasks the view's filter hid
 	loaded  bool
 
 	// row and col are the cell cursor: indexes into tasks and columns.
@@ -327,7 +328,7 @@ func (m *Model) load(r todo.ViewResult) {
 		editCol = m.columns[m.edit.col].key()
 	}
 
-	m.view, m.tasks, m.loaded = r.View, r.Tasks, true
+	m.view, m.tasks, m.hidden, m.loaded = r.View, r.Tasks, r.Hidden, true
 	m.all, m.columns = r.Columns, columnsOf(r, m.env.Dates)
 	if i := m.index(want); want != 0 && i >= 0 {
 		m.row = i

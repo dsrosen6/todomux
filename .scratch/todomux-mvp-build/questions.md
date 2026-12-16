@@ -113,3 +113,11 @@ Recorded during the autonomous MVP build. Each entry gives the ticket, the quest
 - **A sort on a column the view no longer has?** → Kept and ignored; View settings shows it faintly as "missing column".
 - **Select order across collections?** → The option's position in each task's own column, then label ignoring case.
 - **Checkbox sort?** → Unchecked first; only a collection without the column counts as empty (last).
+
+## 12 Table overflow and column layout
+
+- **Date width with a 12-hour clock?** → 19 cells (the spec says 10/16 for the default 24h format), so 12h times aren't cut.
+- **Hiding Done?** → A reserved column entry (ID -1), not a separate field.
+- **Column entries for columns that no longer exist?** → Kept, so removing and re-adding a source keeps column positions.
+- **Unhiding a column?** → Only from View settings → Columns (the `m` menu hides).
+- **`m` menu order?** → Add, Rename, type items, Delete, Sort asc/desc, Move left/right, Hide.

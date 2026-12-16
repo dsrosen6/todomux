@@ -37,6 +37,7 @@ type Model struct {
 	env    widget.Env
 	view   todo.View
 	tasks  []todo.Task
+	hidden int // tasks the view's filter hid
 	loaded bool
 
 	cursor int // index into tasks
@@ -306,7 +307,7 @@ func (m *Model) load(r todo.ViewResult) {
 		want = t.ID
 	}
 	m.follow = 0
-	m.view, m.tasks, m.loaded = r.View, r.Tasks, true
+	m.view, m.tasks, m.hidden, m.loaded = r.View, r.Tasks, r.Hidden, true
 	if i := m.index(want); want != 0 && i >= 0 {
 		m.cursor = i
 	} else {
@@ -373,10 +374,7 @@ func (m *Model) View(width, height int, focused bool) string {
 	}
 	rows, cursor := m.rows()
 	if len(rows) == 0 {
-		msg := "No tasks yet"
-		if key := m.env.KeyFor(keymap.AddTask, widget.Stack(m)); key != "" {
-			msg += " · " + key + " to add"
-		}
+		msg := widget.NoTasks(m.hidden, m.env.KeyFor(keymap.AddTask, widget.Stack(m)))
 		return widget.Block([]string{" " + widget.Faint.Render(msg)}, width, height)
 	}
 

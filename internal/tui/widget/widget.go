@@ -168,6 +168,19 @@ func (e Env) Query(id todo.ViewID) tea.Cmd {
 	}
 }
 
+// NoTasks is the empty state of a view with no tasks to show, given how
+// many tasks its filter hid: either its sources have none (with the key
+// that adds one, if any), or the filter hides them all.
+func NoTasks(hidden int, addKey string) string {
+	if hidden > 0 {
+		return "No tasks match this view's filter"
+	}
+	if addKey == "" {
+		return "No tasks yet"
+	}
+	return "No tasks yet · " + addKey + " to add"
+}
+
 // KeyFor returns the first key sequence that triggers action from stack in
 // the active keymap, or "" when none does. Hints and empty states use it so
 // that key names always match the keymap.

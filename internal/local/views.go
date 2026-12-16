@@ -42,7 +42,14 @@ func (s *Service) SaveView(ctx context.Context, v todo.View) (todo.View, error) 
 			return todo.View{}, fmt.Errorf("view source collection %d: %w", src, todo.ErrNotFound)
 		}
 	}
+	columns, err := s.store.ListColumns(ctx, v.Sources)
+	if err != nil {
+		return todo.View{}, err
+	}
 	if err := s.checkSorts(ctx, v); err != nil {
+		return todo.View{}, err
+	}
+	if err := v.Filter.Check(align(v.Sources, columns)); err != nil {
 		return todo.View{}, err
 	}
 	views, err := s.store.ListViews(ctx)

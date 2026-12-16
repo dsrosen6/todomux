@@ -6,7 +6,7 @@ Spec: [todomux MVP](../../todomux-mvp/spec.md)
 
 **Blocked by:** 09, 10
 
-**Status:** in-progress
+**Status:** done
 
 - [ ] View-compute tests: widths over the full result, ordering from entries, hidden-column rules
 - [ ] Model tests: horizontal scroll follows the cursor, pinning, move/hide via `m`, unhide via the Columns section

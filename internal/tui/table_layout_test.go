@@ -130,9 +130,9 @@ func TestViewSettingsColumns(t *testing.T) {
 
 		h.press("v")
 		h.wantScreen("Columns   [ ] Done", "[x] Title", "[ ] Store", "[x] Qty", "[x] Urgent")
-		// Name, Type, Groceries, + Add sort…, then Done; Title is
-		// skipped.
-		h.press("down", "down", "down", "down", "space")
+		// Name, Type, Groceries, + Add condition, + Add sort…, then Done;
+		// Title is skipped.
+		h.press("down", "down", "down", "down", "down", "space")
 		h.wantScreen("Columns   [x] Done")
 		h.press("down", "space")
 		h.wantScreen("[x] Store")

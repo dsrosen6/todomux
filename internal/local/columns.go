@@ -45,7 +45,10 @@ func (s *Service) UpdateColumn(ctx context.Context, c todo.Column) (todo.Column,
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	var changed []todo.Task
+	var (
+		changed []todo.Task
+		views   []todo.ViewID
+	)
 	err := s.store.InTx(ctx, func(tx Store) error {
 		old, err := tx.GetColumn(ctx, c.ID)
 		if err != nil {
@@ -65,7 +68,10 @@ func (s *Service) UpdateColumn(ctx context.Context, c todo.Column) (todo.Column,
 		if err := tx.UpdateColumn(ctx, c); err != nil {
 			return err
 		}
-		changed, err = s.migrateValues(ctx, tx, old, c)
+		if changed, err = s.migrateValues(ctx, tx, old, c); err != nil {
+			return err
+		}
+		views, err = relabel(ctx, tx, old.Options, c)
 		return err
 	})
 	if err != nil {
@@ -74,6 +80,9 @@ func (s *Service) UpdateColumn(ctx context.Context, c todo.Column) (todo.Column,
 	s.events.publish(todo.Event{Kind: todo.ColumnUpdated, CollectionID: c.CollectionID})
 	for _, t := range changed {
 		s.events.publish(taskEvent(todo.TaskUpdated, t))
+	}
+	for _, id := range views {
+		s.events.publish(todo.Event{Kind: todo.ViewUpdated, ViewID: id})
 	}
 	return c, nil
 }
@@ -145,23 +154,35 @@ func (s *Service) DeleteColumn(ctx context.Context, id todo.ColumnID) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	var c todo.Column
+	var (
+		c     todo.Column
+		views []todo.ViewID
+	)
 	err := s.store.InTx(ctx, func(tx Store) error {
 		var err error
 		if c, err = tx.GetColumn(ctx, id); err != nil {
 			return err
 		}
+		// Before the delete, while c still lines up with its aligned
+		// column's other members.
+		if views, err = unrefColumn(ctx, tx, c); err != nil {
+			return err
+		}
 		if err := tx.DeleteColumn(ctx, id); err != nil {
 			return err
 		}
-		// yagni: no filter conditions, sorts or column entries yet to
-		// remove references from.
+		// yagni: sorts and column entries still refer to the deleted
+		// column (resolving to nothing); ticket 18 removes them, as
+		// unrefColumn does for filters.
 		return tx.ClearValues(ctx, c)
 	})
 	if err != nil {
 		return err
 	}
 	s.events.publish(todo.Event{Kind: todo.ColumnDeleted, CollectionID: c.CollectionID})
+	for _, id := range views {
+		s.events.publish(todo.Event{Kind: todo.ViewUpdated, ViewID: id})
+	}
 	return nil
 }
 

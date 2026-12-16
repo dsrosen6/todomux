@@ -102,3 +102,9 @@ Kept up to date by the coordinator after each merge. Read this before coding.
 - `View.Sorts []todo.Sort{Column ColumnID, Desc}`. Reserved IDs `todo.TitleColumnID = -2`, `todo.DoneColumnID = -1`. Shared `todo.FindColumn(columns, id)` resolves a member ID (or built-in) to its aligned column — filters and Number use the same scheme.
 - `sortTasks(v.Sorts, r.Columns, r.Tasks)` in `local/sort.go`, before `aggregate`; filters must run before it. `ColumnType.Sortable()`; `todo.SortFirst`.
 - Column delete (ticket 18): drop sorts on the deleted member, or repoint to a surviving member of the aligned column.
+
+## From ticket 12
+- `View.Columns []todo.ColumnEntry{Column, Hidden, Width}` (Width reserved, must be 0). Done = `DoneColumnID` (-1); Title has no entry. Ticket 13's virtual Collection column needs a new reserved ID (-3) allowed in `local.cleanEntries` (yagni note there), placed in `local.arrange`, `table.columnsOf` (yagni marker) and `viewsettings/columns.go`.
+- compute order: `arrange(align(...), v.Columns)` → (filters) → `sortTasks` → `aggregate`. Hidden columns stay in `r.Columns` with `Hidden` set. Helpers `View.Hidden(id)`, `View.WithHidden`, `View.Arrange(cols)`.
+- Table code: `table/widths.go` (`widthRange`, `naturalWidths`), `table/scroll.go` (pure `place`), `table/arrange.go` (move/hide). `Model.all` vs `Model.columns` (shown). Use `pinned(m.columns)-1` for Title; don't hard-code indexes.
+- View settings section order: Name, Type, Sources, Sort, Columns (Table), Number (Number). Ticket 18: `DeleteColumn` should strip entries.

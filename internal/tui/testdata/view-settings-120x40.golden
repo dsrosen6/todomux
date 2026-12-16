@@ -9,13 +9,14 @@
                                                             │
                                                             │
                                                             │
-                                                            │
                             ╭─ View settings ──────────────────────────────────────────────╮
                             │ › Name      Groceries                                        │
                             │   Type      Checklist                                        │
                             │                                                              │
                             │   Sources   [x] Groceries                                    │
                             │             [ ] Work                                         │
+                            │                                                              │
+                            │   Filter    + Add condition                                  │
                             │                                                              │
                             │   Sort      + Add sort…                                      │
                             │                                                              │
@@ -24,7 +25,6 @@
                             │             Duplicate view                                   │
                             │             Delete view…                                     │
                             ╰──────────────────────────────────────────────────────────────╯
-                                                            │
                                                             │
                                                             │
                                                             │

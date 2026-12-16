@@ -33,8 +33,8 @@ func TestViewSettingsSorts(t *testing.T) {
 		cols := h.query(v).Columns
 		qty := cols[1].Members[0].ID
 
-		// Name, Type, one source, then "+ Add sort…".
-		h.press("v", "down", "down", "down")
+		// Name, Type, one source, the Filter's add row, then "+ Add sort…".
+		h.press("v", "down", "down", "down", "down")
 		h.wantScreen("Sort      + Add sort…")
 		h.press("enter")
 		// Multi-select can't be sorted by.

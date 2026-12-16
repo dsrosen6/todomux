@@ -62,10 +62,7 @@ func (m *Model) View(width, height int, focused bool) string {
 
 	lines := []string{m.header(p)}
 	if len(rows) == 0 {
-		msg := "No tasks yet"
-		if key := m.env.KeyFor(keymap.AddTask, widget.Stack(m)); key != "" {
-			msg += " · " + key + " to add"
-		}
+		msg := widget.NoTasks(m.hidden, m.env.KeyFor(keymap.AddTask, widget.Stack(m)))
 		lines = append(lines, " "+widget.Faint.Render(msg))
 	}
 

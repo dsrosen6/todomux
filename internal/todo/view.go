@@ -45,6 +45,8 @@ type View struct {
 	// Number holds a Number view's settings. Other view types keep them,
 	// so switching the type back and forth loses nothing.
 	Number NumberSettings
+	// Filter decides which of the sources' tasks the view shows.
+	Filter Filter
 }
 
 // Aggregate is how a Number view reduces its tasks to one number.
@@ -128,6 +130,9 @@ type ViewResult struct {
 	// Tasks are the view's tasks after filtering and sorting. With no
 	// sorts they are in creation order.
 	Tasks []Task
+	// Hidden is how many of the sources' tasks the filter hid, so that a
+	// client can tell an empty view from an over-strict filter.
+	Hidden int
 	// Number is a Number view's aggregate over Tasks. It is nil for other
 	// view types, and when there is no value: the average, minimum or
 	// maximum of no values. A count or sum of nothing is 0.

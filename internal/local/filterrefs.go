@@ -1,0 +1,191 @@
+package local
+
+import (
+	"context"
+	"slices"
+	"strings"
+
+	"github.com/dsrosen6/todomux/internal/todo"
+)
+
+// Keeping filters in step with column changes. A condition refers to one
+// member of an aligned column and stands for all of it, and Select
+// operands are option labels, so:
+//   - deleting a column points its conditions at another member of the
+//     same aligned column, and drops them when it was the last member;
+//   - renaming an option renames the label in conditions on its aligned
+//     column, and deleting one removes the label (dropping a condition
+//     left with none), unless another member still has the old label.
+//
+// Renaming a column needs nothing: references are by ID.
+
+// rewriteFilter applies fn to every condition of f, nested groups
+// included. fn returns the condition to keep, or false to drop it.
+// changed reports whether anything changed.
+func rewriteFilter(f todo.Filter, fn func(todo.Condition) (todo.Condition, bool)) (out todo.Filter, changed bool) {
+	out = todo.Filter{Join: f.Join}
+	for _, c := range f.Conditions {
+		if c.Group != nil {
+			g, ch := rewriteFilter(*c.Group, fn)
+			changed = changed || ch
+			c.Group = &g
+			out.Conditions = append(out.Conditions, c)
+			continue
+		}
+		nc, keep := fn(c)
+		if !keep {
+			changed = true
+			continue
+		}
+		changed = changed || !conditionEqual(nc, c)
+		out.Conditions = append(out.Conditions, nc)
+	}
+	return out, changed
+}
+
+func conditionEqual(a, b todo.Condition) bool {
+	return a.Column == b.Column && a.Op == b.Op && a.Text == b.Text && a.Number == b.Number &&
+		a.Date == b.Date && slices.Equal(a.Labels, b.Labels) && a.Group == b.Group
+}
+
+// alignedWith returns, among the aligned columns of v's sources, the one
+// that has the column with the given ID as a member.
+func alignedWith(ctx context.Context, tx Store, v todo.View, id todo.ColumnID) (todo.ViewColumn, bool, error) {
+	columns, err := tx.ListColumns(ctx, v.Sources)
+	if err != nil {
+		return todo.ViewColumn{}, false, err
+	}
+	for _, vc := range align(v.Sources, columns) {
+		if slices.ContainsFunc(vc.Members, func(m todo.Column) bool { return m.ID == id }) {
+			return vc, true, nil
+		}
+	}
+	return todo.ViewColumn{}, false, nil
+}
+
+// unrefColumn updates the filters of every view that refers to column c,
+// which is about to be deleted: each reference moves to another member of
+// c's aligned column in that view, or its condition goes when c is the
+// last member. It must run before the delete, and returns the views it
+// changed.
+func unrefColumn(ctx context.Context, tx Store, c todo.Column) ([]todo.ViewID, error) {
+	views, err := tx.ListViews(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var changed []todo.ViewID
+	for _, v := range views {
+		vc, _, err := alignedWith(ctx, tx, v, c.ID)
+		if err != nil {
+			return nil, err
+		}
+		var other todo.ColumnID
+		if i := slices.IndexFunc(vc.Members, func(m todo.Column) bool { return m.ID != c.ID }); i >= 0 {
+			other = vc.Members[i].ID
+		}
+		f, ch := rewriteFilter(v.Filter, func(cond todo.Condition) (todo.Condition, bool) {
+			if cond.Column != c.ID {
+				return cond, true
+			}
+			cond.Column = other
+			return cond, other != 0
+		})
+		if !ch {
+			continue
+		}
+		v.Filter = f
+		if err := tx.UpdateView(ctx, v); err != nil {
+			return nil, err
+		}
+		changed = append(changed, v.ID)
+	}
+	return changed, nil
+}
+
+// relabel updates the filters of every view drawing on column c, whose
+// options were old and are now c.Options (c is already saved): conditions
+// on c's aligned column follow renamed labels and lose deleted ones,
+// unless another member of the aligned column still has the old label.
+// A condition left with no labels is dropped. It returns the views it
+// changed.
+func relabel(ctx context.Context, tx Store, old []todo.Option, c todo.Column) ([]todo.ViewID, error) {
+	renamed := map[string]string{} // old label → new label, "" when deleted
+	for _, o := range old {
+		n, ok := c.Option(o.ID)
+		switch {
+		case !ok:
+			renamed[o.Label] = ""
+		case n.Label != o.Label:
+			renamed[o.Label] = n.Label
+		}
+	}
+	if len(renamed) == 0 {
+		return nil, nil
+	}
+	views, err := tx.ListViews(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var changed []todo.ViewID
+	for _, v := range views {
+		if v.Filter.IsZero() || !slices.Contains(v.Sources, c.CollectionID) {
+			continue
+		}
+		vc, ok, err := alignedWith(ctx, tx, v, c.ID)
+		if err != nil {
+			return nil, err
+		}
+		if !ok {
+			continue
+		}
+		// Labels another member still has stay as they are.
+		live := map[string]string{}
+		for from, to := range renamed {
+			if !otherHasLabel(vc, c.ID, from) {
+				live[from] = to
+			}
+		}
+		f, ch := rewriteFilter(v.Filter, func(cond todo.Condition) (todo.Condition, bool) {
+			if len(cond.Labels) == 0 || !slices.ContainsFunc(vc.Members, func(m todo.Column) bool { return m.ID == cond.Column }) {
+				return cond, true
+			}
+			var labels []string
+			for _, l := range cond.Labels {
+				l = relabelOne(live, l)
+				if l != "" && !slices.ContainsFunc(labels, func(k string) bool { return strings.EqualFold(k, l) }) {
+					labels = append(labels, l)
+				}
+			}
+			cond.Labels = labels
+			return cond, len(labels) > 0
+		})
+		if !ch {
+			continue
+		}
+		v.Filter = f
+		if err := tx.UpdateView(ctx, v); err != nil {
+			return nil, err
+		}
+		changed = append(changed, v.ID)
+	}
+	return changed, nil
+}
+
+// relabelOne returns label as renamed: its new label, "" when deleted, or
+// itself when unchanged. Labels match ignoring case.
+func relabelOne(renamed map[string]string, label string) string {
+	for from, to := range renamed {
+		if strings.EqualFold(from, label) {
+			return to
+		}
+	}
+	return label
+}
+
+// otherHasLabel reports whether a member of vc other than the column with
+// the given ID has an option labelled label, ignoring case.
+func otherHasLabel(vc todo.ViewColumn, id todo.ColumnID, label string) bool {
+	return slices.ContainsFunc(vc.Members, func(m todo.Column) bool {
+		return m.ID != id && slices.ContainsFunc(m.Options, func(o todo.Option) bool { return strings.EqualFold(o.Label, label) })
+	})
+}

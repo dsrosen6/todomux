@@ -1,0 +1,456 @@
+package viewsettings
+
+import (
+	"errors"
+	"fmt"
+	"slices"
+	"strconv"
+	"strings"
+
+	tea "charm.land/bubbletea/v2"
+
+	"github.com/dsrosen6/todomux/internal/todo"
+	"github.com/dsrosen6/todomux/internal/tui/keymap"
+	"github.com/dsrosen6/todomux/internal/tui/textfield"
+	"github.com/dsrosen6/todomux/internal/tui/widget"
+)
+
+// The Filter section lists the view's conditions, with the AND/OR toggle
+// once there are two. `a` adds a condition and `enter` edits one, each
+// through a short series of choices that takes over the form: the column,
+// then the operator, then the operand (typed, or ticked option labels).
+// `esc` steps back. `d` deletes a condition. Every change saves at once.
+
+// filterStep is a step of adding or editing a condition.
+type filterStep int
+
+const (
+	pickColumn filterStep = iota
+	pickOperator
+	typeOperand
+	pickLabels
+)
+
+// filterDraft is a condition being added or edited.
+type filterDraft struct {
+	// index is the condition being edited, or -1 for a new one.
+	index int
+	step  filterStep
+	cond  todo.Condition
+	// typed is the operand as last typed, in the typeOperand step.
+	typed string
+	// back is the form's cursor to return to.
+	back int
+}
+
+// filter is the Filter section.
+func (m *Model) filter() []row {
+	f := m.view.Filter
+	var rows []row
+	if len(f.Conditions) > 1 {
+		join := row{value: "Match all conditions (AND)", hints: []keymap.Action{keymap.ToggleItem, keymap.AddItem}}
+		if f.Join == todo.Or {
+			join.value = "Match any condition (OR)"
+		}
+		join.act = func(a keymap.Action) (tea.Cmd, bool) {
+			switch a {
+			case keymap.Select, keymap.ToggleItem:
+				return m.toggleJoin(), true
+			case keymap.AddItem:
+				return m.startFilter(-1), true
+			}
+			return nil, false
+		}
+		rows = append(rows, join)
+	}
+	for i, c := range f.Conditions {
+		r := row{value: m.describe(c), hints: []keymap.Action{keymap.Select, keymap.DeleteItem, keymap.AddItem}}
+		r.act = func(a keymap.Action) (tea.Cmd, bool) {
+			switch a {
+			case keymap.Select:
+				if c.Group != nil {
+					return widget.ErrorCmd(errors.New("nested groups can't be edited here")), true
+				}
+				return m.startFilter(i), true
+			case keymap.DeleteItem:
+				return m.deleteCondition(i), true
+			case keymap.AddItem:
+				return m.startFilter(-1), true
+			}
+			return nil, false
+		}
+		rows = append(rows, r)
+	}
+	add := row{value: "+ Add condition", hints: []keymap.Action{keymap.AddItem}}
+	add.act = func(a keymap.Action) (tea.Cmd, bool) {
+		if a != keymap.Select && a != keymap.AddItem {
+			return nil, false
+		}
+		return m.startFilter(-1), true
+	}
+	rows = append(rows, add)
+	rows[0].label = "Filter"
+	return rows
+}
+
+// describe renders a condition, such as `Title contains "milk"`. A
+// condition on a column the view no longer has is marked.
+func (m *Model) describe(c todo.Condition) string {
+	if c.Group != nil {
+		return fmt.Sprintf("(group of %d)", len(c.Group.Conditions))
+	}
+	col, ok := todo.FindColumn(m.columns, c.Column)
+	if !ok {
+		return widget.Faint.Render("(column not in this view) " + string(c.Op))
+	}
+	s := col.Name + " " + c.Op.Label(col.Type)
+	if operand := m.operand(c, col.Type); operand != "" {
+		s += " " + operand
+	}
+	return s
+}
+
+// operand renders c's operand for a column of type t, "" for none.
+func (m *Model) operand(c todo.Condition, t todo.ColumnType) string {
+	if !c.Op.TakesOperand() {
+		return ""
+	}
+	switch t {
+	case todo.TypeText:
+		return strconv.Quote(c.Text)
+	case todo.TypeNumber:
+		return strconv.FormatFloat(c.Number, 'f', -1, 64)
+	case todo.TypeDate:
+		return m.env.Dates.Show(c.Date.Day)
+	case todo.TypeSelect, todo.TypeMultiSelect:
+		return strings.Join(c.Labels, ", ")
+	}
+	return ""
+}
+
+// toggleJoin switches the filter between AND and OR.
+func (m *Model) toggleJoin() tea.Cmd {
+	v := m.view
+	v.Filter.Join = todo.Or
+	if m.view.Filter.Join == todo.Or {
+		v.Filter.Join = todo.And
+	}
+	return m.save(v)
+}
+
+// deleteCondition removes condition i.
+func (m *Model) deleteCondition(i int) tea.Cmd {
+	v := m.view
+	v.Filter.Conditions = slices.Delete(slices.Clone(v.Filter.Conditions), i, i+1)
+	return m.save(v)
+}
+
+// startFilter starts adding a condition (i < 0) or editing condition i,
+// at the column step with the cursor on its column.
+func (m *Model) startFilter(i int) tea.Cmd {
+	d := &filterDraft{index: i, back: m.cursor}
+	if i >= 0 {
+		d.cond = m.view.Filter.Conditions[i]
+	}
+	m.edit = nil
+	m.draft = d
+	m.cursor = max(0, slices.IndexFunc(m.columnChoices(), func(c todo.ColumnID) bool { return m.sameColumn(c, d.cond.Column) }))
+	return nil
+}
+
+// sameColumn reports whether two references resolve to the same column
+// of the view.
+func (m *Model) sameColumn(a, b todo.ColumnID) bool {
+	if a == b {
+		return true
+	}
+	ca, ok := todo.FindColumn(m.columns, a)
+	return ok && slices.ContainsFunc(ca.Members, func(c todo.Column) bool { return c.ID == b })
+}
+
+// columnChoices are the columns a condition can test: Title, Done, then
+// the view's columns, each by its first member.
+func (m *Model) columnChoices() []todo.ColumnID {
+	out := []todo.ColumnID{todo.TitleColumnID, todo.DoneColumnID}
+	for _, c := range m.columns {
+		out = append(out, c.Members[0].ID)
+	}
+	return out
+}
+
+// draftType is the type of the draft's column.
+func (m *Model) draftType() todo.ColumnType {
+	col, _ := todo.FindColumn(m.columns, m.draft.cond.Column)
+	return col.Type
+}
+
+// draftSections are the rows shown instead of the form while a condition
+// is being added or edited: what is chosen so far, then the choices.
+func (m *Model) draftSections() [][]row {
+	d := m.draft
+	title := "Add condition"
+	if d.index >= 0 {
+		title = "Edit condition"
+	}
+	sofar := ""
+	if d.step > pickColumn {
+		col, _ := todo.FindColumn(m.columns, d.cond.Column)
+		sofar = col.Name
+		if d.step > pickOperator {
+			sofar += " " + d.cond.Op.Label(col.Type)
+		}
+	}
+	head := []row{{label: "Filter", value: title + widget.Faint.Render(": "+sofar+"…")}}
+	var choices []row
+	switch d.step {
+	case pickColumn:
+		choices = m.filterColumnRows()
+	case pickOperator:
+		choices = m.operatorRows()
+	case typeOperand:
+		choices = m.operandRows()
+	case pickLabels:
+		choices = m.labelRows()
+	}
+	return [][]row{head, choices}
+}
+
+func (m *Model) filterColumnRows() []row {
+	var rows []row
+	for _, id := range m.columnChoices() {
+		col, _ := todo.FindColumn(m.columns, id)
+		r := row{value: col.Name + widget.Faint.Render(" · "+col.Type.String()), hints: []keymap.Action{keymap.Select}}
+		r.act = func(a keymap.Action) (tea.Cmd, bool) {
+			if a != keymap.Select {
+				return nil, false
+			}
+			d := m.draft
+			if !m.sameColumn(id, d.cond.Column) {
+				d.cond = todo.Condition{Column: id}
+			}
+			d.step = pickOperator
+			m.cursor = max(0, slices.Index(todo.Operators(col.Type), d.cond.Op))
+			return nil, true
+		}
+		rows = append(rows, r)
+	}
+	rows[0].label = "Column"
+	return rows
+}
+
+func (m *Model) operatorRows() []row {
+	t := m.draftType()
+	var rows []row
+	for _, op := range todo.Operators(t) {
+		r := row{value: op.Label(t), hints: []keymap.Action{keymap.Select}}
+		r.act = func(a keymap.Action) (tea.Cmd, bool) {
+			if a != keymap.Select {
+				return nil, false
+			}
+			return m.chooseOperator(op, t), true
+		}
+		rows = append(rows, r)
+	}
+	if len(rows) > 0 {
+		rows[0].label = "Operator"
+	}
+	return rows
+}
+
+// chooseOperator sets the draft's operator and moves on to its operand,
+// or saves the condition when it takes none.
+func (m *Model) chooseOperator(op todo.Operator, t todo.ColumnType) tea.Cmd {
+	d := m.draft
+	d.cond.Op = op
+	if !op.TakesOperand() {
+		return m.commitFilter()
+	}
+	m.cursor = 0
+	switch t {
+	case todo.TypeSelect, todo.TypeMultiSelect:
+		d.step = pickLabels
+		if len(d.cond.Labels) > 0 {
+			m.cursor = max(0, slices.IndexFunc(m.labelChoices(), func(l string) bool { return strings.EqualFold(l, d.cond.Labels[0]) }))
+		}
+		return nil
+	}
+	d.step = typeOperand
+	d.typed = ""
+	// Editing a condition on the same column starts from its operand.
+	if d.index >= 0 && d.index < len(m.view.Filter.Conditions) {
+		orig := m.view.Filter.Conditions[d.index]
+		if m.sameColumn(orig.Column, d.cond.Column) && orig.Op.TakesOperand() {
+			d.typed = m.operand(orig, t)
+			if t == todo.TypeText {
+				d.typed = orig.Text // unquoted
+			}
+		}
+	}
+	m.openOperand()
+	return nil
+}
+
+// openOperand opens the text field for the draft's operand.
+func (m *Model) openOperand() {
+	m.edit = &editor{field: textfield.New(m.draft.typed), done: m.typedOperand}
+}
+
+func (m *Model) operandRows() []row {
+	t := m.draftType()
+	r := row{label: "Value", value: m.draft.typed, hints: []keymap.Action{keymap.Select}}
+	if t == todo.TypeDate {
+		r.value += widget.Faint.Render("  e.g. " + m.env.Dates.Example(false))
+	}
+	r.act = func(a keymap.Action) (tea.Cmd, bool) {
+		if a != keymap.Select {
+			return nil, false
+		}
+		m.openOperand()
+		return nil, true
+	}
+	return []row{r}
+}
+
+// typedOperand reads the typed operand by the column's type and saves the
+// condition. Text that doesn't read keeps the field open with an error;
+// empty text just keeps it open.
+func (m *Model) typedOperand(text string) tea.Cmd {
+	d := m.draft
+	if text == "" {
+		return nil
+	}
+	d.typed = text
+	switch m.draftType() {
+	case todo.TypeText:
+		d.cond.Text = text // matched as typed: no trim
+	case todo.TypeNumber:
+		n, err := strconv.ParseFloat(strings.TrimSpace(text), 64)
+		if err != nil {
+			return widget.ErrorCmd(fmt.Errorf("%q isn't a number", text))
+		}
+		d.cond.Number = n
+	case todo.TypeDate:
+		day, err := m.env.Dates.Parse(strings.TrimSpace(text))
+		if err != nil {
+			return widget.ErrorCmd(err)
+		}
+		d.cond.Date = todo.DateOperand{Day: day.DateOnly()}
+	}
+	m.edit = nil
+	return m.commitFilter()
+}
+
+// labelChoices are the option labels of every member of the draft's
+// column, in order without repeats (ignoring case), then any label the
+// condition has that no option does.
+func (m *Model) labelChoices() []string {
+	var out []string
+	add := func(l string) {
+		if !slices.ContainsFunc(out, func(o string) bool { return strings.EqualFold(o, l) }) {
+			out = append(out, l)
+		}
+	}
+	col, _ := todo.FindColumn(m.columns, m.draft.cond.Column)
+	for _, mem := range col.Members {
+		for _, o := range mem.Options {
+			add(o.Label)
+		}
+	}
+	for _, l := range m.draft.cond.Labels {
+		add(l)
+	}
+	return out
+}
+
+func (m *Model) labelRows() []row {
+	d := m.draft
+	choices := m.labelChoices()
+	if len(choices) == 0 {
+		return []row{{label: "Options", value: widget.Faint.Render("This column has no options")}}
+	}
+	var rows []row
+	for _, l := range choices {
+		ticked := slices.ContainsFunc(d.cond.Labels, func(c string) bool { return strings.EqualFold(c, l) })
+		r := row{value: "[ ] " + l, hints: []keymap.Action{keymap.ToggleItem, keymap.Select}}
+		if ticked {
+			r.value = "[x] " + l
+		}
+		r.act = func(a keymap.Action) (tea.Cmd, bool) {
+			switch a {
+			case keymap.ToggleItem:
+				m.toggleLabel(l)
+				return nil, true
+			case keymap.Select:
+				if len(d.cond.Labels) == 0 {
+					m.toggleLabel(l)
+				}
+				return m.commitFilter(), true
+			}
+			return nil, false
+		}
+		rows = append(rows, r)
+	}
+	rows[0].label = "Options"
+	return rows
+}
+
+// toggleLabel ticks or unticks a label of the draft, keeping the ticked
+// labels in the order of the choices.
+func (m *Model) toggleLabel(l string) {
+	d := m.draft
+	if i := slices.IndexFunc(d.cond.Labels, func(c string) bool { return strings.EqualFold(c, l) }); i >= 0 {
+		d.cond.Labels = slices.Delete(slices.Clone(d.cond.Labels), i, i+1)
+		return
+	}
+	var labels []string
+	for _, c := range m.labelChoices() {
+		if strings.EqualFold(c, l) || slices.ContainsFunc(d.cond.Labels, func(t string) bool { return strings.EqualFold(t, c) }) {
+			labels = append(labels, c)
+		}
+	}
+	d.cond.Labels = labels
+}
+
+// commitFilter saves the draft's condition into the filter and returns to
+// the form. Only the operand its operator uses is kept.
+func (m *Model) commitFilter() tea.Cmd {
+	d := m.draft
+	c := todo.Condition{Column: d.cond.Column, Op: d.cond.Op}
+	if c.Op.TakesOperand() {
+		switch m.draftType() {
+		case todo.TypeText:
+			c.Text = d.cond.Text
+		case todo.TypeNumber:
+			c.Number = d.cond.Number
+		case todo.TypeDate:
+			c.Date = d.cond.Date
+		case todo.TypeSelect, todo.TypeMultiSelect:
+			c.Labels = d.cond.Labels
+		}
+	}
+	v := m.view
+	v.Filter.Conditions = slices.Clone(v.Filter.Conditions)
+	if d.index < 0 || d.index >= len(v.Filter.Conditions) {
+		v.Filter.Conditions = append(v.Filter.Conditions, c)
+	} else {
+		v.Filter.Conditions[d.index] = c
+	}
+	m.draft, m.cursor = nil, d.back
+	return m.save(v)
+}
+
+// filterBack steps the draft back one step, leaving it from the first.
+func (m *Model) filterBack() {
+	d := m.draft
+	m.edit = nil
+	switch d.step {
+	case pickColumn:
+		m.draft, m.cursor = nil, d.back
+	case pickOperator:
+		d.step = pickColumn
+		m.cursor = max(0, slices.IndexFunc(m.columnChoices(), func(c todo.ColumnID) bool { return m.sameColumn(c, d.cond.Column) }))
+	default:
+		d.step = pickOperator
+		m.cursor = max(0, slices.Index(todo.Operators(m.draftType()), d.cond.Op))
+	}
+}

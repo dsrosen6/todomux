@@ -6,7 +6,7 @@ Spec: [todomux MVP](../../todomux-mvp/spec.md)
 
 **Blocked by:** 09, 10
 
-**Status:** ready-for-agent
+**Status:** in-progress
 
 - [ ] Pure view-compute tests for alignment, including same-name-different-type and missing columns
 - [ ] `todotest`: all-or-nothing aligned rename (rejecting a name clash and naming the collection) and "All sources" add rules

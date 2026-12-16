@@ -60,6 +60,8 @@ type Model struct {
 
 	// edit is the open text field, if any.
 	edit *editor
+	// draft is the filter condition being added or edited, if any.
+	draft *filterDraft
 	// sortPick is the open list of columns for a new sort, if any.
 	sortPick *sortPicker
 }
@@ -145,11 +147,13 @@ func (m *Model) Title() string { return "View settings" }
 // sections returns the form's sections, in order. A section is a method
 // returning its rows; a blank line separates sections.
 func (m *Model) sections() [][]row {
+	if m.draft != nil {
+		return m.draftSections()
+	}
 	return [][]row{
 		m.general(),
 		m.sources(),
-		// Later sections go here, each a method like sources:
-		//   Filter (ticket 15).
+		m.filter(),
 		m.sorts(),
 		m.columnRows(),
 		m.number(),
@@ -459,6 +463,10 @@ func (m *Model) Action(a keymap.Action, count int) (tea.Cmd, bool) {
 	if !m.loaded {
 		return nil, false
 	}
+	if m.draft != nil && a == keymap.Cancel {
+		m.filterBack()
+		return nil, true
+	}
 	rows := m.active()
 	if m.cursor < len(rows) {
 		if cmd, ok := rows[m.cursor].act(a); ok {
@@ -519,7 +527,7 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 			return tea.Batch(widget.ErrorCmd(msg.err), m.Init())
 		}
 	case duplicatedMsg:
-		m.id, m.view, m.edit, m.sortPick = msg.view.ID, msg.view, nil, nil
+		m.id, m.view, m.edit, m.draft, m.sortPick = msg.view.ID, msg.view, nil, nil, nil
 		return func() tea.Msg { return widget.AssignViewMsg{View: msg.view} }
 	case todo.Event:
 		switch {
