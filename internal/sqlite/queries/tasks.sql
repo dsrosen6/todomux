@@ -6,7 +6,7 @@ RETURNING id;
 -- name: ListTasks :many
 SELECT id, collection_id, title, done, data
 FROM tasks
-WHERE collection_id IN (sqlc.slice(collection_ids))
+WHERE collection_id = @collection_id
 ORDER BY id;
 
 -- name: GetTask :one

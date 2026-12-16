@@ -23,8 +23,7 @@ type picker struct {
 	task todo.TaskID
 	col  int // index into columns
 	key  key // the column's key, to find it again after a reload
-	// member is the column the value is stored in: the task's
-	// collection's member of the aligned column.
+	// member is the column, as last loaded.
 	member todo.Column
 	multi  bool
 	// chosen is the choice so far.
@@ -45,7 +44,7 @@ var (
 
 // newPicker opens a picker on column col (c) of task t.
 func newPicker(c column, col int, t todo.Task) *picker {
-	mem, _ := c.member(t)
+	mem := c.custom.Column
 	p := &picker{task: t.ID, col: col, key: c.key(), member: mem, multi: c.custom.Type == todo.TypeMultiSelect}
 	switch v := t.Values[mem.ID].(type) {
 	case todo.Select:
@@ -191,8 +190,7 @@ func (m *Model) savePick() tea.Cmd {
 	return m.patch(t.ID, patch)
 }
 
-// addPickedOption adds the typed label as a new option of the column (of
-// every member, in an aligned column: see [saveOptions]). A
+// addPickedOption adds the typed label as a new option of the column. A
 // label the column already has (ignoring case) is chosen instead; a blank
 // one leaves the field open.
 func (m *Model) addPickedOption() tea.Cmd {
@@ -206,14 +204,10 @@ func (m *Model) addPickedOption() tea.Cmd {
 		return m.pickAdded(p.member.Options[i].ID)
 	}
 	p.busy = true
-	members := []todo.Column{p.member}
-	if i := m.columnIndex(p.key); i >= 0 {
-		members = m.columns[i].custom.Members
-	}
-	env := m.env
-	save := saveOptions(members, p.member, append(slices.Clone(p.member.Options), todo.Option{Label: label}))
+	env, col := m.env, p.member
+	col.Options = append(slices.Clone(col.Options), todo.Option{Label: label})
 	return func() tea.Msg {
-		c, err := save(env.Ctx, env.Service)
+		c, err := env.Service.UpdateColumn(env.Ctx, col)
 		return optionAddedMsg{col: c, label: label, err: err}
 	}
 }
@@ -265,11 +259,7 @@ func (m *Model) reloadPicker() {
 		return
 	}
 	p.col = col
-	mem, ok := m.columns[col].member(m.tasks[i])
-	if !ok || mem.ID != p.member.ID {
-		m.picker = nil
-		return
-	}
+	mem := m.columns[col].custom.Column
 	p.member = mem
 	p.chosen = slices.DeleteFunc(p.chosen, func(id todo.OptionID) bool {
 		_, ok := mem.Option(id)

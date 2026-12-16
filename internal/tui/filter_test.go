@@ -87,7 +87,7 @@ func TestFilterEditDeleteAndBack(t *testing.T) {
 		h.press("esc")
 		h.wantScreen("Column", "Priority · Select")
 		h.press("esc")
-		h.wantScreen("Name      Work", "+ Add condition")
+		h.wantScreen("Name        Work", "+ Add condition")
 
 		// Due is on or before 2026-12-15: a typed date.
 		h.press("enter", "down", "down", "enter", "down", "down", "down", "enter")
@@ -103,7 +103,7 @@ func TestFilterEditDeleteAndBack(t *testing.T) {
 		// enter edits: same column, then "is after", starting from the
 		// date already set.
 		h.press("enter", "enter", "up", "enter")
-		h.wantScreen("Value     2026-12-15")
+		h.wantScreen("Value       2026-12-15")
 		h.press("enter")
 		h.wantScreen("Due is after 2026-12-15")
 		if got := h.view(v.ID).Filter.Conditions[0].Op; got != todo.OpAfter {
@@ -154,7 +154,7 @@ func (h *harness) columnID(v todo.View, name string) todo.ColumnID {
 	}
 	for _, c := range r.Columns {
 		if c.Name == name {
-			return c.Members[0].ID
+			return c.ID
 		}
 	}
 	h.t.Fatalf("no column %q", name)
@@ -168,7 +168,7 @@ func TestGoldenViewSettingsFilter(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		due, pri := r.Columns[0].Members[0].ID, r.Columns[2].Members[0].ID
+		due, pri := r.Columns[0].ID, r.Columns[2].ID
 		v.Filter = todo.Filter{Join: todo.Or, Conditions: []todo.Condition{
 			{Column: todo.DoneColumnID, Op: todo.OpUnchecked},
 			{Column: due, Op: todo.OpBefore, Date: todo.DateOperand{Day: todo.NewDate(2026, 12, 15)}},

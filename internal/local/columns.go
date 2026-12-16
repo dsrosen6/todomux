@@ -21,7 +21,7 @@ func (s *Service) ListColumns(ctx context.Context, id todo.CollectionID) ([]todo
 	if !slices.ContainsFunc(collections, func(c todo.Collection) bool { return c.ID == id }) {
 		return nil, fmt.Errorf("collection %d: %w", id, todo.ErrNotFound)
 	}
-	return s.store.ListColumns(ctx, []todo.CollectionID{id})
+	return s.store.ListColumns(ctx, id)
 }
 
 // AddColumn implements [todo.Service].
@@ -54,23 +54,6 @@ func (s *Service) AddColumn(ctx context.Context, c todo.Column) (todo.Column, er
 
 // UpdateColumn implements [todo.Service].
 func (s *Service) UpdateColumn(ctx context.Context, c todo.Column) (todo.Column, error) {
-	cols, err := s.updateColumns(ctx, []todo.Column{c}, false)
-	if err != nil {
-		return todo.Column{}, err
-	}
-	return cols[0], nil
-}
-
-// UpdateColumns implements [todo.Service].
-func (s *Service) UpdateColumns(ctx context.Context, cols []todo.Column) ([]todo.Column, error) {
-	return s.updateColumns(ctx, cols, true)
-}
-
-// updateColumns updates every column of cols in one transaction. With
-// named, errors name the collection of the column that failed.
-func (s *Service) updateColumns(ctx context.Context, cols []todo.Column, named bool) ([]todo.Column, error) {
-	cols = slices.Clone(cols)
-
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -79,35 +62,23 @@ func (s *Service) updateColumns(ctx context.Context, cols []todo.Column, named b
 		views   []todo.ViewID
 	)
 	err := s.store.InTx(ctx, func(tx Store) error {
-		names, err := collectionNames(ctx, tx, named)
+		old, err := tx.GetColumn(ctx, c.ID)
 		if err != nil {
 			return err
 		}
-		for i := range cols {
-			c := &cols[i]
-			old, err := tx.GetColumn(ctx, c.ID)
-			if err != nil {
-				return err
-			}
-			if err := s.updateColumn(ctx, tx, old, c, &changed, &views); err != nil {
-				return inCollection(names, old.CollectionID, err)
-			}
-		}
-		return nil
+		return s.updateColumn(ctx, tx, old, &c, &changed, &views)
 	})
 	if err != nil {
-		return nil, err
+		return todo.Column{}, err
 	}
-	for _, c := range cols {
-		s.events.publish(todo.Event{Kind: todo.ColumnUpdated, CollectionID: c.CollectionID})
-	}
+	s.events.publish(todo.Event{Kind: todo.ColumnUpdated, CollectionID: c.CollectionID})
 	for _, t := range changed {
 		s.events.publish(taskEvent(todo.TaskUpdated, t))
 	}
-	for _, id := range uniq(views) {
+	for _, id := range views {
 		s.events.publish(todo.Event{Kind: todo.ViewUpdated, ViewID: id})
 	}
-	return cols, nil
+	return c, nil
 }
 
 // updateColumn changes column old to c inside tx, adding the tasks whose
@@ -133,109 +104,9 @@ func (s *Service) updateColumn(ctx context.Context, tx Store, old todo.Column, c
 		return err
 	}
 	*changed = append(*changed, tasks...)
-	// One member at a time: a label another member still has stays in
-	// filters until the last member changes it.
 	vs, err := relabel(ctx, tx, old.Options, *c)
 	*views = append(*views, vs...)
 	return err
-}
-
-// collectionNames returns every collection's name by ID, read through
-// store; nil when want is false.
-func collectionNames(ctx context.Context, store Store, want bool) (map[todo.CollectionID]string, error) {
-	if !want {
-		return nil, nil
-	}
-	collections, err := store.ListCollections(ctx)
-	if err != nil {
-		return nil, err
-	}
-	names := make(map[todo.CollectionID]string, len(collections))
-	for _, c := range collections {
-		names[c.ID] = c.Name
-	}
-	return names, nil
-}
-
-// inCollection prefixes err with the name of collection id, if names has
-// it.
-func inCollection(names map[todo.CollectionID]string, id todo.CollectionID, err error) error {
-	if name, ok := names[id]; ok {
-		return fmt.Errorf("in %q: %w", name, err)
-	}
-	return err
-}
-
-// AddAlignedColumn implements [todo.Service].
-func (s *Service) AddAlignedColumn(ctx context.Context, c todo.Column, collections []todo.CollectionID) ([]todo.Column, error) {
-	if !c.Type.Valid() {
-		return nil, fmt.Errorf("column type %q: %w", c.Type, todo.ErrInvalid)
-	}
-	c.ID = 0
-	c.Options = slices.Clone(c.Options)
-	for i := range c.Options {
-		c.Options[i].ID = 0
-	}
-	if err := cleanColumn(&c, nil); err != nil {
-		return nil, err
-	}
-	collections = uniq(collections)
-	if len(collections) == 0 {
-		return nil, fmt.Errorf("column %q: no collections to add it to: %w", c.Name, todo.ErrInvalid)
-	}
-
-	s.mu.Lock()
-	defer s.mu.Unlock()
-
-	var added []todo.Column
-	err := s.store.InTx(ctx, func(tx Store) error {
-		names, err := collectionNames(ctx, tx, true)
-		if err != nil {
-			return err
-		}
-		existing, err := tx.ListColumns(ctx, collections)
-		if err != nil {
-			return err
-		}
-		// New members take the name of one already there, so the
-		// aligned column reads the same in every collection.
-		if i := slices.IndexFunc(existing, func(e todo.Column) bool {
-			return e.Type == c.Type && strings.EqualFold(e.Name, c.Name)
-		}); i >= 0 {
-			c.Name = existing[i].Name
-		}
-		for _, id := range collections {
-			if _, ok := names[id]; !ok {
-				return fmt.Errorf("collection %d: %w", id, todo.ErrNotFound)
-			}
-			i := slices.IndexFunc(existing, func(e todo.Column) bool {
-				return e.CollectionID == id && strings.EqualFold(e.Name, c.Name)
-			})
-			if i >= 0 {
-				if e := existing[i]; e.Type != c.Type {
-					return fmt.Errorf("%q already has a %s column %q: %w", names[id], e.Type, e.Name, todo.ErrConflict)
-				}
-				continue // already there: it aligns
-			}
-			c.CollectionID = id
-			col, err := tx.CreateColumn(ctx, c)
-			if err != nil {
-				return inCollection(names, id, err)
-			}
-			added = append(added, col)
-		}
-		if len(added) == 0 {
-			return fmt.Errorf("every collection already has column %q: %w", c.Name, todo.ErrConflict)
-		}
-		return nil
-	})
-	if err != nil {
-		return nil, err
-	}
-	for _, col := range added {
-		s.events.publish(todo.Event{Kind: todo.ColumnCreated, CollectionID: col.CollectionID})
-	}
-	return added, nil
 }
 
 // migrateValues brings the values of column old, now changed to c, in
@@ -254,7 +125,7 @@ func (s *Service) migrateValues(ctx context.Context, tx Store, old, c todo.Colum
 		return nil, nil
 	}
 
-	tasks, err := tx.ListTasks(ctx, []todo.CollectionID{c.CollectionID})
+	tasks, err := tx.ListTasks(ctx, c.CollectionID)
 	if err != nil {
 		return nil, err
 	}
@@ -302,51 +173,31 @@ func (s *Service) migrateValues(ctx context.Context, tx Store, old, c todo.Colum
 
 // DeleteColumn implements [todo.Service].
 func (s *Service) DeleteColumn(ctx context.Context, id todo.ColumnID) error {
-	return s.DeleteColumns(ctx, []todo.ColumnID{id})
-}
-
-// DeleteColumns implements [todo.Service].
-func (s *Service) DeleteColumns(ctx context.Context, ids []todo.ColumnID) error {
-	ids = uniq(ids)
-
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
 	var (
-		deleted []todo.Column
-		views   []todo.ViewID
+		c     todo.Column
+		views []todo.ViewID
 	)
 	err := s.store.InTx(ctx, func(tx Store) error {
-		for _, id := range ids {
-			c, err := tx.GetColumn(ctx, id)
-			if err != nil {
-				return err
-			}
-			// Before the delete, while c still lines up with its aligned
-			// column's other members: a reference to c moves to one that
-			// is left, and goes with the last.
-			vs, err := unrefColumn(ctx, tx, c)
-			if err != nil {
-				return err
-			}
-			views = append(views, vs...)
-			if err := tx.DeleteColumn(ctx, id); err != nil {
-				return err
-			}
-			if err := tx.ClearValues(ctx, c); err != nil {
-				return err
-			}
-			deleted = append(deleted, c)
+		var err error
+		if c, err = tx.GetColumn(ctx, id); err != nil {
+			return err
 		}
-		return nil
+		if views, err = unref(ctx, tx, c, false); err != nil {
+			return err
+		}
+		if err := tx.DeleteColumn(ctx, id); err != nil {
+			return err
+		}
+		return tx.ClearValues(ctx, c)
 	})
 	if err != nil {
 		return err
 	}
-	for _, c := range deleted {
-		s.events.publish(todo.Event{Kind: todo.ColumnDeleted, CollectionID: c.CollectionID})
-	}
-	for _, id := range uniq(views) {
+	s.events.publish(todo.Event{Kind: todo.ColumnDeleted, CollectionID: c.CollectionID})
+	for _, id := range views {
 		s.events.publish(todo.Event{Kind: todo.ViewUpdated, ViewID: id})
 	}
 	return nil
@@ -387,7 +238,7 @@ func hasOptions(t todo.ColumnType) bool {
 //
 // yagni: deleting the highest option and adding another can reuse its ID.
 // Harmless, since the delete removed it from every task in the same
-// transaction and cross-collection matching is by label.
+// transaction and filters match options by label.
 func cleanOptions(opts, old []todo.Option) ([]todo.Option, error) {
 	if len(opts) == 0 {
 		return nil, nil
@@ -425,7 +276,7 @@ func cleanOptions(opts, old []todo.Option) ([]todo.Option, error) {
 // checkColumnName rejects c's name if another column of its collection
 // already has it, ignoring case.
 func checkColumnName(ctx context.Context, store Store, c todo.Column) error {
-	cols, err := store.ListColumns(ctx, []todo.CollectionID{c.CollectionID})
+	cols, err := store.ListColumns(ctx, c.CollectionID)
 	if err != nil {
 		return err
 	}
@@ -439,7 +290,7 @@ func checkColumnName(ctx context.Context, store Store, c todo.Column) error {
 
 // columnsOf returns the columns of a collection by ID.
 func (s *Service) columnsOf(ctx context.Context, id todo.CollectionID) (map[todo.ColumnID]todo.Column, error) {
-	cols, err := s.store.ListColumns(ctx, []todo.CollectionID{id})
+	cols, err := s.store.ListColumns(ctx, id)
 	if err != nil {
 		return nil, err
 	}
@@ -567,9 +418,7 @@ func (s *Service) ChangeColumnType(ctx context.Context, c todo.Column) (todo.Col
 		if err := cleanColumn(&c, nil); err != nil {
 			return err
 		}
-		// Before the change, while c still lines up with its old aligned
-		// column's other members.
-		if views, err = retypeRefs(ctx, tx, old); err != nil {
+		if views, err = unref(ctx, tx, old, true); err != nil {
 			return err
 		}
 		if err := tx.UpdateColumn(ctx, c); err != nil {
@@ -581,7 +430,7 @@ func (s *Service) ChangeColumnType(ctx context.Context, c todo.Column) (todo.Col
 		return todo.Column{}, err
 	}
 	s.events.publish(todo.Event{Kind: todo.ColumnUpdated, CollectionID: c.CollectionID})
-	for _, id := range uniq(views) {
+	for _, id := range views {
 		s.events.publish(todo.Event{Kind: todo.ViewUpdated, ViewID: id})
 	}
 	return c, nil

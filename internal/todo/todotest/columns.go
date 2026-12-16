@@ -16,7 +16,7 @@ func testColumns(t *testing.T, newService func(t *testing.T) todo.Service) {
 		t.Helper()
 		svc := newService(t)
 		c := mustCreateCollection(t, svc, "Groceries")
-		v := mustSaveView(t, svc, todo.View{Name: "Groceries", Type: todo.ViewTable, Sources: []todo.CollectionID{c.ID}})
+		v := mustSaveView(t, svc, todo.View{Name: "Groceries", Type: todo.ViewTable, Collection: c.ID})
 		return svc, c, v
 	}
 
@@ -38,9 +38,9 @@ func testColumns(t *testing.T, newService func(t *testing.T) todo.Service) {
 
 		// The view shows them in the order they were added.
 		wantCols := []todo.ViewColumn{
-			{Name: "Store", Type: todo.TypeText, Members: []todo.Column{store}},
-			{Name: "Qty", Type: todo.TypeNumber, Members: []todo.Column{qty}},
-			{Name: "Got", Type: todo.TypeCheckbox, Members: []todo.Column{got}},
+			{Column: store},
+			{Column: qty},
+			{Column: got},
 		}
 		if cols := mustQuery(t, svc, v.ID).Columns; !reflect.DeepEqual(cols, wantCols) {
 			t.Errorf("QueryView columns = %+v, want %+v", cols, wantCols)
@@ -89,7 +89,7 @@ func testColumns(t *testing.T, newService func(t *testing.T) todo.Service) {
 				if _, err := svc.AddColumn(t.Context(), tt.col); !errors.Is(err, tt.want) {
 					t.Errorf("AddColumn(%+v) error = %v, want %v", tt.col, err, tt.want)
 				}
-				want := []todo.ViewColumn{{Name: "Store", Type: todo.TypeText, Members: []todo.Column{store}}}
+				want := []todo.ViewColumn{{Column: store}}
 				if cols := mustQuery(t, svc, v.ID).Columns; !reflect.DeepEqual(cols, want) {
 					t.Errorf("after a rejected AddColumn, columns = %+v, want %+v", cols, want)
 				}
@@ -121,7 +121,7 @@ func testColumns(t *testing.T, newService func(t *testing.T) todo.Service) {
 			t.Errorf("UpdateColumn = %+v, want %+v", got, want)
 		}
 		r := mustQuery(t, svc, v.ID)
-		if wantCols := []todo.ViewColumn{{Name: "Shop", Type: todo.TypeText, Members: []todo.Column{want}}}; !reflect.DeepEqual(r.Columns, wantCols) {
+		if wantCols := []todo.ViewColumn{{Column: want}}; !reflect.DeepEqual(r.Columns, wantCols) {
 			t.Errorf("after rename, columns = %+v, want %+v", r.Columns, wantCols)
 		}
 		// Renaming touches no values.
@@ -159,8 +159,8 @@ func testColumns(t *testing.T, newService func(t *testing.T) todo.Service) {
 					t.Errorf("UpdateColumn(%+v) error = %v, want %v", changed, err, tt.want)
 				}
 				want := []todo.ViewColumn{
-					{Name: "Store", Type: todo.TypeText, Members: []todo.Column{store}},
-					{Name: "Qty", Type: todo.TypeNumber, Members: []todo.Column{qty}},
+					{Column: store},
+					{Column: qty},
 				}
 				if cols := mustQuery(t, svc, v.ID).Columns; !reflect.DeepEqual(cols, want) {
 					t.Errorf("after a rejected UpdateColumn, columns = %+v, want %+v", cols, want)
@@ -182,7 +182,7 @@ func testColumns(t *testing.T, newService func(t *testing.T) todo.Service) {
 			t.Fatalf("DeleteColumn: %v", err)
 		}
 		r := mustQuery(t, svc, v.ID)
-		if want := []todo.ViewColumn{{Name: "Qty", Type: todo.TypeNumber, Members: []todo.Column{qty}}}; !reflect.DeepEqual(r.Columns, want) {
+		if want := []todo.ViewColumn{{Column: qty}}; !reflect.DeepEqual(r.Columns, want) {
 			t.Errorf("after DeleteColumn, columns = %+v, want %+v", r.Columns, want)
 		}
 		milk.Values = map[todo.ColumnID]todo.Value{qty.ID: todo.Number(2)}
@@ -225,7 +225,7 @@ func testValues(t *testing.T, newService func(t *testing.T) todo.Service) {
 		text = mustAddColumn(t, svc, c.ID, "Store", todo.TypeText)
 		num = mustAddColumn(t, svc, c.ID, "Qty", todo.TypeNumber)
 		box = mustAddColumn(t, svc, c.ID, "Urgent", todo.TypeCheckbox)
-		v = mustSaveView(t, svc, todo.View{Name: "Groceries", Type: todo.ViewTable, Sources: []todo.CollectionID{c.ID}})
+		v = mustSaveView(t, svc, todo.View{Name: "Groceries", Type: todo.ViewTable, Collection: c.ID})
 		return svc, c, v, text, num, box
 	}
 

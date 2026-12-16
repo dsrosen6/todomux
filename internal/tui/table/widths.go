@@ -1,7 +1,6 @@
 package table
 
 import (
-	"slices"
 	"time"
 
 	"github.com/charmbracelet/x/ansi"
@@ -28,8 +27,7 @@ func widthRange(c column) (lo, hi int) {
 		return minWidth, 12
 	case todo.TypeDate:
 		// 10, or 16 with a time of day; wider for a 12-hour clock.
-		hasTime := slices.ContainsFunc(c.custom.Members, func(m todo.Column) bool { return m.HasTime })
-		w := ansi.StringWidth(c.dates.Show(widestDate(hasTime)))
+		w := ansi.StringWidth(c.dates.Show(widestDate(c.custom.HasTime)))
 		return w, w
 	case todo.TypeNumber:
 		return minWidth, 12

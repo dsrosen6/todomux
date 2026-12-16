@@ -1,23 +1,23 @@
 ╭─ Work · table ▾ ─────────────────────────────────────────────────── 3 tasks ─╮
 │  Done Title                Due        At               Priority Tags         │
 │  [ ]  ╭─ View settings ──────────────────────────────────────────────╮urgent │
-│  [ ]  │   Show as   Checklist  ● Table  Number                       │       │
+│  [ ]  │   Show as     Checklist  ● Table  Number                     │       │
 │  [ ]  │                                                              │       │
-│       │   Name      Work                                             │       │
+│       │   Name        Work                                           │       │
 │       │                                                              │       │
-│       │   Sources   [x] Work                                         │       │
+│       │   Collection  Work                                           │       │
 │       │                                                              │       │
-│       │   Filter    Match any condition (OR)                         │       │
-│       │ ›           Done is unchecked                                │       │
-│       │             Due is before 2026-12-15                         │       │
-│       │             Priority is none of Low, Med                     │       │
-│       │             + Add condition                                  │       │
+│       │   Filter      Match any condition (OR)                       │       │
+│       │ ›             Done is unchecked                              │       │
+│       │               Due is before 2026-12-15                       │       │
+│       │               Priority is none of Low, Med                   │       │
+│       │               + Add condition                                │       │
 │       │                                                              │       │
-│       │   Sort      + Add sort…                                      │       │
+│       │   Sort        + Add sort…                                    │       │
 │       │                                                              │       │
-│       │   Columns   [x] Done                                         │       │
-│       │             [x] Title                                        │       │
-│       │             [x] Due                                          │       │
+│       │   Columns     [x] Done                                       │       │
+│       │               [x] Title                                      │       │
+│       │               [x] Due                                        │       │
 │       ╰──────────────────────────────────────────────────────────────╯       │
 │                                                                              │
 ╰──────────────────────────────────────────────────────────────────────────────╯

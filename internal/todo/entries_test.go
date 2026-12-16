@@ -8,8 +8,8 @@ import (
 )
 
 func TestViewArrange(t *testing.T) {
-	a := todo.ViewColumn{Name: "A", Members: []todo.Column{{ID: 1}}}
-	b := todo.ViewColumn{Name: "B", Members: []todo.Column{{ID: 2, CollectionID: 1}, {ID: 3, CollectionID: 2}}, Hidden: true}
+	a := todo.ViewColumn{Column: todo.Column{ID: 1, Name: "A"}}
+	b := todo.ViewColumn{Column: todo.Column{ID: 2, Name: "B"}, Hidden: true}
 	v := todo.View{Columns: []todo.ColumnEntry{
 		{Column: todo.DoneColumnID, Hidden: true},
 		{Column: 1, Width: 7},
@@ -18,7 +18,6 @@ func TestViewArrange(t *testing.T) {
 	got := v.Arrange([]todo.ViewColumn{b, a})
 	want := []todo.ColumnEntry{
 		{Column: 2, Hidden: true},
-		{Column: 3, Hidden: true},
 		{Column: 1, Width: 7},
 		{Column: todo.DoneColumnID, Hidden: true},
 		{Column: 99},
@@ -45,28 +44,39 @@ func TestViewHidden(t *testing.T) {
 	}
 }
 
-func TestViewResultLayout(t *testing.T) {
-	a := todo.ViewColumn{Name: "A", Members: []todo.Column{{ID: 1, CollectionID: 1}}}
-	b := todo.ViewColumn{Name: "B", Members: []todo.Column{{ID: 2, CollectionID: 2}}}
-	r := todo.ViewResult{Columns: []todo.ViewColumn{a, b}}
-	if got := r.Layout(); !reflect.DeepEqual(got, r.Columns) {
-		t.Errorf("single-source Layout = %+v, want Columns", got)
+func TestViewDropRefs(t *testing.T) {
+	v := todo.View{
+		Collection: 1,
+		Filter: todo.Filter{Conditions: []todo.Condition{
+			{Column: todo.TitleColumnID, Op: todo.OpContains, Text: "a"},
+			{Column: 7, Op: todo.OpEmpty},
+			{Group: &todo.Filter{Conditions: []todo.Condition{
+				{Column: 7, Op: todo.OpEmpty},
+				{Column: 3, Op: todo.OpEmpty},
+			}}},
+		}},
+		Sorts:   []todo.Sort{{Column: 7}, {Column: todo.DoneColumnID}, {Column: 3}},
+		Columns: []todo.ColumnEntry{{Column: todo.DoneColumnID, Hidden: true}, {Column: 7}, {Column: 3}},
+		Number:  todo.NumberSettings{Aggregate: todo.AggSum, Column: 7},
 	}
-
-	r.Collection = &todo.CollectionPlace{At: 1, Hidden: true}
-	got := r.Layout()
-	if len(got) != 3 || !got[1].IsCollection() || !got[1].Hidden || got[1].Name != todo.CollectionColumn {
-		t.Fatalf("Layout = %+v, want the hidden Collection column second", got)
+	got, n := v.DropRefs(todo.Strays([]todo.Column{{ID: 3, CollectionID: 1}}))
+	want := todo.View{
+		Collection: 1,
+		Filter: todo.Filter{Conditions: []todo.Condition{
+			{Column: todo.TitleColumnID, Op: todo.OpContains, Text: "a"},
+			{Group: &todo.Filter{Conditions: []todo.Condition{{Column: 3, Op: todo.OpEmpty}}}},
+		}},
+		Sorts:   []todo.Sort{{Column: todo.DoneColumnID}, {Column: 3}},
+		Columns: []todo.ColumnEntry{{Column: todo.DoneColumnID, Hidden: true}, {Column: 3}},
+		Number:  todo.NumberSettings{Aggregate: todo.AggSum},
 	}
-	if got[0].IsCollection() || got[2].IsCollection() {
-		t.Errorf("Layout = %+v: only the second column is Collection", got)
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("DropRefs =\n %+v\nwant\n %+v", got, want)
 	}
-
-	// Arrange takes the layout back, the Collection column's place
-	// included.
-	v := todo.View{}.Arrange([]todo.ViewColumn{got[2], got[1], got[0]})
-	want := []todo.ColumnEntry{{Column: 2}, {Column: todo.CollectionColumnID, Hidden: true}, {Column: 1}}
-	if !reflect.DeepEqual(v.Columns, want) {
-		t.Errorf("Arrange entries = %+v, want %+v", v.Columns, want)
+	if n != 5 {
+		t.Errorf("DropRefs dropped %d references, want 5", n)
+	}
+	if _, n := got.DropRefs(todo.Strays([]todo.Column{{ID: 3}})); n != 0 {
+		t.Errorf("DropRefs on a clean view dropped %d, want 0", n)
 	}
 }

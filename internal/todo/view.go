@@ -32,9 +32,10 @@ type View struct {
 	ID   ViewID
 	Name string
 	Type ViewType
-	// Sources are the collections the view draws tasks from, in the order
-	// the user chose them. A view always has at least one.
-	Sources []CollectionID
+	// Collection is the collection whose tasks the view shows. Its
+	// filter, sorts, column entries and Number column refer only to
+	// that collection's columns (and to Title and Done).
+	Collection CollectionID
 	// Sorts order the view's tasks, first key first. With none, tasks
 	// keep creation order.
 	Sorts []Sort
@@ -45,7 +46,7 @@ type View struct {
 	// Number holds a Number view's settings. Other view types keep them,
 	// so switching the type back and forth loses nothing.
 	Number NumberSettings
-	// Filter decides which of the sources' tasks the view shows.
+	// Filter decides which of the collection's tasks the view shows.
 	Filter Filter
 }
 
@@ -98,10 +99,9 @@ func (a Aggregate) NeedsColumn() bool {
 // view's tasks with no title, prefix or suffix.
 type NumberSettings struct {
 	Aggregate Aggregate
-	// Column is the Number column that Sum, Avg, Min and Max reduce: the
-	// aligned view column that this column is a member of, so values of
-	// every source with a member count. 0, or a column that is not a
-	// Number member of the view's columns, gives no values.
+	// Column is the Number column that Sum, Avg, Min and Max reduce. 0,
+	// or a column that is not a Number column of the view's collection,
+	// gives no values.
 	Column ColumnID
 	// Title is shown above the number, if set.
 	Title string
@@ -121,24 +121,19 @@ type QueryOptions struct {
 // the client.
 type ViewResult struct {
 	View View
-	// Columns are the view's custom columns, each aligned across the
-	// view's sources, in the order its column entries give. Hidden
-	// columns are listed too, flagged: they still work in filters and
-	// sorts. Title and Done are not listed: every view has them, and
-	// whether Done is hidden is [View.Hidden] of [DoneColumnID].
+	// Collection is the view's collection.
+	Collection Collection
+	// Columns are the collection's custom columns, in the order the
+	// view's column entries give. Hidden columns are listed too, flagged:
+	// they still work in filters and sorts. Title and Done are not
+	// listed: every view has them, and whether Done is hidden is
+	// [View.Hidden] of [DoneColumnID].
 	Columns []ViewColumn
 	// Tasks are the view's tasks after filtering and sorting. With no
 	// sorts they are in creation order.
 	Tasks []Task
-	// Sources are the view's source collections, in the view's order, so
-	// a client can name a task's collection.
-	Sources []Collection
-	// Collection places the virtual Collection column of a view with
-	// more than one source; it is nil for a single-source view, which
-	// never shows it. See [ViewResult.Layout].
-	Collection *CollectionPlace
-	// Hidden is how many of the sources' tasks the filter hid, so that a
-	// client can tell an empty view from an over-strict filter.
+	// Hidden is how many of the collection's tasks the filter hid, so
+	// that a client can tell an empty view from an over-strict filter.
 	Hidden int
 	// Number is a Number view's aggregate over Tasks. It is nil for other
 	// view types, and when there is no value: the average, minimum or
@@ -146,85 +141,18 @@ type ViewResult struct {
 	Number *float64
 }
 
-// CollectionPlace is where a multi-source view's virtual Collection column
-// goes: before Columns[At] (At is len(Columns) for last), hidden or not.
-// It takes its place from its column entry ([CollectionColumnID]) as a
-// custom column does, and comes first, right after Title, when it has
-// none.
-type CollectionPlace struct {
-	At     int
-	Hidden bool
-}
-
-// CollectionColumn is the name of the virtual Collection column.
-const CollectionColumn = "Collection"
-
-// Layout returns r's columns as a Table lays them out: Columns with, in a
-// multi-source view, the virtual Collection column in its place. That
-// column has one member, a Column with [CollectionColumnID] (see
-// [ViewColumn.IsCollection]), so [View.Arrange] takes the list back,
-// keeping its place.
-func (r ViewResult) Layout() []ViewColumn {
-	if r.Collection == nil {
-		return r.Columns
-	}
-	c := ViewColumn{
-		Name:    CollectionColumn,
-		Type:    TypeText,
-		Members: []Column{{ID: CollectionColumnID, Name: CollectionColumn, Type: TypeText}},
-		Hidden:  r.Collection.Hidden,
-	}
-	at := max(0, min(r.Collection.At, len(r.Columns)))
-	return slices.Insert(slices.Clone(r.Columns), at, c)
-}
-
-// Source returns the source collection with the given ID.
-func (r ViewResult) Source(id CollectionID) (Collection, bool) {
-	i := slices.IndexFunc(r.Sources, func(c Collection) bool { return c.ID == id })
-	if i < 0 {
-		return Collection{}, false
-	}
-	return r.Sources[i], true
-}
-
-// A ViewColumn is one custom column of a view's result: the columns of the
-// view's sources that share a name (ignoring case) and a type, lined up as
-// one. In a single-source view each has exactly one member.
+// A ViewColumn is one custom column of a view's result, as the view
+// places it.
 type ViewColumn struct {
-	// Name is the first member's name.
-	Name string
-	Type ColumnType
-	// Members are the aligned columns, at most one per source collection,
-	// in source order. A source with no member shows the column blank.
-	Members []Column
+	Column
 	// Hidden is set when the view's column entries hide the column: a
 	// Table doesn't show it.
 	Hidden bool
 }
 
-// IsCollection reports whether c is the virtual Collection column of
-// [ViewResult.Layout].
-func (c ViewColumn) IsCollection() bool {
-	return len(c.Members) == 1 && c.Members[0].ID == CollectionColumnID
-}
-
-// Member returns the column's member in the given collection.
-func (c ViewColumn) Member(id CollectionID) (Column, bool) {
-	for _, m := range c.Members {
-		if m.CollectionID == id {
-			return m, true
-		}
-	}
-	return Column{}, false
-}
-
 // Value returns t's value in the column. ok is false when the value is
-// empty or t's collection has no member of the column.
+// empty.
 func (c ViewColumn) Value(t Task) (v Value, ok bool) {
-	m, ok := c.Member(t.CollectionID)
-	if !ok {
-		return nil, false
-	}
-	v, ok = t.Values[m.ID]
+	v, ok = t.Values[c.ID]
 	return v, ok
 }

@@ -8,19 +8,16 @@ import (
 	"github.com/dsrosen6/todomux/internal/todo"
 )
 
-// filterFixture is two collections. Home has a column of every type; Work
-// has only Notes and Pri, aligned with Home's (Pri with differently cased
-// labels), so Work tasks lack Est, Flag, Due and Tags.
+// filterFixture is one collection, Home, with a column of every type.
 type filterFixture struct {
 	columns []todo.Column
 	tasks   []todo.Task
 }
 
 const (
-	home, work = todo.CollectionID(1), todo.CollectionID(2)
+	home = todo.CollectionID(1)
 
 	homeNotes, homeEst, homeFlag, homeDue, homePri, homeTags = todo.ColumnID(10), todo.ColumnID(11), todo.ColumnID(12), todo.ColumnID(13), todo.ColumnID(14), todo.ColumnID(15)
-	workNotes, workPri                                       = todo.ColumnID(20), todo.ColumnID(24)
 )
 
 func newFilterFixture() filterFixture {
@@ -42,8 +39,6 @@ func newFilterFixture() filterFixture {
 			col(homeDue, home, "Due", todo.TypeDate),
 			col(homePri, home, "Pri", todo.TypeSelect, "High", "Low"),
 			col(homeTags, home, "Tags", todo.TypeMultiSelect, "a", "b", "c"),
-			col(workNotes, work, "notes", todo.TypeText),
-			col(workPri, work, "Pri", todo.TypeSelect, "LOW", "Urgent"),
 		},
 		tasks: []todo.Task{
 			task(1, home, "Buy Milk", false, map[todo.ColumnID]todo.Value{
@@ -55,8 +50,8 @@ func newFilterFixture() filterFixture {
 				homeNotes: todo.Text("milk run "), homeEst: todo.Number(5), homeDue: todo.NewDate(2026, 12, 14),
 				homePri: todo.Select(2), homeTags: todo.MultiSelect{3},
 			}),
-			task(4, work, "Report", false, map[todo.ColumnID]todo.Value{workNotes: todo.Text("MILK"), workPri: todo.Select(1)}),
-			task(5, work, "Plan", true, nil),
+			task(4, home, "Report", false, map[todo.ColumnID]todo.Value{homeNotes: todo.Text("MILK"), homePri: todo.Select(2)}),
+			task(5, home, "Plan", true, nil),
 		},
 	}
 }
@@ -78,13 +73,13 @@ func TestFilterOperators(t *testing.T) {
 	op := func(id todo.ColumnID, op todo.Operator) todo.Condition { return todo.Condition{Column: id, Op: op} }
 
 	// Tasks by ID: 1 Buy Milk, 2 call mom (done, no values), 3 "" (no
-	// title), 4 Report (Work), 5 Plan (Work, done, no values).
+	// title), 4 Report (Notes and Pri only), 5 Plan (done, no values).
 	tests := []struct {
 		name string
 		cond todo.Condition
 		want []todo.TaskID
 	}{
-		// Title, a built-in Text column every source has.
+		// Title, a built-in Text column.
 		{"TitleIs", text(todo.TitleColumnID, todo.OpIs, "buy milk"), []todo.TaskID{1}},
 		{"TitleIsNoTrim", text(todo.TitleColumnID, todo.OpIs, "buy milk "), nil},
 		{"TitleIsNot", text(todo.TitleColumnID, todo.OpIsNot, "BUY MILK"), []todo.TaskID{2, 3, 4, 5}},
@@ -93,9 +88,8 @@ func TestFilterOperators(t *testing.T) {
 		{"TitleEmpty", op(todo.TitleColumnID, todo.OpEmpty), []todo.TaskID{3}},
 		{"TitleNotEmpty", op(todo.TitleColumnID, todo.OpNotEmpty), []todo.TaskID{1, 2, 4, 5}},
 
-		// Text, aligned across both sources (Notes and notes).
+		// Text.
 		{"TextIs", text(homeNotes, todo.OpIs, "milk"), []todo.TaskID{4}},
-		{"TextIsByOtherMember", text(workNotes, todo.OpIs, "milk"), []todo.TaskID{4}},
 		{"TextIsFoldsCase", text(homeNotes, todo.OpIs, "STRASSE"), nil}, // simple folding: ß is not ss
 		{"TextIsUnicode", text(homeNotes, todo.OpIs, "STRAẞE"), []todo.TaskID{1}},
 		{"TextIsNot", text(homeNotes, todo.OpIsNot, "milk"), []todo.TaskID{1, 2, 3, 5}},
@@ -106,20 +100,20 @@ func TestFilterOperators(t *testing.T) {
 		{"TextEmpty", op(homeNotes, todo.OpEmpty), []todo.TaskID{2, 5}},
 		{"TextNotEmpty", op(homeNotes, todo.OpNotEmpty), []todo.TaskID{1, 3, 4}},
 
-		// Number: only Home has Est, so Work tasks match nothing.
+		// Number.
 		{"NumberEq", num(todo.OpEq, 3), []todo.TaskID{1}},
-		{"NumberNe", num(todo.OpNe, 3), []todo.TaskID{2, 3}},
+		{"NumberNe", num(todo.OpNe, 3), []todo.TaskID{2, 3, 4, 5}},
 		{"NumberLt", num(todo.OpLt, 5), []todo.TaskID{1}},
 		{"NumberLe", num(todo.OpLe, 5), []todo.TaskID{1, 3}},
 		{"NumberGt", num(todo.OpGt, 3), []todo.TaskID{3}},
 		{"NumberGe", num(todo.OpGe, 3), []todo.TaskID{1, 3}},
 		{"NumberGeFraction", num(todo.OpGe, 3.5), []todo.TaskID{3}},
-		{"NumberEmpty", op(homeEst, todo.OpEmpty), []todo.TaskID{2}},
+		{"NumberEmpty", op(homeEst, todo.OpEmpty), []todo.TaskID{2, 4, 5}},
 		{"NumberNotEmpty", op(homeEst, todo.OpNotEmpty), []todo.TaskID{1, 3}},
 
-		// Checkbox, and Done, which every source has.
+		// Checkbox, and Done.
 		{"CheckboxChecked", op(homeFlag, todo.OpChecked), []todo.TaskID{1}},
-		{"CheckboxUnchecked", op(homeFlag, todo.OpUnchecked), []todo.TaskID{2, 3}},
+		{"CheckboxUnchecked", op(homeFlag, todo.OpUnchecked), []todo.TaskID{2, 3, 4, 5}},
 		{"DoneChecked", op(todo.DoneColumnID, todo.OpChecked), []todo.TaskID{2, 5}},
 		{"DoneUnchecked", op(todo.DoneColumnID, todo.OpUnchecked), []todo.TaskID{1, 3, 4}},
 
@@ -133,23 +127,23 @@ func TestFilterOperators(t *testing.T) {
 		{"DateOnOrBefore", date(todo.OpOnOrBefore, 15), []todo.TaskID{1, 3}},
 		{"DateOnOrBeforeEarlier", date(todo.OpOnOrBefore, 14), []todo.TaskID{3}},
 		{"DateOnOrAfter", date(todo.OpOnOrAfter, 15), []todo.TaskID{1}},
-		{"DateEmpty", op(homeDue, todo.OpEmpty), []todo.TaskID{2}},
+		{"DateEmpty", op(homeDue, todo.OpEmpty), []todo.TaskID{2, 4, 5}},
 		{"DateNotEmpty", op(homeDue, todo.OpNotEmpty), []todo.TaskID{1, 3}},
 
-		// Select, by label across sources: Home's "Low" and Work's "LOW".
+		// Select, by label ignoring case.
 		{"SelectAnyOf", labels(homePri, todo.OpAnyOf, "low"), []todo.TaskID{3, 4}},
-		{"SelectAnyOfTwo", labels(workPri, todo.OpAnyOf, "High", "Low"), []todo.TaskID{1, 3, 4}},
+		{"SelectAnyOfTwo", labels(homePri, todo.OpAnyOf, "High", "Low"), []todo.TaskID{1, 3, 4}},
 		{"SelectAnyOfUnknown", labels(homePri, todo.OpAnyOf, "Urgent"), nil},
 		{"SelectNoneOf", labels(homePri, todo.OpNoneOf, "Low"), []todo.TaskID{1, 2, 5}},
 		{"SelectEmpty", op(homePri, todo.OpEmpty), []todo.TaskID{2, 5}},
 		{"SelectNotEmpty", op(homePri, todo.OpNotEmpty), []todo.TaskID{1, 3, 4}},
 
-		// Multi-select: only Home has Tags.
+		// Multi-select.
 		{"MultiAnyOf", labels(homeTags, todo.OpAnyOf, "B", "c"), []todo.TaskID{1, 3}},
 		{"MultiAllOf", labels(homeTags, todo.OpAllOf, "a", "B"), []todo.TaskID{1}},
 		{"MultiAllOfMore", labels(homeTags, todo.OpAllOf, "a", "c"), nil},
-		{"MultiNoneOf", labels(homeTags, todo.OpNoneOf, "a"), []todo.TaskID{2, 3}},
-		{"MultiEmpty", op(homeTags, todo.OpEmpty), []todo.TaskID{2}},
+		{"MultiNoneOf", labels(homeTags, todo.OpNoneOf, "a"), []todo.TaskID{2, 3, 4, 5}},
+		{"MultiEmpty", op(homeTags, todo.OpEmpty), []todo.TaskID{2, 4, 5}},
 		{"MultiNotEmpty", op(homeTags, todo.OpNotEmpty), []todo.TaskID{1, 3}},
 
 		// A column the view doesn't have matches nothing.
@@ -157,11 +151,10 @@ func TestFilterOperators(t *testing.T) {
 		{"UnknownColumnNegative", text(99, todo.OpIsNot, "x"), nil},
 	}
 	fx := newFilterFixture()
-	sources := []todo.CollectionID{home, work}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			v := todo.View{Sources: sources, Filter: todo.Filter{Conditions: []todo.Condition{tt.cond}}}
-			if err := v.Filter.Check(align(sources, fx.columns)); err != nil {
+			v := todo.View{Collection: home, Filter: todo.Filter{Conditions: []todo.Condition{tt.cond}}}
+			if err := v.Filter.Check(arrange(fx.columns, nil)); err != nil {
 				t.Fatalf("Check: %v", err)
 			}
 			r := computeView(v, fx.columns, fx.tasks, time.Time{}, time.Monday)
@@ -202,7 +195,7 @@ func TestFilterJoins(t *testing.T) {
 	fx := newFilterFixture()
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			v := todo.View{Sources: []todo.CollectionID{home, work}, Filter: tt.filter}
+			v := todo.View{Collection: home, Filter: tt.filter}
 			r := computeView(v, fx.columns, fx.tasks, time.Time{}, time.Monday)
 			if got := ids(r.Tasks); !slices.Equal(got, tt.want) {
 				t.Errorf("tasks = %v, want %v", got, tt.want)
@@ -211,27 +204,9 @@ func TestFilterJoins(t *testing.T) {
 	}
 }
 
-// TestFilterMemberOutsideSources checks that a reference to a member
-// outside the view's sources matches nothing.
-func TestFilterMemberOutsideSources(t *testing.T) {
-	fx := newFilterFixture()
-	// Only Work is a source: homeNotes resolves to nothing.
-	v := todo.View{Sources: []todo.CollectionID{work}, Filter: todo.Filter{Conditions: []todo.Condition{{Column: homeNotes, Op: todo.OpEmpty}}}}
-	r := computeView(v, fx.columns, fx.tasks[3:], time.Time{}, time.Monday)
-	if len(r.Tasks) != 0 || r.Hidden != 2 {
-		t.Errorf("tasks = %v, hidden %d; want none, 2 hidden", ids(r.Tasks), r.Hidden)
-	}
-	// Through Work's own member it resolves.
-	v.Filter.Conditions[0].Column = workNotes
-	r = computeView(v, fx.columns, fx.tasks[3:], time.Time{}, time.Monday)
-	if got := ids(r.Tasks); !slices.Equal(got, []todo.TaskID{5}) {
-		t.Errorf("tasks = %v, want [5]", got)
-	}
-}
-
 func TestFilterCheck(t *testing.T) {
 	fx := newFilterFixture()
-	columns := align([]todo.CollectionID{home, work}, fx.columns)
+	columns := arrange(fx.columns, nil)
 	day := todo.DateOperand{Day: todo.NewDate(2026, 12, 15)}
 	tests := []struct {
 		name string

@@ -94,9 +94,9 @@ func TestRelativeDates(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			v := todo.View{Type: todo.ViewChecklist, Sources: []todo.CollectionID{home},
+			v := todo.View{Type: todo.ViewChecklist, Collection: home,
 				Filter: todo.Filter{Conditions: []todo.Condition{{Column: due, Op: tt.op, Date: tt.date}}}}
-			if err := v.Filter.Check(align(v.Sources, columns)); err != nil {
+			if err := v.Filter.Check(arrange(columns, nil)); err != nil {
 				t.Fatalf("Check: %v", err)
 			}
 			r := computeView(v, columns, tasks, tt.now, tt.weekStart)

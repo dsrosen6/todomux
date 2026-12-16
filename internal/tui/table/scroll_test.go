@@ -71,10 +71,10 @@ func TestNaturalWidths(t *testing.T) {
 		for _, v := range values {
 			tasks = append(tasks, todo.Task{Values: map[todo.ColumnID]todo.Value{1: todo.Text(v)}})
 		}
-		return column{kind: customColumn, custom: todo.ViewColumn{Name: name, Type: todo.TypeText, Members: []todo.Column{m}}}, tasks
+		return column{kind: customColumn, custom: todo.ViewColumn{Column: m}}, tasks
 	}
-	custom := func(typ todo.ColumnType, name string, members ...todo.Column) column {
-		return column{kind: customColumn, custom: todo.ViewColumn{Name: name, Type: typ, Members: members}}
+	custom := func(typ todo.ColumnType, name string) column {
+		return column{kind: customColumn, custom: todo.ViewColumn{Column: todo.Column{Name: name, Type: typ}}}
 	}
 
 	short, shortTasks := text("Notes", "a", "bb")
@@ -94,8 +94,8 @@ func TestNaturalWidths(t *testing.T) {
 		{"Number", custom(todo.TypeNumber, "Estimate in hours"), nil, 12},
 		{"Select", custom(todo.TypeSelect, "A rather long select name"), nil, 16},
 		{"MultiSelect", custom(todo.TypeMultiSelect, "A rather long multi-select column"), nil, 30},
-		{"Date", custom(todo.TypeDate, "Due", todo.Column{}), nil, 10},
-		{"DateTime", custom(todo.TypeDate, "Due", todo.Column{HasTime: true}), nil, 16},
+		{"Date", custom(todo.TypeDate, "Due"), nil, 10},
+		{"DateTime", column{kind: customColumn, custom: todo.ViewColumn{Column: todo.Column{Name: "Due", Type: todo.TypeDate, HasTime: true}}}, nil, 16},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

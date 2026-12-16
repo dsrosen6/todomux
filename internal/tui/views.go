@@ -28,8 +28,7 @@ func (m *Model) openViewSettings() tea.Cmd {
 }
 
 // openCollectionSettings opens the settings page of the focused widget's
-// source collection, which asks which first when the view has several.
-// An empty widget has none.
+// collection. An empty widget has none.
 func (m *Model) openCollectionSettings() tea.Cmd {
 	id, w := m.focused()
 	if w == nil {

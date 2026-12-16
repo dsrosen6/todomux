@@ -21,7 +21,7 @@ func testDates(t *testing.T, newService func(t *testing.T) todo.Service) {
 		c = mustCreateCollection(t, svc, "Work")
 		due = mustAddColumn(t, svc, c.ID, "Due", todo.TypeDate)
 		meeting = mustAddColumnWith(t, svc, todo.Column{CollectionID: c.ID, Name: "Meeting", Type: todo.TypeDate, HasTime: true})
-		v = mustSaveView(t, svc, todo.View{Name: "Work", Type: todo.ViewTable, Sources: []todo.CollectionID{c.ID}})
+		v = mustSaveView(t, svc, todo.View{Name: "Work", Type: todo.ViewTable, Collection: c.ID})
 		return svc, c, v, due, meeting
 	}
 
@@ -172,7 +172,7 @@ func testOptions(t *testing.T, newService func(t *testing.T) todo.Service) {
 		c = mustCreateCollection(t, svc, "Work")
 		prio = mustAddColumnWith(t, svc, todo.Column{CollectionID: c.ID, Name: "Priority", Type: todo.TypeSelect, Options: labels("Low", "Med", "High")})
 		tags = mustAddColumnWith(t, svc, todo.Column{CollectionID: c.ID, Name: "Tags", Type: todo.TypeMultiSelect, Options: labels("home", "work", "urgent")})
-		v = mustSaveView(t, svc, todo.View{Name: "Work", Type: todo.ViewTable, Sources: []todo.CollectionID{c.ID}})
+		v = mustSaveView(t, svc, todo.View{Name: "Work", Type: todo.ViewTable, Collection: c.ID})
 		return svc, c, v, prio, tags
 	}
 
@@ -225,8 +225,8 @@ func testOptions(t *testing.T, newService func(t *testing.T) todo.Service) {
 		if !reflect.DeepEqual(got.Options, want) {
 			t.Errorf("UpdateColumn options = %+v, want %+v", got.Options, want)
 		}
-		if cols := mustQuery(t, svc, v.ID).Columns; !reflect.DeepEqual(cols[0].Members[0].Options, want) {
-			t.Errorf("QueryView options = %+v, want %+v", cols[0].Members[0].Options, want)
+		if cols := mustQuery(t, svc, v.ID).Columns; !reflect.DeepEqual(cols[0].Column.Options, want) {
+			t.Errorf("QueryView options = %+v, want %+v", cols[0].Column.Options, want)
 		}
 		// A change of case only is a rename.
 		got.Options[0].Label = "HIGH"
@@ -256,8 +256,8 @@ func testOptions(t *testing.T, newService func(t *testing.T) todo.Service) {
 				if _, err := svc.UpdateColumn(t.Context(), changed); !errors.Is(err, todo.ErrInvalid) {
 					t.Errorf("UpdateColumn(%+v) error = %v, want ErrInvalid", changed.Options, err)
 				}
-				if cols := mustQuery(t, svc, v.ID).Columns; !reflect.DeepEqual(cols[0].Members[0], prio) {
-					t.Errorf("after a rejected UpdateColumn, column = %+v, want %+v", cols[0].Members[0], prio)
+				if cols := mustQuery(t, svc, v.ID).Columns; !reflect.DeepEqual(cols[0].Column, prio) {
+					t.Errorf("after a rejected UpdateColumn, column = %+v, want %+v", cols[0].Column, prio)
 				}
 			})
 		}
@@ -368,7 +368,7 @@ func testOptions(t *testing.T, newService func(t *testing.T) todo.Service) {
 		if _, err := svc.UpdateColumn(t.Context(), prio); err != nil {
 			t.Fatalf("UpdateColumn: %v", err)
 		}
-		v := mustSaveView(t, svc, todo.View{Name: "Home", Type: todo.ViewTable, Sources: []todo.CollectionID{home.ID}})
+		v := mustSaveView(t, svc, todo.View{Name: "Home", Type: todo.ViewTable, Collection: home.ID})
 		if got := mustQueryTasks(t, svc, v.ID); !reflect.DeepEqual(got, []todo.Task{task}) {
 			t.Errorf("Home tasks = %+v, want %+v", got, []todo.Task{task})
 		}

@@ -47,7 +47,6 @@ func (s *Service) DeleteCollection(ctx context.Context, id todo.CollectionID) er
 	defer s.mu.Unlock()
 
 	var (
-		updated  []todo.ViewID
 		deleted  []todo.ViewID
 		canvases []todo.CanvasID
 	)
@@ -60,40 +59,20 @@ func (s *Service) DeleteCollection(ctx context.Context, id todo.CollectionID) er
 			return fmt.Errorf("collection %d: %w", id, todo.ErrNotFound)
 		}
 
-		// References to the collection's columns first, while the views
-		// still draw on it: they move to members in other sources, or go.
-		columns, err := tx.ListColumns(ctx, []todo.CollectionID{id})
-		if err != nil {
-			return err
-		}
-		for _, c := range columns {
-			vs, err := unrefColumn(ctx, tx, c)
-			if err != nil {
-				return err
-			}
-			updated = append(updated, vs...)
-		}
-
+		// Only the collection's own views refer to its columns, and they
+		// go with it.
 		views, err := tx.ListViews(ctx)
 		if err != nil {
 			return err
 		}
 		for _, v := range views {
-			if !slices.Contains(v.Sources, id) {
+			if v.Collection != id {
 				continue
 			}
-			if len(v.Sources) == 1 {
-				if err := tx.DeleteView(ctx, v.ID); err != nil {
-					return err
-				}
-				deleted = append(deleted, v.ID)
-				continue
-			}
-			v.Sources = slices.DeleteFunc(v.Sources, func(src todo.CollectionID) bool { return src == id })
-			if err := tx.UpdateView(ctx, v); err != nil {
+			if err := tx.DeleteView(ctx, v.ID); err != nil {
 				return err
 			}
-			updated = append(updated, v.ID)
+			deleted = append(deleted, v.ID)
 		}
 
 		if len(deleted) > 0 {
@@ -127,11 +106,6 @@ func (s *Service) DeleteCollection(ctx context.Context, id todo.CollectionID) er
 	// anything prompts it to query them.
 	for _, v := range deleted {
 		s.events.publish(todo.Event{Kind: todo.ViewDeleted, ViewID: v})
-	}
-	for _, v := range uniq(updated) {
-		if !slices.Contains(deleted, v) {
-			s.events.publish(todo.Event{Kind: todo.ViewUpdated, ViewID: v})
-		}
 	}
 	s.events.publish(todo.Event{Kind: todo.CollectionDeleted, CollectionID: id})
 	for _, c := range canvases {

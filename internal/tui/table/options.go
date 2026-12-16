@@ -1,11 +1,8 @@
 package table
 
 import (
-	"cmp"
-	"context"
 	"fmt"
 	"slices"
-	"strings"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -24,9 +21,7 @@ type optionsSavedMsg struct {
 }
 
 // optionAction handles add, delete and move in the menu's option list.
-// Every change is saved at once. The list is one member's (the cursor
-// task's), and each change spreads to the aligned column's other members
-// by label: see [spreadOptions].
+// Every change is saved at once.
 func (m *Model) optionAction(a keymap.Action) tea.Cmd {
 	mu := m.menu
 	if mu.busy {
@@ -68,95 +63,12 @@ func (m *Model) saveOptions(opts []todo.Option, cursor int) tea.Cmd {
 }
 
 func (m *Model) saveOptionsCmd(opts []todo.Option, cursor int) tea.Cmd {
-	env, mu := m.env, m.menu
-	save := saveOptions(mu.col.custom.Members, mu.member, opts)
+	env, col := m.env, m.menu.member
+	col.Options = opts
 	return func() tea.Msg {
-		c, err := save(env.Ctx, env.Service)
+		c, err := env.Service.UpdateColumn(env.Ctx, col)
 		return optionsSavedMsg{col: c, cursor: cursor, err: err}
 	}
-}
-
-// saveOptions returns a function that gives member, one of an aligned
-// column's members, the options opts, and spreads the change to the
-// other members ([spreadOptions]), all or nothing. It returns member as
-// saved.
-func saveOptions(members []todo.Column, member todo.Column, opts []todo.Option) func(context.Context, todo.Service) (todo.Column, error) {
-	cols := []todo.Column{member}
-	cols[0].Options = opts
-	for _, mem := range members {
-		if mem.ID == member.ID {
-			continue
-		}
-		spread := spreadOptions(member.Options, opts, mem.Options)
-		if !slices.Equal(spread, mem.Options) {
-			mem.Options = spread
-			cols = append(cols, mem)
-		}
-	}
-	return func(ctx context.Context, svc todo.Service) (todo.Column, error) {
-		saved, err := svc.UpdateColumns(ctx, cols)
-		if err != nil {
-			return todo.Column{}, err
-		}
-		return saved[0], nil
-	}
-}
-
-// spreadOptions returns other's options with the change that turned one
-// member's options from old into new made to them as well. Options of
-// different collections match by label, ignoring case: an option deleted
-// or renamed in new is deleted or renamed in other, and one added (ID 0)
-// is added unless other already has it. Other's options then follow new's
-// order, each option only other has staying after the one it followed.
-func spreadOptions(old, new, other []todo.Option) []todo.Option {
-	fold := strings.ToLower
-	renamed := map[string]string{}
-	deleted := map[string]bool{}
-	for _, o := range old {
-		i := slices.IndexFunc(new, func(n todo.Option) bool { return n.ID == o.ID })
-		switch {
-		case i < 0:
-			deleted[fold(o.Label)] = true
-		case new[i].Label != o.Label:
-			renamed[fold(o.Label)] = new[i].Label
-		}
-	}
-
-	var out []todo.Option
-	for _, o := range other {
-		if deleted[fold(o.Label)] {
-			continue
-		}
-		if label, ok := renamed[fold(o.Label)]; ok {
-			o.Label = label
-		}
-		out = append(out, o)
-	}
-	for _, n := range new {
-		if n.ID == 0 && !slices.ContainsFunc(out, func(o todo.Option) bool { return strings.EqualFold(o.Label, n.Label) }) {
-			out = append(out, todo.Option{Label: n.Label})
-		}
-	}
-
-	// Order by position in new; an option new lacks takes the position
-	// of the one before it, and the stable sort keeps it after that one.
-	type placed struct {
-		at int
-		o  todo.Option
-	}
-	ps := make([]placed, len(out))
-	prev := -1
-	for i, o := range out {
-		if j := slices.IndexFunc(new, func(n todo.Option) bool { return strings.EqualFold(n.Label, o.Label) }); j >= 0 {
-			prev = j
-		}
-		ps[i] = placed{prev, o}
-	}
-	slices.SortStableFunc(ps, func(a, b placed) int { return cmp.Compare(a.at, b.at) })
-	for i, p := range ps {
-		out[i] = p.o
-	}
-	return out
 }
 
 // optionsSaved handles the end of an option change: the menu goes back to
@@ -178,27 +90,18 @@ func (m *Model) optionsSaved(msg optionsSavedMsg) tea.Cmd {
 }
 
 // deleteOptionPrompt asks to delete option o of the menu's column, saying
-// how many tasks lose it: in an aligned column, the option with its label
-// goes from every member.
+// how many tasks lose it.
 func (m *Model) deleteOptionPrompt(o todo.Option) string {
-	col := m.menu.col.custom
+	id := m.menu.member.ID
 	n := 0
 	for _, t := range m.tasks {
-		mem, ok := col.Member(t.CollectionID)
-		if !ok {
-			continue
-		}
-		has := func(id todo.OptionID) bool {
-			opt, ok := mem.Option(id)
-			return ok && strings.EqualFold(opt.Label, o.Label)
-		}
-		switch v := t.Values[mem.ID].(type) {
+		switch v := t.Values[id].(type) {
 		case todo.Select:
-			if has(todo.OptionID(v)) {
+			if todo.OptionID(v) == o.ID {
 				n++
 			}
 		case todo.MultiSelect:
-			if slices.ContainsFunc(v, has) {
+			if slices.Contains(v, o.ID) {
 				n++
 			}
 		}
@@ -213,22 +116,17 @@ func (m *Model) deleteOptionPrompt(o todo.Option) string {
 	return fmt.Sprintf("%s %d tasks lose it.", prompt, n)
 }
 
-// toggleTime turns the menu Date column's time of day on or off, for
-// every member. Turning it off cuts the times of existing dates, so it
-// asks first when any task has one.
+// toggleTime turns the menu Date column's time of day on or off. Turning
+// it off cuts the times of existing dates, so it asks first when any task
+// has one.
 func (m *Model) toggleTime() tea.Cmd {
 	mu := m.menu
-	on := !mu.member.HasTime
-	var cols []todo.Column
-	for _, mem := range mu.col.custom.Members {
-		if mem.HasTime != on {
-			mem.HasTime = on
-			cols = append(cols, mem)
-		}
-	}
+	col := mu.member
+	col.HasTime = !col.HasTime
+	on := col.HasTime
 	env := m.env
 	cmd := func() tea.Msg {
-		_, err := env.Service.UpdateColumns(env.Ctx, cols)
+		_, err := env.Service.UpdateColumn(env.Ctx, col)
 		return columnSavedMsg{err: err}
 	}
 	m.menu = nil
@@ -261,12 +159,7 @@ func (m *Model) reloadMenu() {
 	if mu.col.builtin() {
 		return
 	}
-	j := slices.IndexFunc(mu.col.custom.Members, func(c todo.Column) bool { return c.ID == mu.member.ID })
-	if j < 0 {
-		m.menu = nil
-		return
-	}
-	mu.member = mu.col.custom.Members[j]
+	mu.member = mu.col.custom.Column
 	if mu.stage == naming && mu.purpose == optionName && mu.cursor >= len(mu.member.Options) {
 		mu.stage = options
 	}

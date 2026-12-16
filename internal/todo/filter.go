@@ -30,6 +30,35 @@ const (
 // IsZero reports whether f has no conditions, so it hides nothing.
 func (f Filter) IsZero() bool { return len(f.Conditions) == 0 }
 
+// Rewrite applies fn to every condition of f, nested groups included
+// (groups themselves are kept). fn returns the condition to keep, or false
+// to drop it. changed reports whether anything changed.
+func (f Filter) Rewrite(fn func(Condition) (Condition, bool)) (out Filter, changed bool) {
+	out = Filter{Join: f.Join}
+	for _, c := range f.Conditions {
+		if c.Group != nil {
+			g, ch := c.Group.Rewrite(fn)
+			changed = changed || ch
+			c.Group = &g
+			out.Conditions = append(out.Conditions, c)
+			continue
+		}
+		nc, keep := fn(c)
+		if !keep {
+			changed = true
+			continue
+		}
+		changed = changed || !nc.equal(c)
+		out.Conditions = append(out.Conditions, nc)
+	}
+	return out, changed
+}
+
+func (c Condition) equal(o Condition) bool {
+	return c.Column == o.Column && c.Op == o.Op && c.Text == o.Text && c.Number == o.Number &&
+		c.Date == o.Date && slices.Equal(c.Labels, o.Labels) && c.Group == o.Group
+}
+
 // UsesRelativeDate reports whether any condition of f, nested groups
 // included, compares with a relative date, so that what f lets through
 // changes from one day to the next.
@@ -46,10 +75,9 @@ func (f Filter) UsesRelativeDate() bool {
 // set the condition is a nested group instead, and its other fields are
 // unused.
 type Condition struct {
-	// Column is the column tested: [TitleColumnID], [DoneColumnID], or the
-	// ID of one member of an aligned column, which stands for the whole
-	// aligned column (see [FindColumn]). The operators it takes follow
-	// that column's type.
+	// Column is the column tested: [TitleColumnID], [DoneColumnID], or a
+	// custom column of the view's collection (see [FindColumn]). The
+	// operators it takes follow that column's type.
 	Column ColumnID
 	Op     Operator
 
@@ -205,11 +233,11 @@ func (op Operator) Label(t ColumnType) string {
 	return string(op)
 }
 
-// Check reports whether f is well formed against the view's aligned
-// columns: every join is And or Or (or unset), and every condition uses an
-// operator of its column's type, with the operand that operator needs. A
-// condition whose column doesn't resolve is kept (it matches nothing), so
-// only its operator's existence is checked. Errors wrap [ErrInvalid].
+// Check reports whether f is well formed against the view's columns:
+// every join is And or Or (or unset), and every condition uses an operator
+// of its column's type, with the operand that operator needs. A condition
+// whose column doesn't resolve (the service drops those) only has its
+// operator's existence checked. Errors wrap [ErrInvalid].
 func (f Filter) Check(columns []ViewColumn) error {
 	if f.Join != "" && f.Join != And && f.Join != Or {
 		return fmt.Errorf("filter join %q: %w", f.Join, ErrInvalid)

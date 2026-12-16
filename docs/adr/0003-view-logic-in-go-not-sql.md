@@ -1,6 +1,6 @@
 # View filtering, sorting and aggregation run in Go, not SQL
 
-The Store loads every task in a view's source collections with one fixed query. `internal/local` then lines up columns, filters, sorts and computes the Number aggregate in Go. We chose this over building SQL at runtime from a view's filters and sorts for three reasons. sqlc can't compose a variable-length filter or sort list. Its SQLite JSON support silently drops some params. And every Store adapter (SQLite now, Postgres later) would need its own query builder. Single-user scale is a few thousand tasks, so loading whole collections is cheap. This keeps view logic in one place, testable without a database.
+The Store loads every task in a view's collection with one fixed query. `internal/local` then filters, sorts and computes the Number aggregate in Go. We chose this over building SQL at runtime from a view's filters and sorts for three reasons. sqlc can't compose a variable-length filter or sort list. Its SQLite JSON support silently drops some params. And every Store adapter (SQLite now, Postgres later) would need its own query builder. Single-user scale is a few thousand tasks, so loading whole collections is cheap. This keeps view logic in one place, testable without a database.
 
 ## Consequences
 

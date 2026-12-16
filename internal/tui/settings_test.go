@@ -120,7 +120,7 @@ func TestSettingsCycleDateFormatLive(t *testing.T) {
 		if _, err := svc.CreateTask(t.Context(), task); err != nil {
 			t.Fatal(err)
 		}
-		v := mustSaveView(t, svc, todo.View{Name: "Trips", Type: todo.ViewTable, Sources: []todo.CollectionID{c.ID}})
+		v := mustSaveView(t, svc, todo.View{Name: "Trips", Type: todo.ViewTable, Collection: c.ID})
 		mustSaveCanvas(t, svc, todo.Canvas{Name: "Main", Root: todo.WidgetNode{ViewID: v.ID}})
 		f := newFakeSettings()
 		h := start(t, svc, 80, 24, tui.WithSettings(f))

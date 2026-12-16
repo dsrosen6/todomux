@@ -12,19 +12,17 @@ func testColumnEntries(t *testing.T, newService func(t *testing.T) todo.Service)
 	t.Run("SavedAndApplied", func(t *testing.T) {
 		svc := newService(t)
 		home := mustCreateCollection(t, svc, "Home")
-		work := mustCreateCollection(t, svc, "Work")
 		notes := mustAddColumn(t, svc, home.ID, "Notes", todo.TypeText)
 		est := mustAddColumn(t, svc, home.ID, "Est", todo.TypeNumber)
-		workEst := mustAddColumn(t, svc, work.ID, "Est", todo.TypeNumber)
-		owner := mustAddColumn(t, svc, work.ID, "Owner", todo.TypeText)
+		owner := mustAddColumn(t, svc, home.ID, "Owner", todo.TypeText)
 
 		entries := []todo.ColumnEntry{
 			{Column: todo.DoneColumnID, Hidden: true},
-			{Column: workEst.ID, Hidden: true},
+			{Column: est.ID, Hidden: true},
 			{Column: notes.ID},
 			{Column: notes.ID, Hidden: true}, // a repeat: dropped
 		}
-		v, err := svc.SaveView(t.Context(), todo.View{Name: "Both", Type: todo.ViewTable, Sources: []todo.CollectionID{home.ID, work.ID}, Columns: entries})
+		v, err := svc.SaveView(t.Context(), todo.View{Name: "Home", Type: todo.ViewTable, Collection: home.ID, Columns: entries})
 		if err != nil {
 			t.Fatalf("SaveView: %v", err)
 		}
@@ -36,14 +34,13 @@ func testColumnEntries(t *testing.T, newService func(t *testing.T) todo.Service)
 			t.Errorf("GetView = %+v, %v; want %+v", got, err, v)
 		}
 
-		// Listed columns first, in order, an aligned one placed by its
-		// first member listed; unlisted ones after, shown. Hidden columns
-		// are still in the result.
+		// Listed columns first, in order; unlisted ones after, shown.
+		// Hidden columns are still in the result.
 		r := mustQuery(t, svc, v.ID)
 		want := []todo.ViewColumn{
-			{Name: "Est", Type: todo.TypeNumber, Members: []todo.Column{est, workEst}, Hidden: true},
-			{Name: "Notes", Type: todo.TypeText, Members: []todo.Column{notes}},
-			{Name: "Owner", Type: todo.TypeText, Members: []todo.Column{owner}},
+			{Column: est, Hidden: true},
+			{Column: notes},
+			{Column: owner},
 		}
 		if !reflect.DeepEqual(r.Columns, want) {
 			t.Errorf("QueryView columns = %+v, want %+v", r.Columns, want)
@@ -82,7 +79,7 @@ func testColumnEntries(t *testing.T, newService func(t *testing.T) todo.Service)
 			{"Width", todo.ColumnEntry{Column: todo.DoneColumnID, Width: 12}},
 		}
 		for _, tt := range tests {
-			v := todo.View{Name: "X", Type: todo.ViewTable, Sources: []todo.CollectionID{home.ID}, Columns: []todo.ColumnEntry{tt.entry}}
+			v := todo.View{Name: "X", Type: todo.ViewTable, Collection: home.ID, Columns: []todo.ColumnEntry{tt.entry}}
 			if _, err := svc.SaveView(t.Context(), v); !errors.Is(err, todo.ErrInvalid) {
 				t.Errorf("SaveView with entry %s: error = %v, want ErrInvalid", tt.name, err)
 			}

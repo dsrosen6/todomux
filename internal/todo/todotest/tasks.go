@@ -20,7 +20,7 @@ func testUpdateTask(t *testing.T, newService func(t *testing.T) todo.Service) {
 		if err != nil {
 			t.Fatalf("CreateTask: %v", err)
 		}
-		v = mustSaveView(t, svc, todo.View{Name: "Groceries", Type: todo.ViewChecklist, Sources: []todo.CollectionID{c.ID}})
+		v = mustSaveView(t, svc, todo.View{Name: "Groceries", Type: todo.ViewChecklist, Collection: c.ID})
 		return svc, v, milk, eggs
 	}
 
@@ -111,7 +111,7 @@ func testDeleteTask(t *testing.T, newService func(t *testing.T) todo.Service) {
 		c := mustCreateCollection(t, svc, "Groceries")
 		milk := mustCreateTask(t, svc, c.ID, "Milk")
 		eggs := mustCreateTask(t, svc, c.ID, "Eggs")
-		v := mustSaveView(t, svc, todo.View{Name: "Groceries", Type: todo.ViewChecklist, Sources: []todo.CollectionID{c.ID}})
+		v := mustSaveView(t, svc, todo.View{Name: "Groceries", Type: todo.ViewChecklist, Collection: c.ID})
 
 		if err := svc.DeleteTask(t.Context(), milk.ID); err != nil {
 			t.Fatalf("DeleteTask: %v", err)

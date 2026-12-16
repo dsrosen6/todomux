@@ -27,9 +27,9 @@ type Store interface {
 	// CreateColumn adds c after its collection's other columns.
 	CreateColumn(ctx context.Context, c todo.Column) (todo.Column, error)
 	GetColumn(ctx context.Context, id todo.ColumnID) (todo.Column, error)
-	// ListColumns returns the columns of the given collections, ordered
-	// by collection ID and then position.
-	ListColumns(ctx context.Context, collections []todo.CollectionID) ([]todo.Column, error)
+	// ListColumns returns the columns of the given collection, ordered
+	// by position.
+	ListColumns(ctx context.Context, collection todo.CollectionID) ([]todo.Column, error)
 	// UpdateColumn writes c's name, type and type-specific settings over
 	// the column with c.ID.
 	UpdateColumn(ctx context.Context, c todo.Column) error
@@ -43,9 +43,9 @@ type Store interface {
 	// UpdateTask writes t's fields over the task with t.ID.
 	UpdateTask(ctx context.Context, t todo.Task, now time.Time) error
 	DeleteTask(ctx context.Context, id todo.TaskID) error
-	// ListTasks returns every task in the given collections, in creation
+	// ListTasks returns every task in the given collection, in creation
 	// order.
-	ListTasks(ctx context.Context, collections []todo.CollectionID) ([]todo.Task, error)
+	ListTasks(ctx context.Context, collection todo.CollectionID) ([]todo.Task, error)
 
 	CreateView(ctx context.Context, v todo.View) (todo.View, error)
 	UpdateView(ctx context.Context, v todo.View) error

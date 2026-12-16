@@ -86,13 +86,8 @@ func (m *Model) describe() string {
 		return s.Aggregate.String()
 	}
 	for _, c := range m.result.Columns {
-		if c.Type != todo.TypeNumber {
-			continue
-		}
-		for _, mem := range c.Members {
-			if mem.ID == s.Column {
-				return s.Aggregate.String() + " of " + c.Name
-			}
+		if c.Type == todo.TypeNumber && c.ID == s.Column {
+			return s.Aggregate.String() + " of " + c.Name
 		}
 	}
 	return s.Aggregate.String()

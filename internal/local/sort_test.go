@@ -9,20 +9,16 @@ import (
 )
 
 func TestComputeSorts(t *testing.T) {
-	const home, work = todo.CollectionID(1), todo.CollectionID(2)
+	const home = todo.CollectionID(1)
 	var (
-		notes   = todo.Column{ID: 1, CollectionID: home, Name: "Notes", Type: todo.TypeText}
-		est     = todo.Column{ID: 2, CollectionID: home, Name: "Est", Type: todo.TypeNumber}
-		flag    = todo.Column{ID: 3, CollectionID: home, Name: "Flag", Type: todo.TypeCheckbox}
-		due     = todo.Column{ID: 4, CollectionID: home, Name: "Due", Type: todo.TypeDate, HasTime: true}
-		prio    = todo.Column{ID: 5, CollectionID: home, Name: "Prio", Type: todo.TypeSelect, Options: []todo.Option{{ID: 1, Label: "Low"}, {ID: 2, Label: "High"}}}
-		tags    = todo.Column{ID: 6, CollectionID: home, Name: "Tags", Type: todo.TypeMultiSelect, Options: []todo.Option{{ID: 1, Label: "a"}}}
-		workEst = todo.Column{ID: 7, CollectionID: work, Name: "est", Type: todo.TypeNumber}
-		// Work's options are in another order, with other IDs: Med sits
-		// at position 0 like home's Low, and High at position 1.
-		workPrio = todo.Column{ID: 8, CollectionID: work, Name: "prio", Type: todo.TypeSelect, Options: []todo.Option{{ID: 7, Label: "Med"}, {ID: 9, Label: "high"}}}
+		notes = todo.Column{ID: 1, CollectionID: home, Name: "Notes", Type: todo.TypeText}
+		est   = todo.Column{ID: 2, CollectionID: home, Name: "Est", Type: todo.TypeNumber}
+		flag  = todo.Column{ID: 3, CollectionID: home, Name: "Flag", Type: todo.TypeCheckbox}
+		due   = todo.Column{ID: 4, CollectionID: home, Name: "Due", Type: todo.TypeDate, HasTime: true}
+		prio  = todo.Column{ID: 5, CollectionID: home, Name: "Prio", Type: todo.TypeSelect, Options: []todo.Option{{ID: 1, Label: "Low"}, {ID: 2, Label: "High"}}}
+		tags  = todo.Column{ID: 6, CollectionID: home, Name: "Tags", Type: todo.TypeMultiSelect, Options: []todo.Option{{ID: 1, Label: "a"}}}
 	)
-	columns := []todo.Column{notes, est, flag, due, prio, tags, workEst, workPrio}
+	columns := []todo.Column{notes, est, flag, due, prio, tags}
 
 	type vals = map[todo.ColumnID]todo.Value
 	task := func(id todo.TaskID, coll todo.CollectionID, title string, done bool, values vals) todo.Task {
@@ -91,18 +87,16 @@ func TestComputeSorts(t *testing.T) {
 			[]todo.Task{
 				task(1, home, "", false, vals{flag.ID: todo.Checkbox(true)}),
 				task(2, home, "", false, nil), // unchecked, not empty
-				task(3, work, "", false, nil), // Work has no Flag: last
 			},
-			[]todo.TaskID{2, 1, 3},
+			[]todo.TaskID{2, 1},
 		},
 		{
 			"CheckboxDesc", []todo.Sort{desc(flag.ID)},
 			[]todo.Task{
-				task(1, work, "", false, nil),
 				task(2, home, "", false, nil),
 				task(3, home, "", false, vals{flag.ID: todo.Checkbox(true)}),
 			},
-			[]todo.TaskID{3, 2, 1},
+			[]todo.TaskID{3, 2},
 		},
 		{
 			"DateAsTextDateOnlyBeforeTimed", []todo.Sort{asc(due.ID)},
@@ -134,16 +128,6 @@ func TestComputeSorts(t *testing.T) {
 			[]todo.TaskID{2, 1, 3, 4},
 		},
 		{
-			"SelectAcrossCollectionsPositionThenLabel", []todo.Sort{asc(workPrio.ID)},
-			[]todo.Task{
-				task(1, home, "", false, vals{prio.ID: todo.Select(2)}),     // High, position 1
-				task(2, work, "", false, vals{workPrio.ID: todo.Select(7)}), // Med, position 0
-				task(3, home, "", false, vals{prio.ID: todo.Select(1)}),     // Low, position 0
-				task(4, work, "", false, vals{workPrio.ID: todo.Select(9)}), // high, position 1: ties with High
-			},
-			[]todo.TaskID{3, 2, 1, 4},
-		},
-		{
 			"SelectDesc", []todo.Sort{desc(prio.ID)},
 			[]todo.Task{
 				task(1, home, "", false, nil),
@@ -151,25 +135,6 @@ func TestComputeSorts(t *testing.T) {
 				task(3, home, "", false, vals{prio.ID: todo.Select(2)}),
 			},
 			[]todo.TaskID{3, 2, 1},
-		},
-		{
-			"AlignedNumberAcrossSources", []todo.Sort{asc(est.ID)},
-			[]todo.Task{
-				task(1, work, "", false, vals{workEst.ID: todo.Number(3)}),
-				task(2, home, "", false, vals{est.ID: todo.Number(5)}),
-				task(3, work, "", false, vals{workEst.ID: todo.Number(1)}),
-			},
-			[]todo.TaskID{3, 1, 2},
-		},
-		{
-			"MissingColumnLastBothDirections", []todo.Sort{desc(notes.ID)},
-			[]todo.Task{
-				task(1, work, "", false, nil), // Work has no Notes
-				task(2, home, "", false, vals{notes.ID: todo.Text("a")}),
-				task(3, home, "", false, nil),
-				task(4, home, "", false, vals{notes.ID: todo.Text("b")}),
-			},
-			[]todo.TaskID{4, 2, 1, 3},
 		},
 		{
 			"MultiKeyTies", []todo.Sort{asc(todo.DoneColumnID), desc(est.ID), asc(todo.TitleColumnID)},
@@ -202,7 +167,7 @@ func TestComputeSorts(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			v := todo.View{Type: todo.ViewTable, Sources: []todo.CollectionID{home, work}, Sorts: tt.sorts}
+			v := todo.View{Type: todo.ViewTable, Collection: home, Sorts: tt.sorts}
 			got := computeView(v, columns, slices.Clone(tt.tasks), time.Time{}, time.Monday).Tasks
 			var ids []todo.TaskID
 			for _, task := range got {

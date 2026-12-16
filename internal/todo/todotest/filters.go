@@ -28,7 +28,7 @@ func testFilters(t *testing.T, newService func(t *testing.T) todo.Service) {
 			{Column: due.ID, Op: todo.OpWithin, Date: todo.DateOperand{Relative: todo.RelWeek, Offset: -1}},
 			{Column: due.ID, Op: todo.OpWithin, Date: todo.DateOperand{Relative: todo.RelNextDays, Offset: 7}},
 		}}
-		v := mustSaveView(t, svc, todo.View{Name: "Home", Type: todo.ViewChecklist, Sources: []todo.CollectionID{home.ID}, Filter: f})
+		v := mustSaveView(t, svc, todo.View{Name: "Home", Type: todo.ViewChecklist, Collection: home.ID, Filter: f})
 		if !reflect.DeepEqual(v.Filter, f) {
 			t.Errorf("SaveView filter = %+v, want %+v", v.Filter, f)
 		}
@@ -57,7 +57,7 @@ func testFilters(t *testing.T, newService func(t *testing.T) todo.Service) {
 				{Column: est.ID, Op: todo.OpLt, Number: 2},
 			}}},
 		}}
-		v := mustSaveView(t, svc, todo.View{Name: "Home", Type: todo.ViewChecklist, Sources: []todo.CollectionID{home.ID}, Filter: f})
+		v := mustSaveView(t, svc, todo.View{Name: "Home", Type: todo.ViewChecklist, Collection: home.ID, Filter: f})
 		got, err := svc.GetView(t.Context(), v.ID)
 		if err != nil {
 			t.Fatalf("GetView: %v", err)
@@ -100,7 +100,7 @@ func testFilters(t *testing.T, newService func(t *testing.T) todo.Service) {
 			{"next 2 days", cond(todo.OpWithin, todo.DateOperand{Relative: todo.RelNextDays, Offset: 2}), []string{"Today", "Tomorrow"}},
 			{"past 2 days", cond(todo.OpWithin, todo.DateOperand{Relative: todo.RelPastDays, Offset: 2}), []string{"Yesterday", "Today"}},
 		} {
-			v := mustSaveView(t, svc, todo.View{Name: tt.name, Type: todo.ViewChecklist, Sources: []todo.CollectionID{home.ID}, Filter: tt.filter})
+			v := mustSaveView(t, svc, todo.View{Name: tt.name, Type: todo.ViewChecklist, Collection: home.ID, Filter: tt.filter})
 			got := titles(mustQueryTasks(t, svc, v.ID))
 			if day(0) != today {
 				t.Skip("the date changed during the test")
@@ -116,7 +116,7 @@ func testFilters(t *testing.T, newService func(t *testing.T) todo.Service) {
 		home := mustCreateCollection(t, svc, "Home")
 		mustCreateTask(t, svc, home.ID, "Milk")
 		mustCreateTask(t, svc, home.ID, "Bread")
-		v := mustSaveView(t, svc, todo.View{Name: "Home", Type: todo.ViewChecklist, Sources: []todo.CollectionID{home.ID},
+		v := mustSaveView(t, svc, todo.View{Name: "Home", Type: todo.ViewChecklist, Collection: home.ID,
 			Filter: todo.Filter{Conditions: []todo.Condition{{Column: todo.TitleColumnID, Op: todo.OpIs, Text: "MILK"}}}})
 		r := mustQuery(t, svc, v.ID)
 		if got := titles(r.Tasks); !slices.Equal(got, []string{"Milk"}) || r.Hidden != 1 {
@@ -143,12 +143,12 @@ func testFilters(t *testing.T, newService func(t *testing.T) todo.Service) {
 			"is a range":                {Column: due.ID, Op: todo.OpIs, Date: todo.DateOperand{Relative: todo.RelWeek}},
 			"unknown relative date":     {Column: due.ID, Op: todo.OpIs, Date: todo.DateOperand{Relative: "someday"}},
 		} {
-			v := todo.View{Name: "X", Type: todo.ViewChecklist, Sources: []todo.CollectionID{home.ID}, Filter: todo.Filter{Conditions: []todo.Condition{c}}}
+			v := todo.View{Name: "X", Type: todo.ViewChecklist, Collection: home.ID, Filter: todo.Filter{Conditions: []todo.Condition{c}}}
 			if _, err := svc.SaveView(t.Context(), v); !errors.Is(err, todo.ErrInvalid) {
 				t.Errorf("SaveView with %s: error = %v, want ErrInvalid", name, err)
 			}
 		}
-		bad := todo.View{Name: "X", Type: todo.ViewChecklist, Sources: []todo.CollectionID{home.ID}, Filter: todo.Filter{Join: "xor"}}
+		bad := todo.View{Name: "X", Type: todo.ViewChecklist, Collection: home.ID, Filter: todo.Filter{Join: "xor"}}
 		if _, err := svc.SaveView(t.Context(), bad); !errors.Is(err, todo.ErrInvalid) {
 			t.Errorf("SaveView with join xor: error = %v, want ErrInvalid", err)
 		}
@@ -157,76 +157,52 @@ func testFilters(t *testing.T, newService func(t *testing.T) todo.Service) {
 		}
 	})
 
-	// A condition on a column of a source the view no longer has is kept,
-	// and matches nothing.
-	t.Run("KeepsUnresolved", func(t *testing.T) {
+	// A condition on a column of another collection goes when the view is
+	// saved.
+	t.Run("DropsOtherCollections", func(t *testing.T) {
 		svc := newService(t)
 		home := mustCreateCollection(t, svc, "Home")
 		work := mustCreateCollection(t, svc, "Work")
 		est := mustAddColumn(t, svc, work.ID, "Est", todo.TypeNumber)
 		mustCreateTask(t, svc, home.ID, "Milk")
 		f := todo.Filter{Conditions: []todo.Condition{{Column: est.ID, Op: todo.OpEmpty}}}
-		v := mustSaveView(t, svc, todo.View{Name: "Home", Type: todo.ViewChecklist, Sources: []todo.CollectionID{home.ID}, Filter: f})
-		if !reflect.DeepEqual(v.Filter, f) {
-			t.Errorf("filter = %+v, want %+v", v.Filter, f)
+		v := mustSaveView(t, svc, todo.View{Name: "Home", Type: todo.ViewChecklist, Collection: home.ID, Filter: f})
+		if !v.Filter.IsZero() {
+			t.Errorf("filter = %+v, want no conditions", v.Filter)
 		}
-		if got := mustQueryTasks(t, svc, v.ID); len(got) != 0 {
-			t.Errorf("tasks = %v, want none: Home has no Est", titles(got))
+		if got := mustQueryTasks(t, svc, v.ID); len(got) != 1 {
+			t.Errorf("tasks = %v, want Milk", titles(got))
 		}
 	})
 
 	t.Run("DeleteColumn", func(t *testing.T) {
 		svc := newService(t)
 		home := mustCreateCollection(t, svc, "Home")
-		work := mustCreateCollection(t, svc, "Work")
-		homeEst := mustAddColumn(t, svc, home.ID, "Est", todo.TypeNumber)
-		workEst := mustAddColumn(t, svc, work.ID, "est", todo.TypeNumber)
+		est := mustAddColumn(t, svc, home.ID, "Est", todo.TypeNumber)
 		notes := mustAddColumn(t, svc, home.ID, "Notes", todo.TypeText)
-		both := []todo.CollectionID{home.ID, work.ID}
-		estCond := todo.Condition{Column: homeEst.ID, Op: todo.OpGt, Number: 1}
+		estCond := todo.Condition{Column: est.ID, Op: todo.OpGt, Number: 1}
 		notesCond := todo.Condition{Column: notes.ID, Op: todo.OpEmpty}
 		title := todo.Condition{Column: todo.TitleColumnID, Op: todo.OpNotEmpty}
 		group := todo.Condition{Group: &todo.Filter{Join: todo.Or, Conditions: []todo.Condition{estCond, title}}}
-		all := mustSaveView(t, svc, todo.View{Name: "All", Type: todo.ViewTable, Sources: both,
+		all := mustSaveView(t, svc, todo.View{Name: "All", Type: todo.ViewTable, Collection: home.ID,
 			Filter: todo.Filter{Conditions: []todo.Condition{estCond, notesCond, group}}})
-		homeOnly := mustSaveView(t, svc, todo.View{Name: "Home", Type: todo.ViewTable, Sources: []todo.CollectionID{home.ID},
-			Filter: todo.Filter{Join: todo.Or, Conditions: []todo.Condition{estCond, title}}})
-		other := mustSaveView(t, svc, todo.View{Name: "Other", Type: todo.ViewTable, Sources: both,
+		other := mustSaveView(t, svc, todo.View{Name: "Other", Type: todo.ViewTable, Collection: home.ID,
 			Filter: todo.Filter{Conditions: []todo.Condition{title}}})
 
 		events := svc.Subscribe(t.Context())
-		if err := svc.DeleteColumn(t.Context(), homeEst.ID); err != nil {
+		if err := svc.DeleteColumn(t.Context(), est.ID); err != nil {
 			t.Fatalf("DeleteColumn: %v", err)
 		}
 		wantEvent(t, events, todo.Event{Kind: todo.ColumnDeleted, CollectionID: home.ID})
 		wantEvent(t, events, todo.Event{Kind: todo.ViewUpdated, ViewID: all.ID})
-		wantEvent(t, events, todo.Event{Kind: todo.ViewUpdated, ViewID: homeOnly.ID})
 
-		// In All, Work's est is still a member: the conditions move to it,
-		// nested ones too.
-		moved := estCond
-		moved.Column = workEst.ID
-		want := todo.Filter{Conditions: []todo.Condition{moved, notesCond,
-			{Group: &todo.Filter{Join: todo.Or, Conditions: []todo.Condition{moved, title}}}}}
+		// The conditions on Est go, nested ones too; groups stay.
+		want := todo.Filter{Conditions: []todo.Condition{notesCond, {Group: &todo.Filter{Join: todo.Or, Conditions: []todo.Condition{title}}}}}
 		if got := getView(t, svc, all.ID).Filter; !reflect.DeepEqual(got, want) {
 			t.Errorf("All filter = %+v, want %+v", got, want)
-		}
-		// In Home, Est was the last member: its condition goes.
-		want = todo.Filter{Join: todo.Or, Conditions: []todo.Condition{title}}
-		if got := getView(t, svc, homeOnly.ID).Filter; !reflect.DeepEqual(got, want) {
-			t.Errorf("Home filter = %+v, want %+v", got, want)
 		}
 		if got := getView(t, svc, other.ID).Filter; !reflect.DeepEqual(got, other.Filter) {
 			t.Errorf("Other filter = %+v, want it unchanged", got)
-		}
-
-		// Deleting the last member drops the moved conditions.
-		if err := svc.DeleteColumn(t.Context(), workEst.ID); err != nil {
-			t.Fatalf("DeleteColumn: %v", err)
-		}
-		want = todo.Filter{Conditions: []todo.Condition{notesCond, {Group: &todo.Filter{Join: todo.Or, Conditions: []todo.Condition{title}}}}}
-		if got := getView(t, svc, all.ID).Filter; !reflect.DeepEqual(got, want) {
-			t.Errorf("All filter = %+v, want %+v", got, want)
 		}
 	})
 
@@ -235,7 +211,7 @@ func testFilters(t *testing.T, newService func(t *testing.T) todo.Service) {
 		home := mustCreateCollection(t, svc, "Home")
 		est := mustAddColumn(t, svc, home.ID, "Est", todo.TypeNumber)
 		f := todo.Filter{Conditions: []todo.Condition{{Column: est.ID, Op: todo.OpEmpty}}}
-		v := mustSaveView(t, svc, todo.View{Name: "Home", Type: todo.ViewTable, Sources: []todo.CollectionID{home.ID}, Filter: f})
+		v := mustSaveView(t, svc, todo.View{Name: "Home", Type: todo.ViewTable, Collection: home.ID, Filter: f})
 		est.Name = "Estimate"
 		if _, err := svc.UpdateColumn(t.Context(), est); err != nil {
 			t.Fatalf("UpdateColumn: %v", err)
@@ -248,42 +224,30 @@ func testFilters(t *testing.T, newService func(t *testing.T) todo.Service) {
 	t.Run("Options", func(t *testing.T) {
 		svc := newService(t)
 		home := mustCreateCollection(t, svc, "Home")
-		work := mustCreateCollection(t, svc, "Work")
-		homePri := mustAddColumnWith(t, svc, todo.Column{CollectionID: home.ID, Name: "Pri", Type: todo.TypeSelect, Options: labels("High", "Low", "Mid")})
-		workPri := mustAddColumnWith(t, svc, todo.Column{CollectionID: work.ID, Name: "Pri", Type: todo.TypeSelect, Options: labels("LOW")})
+		pri := mustAddColumnWith(t, svc, todo.Column{CollectionID: home.ID, Name: "Pri", Type: todo.TypeSelect, Options: labels("High", "Low", "Mid")})
 		cond := func(op todo.Operator, ls ...string) todo.Condition {
-			return todo.Condition{Column: homePri.ID, Op: op, Labels: ls}
+			return todo.Condition{Column: pri.ID, Op: op, Labels: ls}
 		}
-		home1 := mustSaveView(t, svc, todo.View{Name: "Home", Type: todo.ViewTable, Sources: []todo.CollectionID{home.ID},
+		v := mustSaveView(t, svc, todo.View{Name: "Home", Type: todo.ViewTable, Collection: home.ID,
 			Filter: todo.Filter{Conditions: []todo.Condition{cond(todo.OpAnyOf, "high", "Low"), cond(todo.OpNoneOf, "Mid")}}})
-		both := mustSaveView(t, svc, todo.View{Name: "Both", Type: todo.ViewTable, Sources: []todo.CollectionID{home.ID, work.ID},
-			Filter: todo.Filter{Conditions: []todo.Condition{cond(todo.OpAnyOf, "High", "low")}}})
 
-		// Rename High to Top, Low to Minor, and delete Mid.
-		homePri.Options = []todo.Option{{ID: homePri.Options[0].ID, Label: "Top"}, {ID: homePri.Options[1].ID, Label: "Minor"}}
-		if _, err := svc.UpdateColumn(t.Context(), homePri); err != nil {
+		// Rename High to Top, Low to Minor, and delete Mid: labels
+		// follow and the condition left with none goes.
+		pri.Options = []todo.Option{{ID: pri.Options[0].ID, Label: "Top"}, {ID: pri.Options[1].ID, Label: "Minor"}}
+		if _, err := svc.UpdateColumn(t.Context(), pri); err != nil {
 			t.Fatalf("UpdateColumn: %v", err)
 		}
-		// In Home, labels follow and the condition left with none goes.
 		want := todo.Filter{Conditions: []todo.Condition{cond(todo.OpAnyOf, "Top", "Minor")}}
-		if got := getView(t, svc, home1.ID).Filter; !reflect.DeepEqual(got, want) {
+		if got := getView(t, svc, v.ID).Filter; !reflect.DeepEqual(got, want) {
 			t.Errorf("Home filter = %+v, want %+v", got, want)
 		}
-		// In Both, Work's Pri still has LOW, so "low" stays.
-		want = todo.Filter{Conditions: []todo.Condition{cond(todo.OpAnyOf, "Top", "low")}}
-		if got := getView(t, svc, both.ID).Filter; !reflect.DeepEqual(got, want) {
-			t.Errorf("Both filter = %+v, want %+v", got, want)
-		}
 
-		// A condition referring to Work's member follows Work's options.
-		mustSaveView(t, svc, todo.View{ID: both.ID, Name: "Both", Type: todo.ViewTable, Sources: both.Sources,
-			Filter: todo.Filter{Conditions: []todo.Condition{{Column: workPri.ID, Op: todo.OpAnyOf, Labels: []string{"LOW"}}}}})
-		workPri.Options = nil
-		if _, err := svc.UpdateColumn(t.Context(), workPri); err != nil {
+		pri.Options = nil
+		if _, err := svc.UpdateColumn(t.Context(), pri); err != nil {
 			t.Fatalf("UpdateColumn: %v", err)
 		}
-		if got := getView(t, svc, both.ID).Filter; !got.IsZero() {
-			t.Errorf("Both filter = %+v, want no conditions", got)
+		if got := getView(t, svc, v.ID).Filter; !got.IsZero() {
+			t.Errorf("Home filter = %+v, want no conditions", got)
 		}
 	})
 }

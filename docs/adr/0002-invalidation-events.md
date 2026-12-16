@@ -1,6 +1,6 @@
 # Change events are invalidations, with Resync on overflow
 
-`todo.Service.Subscribe` delivers events that say *what changed* (kind plus collection, task, view, or canvas IDs), never the new data. Every subscriber gets every event, and a widget re-runs `QueryView` when an event touches its view or one of its source collections. We chose this over pushing updated tasks because a pushed task can't tell a widget whether it now matches a filter, or how it changes a sum. The client would have to re-evaluate view logic that [0001](0001-service-computes-view-results.md) keeps in the service.
+`todo.Service.Subscribe` delivers events that say *what changed* (kind plus collection, task, view, or canvas IDs), never the new data. Every subscriber gets every event, and a widget re-runs `QueryView` when an event touches its view or its collection. We chose this over pushing updated tasks because a pushed task can't tell a widget whether it now matches a filter, or how it changes a sum. The client would have to re-evaluate view logic that [0001](0001-service-computes-view-results.md) keeps in the service.
 
 Each subscriber has a buffered channel. When one falls behind, its pending events collapse into a single `Resync` event ("re-query everything") instead of blocking writers or dropping changes silently. A slow widget costs one extra query, never a stale screen or a stuck write.
 

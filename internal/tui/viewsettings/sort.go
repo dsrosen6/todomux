@@ -11,24 +11,18 @@ import (
 	"github.com/dsrosen6/todomux/internal/tui/widget"
 )
 
-// pickContexts is the keymap stack while a sort's column is chosen.
+// pickContexts is the keymap stack while a picker is open.
 var pickContexts = []keymap.Context{keymap.Picker, keymap.List}
 
-// sortPicker is the list of columns a new sort can use, shown in place
-// of the form while open.
-type sortPicker struct {
-	choices []sortChoice
+// picker is a list to choose one entry from, shown in place of the form
+// while open: a new sort's column, or the view's collection.
+type picker struct {
+	title   string
+	choices []string
 	cursor  int
-	// at is where the new sort goes in the view's sorts, and row the form
-	// row its cursor lands on afterwards.
-	at, row int
-}
-
-// sortChoice is a column a sort can use: its ID as a sort names it, and
-// its name.
-type sortChoice struct {
-	id   todo.ColumnID
-	name string
+	// chosen is called with the index of the entry chosen, after the
+	// picker closes.
+	chosen func(i int) tea.Cmd
 }
 
 // sorts is the Sort section: one row per sort key, first key first, then
@@ -85,7 +79,7 @@ func direction(desc bool) string {
 }
 
 // sortName is the name of the column a sort uses, or a faint note when
-// the view's sources no longer have it.
+// the view's collection no longer has it.
 func (m *Model) sortName(id todo.ColumnID) string {
 	if c, ok := todo.FindColumn(m.columns, id); ok {
 		return c.Name
@@ -113,36 +107,35 @@ func (m *Model) moveSort(i, j int) tea.Cmd {
 // lands on form row row.
 func (m *Model) openSortPicker(at, row int) tea.Cmd {
 	taken := func(id todo.ColumnID) bool {
-		want, _ := todo.FindColumn(m.columns, id)
-		return slices.ContainsFunc(m.view.Sorts, func(s todo.Sort) bool {
-			if s.Column == id {
-				return true
-			}
-			got, ok := todo.FindColumn(m.columns, s.Column)
-			return ok && len(got.Members) > 0 && len(want.Members) > 0 && got.Members[0].ID == want.Members[0].ID
-		})
+		return slices.ContainsFunc(m.view.Sorts, func(s todo.Sort) bool { return s.Column == id })
 	}
-	var choices []sortChoice
+	var ids []todo.ColumnID
+	var names []string
 	for _, id := range []todo.ColumnID{todo.TitleColumnID, todo.DoneColumnID} {
 		if c, _ := todo.FindColumn(nil, id); !taken(id) {
-			choices = append(choices, sortChoice{id: id, name: c.Name})
+			ids, names = append(ids, id), append(names, c.Name)
 		}
 	}
 	for _, c := range m.columns {
-		if id := c.Members[0].ID; c.Type.Sortable() && !taken(id) {
-			choices = append(choices, sortChoice{id: id, name: c.Name})
+		if c.Type.Sortable() && !taken(c.ID) {
+			ids, names = append(ids, c.ID), append(names, c.Name)
 		}
 	}
-	if len(choices) == 0 {
+	if len(ids) == 0 {
 		return widget.ErrorCmd(errors.New("the view already sorts by every column"))
 	}
-	m.sortPick = &sortPicker{choices: choices, at: at, row: row}
+	m.pick = &picker{title: "Sort by", choices: names, chosen: func(i int) tea.Cmd {
+		v := m.view
+		v.Sorts = slices.Insert(slices.Clone(v.Sorts), at, todo.Sort{Column: ids[i]})
+		m.cursor = row
+		return m.save(v)
+	}}
 	return nil
 }
 
-// sortPickAction handles an action while a sort's column is chosen.
-func (m *Model) sortPickAction(a keymap.Action) (tea.Cmd, bool) {
-	p := m.sortPick
+// pickAction handles an action while a picker is open.
+func (m *Model) pickAction(a keymap.Action) (tea.Cmd, bool) {
+	p := m.pick
 	switch a {
 	case keymap.CursorUp:
 		p.cursor = max(0, p.cursor-1)
@@ -153,28 +146,25 @@ func (m *Model) sortPickAction(a keymap.Action) (tea.Cmd, bool) {
 	case keymap.CursorBottom, keymap.CursorPageDown:
 		p.cursor = len(p.choices) - 1
 	case keymap.Select, keymap.ToggleItem:
-		m.sortPick = nil
-		v := m.view
-		v.Sorts = slices.Insert(slices.Clone(v.Sorts), p.at, todo.Sort{Column: p.choices[p.cursor].id})
-		m.cursor = p.row
-		return m.save(v), true
+		m.pick = nil
+		return p.chosen(p.cursor), true
 	case keymap.Cancel:
-		m.sortPick = nil
+		m.pick = nil
 	default:
 		return nil, false
 	}
 	return nil, true
 }
 
-// view renders the column list, scrolled so that the cursor shows.
-func (p *sortPicker) view(width, maxHeight int) string {
-	lines := []string{widget.Bold.Render(widget.Fit("Sort by", width))}
+// view renders the list, scrolled so that the cursor shows.
+func (p *picker) view(width, maxHeight int) string {
+	lines := []string{widget.Bold.Render(widget.Fit(p.title, width))}
 	height := max(1, maxHeight-1)
 	offset := max(0, p.cursor-height+1)
 	for i, c := range p.choices[offset:min(len(p.choices), offset+height)] {
-		s := "  " + c.name
+		s := "  " + c
 		if offset+i == p.cursor {
-			s = widget.Highlight(widget.Accent.Render("›")+" "+c.name, width)
+			s = widget.Highlight(widget.Accent.Render("›")+" "+c, width)
 		}
 		lines = append(lines, s)
 	}

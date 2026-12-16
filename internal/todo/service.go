@@ -19,12 +19,9 @@ type Service interface {
 	RenameCollection(ctx context.Context, id CollectionID, name string) (Collection, error)
 	// DeleteCollection deletes the collection with the given ID and, in
 	// one transaction, everything that depends on it: its tasks and
-	// columns; its place as a source of views drawing on other
-	// collections too; the views it was the only source of, with every
-	// widget showing them on every canvas emptied (as [Service.DeleteView]
-	// does); and the filter conditions, sorts, column entries and Number
-	// columns that referred to its columns (see [Service.DeleteColumns]).
-	// A missing collection is [ErrNotFound].
+	// columns, and its views, with every widget showing them on every
+	// canvas emptied (as [Service.DeleteView] does). A missing collection
+	// is [ErrNotFound].
 	DeleteCollection(ctx context.Context, id CollectionID) error
 
 	// ListColumns returns the custom columns of the collection with the
@@ -54,8 +51,10 @@ type Service interface {
 	// task's date in the column; turning it on leaves dates date-only.
 	UpdateColumn(ctx context.Context, c Column) (Column, error)
 	// DeleteColumn deletes the column with the given ID and, in the same
-	// transaction, its value from every task and the references to it
-	// that DeleteColumns removes. A missing column is [ErrNotFound].
+	// transaction, its value from every task and every view's filter
+	// conditions, sorts, column entries and Number column that refer to
+	// it (the Number column becomes 0). A missing column is
+	// [ErrNotFound].
 	DeleteColumn(ctx context.Context, id ColumnID) error
 	// ChangeColumnType gives the column with c.ID the type c.Type, with
 	// c's type-specific settings (HasTime, Options) under AddColumn's
@@ -64,41 +63,11 @@ type Service interface {
 	// collection; c.Name and c.CollectionID are ignored. Values are not
 	// converted: in the same transaction the column's value is cleared
 	// from every task, and every view's filter conditions, sorts and
-	// Number column that refer to it move to another member of its old
-	// aligned column in that view, or go when there is none, as
-	// [Service.DeleteColumns] does. Column entries keep it, and its old
-	// aligned column, where they were in each view. The column's own type
-	// is [ErrInvalid] (UpdateColumn changes its settings). A missing
+	// Number column that refer to it go, as [Service.DeleteColumn] does.
+	// Column entries keep it where it was in each view. The column's own
+	// type is [ErrInvalid] (UpdateColumn changes its settings). A missing
 	// column is [ErrNotFound].
 	ChangeColumnType(ctx context.Context, c Column) (Column, error)
-
-	// Aligned columns: a column that several of a view's sources share
-	// (see [ViewColumn]) changes as one, all or nothing.
-
-	// AddAlignedColumn adds c to each of the given collections, in one
-	// transaction, and returns the columns added, in the order given.
-	// c.ID and c.CollectionID are ignored, and the rules are AddColumn's.
-	// A collection that already has a column with c's name (ignoring
-	// case) and type is skipped: its column lines up with the new ones,
-	// which take its name, case and all. A
-	// collection where the name has another type fails the whole add with
-	// [ErrConflict], and the error names it. When every collection
-	// already has the column, nothing is added and the error is
-	// [ErrConflict]. A missing collection is [ErrNotFound].
-	AddAlignedColumn(ctx context.Context, c Column, collections []CollectionID) ([]Column, error)
-	// UpdateColumns applies UpdateColumn to each of cols in one
-	// transaction, and returns them as they now are. If any change fails,
-	// none is made, and the error names the collection of the column
-	// that failed, such as one that already has a column with the new
-	// name.
-	UpdateColumns(ctx context.Context, cols []Column) ([]Column, error)
-	// DeleteColumns deletes the columns with the given IDs, with their
-	// values, in one transaction. If any is missing ([ErrNotFound]), none
-	// is deleted. In the same transaction, every view's filter
-	// conditions, sorts, column entries and Number column that refer to a
-	// deleted column move to another member of its aligned column in that
-	// view; when none is left they go (the Number column becomes 0).
-	DeleteColumns(ctx context.Context, ids []ColumnID) error
 
 	// CreateTask stores a new task in t.CollectionID and returns it with its
 	// assigned ID. t.ID is ignored. The title is trimmed and must not be
@@ -123,9 +92,11 @@ type Service interface {
 	// SaveView stores v as a whole: a new view when v.ID is 0, otherwise
 	// it replaces the view with that ID. The name is trimmed, must not be
 	// empty, and must be unique ignoring case. The type must be valid and
-	// there must be at least one source; duplicate sources are dropped.
-	// The Number aggregate must be valid or empty. A missing view or
-	// source collection is [ErrNotFound].
+	// the Number aggregate valid or empty. Filter conditions, sorts,
+	// column entries and the Number column that refer to a column not in
+	// the view's collection are dropped (see [View.DropRefs]), so a view
+	// may change its collection. A missing view or collection is
+	// [ErrNotFound].
 	SaveView(ctx context.Context, v View) (View, error)
 	// GetView returns the view with the given ID.
 	GetView(ctx context.Context, id ViewID) (View, error)
@@ -140,8 +111,8 @@ type Service interface {
 	// change, empties every widget showing it on every canvas. A missing
 	// view is [ErrNotFound].
 	DeleteView(ctx context.Context, id ViewID) error
-	// QueryView computes what the view shows: its aligned columns, its
-	// tasks and, for a Number view, its aggregate.
+	// QueryView computes what the view shows: its collection's columns,
+	// its tasks and, for a Number view, its aggregate.
 	QueryView(ctx context.Context, id ViewID, opts QueryOptions) (ViewResult, error)
 
 	// SaveCanvas stores c as a whole: a new canvas when c.ID is 0,

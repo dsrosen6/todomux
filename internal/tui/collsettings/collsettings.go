@@ -1,7 +1,6 @@
 // Package collsettings is the collection settings page: the one home for
 // a collection's name and columns. It opens with `C` from a widget (for
-// the view's source collection, asking which first when the view has
-// several) or with `enter` on a collection in the manager.
+// the view's collection) or with `enter` on a collection in the manager.
 //
 // The page renames the collection; lists its columns in creation order,
 // Title and Done as read-only built-ins; adds custom columns (name, then
@@ -71,14 +70,11 @@ func hasOptions(t todo.ColumnType) bool {
 // Model is the collection settings page.
 type Model struct {
 	env widget.Env
-	// id is the collection shown; 0 until chosen when the page was opened
-	// for a view.
+	// id is the collection shown; 0 until the view's is known when the
+	// page was opened for a view.
 	id todo.CollectionID
 	// view is the view the page was opened for, if any.
 	view todo.ViewID
-	// choices are the view's sources, while one is chosen.
-	choices []todo.Collection
-	choice  int
 
 	collection todo.Collection
 	// columns are the collection's custom columns, in creation order.
@@ -105,8 +101,7 @@ func New(env widget.Env, id todo.CollectionID) *Model {
 	return &Model{env: env, id: id}
 }
 
-// ForView returns the settings page of the view's source collection. A
-// view with several sources asks which first.
+// ForView returns the settings page of the view's collection.
 func ForView(env widget.Env, id todo.ViewID) *Model {
 	return &Model{env: env, view: id}
 }
@@ -188,9 +183,10 @@ type optionList struct {
 	cursor int // len(col.Options) is "+ New option…"
 }
 
-// choicesMsg carries the sources of the view the page was opened for.
-type choicesMsg struct {
-	collections []todo.Collection
+// collectionMsg carries the collection of the view the page was opened
+// for.
+type collectionMsg struct {
+	id todo.CollectionID
 }
 
 // loadedMsg carries everything the page shows.
@@ -211,15 +207,16 @@ type doneMsg struct {
 	then func(todo.Column)
 }
 
-// Init loads the page, or the view's sources to choose from.
+// Init loads the page, after the view's collection when it was opened for
+// a view.
 func (m *Model) Init() tea.Cmd {
 	if m.id == 0 {
-		return m.loadChoices()
+		return m.loadView()
 	}
 	return m.load()
 }
 
-func (m *Model) loadChoices() tea.Cmd {
+func (m *Model) loadView() tea.Cmd {
 	env, id := m.env, m.view
 	return func() tea.Msg {
 		v, err := env.Service.GetView(env.Ctx, id)
@@ -229,20 +226,7 @@ func (m *Model) loadChoices() tea.Cmd {
 		if err != nil {
 			return widget.ErrorMsg{Err: err}
 		}
-		all, err := env.Service.ListCollections(env.Ctx)
-		if err != nil {
-			return widget.ErrorMsg{Err: err}
-		}
-		var sources []todo.Collection
-		for _, src := range v.Sources {
-			if i := slices.IndexFunc(all, func(c todo.Collection) bool { return c.ID == src }); i >= 0 {
-				sources = append(sources, all[i])
-			}
-		}
-		if len(sources) == 0 {
-			return widget.CloseMsg{}
-		}
-		return choicesMsg{collections: sources}
+		return collectionMsg{id: v.Collection}
 	}
 }
 
@@ -281,7 +265,7 @@ func (m *Model) Contexts() []keymap.Context {
 	switch {
 	case m.edit != nil:
 		return editingContexts
-	case m.id == 0, m.pick != nil:
+	case m.pick != nil:
 		return pickContexts
 	case m.opts != nil:
 		return optionContexts
@@ -305,7 +289,7 @@ func (m *Model) Action(a keymap.Action, count int) (tea.Cmd, bool) {
 	case m.edit != nil:
 		return m.editAction(a)
 	case m.id == 0:
-		return m.chooseAction(a, count)
+		return nil, false
 	case m.pick != nil:
 		return m.pickAction(a, count)
 	case m.opts != nil:
@@ -369,23 +353,6 @@ func move(a keymap.Action, count, cursor, n int) (int, bool) {
 		return cursor, false
 	}
 	return max(0, min(cursor, n-1)), true
-}
-
-// chooseAction handles an action while the view's source is chosen.
-func (m *Model) chooseAction(a keymap.Action, count int) (tea.Cmd, bool) {
-	if len(m.choices) == 0 {
-		return nil, false
-	}
-	if moved, ok := move(a, count, m.choice, len(m.choices)); ok {
-		m.choice = moved
-		return nil, true
-	}
-	if a != keymap.Select && a != keymap.ToggleItem {
-		return nil, false
-	}
-	m.id = m.choices[m.choice].ID
-	m.choices = nil
-	return m.load(), true
 }
 
 // editAction handles an action while a text field is open.
@@ -654,12 +621,9 @@ func (m *Model) Text(msg tea.KeyPressMsg) tea.Cmd {
 // Update handles the page's own results and service events.
 func (m *Model) Update(msg tea.Msg) tea.Cmd {
 	switch msg := msg.(type) {
-	case choicesMsg:
-		if len(msg.collections) == 1 {
-			m.id = msg.collections[0].ID
-			return m.load()
-		}
-		m.choices = msg.collections
+	case collectionMsg:
+		m.id = msg.id
+		return m.load()
 	case loadedMsg:
 		m.show(msg)
 	case doneMsg:
@@ -768,7 +732,7 @@ func (m *Model) hints() []hint {
 	case m.edit != nil:
 		return []hint{{keymap.SaveEdit, "save"}, {keymap.CancelEdit, "cancel"}}
 	case m.id == 0:
-		return []hint{{keymap.Select, "choose"}, {keymap.Cancel, "close"}}
+		return []hint{{keymap.Cancel, "close"}}
 	case m.pick != nil:
 		return []hint{{keymap.Select, "choose"}, {keymap.Cancel, "back"}}
 	case m.opts != nil:
@@ -845,8 +809,6 @@ func (m *Model) View(width, maxHeight int) string {
 	var lines []string
 	cursorLine := 0
 	switch {
-	case m.id == 0 && m.choices != nil:
-		lines, cursorLine = m.choicesView(width)
 	case !m.loaded:
 		lines = []string{widget.Faint.Render("Loading…")}
 	default:
@@ -867,21 +829,6 @@ func (m *Model) View(width, maxHeight int) string {
 	}
 	out := slices.Concat(lines[m.offset:m.offset+height], foot)
 	return widget.Block(out, width, len(out))
-}
-
-// choicesView renders the list of the view's sources to choose from.
-func (m *Model) choicesView(width int) ([]string, int) {
-	lines := []string{"", widget.Faint.Render("This view shows several collections. Which one?"), ""}
-	cursorLine := 0
-	for i, c := range m.choices {
-		if i == m.choice {
-			cursorLine = len(lines)
-			lines = append(lines, widget.Highlight("› "+c.Name, width))
-			continue
-		}
-		lines = append(lines, "  "+c.Name)
-	}
-	return lines, cursorLine
 }
 
 // page renders the page's sections, returning the line the cursor is on.
@@ -957,7 +904,7 @@ func (m *Model) page(width int) ([]string, int) {
 	lines = append(lines, "", "  "+heading.Render("SHOWN IN"))
 	shown := 0
 	for _, v := range m.views {
-		if !slices.Contains(v.Sources, m.id) {
+		if v.Collection != m.id {
 			continue
 		}
 		shown++

@@ -59,11 +59,11 @@ func TestParseRelative(t *testing.T) {
 
 func TestDayChangedAffects(t *testing.T) {
 	due := todo.ColumnID(7)
-	plain := todo.View{ID: 1, Sources: []todo.CollectionID{1},
+	plain := todo.View{ID: 1, Collection: 1,
 		Filter: todo.Filter{Conditions: []todo.Condition{{Column: due, Op: todo.OpIs, Date: todo.DateOperand{Day: todo.NewDate(2026, 12, 15)}}}}}
-	relative := todo.View{ID: 2, Sources: []todo.CollectionID{1},
+	relative := todo.View{ID: 2, Collection: 1,
 		Filter: todo.Filter{Conditions: []todo.Condition{{Column: due, Op: todo.OpIs, Date: todo.DateOperand{Relative: todo.RelDay}}}}}
-	nested := todo.View{ID: 3, Sources: []todo.CollectionID{1}, Filter: todo.Filter{Conditions: []todo.Condition{
+	nested := todo.View{ID: 3, Collection: 1, Filter: todo.Filter{Conditions: []todo.Condition{
 		{Group: &todo.Filter{Conditions: []todo.Condition{{Column: due, Op: todo.OpWithin, Date: todo.DateOperand{Relative: todo.RelWeek}}}}}}}}
 	e := todo.Event{Kind: todo.DayChanged}
 	for _, tt := range []struct {
@@ -71,7 +71,7 @@ func TestDayChangedAffects(t *testing.T) {
 		v    todo.View
 		want bool
 	}{
-		{"NoFilter", todo.View{ID: 4, Sources: []todo.CollectionID{1}}, false},
+		{"NoFilter", todo.View{ID: 4, Collection: 1}, false},
 		{"FixedDate", plain, false},
 		{"RelativeDate", relative, true},
 		{"NestedRelativeDate", nested, true},

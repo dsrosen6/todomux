@@ -276,14 +276,14 @@ func (s *Store) CreateTask(ctx context.Context, t todo.Task, now time.Time) (tod
 	return t, nil
 }
 
-// ListTasks returns every task in the given collections, in creation
+// ListTasks returns every task in the given collection, in creation
 // order.
-func (s *Store) ListTasks(ctx context.Context, collections []todo.CollectionID) ([]todo.Task, error) {
-	types, err := s.columnTypes(ctx, collections)
+func (s *Store) ListTasks(ctx context.Context, collection todo.CollectionID) ([]todo.Task, error) {
+	types, err := s.columnTypes(ctx, collection)
 	if err != nil {
 		return nil, err
 	}
-	rows, err := s.q.ListTasks(ctx, int64s(collections))
+	rows, err := s.q.ListTasks(ctx, int64(collection))
 	if err != nil {
 		return nil, fmt.Errorf("listing tasks: %w", err)
 	}
@@ -303,7 +303,7 @@ func (s *Store) GetTask(ctx context.Context, id todo.TaskID) (todo.Task, error) 
 	if err != nil {
 		return todo.Task{}, fmt.Errorf("task %d: %w", id, mapErr(err))
 	}
-	types, err := s.columnTypes(ctx, []todo.CollectionID{todo.CollectionID(r.CollectionID)})
+	types, err := s.columnTypes(ctx, todo.CollectionID(r.CollectionID))
 	if err != nil {
 		return todo.Task{}, err
 	}

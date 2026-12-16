@@ -15,7 +15,7 @@ func testChangeColumnType(t *testing.T, newService func(t *testing.T) todo.Servi
 		c = mustCreateCollection(t, svc, "Groceries")
 		store = mustAddColumn(t, svc, c.ID, "Store", todo.TypeText)
 		qty = mustAddColumn(t, svc, c.ID, "Qty", todo.TypeNumber)
-		v = mustSaveView(t, svc, todo.View{Name: "Groceries", Type: todo.ViewTable, Sources: []todo.CollectionID{c.ID}})
+		v = mustSaveView(t, svc, todo.View{Name: "Groceries", Type: todo.ViewTable, Collection: c.ID})
 		return svc, c, store, qty, v
 	}
 
@@ -43,8 +43,8 @@ func testChangeColumnType(t *testing.T, newService func(t *testing.T) todo.Servi
 
 		r := mustQuery(t, svc, v.ID)
 		wantCols := []todo.ViewColumn{
-			{Name: "Store", Type: todo.TypeSelect, Members: []todo.Column{want}},
-			{Name: "Qty", Type: todo.TypeNumber, Members: []todo.Column{qty}},
+			{Column: want},
+			{Column: qty},
 		}
 		if !reflect.DeepEqual(r.Columns, wantCols) {
 			t.Errorf("after ChangeColumnType, columns = %+v, want %+v", r.Columns, wantCols)
@@ -94,8 +94,8 @@ func testChangeColumnType(t *testing.T, newService func(t *testing.T) todo.Servi
 			})
 		}
 		want := []todo.ViewColumn{
-			{Name: "Store", Type: todo.TypeText, Members: []todo.Column{store}},
-			{Name: "Qty", Type: todo.TypeNumber, Members: []todo.Column{qty}},
+			{Column: store},
+			{Column: qty},
 		}
 		if got := mustQuery(t, svc, v.ID).Columns; !reflect.DeepEqual(got, want) {
 			t.Errorf("after rejected changes, columns = %+v, want %+v", got, want)
@@ -111,7 +111,7 @@ func testChangeColumnType(t *testing.T, newService func(t *testing.T) todo.Servi
 		v.Sorts = []todo.Sort{{Column: qty.ID, Desc: true}, {Column: todo.TitleColumnID}}
 		v.Columns = []todo.ColumnEntry{{Column: qty.ID, Hidden: true}, {Column: todo.DoneColumnID}, {Column: store.ID}}
 		v = mustSaveView(t, svc, v)
-		n := mustSaveView(t, svc, todo.View{Name: "Total", Type: todo.ViewNumber, Sources: []todo.CollectionID{c.ID},
+		n := mustSaveView(t, svc, todo.View{Name: "Total", Type: todo.ViewNumber, Collection: c.ID,
 			Number: todo.NumberSettings{Aggregate: todo.AggSum, Column: qty.ID}})
 
 		if _, err := svc.ChangeColumnType(t.Context(), todo.Column{ID: qty.ID, Type: todo.TypeText}); err != nil {
@@ -129,42 +129,4 @@ func testChangeColumnType(t *testing.T, newService func(t *testing.T) todo.Servi
 		}
 	})
 
-	t.Run("AlignedKeepsOtherMembers", func(t *testing.T) {
-		svc := newService(t)
-		home := mustCreateCollection(t, svc, "Home")
-		work := mustCreateCollection(t, svc, "Work")
-		homeEst := mustAddColumn(t, svc, home.ID, "Est", todo.TypeNumber)
-		workEst := mustAddColumn(t, svc, work.ID, "Est", todo.TypeNumber)
-		v := mustSaveView(t, svc, todo.View{
-			Name: "Both", Type: todo.ViewNumber, Sources: []todo.CollectionID{home.ID, work.ID},
-			Filter: todo.Filter{Conditions: []todo.Condition{
-				{Column: workEst.ID, Op: todo.OpGe, Number: 1},
-				{Column: todo.TitleColumnID, Op: todo.OpContains, Text: "a"},
-			}},
-			Sorts:   []todo.Sort{{Column: workEst.ID}, {Column: todo.TitleColumnID}, {Column: homeEst.ID, Desc: true}},
-			Columns: []todo.ColumnEntry{{Column: todo.DoneColumnID, Hidden: true}, {Column: workEst.ID, Hidden: true}, {Column: homeEst.ID}},
-			Number:  todo.NumberSettings{Aggregate: todo.AggMax, Column: workEst.ID},
-		})
-
-		retyped, err := svc.ChangeColumnType(t.Context(), todo.Column{ID: workEst.ID, Type: todo.TypeText})
-		if err != nil {
-			t.Fatalf("ChangeColumnType: %v", err)
-		}
-		// References move to Home's Est, which is still the aligned
-		// column; Work's Est takes its place right after it.
-		v.Filter.Conditions[0].Column = homeEst.ID
-		v.Sorts = []todo.Sort{{Column: homeEst.ID}, {Column: todo.TitleColumnID}}
-		v.Columns = []todo.ColumnEntry{{Column: todo.DoneColumnID, Hidden: true}, {Column: homeEst.ID, Hidden: true}, {Column: workEst.ID, Hidden: true}}
-		v.Number.Column = homeEst.ID
-		if got, err := svc.GetView(t.Context(), v.ID); err != nil || !reflect.DeepEqual(got, v) {
-			t.Errorf("GetView = %+v, %v;\nwant %+v", got, err, v)
-		}
-		want := []todo.ViewColumn{
-			{Name: "Est", Type: todo.TypeNumber, Members: []todo.Column{homeEst}, Hidden: true},
-			{Name: "Est", Type: todo.TypeText, Members: []todo.Column{retyped}, Hidden: true},
-		}
-		if got := mustQuery(t, svc, v.ID).Columns; !reflect.DeepEqual(got, want) {
-			t.Errorf("columns = %+v, want %+v", got, want)
-		}
-	})
 }

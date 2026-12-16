@@ -22,9 +22,8 @@ func (s *Service) SaveView(ctx context.Context, v todo.View) (todo.View, error) 
 	if !v.Number.Aggregate.Valid() {
 		return todo.View{}, fmt.Errorf("view aggregate %q: %w", v.Number.Aggregate, todo.ErrInvalid)
 	}
-	v.Sources = uniq(v.Sources)
-	if len(v.Sources) == 0 {
-		return todo.View{}, fmt.Errorf("view %q has no sources: %w", v.Name, todo.ErrInvalid)
+	if v.Collection == 0 {
+		return todo.View{}, fmt.Errorf("view %q has no collection: %w", v.Name, todo.ErrInvalid)
 	}
 	if v.Columns, err = cleanEntries(v.Columns); err != nil {
 		return todo.View{}, fmt.Errorf("view %q: %w", v.Name, err)
@@ -37,21 +36,20 @@ func (s *Service) SaveView(ctx context.Context, v todo.View) (todo.View, error) 
 	if err != nil {
 		return todo.View{}, err
 	}
-	for _, src := range v.Sources {
-		if !slices.ContainsFunc(collections, func(c todo.Collection) bool { return c.ID == src }) {
-			return todo.View{}, fmt.Errorf("view source collection %d: %w", src, todo.ErrNotFound)
-		}
+	if !slices.ContainsFunc(collections, func(c todo.Collection) bool { return c.ID == v.Collection }) {
+		return todo.View{}, fmt.Errorf("view collection %d: %w", v.Collection, todo.ErrNotFound)
 	}
-	columns, err := s.store.ListColumns(ctx, v.Sources)
+	columns, err := s.store.ListColumns(ctx, v.Collection)
 	if err != nil {
 		return todo.View{}, err
 	}
-	if err := s.checkSorts(ctx, v); err != nil {
+	if err := checkSorts(v, columns); err != nil {
 		return todo.View{}, err
 	}
-	if err := v.Filter.Check(align(v.Sources, columns)); err != nil {
+	if err := v.Filter.Check(arrange(columns, nil)); err != nil {
 		return todo.View{}, err
 	}
+	v, _ = v.DropRefs(todo.Strays(columns))
 	views, err := s.store.ListViews(ctx)
 	if err != nil {
 		return todo.View{}, err
@@ -75,24 +73,12 @@ func (s *Service) SaveView(ctx context.Context, v todo.View) (todo.View, error) 
 	return v, nil
 }
 
-// checkSorts rejects a sort by a Multi-select column of v's sources, or by
-// no column at all. A sort by a column the sources lack is kept: it sorts
-// nothing, and it applies again if the column's collection becomes a
-// source once more.
-func (s *Service) checkSorts(ctx context.Context, v todo.View) error {
-	if len(v.Sorts) == 0 {
-		return nil
-	}
-	columns, err := s.store.ListColumns(ctx, v.Sources)
-	if err != nil {
-		return err
-	}
+// checkSorts rejects a sort by a Multi-select column of v's collection
+// (given as columns), or by no column at all.
+func checkSorts(v todo.View, columns []todo.Column) error {
 	for _, sort := range v.Sorts {
-		switch sort.Column {
-		case 0:
+		if sort.Column == 0 {
 			return fmt.Errorf("view %q sorts by no column: %w", v.Name, todo.ErrInvalid)
-		case todo.TitleColumnID, todo.DoneColumnID:
-			continue
 		}
 		i := slices.IndexFunc(columns, func(c todo.Column) bool { return c.ID == sort.Column })
 		if i >= 0 && !columns[i].Type.Sortable() {
@@ -194,11 +180,11 @@ func (s *Service) QueryView(ctx context.Context, id todo.ViewID, opts todo.Query
 	if err != nil {
 		return todo.ViewResult{}, err
 	}
-	columns, err := s.store.ListColumns(ctx, v.Sources)
+	columns, err := s.store.ListColumns(ctx, v.Collection)
 	if err != nil {
 		return todo.ViewResult{}, err
 	}
-	tasks, err := s.store.ListTasks(ctx, v.Sources)
+	tasks, err := s.store.ListTasks(ctx, v.Collection)
 	if err != nil {
 		return todo.ViewResult{}, err
 	}
@@ -207,18 +193,14 @@ func (s *Service) QueryView(ctx context.Context, id todo.ViewID, opts todo.Query
 		return todo.ViewResult{}, err
 	}
 	r := computeView(v, columns, tasks, s.now(), opts.WeekStart)
-	for _, src := range v.Sources {
-		if i := slices.IndexFunc(collections, func(c todo.Collection) bool { return c.ID == src }); i >= 0 {
-			r.Sources = append(r.Sources, collections[i])
-		}
+	if i := slices.IndexFunc(collections, func(c todo.Collection) bool { return c.ID == v.Collection }); i >= 0 {
+		r.Collection = collections[i]
 	}
 	return r, nil
 }
 
 // cleanEntries checks a view's column entries and drops repeats, keeping
-// the first entry for each column. Entries for columns that don't exist
-// (deleted, or in a collection that isn't a source) are kept: they are
-// ignored, and keep the column's place should it come back.
+// the first entry for each column.
 //
 // yagni: Width is reserved; only automatic widths (0) are accepted.
 func cleanEntries(entries []todo.ColumnEntry) ([]todo.ColumnEntry, error) {
@@ -226,7 +208,7 @@ func cleanEntries(entries []todo.ColumnEntry) ([]todo.ColumnEntry, error) {
 	for _, e := range entries {
 		switch {
 		// Title (TitleColumnID) has no entry: it can't be hidden or moved.
-		case e.Column <= 0 && e.Column != todo.DoneColumnID && e.Column != todo.CollectionColumnID:
+		case e.Column <= 0 && e.Column != todo.DoneColumnID:
 			return nil, fmt.Errorf("column entry for column %d: %w", e.Column, todo.ErrInvalid)
 		case e.Width != 0:
 			return nil, fmt.Errorf("column entry for column %d: width %d: %w", e.Column, e.Width, todo.ErrInvalid)

@@ -1,6 +1,6 @@
 // Package manager is the manager overlay (`ctrl+w m`): every view and
 // every collection, to find and tidy them. A view row shows the view's
-// type, its sources and how many widgets show it ("unused" when none);
+// type, its collection and how many widgets show it ("unused" when none);
 // a collection row shows its task count. Views and collections are
 // renamed and deleted here, a collection can be created, a view can be
 // put in the widget the manager was opened from, and `enter` on a
@@ -502,20 +502,17 @@ func (m *Model) line(it item, name, detail string, nameW, width int, cursor bool
 }
 
 // viewDetail is what a view row says about the view: its type, its
-// sources and how many widgets show it, as in "Table · Home, Work ·
-// unused".
+// collection and how many widgets show it, as in "Table · Work · unused".
 func (m *Model) viewDetail(v todo.View) string {
-	var sources []string
-	for _, id := range v.Sources {
-		if i := slices.IndexFunc(m.collections, func(c todo.Collection) bool { return c.ID == id }); i >= 0 {
-			sources = append(sources, m.collections[i].Name)
-		}
+	collection := ""
+	if i := slices.IndexFunc(m.collections, func(c todo.Collection) bool { return c.ID == v.Collection }); i >= 0 {
+		collection = m.collections[i].Name
 	}
 	use := "unused"
 	if widgets, _ := todo.Usage(m.canvases, v.ID); widgets > 0 {
 		use = count(widgets, "widget")
 	}
-	return widget.TypeName(v.Type) + " · " + strings.Join(sources, ", ") + " · " + use
+	return widget.TypeName(v.Type) + " · " + collection + " · " + use
 }
 
 // typedView renders the typed-name confirm: the consequences, wrapped,
@@ -542,19 +539,14 @@ func deleteViewPrompt(v todo.View, canvases []todo.Canvas) string {
 }
 
 // deleteCollectionPrompt asks whether to delete c, stating what goes with
-// it: its tasks, the views it is the only source of, the views it leaves,
-// and the widgets emptied, as in `Delete collection "Work"? 42 tasks
-// deleted · views deleted: Work, Work table · removed from: Everything ·
+// it: its tasks, its views and the widgets emptied, as in `Delete
+// collection "Work"? 42 tasks deleted · views deleted: Work, Work table ·
 // 3 widgets emptied.`
 func deleteCollectionPrompt(c todo.Collection, views []todo.View, canvases []todo.Canvas) string {
-	var deleted, removed []string
+	var deleted []string
 	emptied := 0
 	for _, v := range views {
-		if !slices.Contains(v.Sources, c.ID) {
-			continue
-		}
-		if len(v.Sources) > 1 {
-			removed = append(removed, v.Name)
+		if v.Collection != c.ID {
 			continue
 		}
 		deleted = append(deleted, v.Name)
@@ -567,9 +559,6 @@ func deleteCollectionPrompt(c todo.Collection, views []todo.View, canvases []tod
 	}
 	if len(deleted) > 0 {
 		parts = append(parts, "views deleted: "+strings.Join(deleted, ", "))
-	}
-	if len(removed) > 0 {
-		parts = append(parts, "removed from: "+strings.Join(removed, ", "))
 	}
 	if emptied > 0 {
 		parts = append(parts, count(emptied, "widget")+" emptied")

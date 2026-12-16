@@ -1,7 +1,5 @@
 package todo
 
-import "slices"
-
 // EventKind says what kind of change an [Event] reports. Its string form
 // is stable, so that it can cross a process boundary.
 type EventKind string
@@ -70,7 +68,7 @@ type Event struct {
 }
 
 // Affects reports whether e may change what v shows: it is a Resync, it
-// touches v itself or one of v's source collections, or it is a
+// touches v itself or v's collection, or it is a
 // DayChanged and v's filter uses a relative date. A client showing v
 // re-runs its query when it does.
 func (e Event) Affects(v View) bool {
@@ -81,7 +79,7 @@ func (e Event) Affects(v View) bool {
 		return v.Filter.UsesRelativeDate()
 	case e.ViewID != 0 && e.ViewID == v.ID:
 		return true
-	case e.CollectionID != 0 && slices.Contains(v.Sources, e.CollectionID):
+	case e.CollectionID != 0 && e.CollectionID == v.Collection:
 		return true
 	}
 	return false

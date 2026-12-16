@@ -24,8 +24,8 @@ func arrangeShared(t *testing.T, svc todo.Service) shared {
 	if _, err := svc.CreateTask(t.Context(), todo.Task{CollectionID: s.groceries.ID, Title: "Milk"}); err != nil {
 		t.Fatal(err)
 	}
-	s.view = mustSaveView(t, svc, todo.View{Name: "Groceries", Type: todo.ViewChecklist, Sources: []todo.CollectionID{s.groceries.ID}})
-	s.workView = mustSaveView(t, svc, todo.View{Name: "Work", Type: todo.ViewChecklist, Sources: []todo.CollectionID{s.work.ID}})
+	s.view = mustSaveView(t, svc, todo.View{Name: "Groceries", Type: todo.ViewChecklist, Collection: s.groceries.ID})
+	s.workView = mustSaveView(t, svc, todo.View{Name: "Work", Type: todo.ViewChecklist, Collection: s.work.ID})
 	mustSaveCanvas(t, svc, todo.Canvas{Name: "Main", Root: todo.Split{
 		Dir: todo.LeftRight, Ratio: 0.5, A: todo.WidgetNode{ViewID: s.view.ID}, B: todo.WidgetNode{ViewID: s.view.ID},
 	}})
@@ -60,7 +60,7 @@ func TestViewSettingsOpensAndCloses(t *testing.T) {
 	test(t, func(t *testing.T) {
 		h, _ := startShared(t)
 		h.press("v")
-		h.wantScreen("View settings", "› Show as   ● Checklist  Table  Number", "Name      Groceries", "[x] Groceries", "[ ] Work",
+		h.wantScreen("View settings", "› Show as     ● Checklist  Table  Number", "Name        Groceries", "Collection  Groceries",
 			"Shown in 2 widgets on 1 canvas", "Duplicate view", "Delete view…", "esc cancel")
 
 		// Widget keys don't reach the widget while it is open.
@@ -93,7 +93,7 @@ func TestViewSettingsRename(t *testing.T) {
 		h.press("enter", "ctrl+w")
 		h.typeText("WORK")
 		h.press("enter")
-		h.wantScreen(`view "Work" already exists`, "Name      Shopping")
+		h.wantScreen(`view "Work" already exists`, "Name        Shopping")
 		if got := h.view(s.view.ID).Name; got != "Shopping" {
 			t.Errorf("after a refused rename, view name = %q, want Shopping", got)
 		}
@@ -102,7 +102,7 @@ func TestViewSettingsRename(t *testing.T) {
 		h.press("enter")
 		h.typeText("x")
 		h.press("esc")
-		h.wantScreen("View settings", "Name      Shopping")
+		h.wantScreen("View settings", "Name        Shopping")
 		h.press("esc")
 		h.noScreen("View settings")
 	})
@@ -113,12 +113,12 @@ func TestViewSettingsShowAs(t *testing.T) {
 		h, s := startShared(t)
 		// Show as is the first row, where the form opens.
 		h.press("v")
-		h.wantScreen("› Show as   ● Checklist  Table  Number", "space toggle · esc cancel")
+		h.wantScreen("› Show as     ● Checklist  Table  Number", "space toggle · esc cancel")
 		h.press("space")
 		if got := h.view(s.view.ID).Type; got != todo.ViewTable {
 			t.Fatalf("after switching, view type = %q, want table", got)
 		}
-		h.wantScreen("Show as   Checklist  ● Table  Number")
+		h.wantScreen("Show as     Checklist  ● Table  Number")
 		h.press("esc")
 		// Both widgets are rebuilt as Tables.
 		if n := strings.Count(h.screen(), "table ▾"); n != 2 {
@@ -130,7 +130,7 @@ func TestViewSettingsShowAs(t *testing.T) {
 			t.Fatalf("view type = %q, want number", got)
 		}
 		h.press("esc", "v")
-		h.wantScreen("View settings", "Show as   Checklist  Table  ● Number")
+		h.wantScreen("View settings", "Show as     Checklist  Table  ● Number")
 	})
 }
 
@@ -139,13 +139,12 @@ func TestShowAsKeepsTheView(t *testing.T) {
 		svc := localtest.New(t)
 		s := arrangeShared(t, svc)
 		v := s.view
-		v.Sources = []todo.CollectionID{s.groceries.ID, s.work.ID}
 		v.Filter = todo.Filter{Join: todo.Or, Conditions: []todo.Condition{{Column: todo.TitleColumnID, Op: todo.OpContains, Text: "i"}}}
 		v.Sorts = []todo.Sort{{Column: todo.TitleColumnID, Desc: true}}
 		v = mustSaveView(t, svc, v)
 		h := start(t, svc, 120, 40)
 
-		// Checklist → Table → Number: sources, filter and sorts stay,
+		// Checklist → Table → Number: collection, filter and sorts stay,
 		// and the Number counts the tasks.
 		h.press("v", "space", "space")
 		got := h.view(v.ID)
@@ -157,7 +156,7 @@ func TestShowAsKeepsTheView(t *testing.T) {
 		if !reflect.DeepEqual(got, want) {
 			t.Errorf("after switching to Number, view = %+v, want %+v", got, want)
 		}
-		h.wantScreen("Aggregate Count")
+		h.wantScreen("Aggregate   Count")
 		h.press("esc")
 		h.wantScreen("number ▾", "Count")
 	})
@@ -171,7 +170,7 @@ func TestTypeTagOpensShowAs(t *testing.T) {
 		x := strings.LastIndex(line, "checklist ▾")
 		x = len([]rune(line[:x])) // in cells
 		h.click(x+2, 0)
-		h.wantScreen("View settings", "› Show as   ● Checklist")
+		h.wantScreen("View settings", "› Show as     ● Checklist")
 		h.press("space", "esc")
 		if got := h.view(s.view.ID).Type; got != todo.ViewTable {
 			t.Errorf("after switching from the tag, view type = %q, want table", got)
@@ -183,25 +182,49 @@ func TestTypeTagOpensShowAs(t *testing.T) {
 	})
 }
 
-func TestViewSettingsSources(t *testing.T) {
+func TestViewSettingsCollection(t *testing.T) {
 	test(t, func(t *testing.T) {
 		h, s := startShared(t)
-		// Add Work, then remove Groceries.
-		h.press("v", "down", "down", "down", "space")
-		if got, want := h.view(s.view.ID).Sources, []todo.CollectionID{s.groceries.ID, s.work.ID}; !reflect.DeepEqual(got, want) {
-			t.Fatalf("after adding Work, sources = %v, want %v", got, want)
+		// A view with nothing that refers to Groceries' columns moves at
+		// once.
+		h.press("v", "down", "down")
+		h.wantScreen("› Collection  Groceries")
+		h.press("enter")
+		h.wantScreen("Collection", "› Groceries", "Work")
+		h.press("down", "enter")
+		if got := h.view(s.view.ID).Collection; got != s.work.ID {
+			t.Fatalf("after choosing Work, collection = %d, want %d", got, s.work.ID)
 		}
-		h.press("up", "space")
-		if got, want := h.view(s.view.ID).Sources, []todo.CollectionID{s.work.ID}; !reflect.DeepEqual(got, want) {
-			t.Fatalf("after removing Groceries, sources = %v, want %v", got, want)
-		}
+		h.wantScreen("› Collection  Work")
+		h.press("esc")
 		h.noScreen("Milk")
+	})
+}
 
-		// The last source stays.
-		h.press("down", "space")
-		h.wantScreen("a view needs at least one source", "[x] Work")
-		if got, want := h.view(s.view.ID).Sources, []todo.CollectionID{s.work.ID}; !reflect.DeepEqual(got, want) {
-			t.Errorf("after removing the last source, sources = %v, want %v", got, want)
+func TestViewSettingsCollectionWarns(t *testing.T) {
+	test(t, func(t *testing.T) {
+		svc := localtest.New(t)
+		s := arrangeShared(t, svc)
+		store := mustAddColumn(t, svc, s.groceries.ID, "Store", todo.TypeText)
+		v := s.view
+		v.Sorts = []todo.Sort{{Column: store.ID}, {Column: todo.TitleColumnID}}
+		v = mustSaveView(t, svc, v)
+		h := start(t, svc, 120, 40)
+
+		h.press("v", "down", "down", "enter", "down", "enter")
+		h.wantConfirm(`Switch this view to "Work"? Its filters, sorts and column settings on "Groceries"'s columns go.`)
+		h.press("n")
+		if got := h.view(v.ID); !reflect.DeepEqual(got, v) {
+			t.Fatalf("after declining, view = %+v, want %+v", got, v)
+		}
+
+		h.press("enter", "down", "enter")
+		h.press("y")
+		want := v
+		want.Collection = s.work.ID
+		want.Sorts = []todo.Sort{{Column: todo.TitleColumnID}}
+		if got := h.view(v.ID); !reflect.DeepEqual(got, want) {
+			t.Errorf("after confirming, view = %+v, want %+v", got, want)
 		}
 	})
 }
@@ -222,7 +245,7 @@ func TestViewSettingsDuplicate(t *testing.T) {
 		if got := h.root(); !reflect.DeepEqual(got, want) {
 			t.Errorf("after Duplicate view, root = %+v, want %+v", got, want)
 		}
-		h.wantScreen("Name      Groceries copy", "Shown in 1 widget on 1 canvas")
+		h.wantScreen("Name        Groceries copy", "Shown in 1 widget on 1 canvas")
 
 		h.press("home", "down", "enter", "ctrl+w", "ctrl+w")
 		h.typeText("Mine")
@@ -288,8 +311,10 @@ func TestViewSettingsFollowsOtherChanges(t *testing.T) {
 		v.Name = "Food"
 		mustSaveView(t, h.svc, v)
 		mustSaveCanvas(t, h.svc, todo.Canvas{Name: "Other", Root: todo.WidgetNode{ViewID: s.view.ID}})
-		mustCreateCollection(t, h.svc, "Home")
+		if _, err := h.svc.RenameCollection(t.Context(), s.groceries.ID, "Pantry"); err != nil {
+			t.Fatal(err)
+		}
 		h.settle()
-		h.wantScreen("Name      Food", "Shown in 3 widgets on 2 canvases", "[ ] Home")
+		h.wantScreen("Name        Food", "Collection  Pantry", "Shown in 3 widgets on 2 canvases")
 	})
 }

@@ -157,26 +157,16 @@ func (m *Model) startFilter(i int) tea.Cmd {
 	}
 	m.edit = nil
 	m.draft = d
-	m.cursor = max(0, slices.IndexFunc(m.columnChoices(), func(c todo.ColumnID) bool { return m.sameColumn(c, d.cond.Column) }))
+	m.cursor = max(0, slices.IndexFunc(m.columnChoices(), func(c todo.ColumnID) bool { return c == d.cond.Column }))
 	return nil
 }
 
-// sameColumn reports whether two references resolve to the same column
-// of the view.
-func (m *Model) sameColumn(a, b todo.ColumnID) bool {
-	if a == b {
-		return true
-	}
-	ca, ok := todo.FindColumn(m.columns, a)
-	return ok && slices.ContainsFunc(ca.Members, func(c todo.Column) bool { return c.ID == b })
-}
-
 // columnChoices are the columns a condition can test: Title, Done, then
-// the view's columns, each by its first member.
+// the view's columns.
 func (m *Model) columnChoices() []todo.ColumnID {
 	out := []todo.ColumnID{todo.TitleColumnID, todo.DoneColumnID}
 	for _, c := range m.columns {
-		out = append(out, c.Members[0].ID)
+		out = append(out, c.ID)
 	}
 	return out
 }
@@ -228,7 +218,7 @@ func (m *Model) filterColumnRows() []row {
 				return nil, false
 			}
 			d := m.draft
-			if !m.sameColumn(id, d.cond.Column) {
+			if id != d.cond.Column {
 				d.cond = todo.Condition{Column: id}
 			}
 			d.step = pickOperator
@@ -285,7 +275,7 @@ func (m *Model) chooseOperator(op todo.Operator, t todo.ColumnType) tea.Cmd {
 		// A date range ("this week") only suits "is within", and a
 		// single day only the other date operators.
 		fits := t != todo.TypeDate || (orig.Op == todo.OpWithin) == (op == todo.OpWithin)
-		if m.sameColumn(orig.Column, d.cond.Column) && orig.Op.TakesOperand() && fits {
+		if orig.Column == d.cond.Column && orig.Op.TakesOperand() && fits {
 			d.typed = m.operand(orig, t)
 			if t == todo.TypeText {
 				d.typed = orig.Text // unquoted
@@ -378,9 +368,8 @@ func (m *Model) dateOperand(text string, within bool) (todo.DateOperand, error) 
 	return todo.DateOperand{Day: day.DateOnly()}, nil
 }
 
-// labelChoices are the option labels of every member of the draft's
-// column, in order without repeats (ignoring case), then any label the
-// condition has that no option does.
+// labelChoices are the option labels of the draft's column, in order,
+// then any label the condition has that no option does.
 func (m *Model) labelChoices() []string {
 	var out []string
 	add := func(l string) {
@@ -389,10 +378,8 @@ func (m *Model) labelChoices() []string {
 		}
 	}
 	col, _ := todo.FindColumn(m.columns, m.draft.cond.Column)
-	for _, mem := range col.Members {
-		for _, o := range mem.Options {
-			add(o.Label)
-		}
+	for _, o := range col.Options {
+		add(o.Label)
 	}
 	for _, l := range m.draft.cond.Labels {
 		add(l)
@@ -486,7 +473,7 @@ func (m *Model) filterBack() {
 		m.draft, m.cursor = nil, d.back
 	case pickOperator:
 		d.step = pickColumn
-		m.cursor = max(0, slices.IndexFunc(m.columnChoices(), func(c todo.ColumnID) bool { return m.sameColumn(c, d.cond.Column) }))
+		m.cursor = max(0, slices.IndexFunc(m.columnChoices(), func(c todo.ColumnID) bool { return c == d.cond.Column }))
 	default:
 		d.step = pickOperator
 		m.cursor = max(0, slices.Index(todo.Operators(m.draftType()), d.cond.Op))

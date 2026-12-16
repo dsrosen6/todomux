@@ -13,8 +13,8 @@ import (
 
 // stocked is a Groceries collection with a Text column Store and a
 // Number column Qty, and one task, Milk (Store "Aldi", Qty 2). It is
-// shown by the checklist Groceries and the table Shopping, and with Work
-// by the table Everything. Main shows Groceries beside Everything; the
+// shown by the checklist Groceries and the tables Shopping and
+// Everything. Main shows Groceries beside Everything; the
 // canvas Work shows Everything; Shopping is on no canvas.
 type stocked struct {
 	groceries, work todo.Collection
@@ -37,9 +37,9 @@ func arrangeStocked(t *testing.T, svc todo.Service) stocked {
 		t.Fatal(err)
 	}
 	s.milk = milk
-	s.view = mustSaveView(t, svc, todo.View{Name: "Groceries", Type: todo.ViewChecklist, Sources: []todo.CollectionID{s.groceries.ID}})
-	mustSaveView(t, svc, todo.View{Name: "Shopping", Type: todo.ViewTable, Sources: []todo.CollectionID{s.groceries.ID}})
-	everything := mustSaveView(t, svc, todo.View{Name: "Everything", Type: todo.ViewTable, Sources: []todo.CollectionID{s.groceries.ID, s.work.ID}})
+	s.view = mustSaveView(t, svc, todo.View{Name: "Groceries", Type: todo.ViewChecklist, Collection: s.groceries.ID})
+	mustSaveView(t, svc, todo.View{Name: "Shopping", Type: todo.ViewTable, Collection: s.groceries.ID})
+	everything := mustSaveView(t, svc, todo.View{Name: "Everything", Type: todo.ViewTable, Collection: s.groceries.ID})
 	mustSaveCanvas(t, svc, todo.Canvas{Name: "Main", Root: todo.Split{
 		Dir: todo.LeftRight, Ratio: 0.5, A: todo.WidgetNode{ViewID: s.view.ID}, B: todo.WidgetNode{ViewID: everything.ID},
 	}})
@@ -250,20 +250,22 @@ func TestCollectionSettingsDeleteColumn(t *testing.T) {
 	})
 }
 
-func TestCollectionSettingsAsksWhichSource(t *testing.T) {
+func TestCollectionSettingsOfFocusedView(t *testing.T) {
 	test(t, func(t *testing.T) {
 		svc := localtest.New(t)
-		arrangeStocked(t, svc)
+		s := arrangeStocked(t, svc)
+		work := mustSaveView(t, svc, todo.View{Name: "Office", Type: todo.ViewTable, Collection: s.work.ID})
+		mustSaveCanvas(t, svc, todo.Canvas{Name: "Office", Root: todo.WidgetNode{ViewID: work.ID}})
 		h := start(t, svc, 120, 40)
-		h.press("tab", "C") // Everything: Groceries and Work
-		if got := h.modal("Collection settings"); !strings.Contains(got, "Which one? › Groceries Work") {
-			t.Errorf("chooser reads %q", got)
-		}
-		h.press("down", "enter")
-		h.wantScreen("Work · collection settings")
+		h.press("C")
+		h.wantScreen("Groceries · collection settings")
+		h.press("esc", "ctrl+w", "n") // next canvas: Work, then Office
+		h.press("ctrl+w", "n")
+		h.wantScreen("Office · table")
+		h.press("C")
 		h.wantPage("Work", "› Name Work "+
 			"COLUMNS Aa Title built-in ☑ Done built-in + Add column "+
-			"SHOWN IN Everything · table Main, Work "+
+			"SHOWN IN Office · table Office "+
 			"──────────────────────────────────────────────────────────── "+
 			"enter rename · esc close")
 	})

@@ -29,14 +29,11 @@ type Model struct {
 	env  widget.Env
 	view todo.View
 	// all are the view's custom columns, hidden ones included, as the
-	// service ordered them, with a multi-source view's Collection column
-	// in its place (see [todo.ViewResult.Layout]); columns are those
-	// shown, Done and Title included.
+	// service ordered them; columns are those shown, Done and Title
+	// included.
 	all     []todo.ViewColumn
 	columns []column
 	tasks   []todo.Task
-	// sources are the view's source collections, as the result names them.
-	sources []todo.Collection
 	hidden  int // tasks the view's filter hid
 	loaded  bool
 
@@ -138,8 +135,7 @@ func (m *Model) Action(a keymap.Action, count int) (tea.Cmd, bool) {
 		}
 		return widget.Confirm(fmt.Sprintf("Delete task %q?", t.Title), m.delete(t.ID)), true
 	case keymap.ColumnMenu:
-		t, ok := m.current()
-		m.menu = newMenu(m.columns[m.col], t, ok)
+		m.menu = newMenu(m.columns[m.col])
 		m.menu.left, m.menu.right = m.movable(m.menu.col)
 	default:
 		return nil, false
@@ -173,7 +169,7 @@ func (m *Model) toggle() tea.Cmd {
 	if !ok {
 		return nil
 	}
-	if c := m.columns[m.col]; c.toggled(t) {
+	if c := m.columns[m.col]; c.toggled() {
 		return m.flip(c, t)
 	}
 	return m.flip(column{kind: doneColumn}, t)
@@ -185,11 +181,11 @@ func (m *Model) flip(c column, t todo.Task) tea.Cmd {
 	if c.kind == doneColumn {
 		p.Done = new(!t.Done)
 	} else {
-		mem, _ := c.member(t)
-		if _, checked := t.Values[mem.ID]; checked {
-			p.Clear = []todo.ColumnID{mem.ID}
+		id := c.custom.ID
+		if _, checked := t.Values[id]; checked {
+			p.Clear = []todo.ColumnID{id}
 		} else {
-			p.Set = map[todo.ColumnID]todo.Value{mem.ID: todo.Checkbox(true)}
+			p.Set = map[todo.ColumnID]todo.Value{id: todo.Checkbox(true)}
 		}
 	}
 	return m.patch(t.ID, p)
@@ -268,7 +264,7 @@ func (m *Model) Click(x, y int) tea.Cmd {
 		return nil
 	}
 	m.row, m.col = i, col
-	if t := m.tasks[i]; m.columns[col].toggled(t) {
+	if t := m.tasks[i]; m.columns[col].toggled() {
 		return m.flip(m.columns[col], t)
 	}
 	return nil
@@ -327,8 +323,8 @@ func (m *Model) load(r todo.ViewResult) {
 		editCol = m.columns[m.edit.col].key()
 	}
 
-	m.view, m.tasks, m.sources, m.hidden, m.loaded = r.View, r.Tasks, r.Sources, r.Hidden, true
-	m.all, m.columns = r.Layout(), columnsOf(r, m.env.Dates)
+	m.view, m.tasks, m.hidden, m.loaded = r.View, r.Tasks, r.Hidden, true
+	m.all, m.columns = r.Columns, columnsOf(r, m.env.Dates)
 	if i := m.index(want); want != 0 && i >= 0 {
 		m.row = i
 	} else {
@@ -339,7 +335,7 @@ func (m *Model) load(r todo.ViewResult) {
 		m.col = i
 	}
 	if m.followCol != 0 {
-		if i := slices.IndexFunc(m.columns, func(c column) bool { return c.has(m.followCol) }); i >= 0 {
+		if i := slices.IndexFunc(m.columns, func(c column) bool { return c.kind == customColumn && c.custom.ID == m.followCol }); i >= 0 {
 			m.col = i
 		}
 		m.followCol = 0
@@ -432,20 +428,13 @@ type draft struct {
 }
 
 // add starts a new task below the cursor, typing its title.
-//
-// A new task goes into the collection of the task above it, or the view's
-// first source.
 func (m *Model) add() {
 	at := 0
 	if len(m.tasks) > 0 {
 		at = m.row + 1
 	}
-	collection := m.view.Sources[0]
-	if at > 0 {
-		collection = m.tasks[at-1].CollectionID
-	}
 	m.col = pinned(m.columns) - 1 // Title
-	m.edit = &editor{col: m.col, draft: &draft{task: todo.Task{CollectionID: collection}, at: at}}
+	m.edit = &editor{col: m.col, draft: &draft{task: todo.Task{CollectionID: m.view.Collection}, at: at}}
 }
 
 // editCell starts editing the cell under the cursor: typing for Title,
@@ -458,11 +447,11 @@ func (m *Model) editCell() tea.Cmd {
 	}
 	c := m.columns[m.col]
 	switch {
-	case c.toggled(t):
+	case c.toggled():
 		return m.flip(c, t)
-	case c.typed(t):
+	case c.typed():
 		m.edit = &editor{field: textfield.New(c.text(t)), col: m.col, task: t.ID}
-	case c.picked(t):
+	case c.picked():
 		m.picker = newPicker(c, m.col, t)
 	}
 	return nil
@@ -533,7 +522,7 @@ func (m *Model) save(next bool) tea.Cmd {
 
 	if next {
 		for i := e.col + 1; i < len(m.columns); i++ {
-			if m.columns[i].typed(t) {
+			if m.columns[i].typed() {
 				m.col = i
 				m.edit = &editor{field: textfield.New(m.columns[i].text(t)), col: i, task: e.task, draft: e.draft}
 				return cmd
@@ -557,18 +546,18 @@ func (m *Model) cellPatch(c column, t todo.Task, s string) (todo.TaskPatch, erro
 	if c.kind == titleColumn {
 		return todo.TaskPatch{Title: new(strings.TrimSpace(s))}, nil
 	}
-	mem, _ := c.member(t)
 	v, err := parse(c.custom.Type, s)
 	if c.custom.Type == todo.TypeDate {
-		v, err = m.parseDate(c, mem, s)
+		v, err = m.parseDate(c, s)
 	}
 	if err != nil {
 		return todo.TaskPatch{}, err
 	}
+	id := c.custom.ID
 	if v == nil {
-		return todo.TaskPatch{Clear: []todo.ColumnID{mem.ID}}, nil
+		return todo.TaskPatch{Clear: []todo.ColumnID{id}}, nil
 	}
-	return todo.TaskPatch{Set: map[todo.ColumnID]todo.Value{mem.ID: v}}, nil
+	return todo.TaskPatch{Set: map[todo.ColumnID]todo.Value{id: v}}, nil
 }
 
 // changed reports whether p changes t.

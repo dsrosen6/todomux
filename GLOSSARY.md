@@ -23,7 +23,7 @@ _Avoid_: Link, reference
 ## Presentation
 
 **View**:
-A named, saved way of looking at tasks: a view type, one or more source collections, and its filters and sorts.
+A named, saved way of looking at tasks: a view type, one collection, and its filters and sorts. A view never mixes collections.
 _Avoid_: Query, perspective, saved search
 
 **Filter**:
@@ -33,10 +33,6 @@ _Avoid_: Query, criteria, rule
 **Relative date**:
 A date in a filter given relative to today (e.g. "today", "next week") rather than as a fixed day.
 _Avoid_: Dynamic date, smart date
-
-**Aligned column**:
-In a View with several source collections, the columns from different collections that share a name (ignoring case) and type, shown and edited as one column.
-_Avoid_: Merged column, shared column, union column
 
 **View type**:
 How a view renders its tasks: Checklist, Table, or Number.

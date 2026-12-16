@@ -7,7 +7,6 @@ package sqlcgen
 
 import (
 	"context"
-	"strings"
 )
 
 const clearColumnValues = `-- name: ClearColumnValues :exec
@@ -86,22 +85,12 @@ func (q *Queries) GetColumn(ctx context.Context, id int64) (Column, error) {
 const listColumns = `-- name: ListColumns :many
 SELECT id, collection_id, name, type, position, config
 FROM columns
-WHERE collection_id IN (/*SLICE:collection_ids*/?)
-ORDER BY collection_id, position, id
+WHERE collection_id = ?1
+ORDER BY position, id
 `
 
-func (q *Queries) ListColumns(ctx context.Context, collectionIds []int64) ([]Column, error) {
-	query := listColumns
-	var queryParams []interface{}
-	if len(collectionIds) > 0 {
-		for _, v := range collectionIds {
-			queryParams = append(queryParams, v)
-		}
-		query = strings.Replace(query, "/*SLICE:collection_ids*/?", strings.Repeat(",?", len(collectionIds))[1:], 1)
-	} else {
-		query = strings.Replace(query, "/*SLICE:collection_ids*/?", "NULL", 1)
-	}
-	rows, err := q.db.QueryContext(ctx, query, queryParams...)
+func (q *Queries) ListColumns(ctx context.Context, collectionID int64) ([]Column, error) {
+	rows, err := q.db.QueryContext(ctx, listColumns, collectionID)
 	if err != nil {
 		return nil, err
 	}

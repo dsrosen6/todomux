@@ -40,10 +40,10 @@ func (s *Store) GetColumn(ctx context.Context, id todo.ColumnID) (todo.Column, e
 	return decodeColumn(r)
 }
 
-// ListColumns returns the columns of the given collections, ordered by
-// collection ID and then position.
-func (s *Store) ListColumns(ctx context.Context, collections []todo.CollectionID) ([]todo.Column, error) {
-	rows, err := s.q.ListColumns(ctx, int64s(collections))
+// ListColumns returns the columns of the given collection, ordered by
+// position.
+func (s *Store) ListColumns(ctx context.Context, collection todo.CollectionID) ([]todo.Column, error) {
+	rows, err := s.q.ListColumns(ctx, int64(collection))
 	if err != nil {
 		return nil, fmt.Errorf("listing columns: %w", err)
 	}
@@ -99,9 +99,9 @@ func (s *Store) ClearValues(ctx context.Context, c todo.Column) error {
 	return nil
 }
 
-// columnTypes returns the type of every column in the given collections.
-func (s *Store) columnTypes(ctx context.Context, collections []todo.CollectionID) (map[todo.ColumnID]todo.ColumnType, error) {
-	cols, err := s.ListColumns(ctx, collections)
+// columnTypes returns the type of every column in the given collection.
+func (s *Store) columnTypes(ctx context.Context, collection todo.CollectionID) (map[todo.ColumnID]todo.ColumnType, error) {
+	cols, err := s.ListColumns(ctx, collection)
 	if err != nil {
 		return nil, err
 	}
@@ -110,12 +110,4 @@ func (s *Store) columnTypes(ctx context.Context, collections []todo.CollectionID
 		types[c.ID] = c.Type
 	}
 	return types, nil
-}
-
-func int64s[T ~int64](ids []T) []int64 {
-	out := make([]int64, len(ids))
-	for i, id := range ids {
-		out[i] = int64(id)
-	}
-	return out
 }

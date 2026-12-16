@@ -3,21 +3,20 @@ package local
 import (
 	"cmp"
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/dsrosen6/todomux/internal/todo"
 )
 
-// computeView works out what v shows from the columns and tasks of its
-// sources (tasks in creation order), at now with weeks starting on
+// computeView works out what v shows from its collection's columns and
+// tasks (tasks in creation order), at now with weeks starting on
 // weekStart: relative dates in the filter count from now's wall-clock
 // date. It is pure, so view logic is tested without a database.
 func computeView(v todo.View, columns []todo.Column, tasks []todo.Task, now time.Time, weekStart time.Weekday) todo.ViewResult {
 	// Hidden columns stay in r.Columns, flagged, so filters and sorts
 	// still work on them.
 	r := todo.ViewResult{View: v}
-	r.Columns, r.Collection = arrange(align(v.Sources, columns), v.Columns, len(v.Sources) > 1)
+	r.Columns = arrange(columns, v.Columns)
 	r.Tasks, r.Hidden = matcher{r.Columns, now, weekStart}.filterTasks(v.Filter, tasks)
 	sortTasks(v.Sorts, r.Columns, r.Tasks)
 	if v.Type == todo.ViewNumber {
@@ -63,107 +62,39 @@ func aggregate(s todo.NumberSettings, columns []todo.ViewColumn, tasks []todo.Ta
 	return nil
 }
 
-// numberColumn returns the Number view column that has the column with
-// the given ID as a member.
+// numberColumn returns the Number view column with the given ID.
 func numberColumn(columns []todo.ViewColumn, id todo.ColumnID) (todo.ViewColumn, bool) {
-	for _, c := range columns {
-		if c.Type == todo.TypeNumber && slices.ContainsFunc(c.Members, func(m todo.Column) bool { return m.ID == id }) {
-			return c, true
-		}
+	i := slices.IndexFunc(columns, func(c todo.ViewColumn) bool { return c.ID == id && c.Type == todo.TypeNumber })
+	if i < 0 {
+		return todo.ViewColumn{}, false
 	}
-	return todo.ViewColumn{}, false
+	return columns[i], true
 }
 
-// align lines up the sources' columns: columns of different sources with
-// the same name (ignoring case) and type become one view column. Columns
-// come in source order, and within a source in their own order; an aligned
-// column sits where its first member does. [arrange] then applies the
-// view's column entries.
-func align(sources []todo.CollectionID, columns []todo.Column) []todo.ViewColumn {
-	var out []todo.ViewColumn
-	for _, src := range sources {
-		for _, c := range columns {
-			if c.CollectionID != src {
-				continue
-			}
-			i := indexAligned(out, c)
-			if i < 0 {
-				out = append(out, todo.ViewColumn{Name: c.Name, Type: c.Type})
-				i = len(out) - 1
-			}
-			out[i].Members = append(out[i].Members, c)
-		}
-	}
-	return out
-}
-
-// indexAligned returns the index of the view column that c lines up with,
-// or -1. A column never lines up with another of its own collection.
-func indexAligned(vcs []todo.ViewColumn, c todo.Column) int {
-	for i, vc := range vcs {
-		if vc.Type != c.Type || !strings.EqualFold(vc.Name, c.Name) {
-			continue
-		}
-		if _, taken := vc.Member(c.CollectionID); !taken {
-			return i
-		}
-	}
-	return -1
-}
-
-// arrange orders view columns by the view's column entries and flags the
-// hidden ones. A column takes its place and Hidden flag from the first of
-// its members listed; columns with no member listed follow, in the order
-// align gave them.
-//
-// With collection set (a multi-source view), it also places the virtual
-// Collection column, by its entry ([todo.CollectionColumnID]) like any
-// other column, but first when it has none: it follows Title by default.
-func arrange(cols []todo.ViewColumn, entries []todo.ColumnEntry, collection bool) ([]todo.ViewColumn, *todo.CollectionPlace) {
+// arrange orders a collection's columns by the view's column entries and
+// flags the hidden ones. Columns with no entry follow, in their own
+// order.
+func arrange(cols []todo.Column, entries []todo.ColumnEntry) []todo.ViewColumn {
 	entry := func(id todo.ColumnID) int {
 		return slices.IndexFunc(entries, func(e todo.ColumnEntry) bool { return e.Column == id })
 	}
-	var place *todo.CollectionPlace
-	if collection {
-		place = &todo.CollectionPlace{}
-		if i := entry(todo.CollectionColumnID); i >= 0 {
-			place.Hidden = entries[i].Hidden
-			// Columns placed before the Collection column's entry.
-			for _, c := range cols {
-				if p := firstListed(c, entry); p >= 0 && p < i {
-					place.At++
-				}
-			}
-		}
-	}
-	if len(entries) == 0 {
-		return cols, place
-	}
 	unlisted := len(entries)
 	at := func(c todo.ViewColumn) int {
-		if p := firstListed(c, entry); p >= 0 {
+		if p := entry(c.ID); p >= 0 {
 			return p
 		}
 		return unlisted
 	}
-	out := slices.Clone(cols)
-	for i := range out {
-		if p := at(out[i]); p < unlisted {
+	if len(cols) == 0 {
+		return nil
+	}
+	out := make([]todo.ViewColumn, len(cols))
+	for i, c := range cols {
+		out[i] = todo.ViewColumn{Column: c}
+		if p := entry(c.ID); p >= 0 {
 			out[i].Hidden = entries[p].Hidden
 		}
 	}
 	slices.SortStableFunc(out, func(a, b todo.ViewColumn) int { return cmp.Compare(at(a), at(b)) })
-	return out, place
-}
-
-// firstListed returns the index of the first entry naming a member of c,
-// or -1, given entry, which finds a column's entry.
-func firstListed(c todo.ViewColumn, entry func(todo.ColumnID) int) int {
-	first := -1
-	for _, m := range c.Members {
-		if i := entry(m.ID); i >= 0 && (first < 0 || i < first) {
-			first = i
-		}
-	}
-	return first
+	return out
 }

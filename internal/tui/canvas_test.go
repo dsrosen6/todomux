@@ -25,7 +25,7 @@ func arrangeThreeViews(t *testing.T, svc todo.Service) threeViews {
 		if _, err := svc.CreateTask(t.Context(), todo.Task{CollectionID: c.ID, Title: "Task " + name}); err != nil {
 			t.Fatal(err)
 		}
-		vs[i] = mustSaveView(t, svc, todo.View{Name: name, Type: todo.ViewChecklist, Sources: []todo.CollectionID{c.ID}})
+		vs[i] = mustSaveView(t, svc, todo.View{Name: name, Type: todo.ViewChecklist, Collection: c.ID})
 	}
 	return threeViews{vs[0], vs[1], vs[2]}
 }
@@ -85,7 +85,7 @@ func TestSameViewInTwoWidgetsStaysInSync(t *testing.T) {
 		if _, err := svc.CreateTask(t.Context(), todo.Task{CollectionID: c.ID, Title: "Milk"}); err != nil {
 			t.Fatal(err)
 		}
-		v := mustSaveView(t, svc, todo.View{Name: "Groceries", Type: todo.ViewChecklist, Sources: []todo.CollectionID{c.ID}})
+		v := mustSaveView(t, svc, todo.View{Name: "Groceries", Type: todo.ViewChecklist, Collection: c.ID})
 		mustSaveCanvas(t, svc, todo.Canvas{Name: "Main", Root: todo.Split{
 			Dir: todo.LeftRight, Ratio: 0.5, A: todo.WidgetNode{ViewID: v.ID}, B: todo.WidgetNode{ViewID: v.ID},
 		}})
@@ -117,7 +117,7 @@ func TestUnrelatedChangeLeavesWidgetAlone(t *testing.T) {
 		// is editing.
 		h.press("e")
 		h.typeText(" edited")
-		if _, err := h.svc.CreateTask(t.Context(), todo.Task{CollectionID: v.b.Sources[0], Title: "Task B2"}); err != nil {
+		if _, err := h.svc.CreateTask(t.Context(), todo.Task{CollectionID: v.b.Collection, Title: "Task B2"}); err != nil {
 			t.Fatal(err)
 		}
 		h.settle()
@@ -295,7 +295,7 @@ func TestWheelScrollsWidgetUnderMouse(t *testing.T) {
 	test(t, func(t *testing.T) {
 		svc := localtest.New(t)
 		v := arrangeThreeViews(t, svc)
-		if _, err := svc.CreateTask(t.Context(), todo.Task{CollectionID: v.c.Sources[0], Title: "Task C2"}); err != nil {
+		if _, err := svc.CreateTask(t.Context(), todo.Task{CollectionID: v.c.Collection, Title: "Task C2"}); err != nil {
 			t.Fatal(err)
 		}
 		mustSaveCanvas(t, svc, todo.Canvas{Name: "Main", Root: v.threeWidgets()})
@@ -382,7 +382,7 @@ func TestCloseEmptyWidget(t *testing.T) {
 func TestNewView(t *testing.T) {
 	test(t, func(t *testing.T) {
 		svc := localtest.New(t)
-		home := mustCreateCollection(t, svc, "Home")
+		mustCreateCollection(t, svc, "Home")
 		work := mustCreateCollection(t, svc, "Work")
 		h := start(t, svc, 80, 24)
 
@@ -394,17 +394,17 @@ func TestNewView(t *testing.T) {
 		h.press("esc")
 		h.wantScreen("› + New view…")
 		h.press("enter", "down", "enter")
-		h.wantScreen("New Table view: choose collections", "› [ ] Home", "[ ] Work", "+ New collection…")
+		h.wantScreen("New Table view: choose a collection", "› Home", "Work", "+ New collection…")
 		h.press("esc")
 		h.wantScreen("› Table")
 		h.press("enter")
 
-		h.press("space", "down", "space")
-		h.wantScreen("[x] Home", "› [x] Work")
+		h.press("down")
+		h.wantScreen("› Work")
 		h.press("enter")
 
 		views := mustListViews(t, svc)
-		want := todo.View{Name: "Home & Work Table", Type: todo.ViewTable, Sources: []todo.CollectionID{home.ID, work.ID}}
+		want := todo.View{Name: "Work Table", Type: todo.ViewTable, Collection: work.ID}
 		if len(views) != 1 {
 			t.Fatalf("views = %+v, want one", views)
 		}
@@ -415,22 +415,22 @@ func TestNewView(t *testing.T) {
 		if got := h.root(); !reflect.DeepEqual(got, todo.Node(todo.WidgetNode{ViewID: want.ID})) {
 			t.Errorf("root = %+v, want the widget showing the new view", got)
 		}
-		h.wantScreen(" Home & Work Table", "Done Title", "No tasks yet")
+		h.wantScreen(" Work Table", "Done Title", "No tasks yet")
 	})
 }
 
-func TestNewViewWithoutChoosingUsesCursor(t *testing.T) {
+func TestNewViewNameTaken(t *testing.T) {
 	test(t, func(t *testing.T) {
 		svc := localtest.New(t)
 		mustCreateCollection(t, svc, "Home")
 		work := mustCreateCollection(t, svc, "Work")
-		mustSaveView(t, svc, todo.View{Name: "Work", Type: todo.ViewChecklist, Sources: []todo.CollectionID{work.ID}})
+		mustSaveView(t, svc, todo.View{Name: "Work", Type: todo.ViewChecklist, Collection: work.ID})
 		h := start(t, svc, 80, 24)
 
 		// A Checklist of Work: named Work, which is taken.
 		h.press("down", "enter", "enter", "down", "enter")
 		views := mustListViews(t, svc)
-		if len(views) != 2 || views[1].Name != "Work 2" || !reflect.DeepEqual(views[1].Sources, []todo.CollectionID{work.ID}) {
+		if len(views) != 2 || views[1].Name != "Work 2" || views[1].Collection != work.ID {
 			t.Fatalf("views = %+v, want a new view Work 2 of Work", views)
 		}
 		h.wantScreen(" Work 2", "checklist ▾", "0 tasks")
@@ -446,7 +446,7 @@ func TestEmptyWidgetListsNewViews(t *testing.T) {
 
 		// A collection and view made elsewhere show up in the menu.
 		c := mustCreateCollection(t, svc, "Home")
-		mustSaveView(t, svc, todo.View{Name: "Chores", Type: todo.ViewChecklist, Sources: []todo.CollectionID{c.ID}})
+		mustSaveView(t, svc, todo.View{Name: "Chores", Type: todo.ViewChecklist, Collection: c.ID})
 		h.settle()
 		h.wantScreen("Choose a view", "› Chores", "+ New view…")
 	})

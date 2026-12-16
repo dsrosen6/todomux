@@ -189,7 +189,7 @@ func (e Env) Query(id todo.ViewID) tea.Cmd {
 }
 
 // NoTasks is the empty state of a view with no tasks to show, given how
-// many tasks its filter hid: either its sources have none (with the key
+// many tasks its filter hid: either its collection has none (with the key
 // that adds one, if any), or the filter hides them all.
 func NoTasks(hidden int, addKey string) string {
 	if hidden > 0 {
@@ -201,7 +201,7 @@ func NoTasks(hidden int, addKey string) string {
 	return "No tasks yet · " + addKey + " to add"
 }
 
-// Nothing is the body of a view whose sources have no tasks yet, width ×
+// Nothing is the body of a view whose collection has no tasks yet, width ×
 // height cells: "Nothing here yet" and, given the key that adds a task (if
 // any), "press a to add your first task", centred.
 func Nothing(addKey string, width, height int) string {

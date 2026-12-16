@@ -11,7 +11,7 @@ import (
 
 // matcher tests tasks against a view's filter.
 type matcher struct {
-	// columns are the view's aligned columns.
+	// columns are the view's custom columns.
 	columns []todo.ViewColumn
 	// now and weekStart resolve relative dates.
 	now       time.Time
@@ -49,8 +49,7 @@ func (m matcher) matchFilter(f todo.Filter, t todo.Task) bool {
 }
 
 // matchCondition reports whether t meets c. A column the view doesn't
-// have, or that t's collection has no member of, matches nothing: not
-// even "is empty" or a negative operator.
+// have matches nothing: not even "is empty" or a negative operator.
 func (m matcher) matchCondition(c todo.Condition, t todo.Task) bool {
 	if c.Group != nil {
 		return m.matchFilter(*c.Group, t)
@@ -59,20 +58,14 @@ func (m matcher) matchCondition(c todo.Condition, t todo.Task) bool {
 	if !ok {
 		return false
 	}
-	var (
-		v      todo.Value
-		member todo.Column
-	)
+	var v todo.Value
 	switch c.Column {
 	case todo.TitleColumnID:
 		v = todo.Text(t.Title)
 	case todo.DoneColumnID:
 		v = todo.Checkbox(t.Done)
 	default:
-		if member, ok = col.Member(t.CollectionID); !ok {
-			return false
-		}
-		v = t.Values[member.ID]
+		v = t.Values[col.ID]
 	}
 	if v != nil && isEmpty(v) {
 		v = nil
@@ -95,7 +88,7 @@ func (m matcher) matchCondition(c todo.Condition, t todo.Task) bool {
 	case todo.TypeDate:
 		return m.matchDate(c, v)
 	case todo.TypeSelect, todo.TypeMultiSelect:
-		return matchLabels(c, labelsOf(member, v))
+		return matchLabels(c, labelsOf(col.Column, v))
 	}
 	return false
 }

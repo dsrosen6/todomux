@@ -10,8 +10,8 @@ import (
 
 // sortKey is one task's value for one sort key, reduced to something
 // ordered: n compares first, then s. Each column type fills in what its
-// order needs (see keyOf). ok is false for an empty value or a missing
-// column, which sorts last in both directions.
+// order needs (see keyOf). ok is false for an empty value, which sorts
+// last in both directions.
 type sortKey struct {
 	n  float64
 	s  string
@@ -93,26 +93,19 @@ func keyFunc(columns []todo.ViewColumn, id todo.ColumnID) (of func(todo.Task) so
 	if !ok || !c.Type.Sortable() {
 		return nil, false
 	}
-	return func(t todo.Task) sortKey {
-		m, ok := c.Member(t.CollectionID)
-		if !ok {
-			return sortKey{} // the task's collection lacks the column
-		}
-		return keyOf(m, t.Values[m.ID])
-	}, true
+	return func(t todo.Task) sortKey { return keyOf(c.Column, t.Values[c.ID]) }, true
 }
 
-// keyOf reduces a value of member column m to its sort key.
+// keyOf reduces a value of column m to its sort key.
 //
 //   - Text: ignoring case.
 //   - Number: numeric.
 //   - Checkbox: unchecked first. An unchecked box is stored as no value,
-//     but it isn't empty for sorting: only a missing column is.
+//     but it isn't empty for sorting.
 //   - Date: as text, so a date-only value comes before the timed values of
 //     its day.
-//   - Select: by the option's position in m's options, then by label
-//     (ignoring case), which orders options at the same position in
-//     different collections. An option m no longer has is empty.
+//   - Select: by the option's position in m's options. An option m no
+//     longer has is empty.
 func keyOf(m todo.Column, v todo.Value) sortKey {
 	switch v := v.(type) {
 	case todo.Text:
@@ -126,7 +119,7 @@ func keyOf(m todo.Column, v todo.Value) sortKey {
 		if i < 0 {
 			return sortKey{}
 		}
-		return sortKey{n: float64(i), s: fold(m.Options[i].Label), ok: true}
+		return sortKey{n: float64(i), ok: true}
 	}
 	if m.Type == todo.TypeCheckbox {
 		checked, _ := v.(todo.Checkbox)

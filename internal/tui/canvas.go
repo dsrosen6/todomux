@@ -192,7 +192,7 @@ func createInbox(env widget.Env) (todo.View, error) {
 	if err != nil {
 		return todo.View{}, fmt.Errorf("creating collection %s: %w", firstCollectionName, err)
 	}
-	v, err := env.Service.SaveView(env.Ctx, todo.View{Name: c.Name, Type: todo.ViewChecklist, Sources: []todo.CollectionID{c.ID}})
+	v, err := env.Service.SaveView(env.Ctx, todo.View{Name: c.Name, Type: todo.ViewChecklist, Collection: c.ID})
 	if err != nil {
 		return todo.View{}, fmt.Errorf("creating view %s: %w", c.Name, err)
 	}

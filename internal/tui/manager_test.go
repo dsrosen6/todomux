@@ -9,13 +9,13 @@ import (
 	"github.com/dsrosen6/todomux/internal/tui"
 )
 
-// arrangeManaged is arrangeShared plus a view of both collections that no
-// widget shows. The manager lists, in order: the views Groceries, Work and
+// arrangeManaged is arrangeShared plus a table of Work that no widget
+// shows. The manager lists, in order: the views Groceries, Work and
 // Everything; the collections Groceries and Work; "+ New collection…".
 func arrangeManaged(t *testing.T, svc todo.Service) shared {
 	t.Helper()
 	s := arrangeShared(t, svc)
-	mustSaveView(t, svc, todo.View{Name: "Everything", Type: todo.ViewTable, Sources: []todo.CollectionID{s.groceries.ID, s.work.ID}})
+	mustSaveView(t, svc, todo.View{Name: "Everything", Type: todo.ViewTable, Collection: s.work.ID})
 	return s
 }
 
@@ -40,7 +40,7 @@ func TestManagerLists(t *testing.T) {
 		h.wantScreen("Views and collections",
 			"Groceries   Checklist · Groceries · 2 widgets",
 			"Work        Checklist · Work · unused",
-			"Everything  Table · Groceries, Work · unused",
+			"Everything  Table · Work · unused",
 			"Groceries   1 task",
 			"Work        0 tasks",
 			"+ New collection…",
@@ -106,8 +106,8 @@ func TestManagerRename(t *testing.T) {
 		if got := mustList(t, h.svc); got[1].Name != "Job" {
 			t.Errorf("collections = %+v, want Work renamed Job", got)
 		}
-		// The view keeps its name; its sources show the new one.
-		h.wantScreen("Job         0 tasks", "Office      Checklist · Job · unused", "Everything  Table · Groceries, Job · unused")
+		// The views keep their names and show the new collection name.
+		h.wantScreen("Job         0 tasks", "Office      Checklist · Job · unused", "Everything  Table · Job · unused")
 
 		// esc closes a field without saving.
 		h.press("r")
@@ -156,7 +156,7 @@ func TestManagerDeleteEmptyCollection(t *testing.T) {
 	test(t, func(t *testing.T) {
 		h, s := startManaged(t)
 		h.press("end", "up", "d")
-		h.wantConfirm(`Delete collection "Work"? views deleted: Work · removed from: Everything.`)
+		h.wantConfirm(`Delete collection "Work"? views deleted: Work, Everything.`)
 		h.press("y")
 		if got := mustList(t, h.svc); len(got) != 1 {
 			t.Errorf("collections = %+v, want Work gone", got)
@@ -165,7 +165,7 @@ func TestManagerDeleteEmptyCollection(t *testing.T) {
 			t.Error("the Work view still exists")
 		}
 		h.noScreen("Work")
-		h.wantScreen("Everything  Table · Groceries · unused")
+		h.noScreen("Everything")
 	})
 }
 
@@ -174,7 +174,7 @@ func TestManagerDeleteCollectionTypedConfirm(t *testing.T) {
 		h, s := startManaged(t)
 		h.press("end", "up", "up", "d")
 		h.wantScreen(`Delete collection "Groceries"? 1 task deleted · views`,
-			"deleted: Groceries · removed from: Everything · 2 widgets", "emptied.",
+			"deleted: Groceries · 2 widgets emptied.",
 			`Type "Groceries" to delete it:`, "enter save · esc cancel")
 
 		// The wrong name does nothing.

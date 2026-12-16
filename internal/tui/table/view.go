@@ -207,12 +207,10 @@ func (m *Model) datePreview() string {
 	if c.kind != customColumn || c.custom.Type != todo.TypeDate {
 		return ""
 	}
-	t, ok := m.editing()
-	if !ok {
+	if _, ok := m.editing(); !ok {
 		return ""
 	}
-	mem, _ := c.member(t)
-	v, err := m.parseDate(c, mem, e.field.Value())
+	v, err := m.parseDate(c, e.field.Value())
 	if err != nil || v == nil {
 		return ""
 	}

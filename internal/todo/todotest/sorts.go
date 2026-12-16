@@ -15,7 +15,7 @@ func testSorts(t *testing.T, newService func(t *testing.T) todo.Service) {
 		home := mustCreateCollection(t, svc, "Home")
 		est := mustAddColumn(t, svc, home.ID, "Est", todo.TypeNumber)
 		sorts := []todo.Sort{{Column: todo.DoneColumnID}, {Column: est.ID, Desc: true}, {Column: todo.TitleColumnID}}
-		v := mustSaveView(t, svc, todo.View{Name: "Home", Type: todo.ViewTable, Sources: []todo.CollectionID{home.ID}, Sorts: sorts})
+		v := mustSaveView(t, svc, todo.View{Name: "Home", Type: todo.ViewTable, Collection: home.ID, Sorts: sorts})
 		got, err := svc.GetView(t.Context(), v.ID)
 		if err != nil {
 			t.Fatalf("GetView: %v", err)
@@ -36,7 +36,7 @@ func testSorts(t *testing.T, newService func(t *testing.T) todo.Service) {
 		svc := newService(t)
 		home := mustCreateCollection(t, svc, "Home")
 		tags := mustAddColumn(t, svc, home.ID, "Tags", todo.TypeMultiSelect)
-		v := mustSaveView(t, svc, todo.View{Name: "Home", Type: todo.ViewTable, Sources: []todo.CollectionID{home.ID}})
+		v := mustSaveView(t, svc, todo.View{Name: "Home", Type: todo.ViewTable, Collection: home.ID})
 
 		bad := v
 		bad.Sorts = []todo.Sort{{Column: todo.TitleColumnID}, {Column: tags.ID}}
@@ -55,21 +55,18 @@ func testSorts(t *testing.T, newService func(t *testing.T) todo.Service) {
 	t.Run("QueryOrder", func(t *testing.T) {
 		svc := newService(t)
 		home := mustCreateCollection(t, svc, "Home")
-		work := mustCreateCollection(t, svc, "Work")
-		homeEst := mustAddColumn(t, svc, home.ID, "Est", todo.TypeNumber)
-		workEst := mustAddColumn(t, svc, work.ID, "est", todo.TypeNumber)
-		with := func(c todo.CollectionID, title string, values map[todo.ColumnID]todo.Value) todo.Task {
-			return mustCreateTaskWith(t, svc, todo.Task{CollectionID: c, Title: title, Values: values})
+		est := mustAddColumn(t, svc, home.ID, "Est", todo.TypeNumber)
+		with := func(title string, values map[todo.ColumnID]todo.Value) todo.Task {
+			return mustCreateTaskWith(t, svc, todo.Task{CollectionID: home.ID, Title: title, Values: values})
 		}
-		a := with(home.ID, "a", map[todo.ColumnID]todo.Value{homeEst.ID: todo.Number(2)})
-		b := with(work.ID, "b", nil)
-		c := with(work.ID, "c", map[todo.ColumnID]todo.Value{workEst.ID: todo.Number(5)})
-		d := with(home.ID, "d", map[todo.ColumnID]todo.Value{homeEst.ID: todo.Number(5)})
+		a := with("a", map[todo.ColumnID]todo.Value{est.ID: todo.Number(2)})
+		b := with("b", nil)
+		c := with("c", map[todo.ColumnID]todo.Value{est.ID: todo.Number(5)})
+		d := with("d", map[todo.ColumnID]todo.Value{est.ID: todo.Number(5)})
 
-		// Descending by the aligned Est (named by Work's member), empties
-		// last, ties in creation order.
-		v := mustSaveView(t, svc, todo.View{Name: "Both", Type: todo.ViewTable, Sources: []todo.CollectionID{home.ID, work.ID},
-			Sorts: []todo.Sort{{Column: workEst.ID, Desc: true}}})
+		// Descending by Est, empties last, ties in creation order.
+		v := mustSaveView(t, svc, todo.View{Name: "Home", Type: todo.ViewTable, Collection: home.ID,
+			Sorts: []todo.Sort{{Column: est.ID, Desc: true}}})
 		var got []string
 		for _, task := range mustQuery(t, svc, v.ID).Tasks {
 			got = append(got, task.Title)

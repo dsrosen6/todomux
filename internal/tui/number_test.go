@@ -42,7 +42,7 @@ func arrangeHours(t *testing.T, svc todo.Service, settings todo.NumberSettings, 
 	if settings.Aggregate.NeedsColumn() && settings.Column == 0 {
 		settings.Column = s.est.ID
 	}
-	s.view = mustSaveView(t, svc, todo.View{Name: "Hours", Type: todo.ViewNumber, Sources: []todo.CollectionID{s.work.ID}, Number: settings})
+	s.view = mustSaveView(t, svc, todo.View{Name: "Hours", Type: todo.ViewNumber, Collection: s.work.ID, Number: settings})
 	var node todo.Node = todo.WidgetNode{ViewID: s.view.ID}
 	if root != nil {
 		node = root(s.view)
@@ -132,7 +132,7 @@ func TestNumberEmpty(t *testing.T) {
 				svc := localtest.New(t)
 				c := mustCreateCollection(t, svc, "Work")
 				est := mustAddColumn(t, svc, c.ID, "Est", todo.TypeNumber)
-				v := mustSaveView(t, svc, todo.View{Name: "Hours", Type: todo.ViewNumber, Sources: []todo.CollectionID{c.ID},
+				v := mustSaveView(t, svc, todo.View{Name: "Hours", Type: todo.ViewNumber, Collection: c.ID,
 					Number: todo.NumberSettings{Aggregate: tt.agg, Column: est.ID, Prefix: "<", Suffix: ">"}})
 				mustSaveCanvas(t, svc, todo.Canvas{Name: "Main", Root: todo.WidgetNode{ViewID: v.ID}})
 				h := start(t, svc, 80, 24, tui.WithNumberStyle(widget.NumberPlain))
@@ -146,7 +146,7 @@ func TestNumberBigEmpty(t *testing.T) {
 	test(t, func(t *testing.T) {
 		svc := localtest.New(t)
 		c := mustCreateCollection(t, svc, "Work")
-		v := mustSaveView(t, svc, todo.View{Name: "Hours", Type: todo.ViewNumber, Sources: []todo.CollectionID{c.ID},
+		v := mustSaveView(t, svc, todo.View{Name: "Hours", Type: todo.ViewNumber, Collection: c.ID,
 			Number: todo.NumberSettings{Aggregate: todo.AggAvg}})
 		mustSaveCanvas(t, svc, todo.Canvas{Name: "Main", Root: todo.WidgetNode{ViewID: v.ID}})
 		h := start(t, svc, 80, 24)
@@ -185,14 +185,14 @@ func TestViewSettingsNumber(t *testing.T) {
 		// Name, Type, one source, the Filter's add row, "+ Add sort…", then
 		// Aggregate.
 		h.press("v")
-		h.wantScreen("Aggregate Count", "Title     none", "Prefix    none", "Suffix    none")
+		h.wantScreen("Aggregate   Count", "Title       none", "Prefix      none", "Suffix      none")
 		h.noScreen("Column")
 		h.press("down", "down", "down", "down", "down", "space")
 		got := h.view(s.view.ID).Number
 		if want := (todo.NumberSettings{Aggregate: todo.AggSum, Column: s.est.ID}); got != want {
 			t.Fatalf("after cycling the aggregate, Number = %+v, want %+v (the first Number column chosen)", got, want)
 		}
-		h.wantScreen("Aggregate Sum", "Column    Est")
+		h.wantScreen("Aggregate   Sum", "Column      Est")
 
 		// Title, then a suffix with its leading space kept.
 		h.press("down", "down", "enter")
@@ -204,7 +204,7 @@ func TestViewSettingsNumber(t *testing.T) {
 		if got.Title != "Hours left" || got.Suffix != " h" {
 			t.Fatalf("after editing, Number = %+v, want title %q and suffix %q", got, "Hours left", " h")
 		}
-		h.wantScreen(`Title     "Hours left"`, `Suffix    " h"`)
+		h.wantScreen(`Title       "Hours left"`, `Suffix      " h"`)
 		h.press("esc")
 		h.wantScreen("Hours left", "7.5 h", "number ▾", "Sum of Est ─╮")
 
@@ -218,12 +218,12 @@ func TestViewSettingsNumberWithoutNumberColumn(t *testing.T) {
 	test(t, func(t *testing.T) {
 		svc := localtest.New(t)
 		c := mustCreateCollection(t, svc, "Home")
-		v := mustSaveView(t, svc, todo.View{Name: "Chores", Type: todo.ViewNumber, Sources: []todo.CollectionID{c.ID}})
+		v := mustSaveView(t, svc, todo.View{Name: "Chores", Type: todo.ViewNumber, Collection: c.ID})
 		mustSaveCanvas(t, svc, todo.Canvas{Name: "Main", Root: todo.WidgetNode{ViewID: v.ID}})
 		h := start(t, svc, 80, 24)
 		h.press("v", "down", "down", "down", "down", "down", "space")
-		h.wantScreen("Aggregate Sum", "Column    none")
+		h.wantScreen("Aggregate   Sum", "Column      none")
 		h.press("down", "space")
-		h.wantScreen("this view's sources have no Number column")
+		h.wantScreen("this view's collection has no Number column")
 	})
 }

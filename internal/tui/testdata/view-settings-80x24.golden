@@ -2,22 +2,22 @@
 │  [ ] Milk                            ││ ›[ ] Milk                            │
 │                                      ││                                      │
 │       ╭─ View settings ──────────────────────────────────────────────╮       │
-│       │ › Show as   ● Checklist  Table  Number                       │       │
+│       │ › Show as     ● Checklist  Table  Number                     │       │
 │       │                                                              │       │
-│       │   Name      Groceries                                        │       │
+│       │   Name        Groceries                                      │       │
 │       │                                                              │       │
-│       │   Sources   [x] Groceries                                    │       │
-│       │             [ ] Work                                         │       │
+│       │   Collection  Groceries                                      │       │
 │       │                                                              │       │
-│       │   Filter    + Add condition                                  │       │
+│       │   Filter      + Add condition                                │       │
 │       │                                                              │       │
-│       │   Sort      + Add sort…                                      │       │
+│       │   Sort        + Add sort…                                    │       │
 │       │                                                              │       │
-│       │             Shown in 2 widgets on 1 canvas                   │       │
+│       │               Shown in 2 widgets on 1 canvas                 │       │
 │       │                                                              │       │
-│       │             Duplicate view                                   │       │
-│       │             Delete view…                                     │       │
+│       │               Duplicate view                                 │       │
+│       │               Delete view…                                   │       │
 │       ╰──────────────────────────────────────────────────────────────╯       │
+│                                      ││                                      │
 │                                      ││                                      │
 │                                      ││                                      │
 ╰──────────────────────────────────────╯╰──────────────────────────────────────╯

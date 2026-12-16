@@ -7,7 +7,6 @@ package sqlcgen
 
 import (
 	"context"
-	"strings"
 )
 
 const createTask = `-- name: CreateTask :one
@@ -77,7 +76,7 @@ func (q *Queries) GetTask(ctx context.Context, id int64) (GetTaskRow, error) {
 const listTasks = `-- name: ListTasks :many
 SELECT id, collection_id, title, done, data
 FROM tasks
-WHERE collection_id IN (/*SLICE:collection_ids*/?)
+WHERE collection_id = ?1
 ORDER BY id
 `
 
@@ -89,18 +88,8 @@ type ListTasksRow struct {
 	Data         string
 }
 
-func (q *Queries) ListTasks(ctx context.Context, collectionIds []int64) ([]ListTasksRow, error) {
-	query := listTasks
-	var queryParams []interface{}
-	if len(collectionIds) > 0 {
-		for _, v := range collectionIds {
-			queryParams = append(queryParams, v)
-		}
-		query = strings.Replace(query, "/*SLICE:collection_ids*/?", strings.Repeat(",?", len(collectionIds))[1:], 1)
-	} else {
-		query = strings.Replace(query, "/*SLICE:collection_ids*/?", "NULL", 1)
-	}
-	rows, err := q.db.QueryContext(ctx, query, queryParams...)
+func (q *Queries) ListTasks(ctx context.Context, collectionID int64) ([]ListTasksRow, error) {
+	rows, err := q.db.QueryContext(ctx, listTasks, collectionID)
 	if err != nil {
 		return nil, err
 	}

@@ -1,9 +1,9 @@
-╭─ Everything · checklist ▾ ───────────────────────────────────────────────────────────────────────────────── 2 tasks ─╮
-│  [ ] Water plants · Home                                                                                             │
-│  [ ] Ship report · Work                                                                                              │
+╭─ Empty widget ───────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│  New Table view: choose a collection                                                                                 │
 │                                                                                                                      │
-│                                                                                                                      │
-│                                                                                                                      │
+│    Home                                                                                                              │
+│  › Work                                                                                                              │
+│    + New collection…                                                                                                 │
 │                                                                                                                      │
 │                                                                                                                      │
 │                                                                                                                      │
@@ -37,4 +37,4 @@
 │                                                                                                                      │
 │                                                                                                                      │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
- ◆ Main                                                         space toggle done · a add task · d delete task · ? help
+ ◆ Main                                                                              enter select · esc cancel · ? help

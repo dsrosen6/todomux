@@ -24,7 +24,7 @@ func arrangeWide(t *testing.T, svc todo.Service) todo.View {
 			t.Fatal(err)
 		}
 	}
-	v := mustSaveView(t, svc, todo.View{Name: "Wide", Type: todo.ViewTable, Sources: []todo.CollectionID{c.ID}})
+	v := mustSaveView(t, svc, todo.View{Name: "Wide", Type: todo.ViewTable, Collection: c.ID})
 	mustSaveCanvas(t, svc, todo.Canvas{Name: "Main", Root: todo.WidgetNode{ViewID: v.ID}})
 	return v
 }
@@ -129,11 +129,11 @@ func TestViewSettingsColumns(t *testing.T) {
 		h.noScreen("Store", "Done")
 
 		h.press("v")
-		h.wantScreen("Columns   [ ] Done", "[x] Title", "[ ] Store", "[x] Qty", "[x] Urgent")
+		h.wantScreen("Columns     [ ] Done", "[x] Title", "[ ] Store", "[x] Qty", "[x] Urgent")
 		// Name, Type, Groceries, + Add condition, + Add sort…, then Done;
 		// Title is skipped.
 		h.press("down", "down", "down", "down", "down", "space")
-		h.wantScreen("Columns   [x] Done")
+		h.wantScreen("Columns     [x] Done")
 		h.press("down", "space")
 		h.wantScreen("[x] Store")
 		// shift+down moves Store below Qty, and the cursor goes with it.

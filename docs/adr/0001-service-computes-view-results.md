@@ -1,6 +1,6 @@
 # The service computes view results, not the TUI
 
-A View's results (aligning columns across source collections, filtering, sorting, and the Number aggregate) are computed behind `todo.Service.QueryView`, and the TUI only renders what comes back. We chose this over having the TUI fetch raw tasks and compute views itself because server mode will put an HTTP client behind the same interface: if the logic lived in the TUI, every client would re-implement it and pull whole collections over the wire. Keeping it in the service also makes the core logic testable without a terminal.
+A View's results (filtering, sorting, and the Number aggregate) are computed behind `todo.Service.QueryView`, and the TUI only renders what comes back. We chose this over having the TUI fetch raw tasks and compute views itself because server mode will put an HTTP client behind the same interface: if the logic lived in the TUI, every client would re-implement it and pull whole collections over the wire. Keeping it in the service also makes the core logic testable without a terminal.
 
 ## Consequences
 

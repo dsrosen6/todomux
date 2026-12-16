@@ -33,7 +33,7 @@ func testEvents(t *testing.T, newService func(t *testing.T) todo.Service) {
 		}
 		wantEvent(t, events, todo.Event{Kind: todo.TaskUpdated, CollectionID: c.ID, TaskIDs: []todo.TaskID{milk.ID}})
 
-		v := mustSaveView(t, svc, todo.View{Name: "Groceries", Type: todo.ViewChecklist, Sources: []todo.CollectionID{c.ID}})
+		v := mustSaveView(t, svc, todo.View{Name: "Groceries", Type: todo.ViewChecklist, Collection: c.ID})
 		wantEvent(t, events, todo.Event{Kind: todo.ViewCreated, ViewID: v.ID})
 		v.Name = "Shopping"
 		mustSaveView(t, svc, v)
@@ -66,28 +66,8 @@ func testEvents(t *testing.T, newService func(t *testing.T) todo.Service) {
 		}
 		wantEvent(t, events, todo.Event{Kind: todo.ColumnDeleted, CollectionID: c.ID})
 
-		// Aligned changes report each collection's column.
 		other := mustCreateCollection(t, svc, "Hardware")
 		wantEvent(t, events, todo.Event{Kind: todo.CollectionCreated, CollectionID: other.ID})
-		aligned, err := svc.AddAlignedColumn(ctx, todo.Column{Name: "Aisle", Type: todo.TypeText}, []todo.CollectionID{c.ID, other.ID})
-		if err != nil {
-			t.Fatalf("AddAlignedColumn: %v", err)
-		}
-		wantEvent(t, events, todo.Event{Kind: todo.ColumnCreated, CollectionID: c.ID})
-		wantEvent(t, events, todo.Event{Kind: todo.ColumnCreated, CollectionID: other.ID})
-		for i := range aligned {
-			aligned[i].Name = "Row"
-		}
-		if _, err := svc.UpdateColumns(ctx, aligned); err != nil {
-			t.Fatalf("UpdateColumns: %v", err)
-		}
-		wantEvent(t, events, todo.Event{Kind: todo.ColumnUpdated, CollectionID: c.ID})
-		wantEvent(t, events, todo.Event{Kind: todo.ColumnUpdated, CollectionID: other.ID})
-		if err := svc.DeleteColumns(ctx, []todo.ColumnID{aligned[0].ID, aligned[1].ID}); err != nil {
-			t.Fatalf("DeleteColumns: %v", err)
-		}
-		wantEvent(t, events, todo.Event{Kind: todo.ColumnDeleted, CollectionID: c.ID})
-		wantEvent(t, events, todo.Event{Kind: todo.ColumnDeleted, CollectionID: other.ID})
 
 		dup, err := svc.DuplicateView(ctx, v.ID)
 		if err != nil {
@@ -126,8 +106,9 @@ func testEvents(t *testing.T, newService func(t *testing.T) todo.Service) {
 		ctx := t.Context()
 		home := mustCreateCollection(t, svc, "Home")
 		work := mustCreateCollection(t, svc, "Work")
-		only := mustSaveView(t, svc, todo.View{Name: "Work", Type: todo.ViewChecklist, Sources: []todo.CollectionID{work.ID}})
-		both := mustSaveView(t, svc, todo.View{Name: "Both", Type: todo.ViewChecklist, Sources: []todo.CollectionID{home.ID, work.ID}})
+		only := mustSaveView(t, svc, todo.View{Name: "Work", Type: todo.ViewChecklist, Collection: work.ID})
+		table := mustSaveView(t, svc, todo.View{Name: "Work table", Type: todo.ViewTable, Collection: work.ID})
+		mustSaveView(t, svc, todo.View{Name: "Home", Type: todo.ViewChecklist, Collection: home.ID})
 		canvas := mustSaveCanvas(t, svc, todo.Canvas{Name: "Main", Root: todo.WidgetNode{ViewID: only.ID}})
 		events := svc.Subscribe(ctx)
 
@@ -137,7 +118,7 @@ func testEvents(t *testing.T, newService func(t *testing.T) todo.Service) {
 		// Deleted views come first, so that clients empty their widgets
 		// before anything prompts a query of a view that is gone.
 		wantEvent(t, events, todo.Event{Kind: todo.ViewDeleted, ViewID: only.ID})
-		wantEvent(t, events, todo.Event{Kind: todo.ViewUpdated, ViewID: both.ID})
+		wantEvent(t, events, todo.Event{Kind: todo.ViewDeleted, ViewID: table.ID})
 		wantEvent(t, events, todo.Event{Kind: todo.CollectionDeleted, CollectionID: work.ID})
 		wantEvent(t, events, todo.Event{Kind: todo.CanvasUpdated, CanvasID: canvas.ID})
 	})
@@ -175,15 +156,6 @@ func testEvents(t *testing.T, newService func(t *testing.T) todo.Service) {
 				return err
 			},
 			func() error { return svc.DeleteColumn(ctx, 999) },
-			func() error {
-				_, err := svc.AddAlignedColumn(ctx, todo.Column{Name: "X", Type: todo.TypeText}, []todo.CollectionID{c.ID, 999})
-				return err
-			},
-			func() error {
-				_, err := svc.UpdateColumns(ctx, []todo.Column{{ID: 999, Name: "X", Type: todo.TypeText}})
-				return err
-			},
-			func() error { return svc.DeleteColumns(ctx, []todo.ColumnID{999}) },
 			func() error {
 				_, err := svc.ChangeColumnType(ctx, todo.Column{ID: 999, Type: todo.TypeText})
 				return err

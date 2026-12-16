@@ -63,7 +63,7 @@ func arrangeWork(t *testing.T, svc todo.Service, rows ...workRow) todo.View {
 			t.Fatal(err)
 		}
 	}
-	v := mustSaveView(t, svc, todo.View{Name: "Work", Type: todo.ViewTable, Sources: []todo.CollectionID{c.ID}})
+	v := mustSaveView(t, svc, todo.View{Name: "Work", Type: todo.ViewTable, Collection: c.ID})
 	mustSaveCanvas(t, svc, todo.Canvas{Name: "Main", Root: todo.WidgetNode{ViewID: v.ID}})
 	return v
 }
@@ -97,17 +97,16 @@ func (h *harness) wantWork(v todo.View, want ...workRow) {
 			if !ok {
 				continue
 			}
-			mem, _ := c.Member(task.CollectionID)
 			switch val := val.(type) {
 			case todo.Date:
 				*cells[i] = val.String()
 			case todo.Select:
-				o, _ := mem.Option(todo.OptionID(val))
+				o, _ := c.Option(todo.OptionID(val))
 				*cells[i] = o.Label
 			case todo.MultiSelect:
 				var ls []string
 				for _, id := range val {
-					o, _ := mem.Option(id)
+					o, _ := c.Option(id)
 					ls = append(ls, o.Label)
 				}
 				*cells[i] = strings.Join(ls, ",")
@@ -132,7 +131,7 @@ func (h *harness) wantOptions(v todo.View, name string, want ...string) {
 			continue
 		}
 		got := []string{}
-		for _, o := range c.Members[0].Options {
+		for _, o := range c.Options {
 			got = append(got, o.Label)
 		}
 		if want == nil {

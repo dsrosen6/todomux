@@ -26,11 +26,11 @@ func filterWork(t *testing.T, svc todo.Service, v todo.View, op todo.Operator, d
 	if err != nil {
 		t.Fatal(err)
 	}
-	due, ok := todo.FindColumn(r.Columns, r.Columns[0].Members[0].ID)
+	due, ok := todo.FindColumn(r.Columns, r.Columns[0].ID)
 	if !ok || due.Name != "Due" {
 		t.Fatalf("Work's first column is %q, want Due", due.Name)
 	}
-	v.Filter = todo.Filter{Conditions: []todo.Condition{{Column: due.Members[0].ID, Op: op, Date: d}}}
+	v.Filter = todo.Filter{Conditions: []todo.Condition{{Column: due.ID, Op: op, Date: d}}}
 	mustSaveView(t, svc, v)
 }
 
@@ -116,7 +116,7 @@ func TestFilterEditorRelativeDates(t *testing.T) {
 
 		// Editing keeps the words: Due is on or after 3 days ago.
 		h.press("enter", "enter", "down", "down", "down", "down", "enter")
-		h.wantScreen("Value     today")
+		h.wantScreen("Value       today")
 		for range len("today") {
 			h.press("backspace")
 		}
@@ -153,8 +153,8 @@ func TestFilterEditorRelativeDates(t *testing.T) {
 		// A range doesn't suit the other operators, and isn't kept when
 		// switching to one.
 		h.press("enter", "enter", "up", "enter")
-		h.wantScreen("Value     ")
-		h.noScreen("Value     past")
+		h.wantScreen("Value       ")
+		h.noScreen("Value       past")
 		h.typeText("this week")
 		h.press("enter")
 		h.wantScreen(`"this week" is a range`)

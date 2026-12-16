@@ -39,8 +39,6 @@ type Model struct {
 	tasks  []todo.Task
 	hidden int // tasks the view's filter hid
 	loaded bool
-	// result is the last result loaded, for its sources' names.
-	result todo.ViewResult
 
 	cursor int // index into tasks
 	// follow, when set, is the task the cursor moves to when the next
@@ -206,16 +204,9 @@ func (m *Model) save() tea.Cmd {
 
 // create adds a task titled title. It is shown at row at until the view
 // reloads, and then the cursor follows it to wherever the view puts it.
-//
-// A new task goes into the collection of the task above it, or the view's
-// first source.
 func (m *Model) create(title string, at int) tea.Cmd {
 	at = min(at, len(m.tasks))
-	collection := m.view.Sources[0]
-	if at > 0 {
-		collection = m.tasks[at-1].CollectionID
-	}
-	t := todo.Task{CollectionID: collection, Title: title}
+	t := todo.Task{CollectionID: m.view.Collection, Title: title}
 	m.tasks = slices.Insert(m.tasks, at, t)
 	m.cursor = at
 	env := m.env
@@ -316,7 +307,7 @@ func (m *Model) load(r todo.ViewResult) {
 		want = t.ID
 	}
 	m.follow = 0
-	m.view, m.tasks, m.hidden, m.loaded, m.result = r.View, r.Tasks, r.Hidden, true, r
+	m.view, m.tasks, m.hidden, m.loaded = r.View, r.Tasks, r.Hidden, true
 	if i := m.index(want); want != 0 && i >= 0 {
 		m.cursor = i
 	} else {
@@ -438,30 +429,10 @@ func (m *Model) line(r row, cursor, focused bool, width int) string {
 		boxStyle, titleStyle = lipgloss.NewStyle().Foreground(widget.ColorDone), widget.Done
 	}
 	room := max(0, width-titleStart)
-	suffix := m.suffix(r.task)
-	if room-ansi.StringWidth(suffix) < minTitle {
-		suffix = ""
-	}
-	title := ansi.Truncate(r.task.Title, room-ansi.StringWidth(suffix), "…")
-	line := margin + boxStyle.Render(box) + " " + titleStyle.Render(title) + widget.Faint.Render(suffix)
+	title := ansi.Truncate(r.task.Title, room, "…")
+	line := margin + boxStyle.Render(box) + " " + titleStyle.Render(title)
 	if cursor && focused {
 		return widget.Highlight(line, width)
 	}
 	return widget.Fit(line, width)
-}
-
-// minTitle is the least room a title keeps: narrower, and a row drops its
-// collection suffix instead.
-const minTitle = 10
-
-// suffix is the " · Collection" shown after a task's title in a
-// multi-source view, naming the task's collection; "" otherwise.
-func (m *Model) suffix(t todo.Task) string {
-	if len(m.view.Sources) < 2 {
-		return ""
-	}
-	if c, ok := m.result.Source(t.CollectionID); ok {
-		return " · " + c.Name
-	}
-	return ""
 }

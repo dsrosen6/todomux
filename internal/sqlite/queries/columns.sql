@@ -13,8 +13,8 @@ SELECT id, collection_id, name, type, position, config FROM columns WHERE id = @
 -- name: ListColumns :many
 SELECT id, collection_id, name, type, position, config
 FROM columns
-WHERE collection_id IN (sqlc.slice(collection_ids))
-ORDER BY collection_id, position, id;
+WHERE collection_id = @collection_id
+ORDER BY position, id;
 
 -- name: UpdateColumn :execrows
 UPDATE columns SET name = @name, type = @type, config = @config WHERE id = @id;

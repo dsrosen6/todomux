@@ -20,16 +20,16 @@ func testViews(t *testing.T, newService func(t *testing.T) todo.Service) {
 		svc := newService(t)
 		home := mustCreateCollection(t, svc, "Home")
 		work := mustCreateCollection(t, svc, "Work")
-		v, err := svc.SaveView(t.Context(), todo.View{Name: " Everything ", Type: todo.ViewTable, Sources: []todo.CollectionID{work.ID, home.ID, work.ID}})
+		v, err := svc.SaveView(t.Context(), todo.View{Name: " Everything ", Type: todo.ViewTable, Collection: work.ID})
 		if err != nil {
 			t.Fatalf("SaveView: %v", err)
 		}
 		if v.ID == 0 {
 			t.Error("SaveView returned ID 0")
 		}
-		want := todo.View{ID: v.ID, Name: "Everything", Type: todo.ViewTable, Sources: []todo.CollectionID{work.ID, home.ID}}
+		want := todo.View{ID: v.ID, Name: "Everything", Type: todo.ViewTable, Collection: work.ID}
 		if !reflect.DeepEqual(v, want) {
-			t.Errorf("SaveView = %+v, want %+v (trimmed name, sources deduplicated in order)", v, want)
+			t.Errorf("SaveView = %+v, want %+v (trimmed name)", v, want)
 		}
 		got, err := svc.GetView(t.Context(), v.ID)
 		if err != nil {
@@ -39,7 +39,7 @@ func testViews(t *testing.T, newService func(t *testing.T) todo.Service) {
 			t.Errorf("GetView = %+v, want %+v", got, want)
 		}
 
-		second := mustSaveView(t, svc, todo.View{Name: "Home", Type: todo.ViewChecklist, Sources: []todo.CollectionID{home.ID}})
+		second := mustSaveView(t, svc, todo.View{Name: "Home", Type: todo.ViewChecklist, Collection: home.ID})
 		if got, want := mustListViews(t, svc), []todo.View{want, second}; !reflect.DeepEqual(got, want) {
 			t.Errorf("ListViews = %+v, want %+v", got, want)
 		}
@@ -49,11 +49,11 @@ func testViews(t *testing.T, newService func(t *testing.T) todo.Service) {
 		svc := newService(t)
 		home := mustCreateCollection(t, svc, "Home")
 		work := mustCreateCollection(t, svc, "Work")
-		v := mustSaveView(t, svc, todo.View{Name: "Home", Type: todo.ViewChecklist, Sources: []todo.CollectionID{home.ID}})
+		v := mustSaveView(t, svc, todo.View{Name: "Home", Type: todo.ViewChecklist, Collection: home.ID})
 
 		v.Name = "Everything"
 		v.Type = todo.ViewTable
-		v.Sources = []todo.CollectionID{home.ID, work.ID}
+		v.Collection = work.ID
 		got, err := svc.SaveView(t.Context(), v)
 		if err != nil {
 			t.Fatalf("SaveView (update): %v", err)
@@ -72,23 +72,66 @@ func testViews(t *testing.T, newService func(t *testing.T) todo.Service) {
 		}
 	})
 
+	t.Run("DropsOtherCollectionsColumns", func(t *testing.T) {
+		svc := newService(t)
+		home := mustCreateCollection(t, svc, "Home")
+		work := mustCreateCollection(t, svc, "Work")
+		homeEst := mustAddColumn(t, svc, home.ID, "Est", todo.TypeNumber)
+		workEst := mustAddColumn(t, svc, work.ID, "Est", todo.TypeNumber)
+		v := mustSaveView(t, svc, todo.View{
+			Name: "Home", Type: todo.ViewNumber, Collection: home.ID,
+			Filter: todo.Filter{Conditions: []todo.Condition{
+				{Column: homeEst.ID, Op: todo.OpGe, Number: 1},
+				{Column: todo.TitleColumnID, Op: todo.OpContains, Text: "a"},
+			}},
+			Sorts:   []todo.Sort{{Column: homeEst.ID}, {Column: todo.DoneColumnID}},
+			Columns: []todo.ColumnEntry{{Column: homeEst.ID, Hidden: true}, {Column: todo.DoneColumnID, Hidden: true}},
+			Number:  todo.NumberSettings{Aggregate: todo.AggSum, Column: homeEst.ID},
+		})
+
+		// Moving the view to Work keeps only what refers to Title and Done.
+		v.Collection = work.ID
+		got, err := svc.SaveView(t.Context(), v)
+		if err != nil {
+			t.Fatalf("SaveView (new collection): %v", err)
+		}
+		want := v
+		want.Filter = todo.Filter{Conditions: v.Filter.Conditions[1:]}
+		want.Sorts = []todo.Sort{{Column: todo.DoneColumnID}}
+		want.Columns = []todo.ColumnEntry{{Column: todo.DoneColumnID, Hidden: true}}
+		want.Number.Column = 0
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("SaveView = %+v,\nwant %+v", got, want)
+		}
+		if got, err := svc.GetView(t.Context(), v.ID); err != nil || !reflect.DeepEqual(got, want) {
+			t.Errorf("GetView = %+v, %v;\nwant %+v", got, err, want)
+		}
+
+		// A new view keeps only its own collection's columns too.
+		nv := mustSaveView(t, svc, todo.View{Name: "Work", Type: todo.ViewTable, Collection: work.ID,
+			Sorts: []todo.Sort{{Column: homeEst.ID}, {Column: workEst.ID}}})
+		if want := []todo.Sort{{Column: workEst.ID}}; !reflect.DeepEqual(nv.Sorts, want) {
+			t.Errorf("new view sorts = %+v, want %+v", nv.Sorts, want)
+		}
+	})
+
 	t.Run("Rejects", func(t *testing.T) {
 		svc := newService(t)
 		home := mustCreateCollection(t, svc, "Home")
-		mustSaveView(t, svc, todo.View{Name: "Home", Type: todo.ViewChecklist, Sources: []todo.CollectionID{home.ID}})
-		src := []todo.CollectionID{home.ID}
+		mustSaveView(t, svc, todo.View{Name: "Home", Type: todo.ViewChecklist, Collection: home.ID})
+		src := home.ID
 		tests := []struct {
 			name string
 			view todo.View
 			want error
 		}{
-			{"empty name", todo.View{Name: "  ", Type: todo.ViewChecklist, Sources: src}, todo.ErrInvalid},
-			{"duplicate name", todo.View{Name: " hOME ", Type: todo.ViewChecklist, Sources: src}, todo.ErrConflict},
-			{"unknown type", todo.View{Name: "X", Type: "kanban", Sources: src}, todo.ErrInvalid},
-			{"no sources", todo.View{Name: "X", Type: todo.ViewChecklist}, todo.ErrInvalid},
-			{"missing source", todo.View{Name: "X", Type: todo.ViewChecklist, Sources: []todo.CollectionID{home.ID, 999}}, todo.ErrNotFound},
-			{"unknown aggregate", todo.View{Name: "X", Type: todo.ViewNumber, Sources: src, Number: todo.NumberSettings{Aggregate: "median"}}, todo.ErrInvalid},
-			{"missing view", todo.View{ID: 999, Name: "X", Type: todo.ViewChecklist, Sources: src}, todo.ErrNotFound},
+			{"empty name", todo.View{Name: "  ", Type: todo.ViewChecklist, Collection: src}, todo.ErrInvalid},
+			{"duplicate name", todo.View{Name: " hOME ", Type: todo.ViewChecklist, Collection: src}, todo.ErrConflict},
+			{"unknown type", todo.View{Name: "X", Type: "kanban", Collection: src}, todo.ErrInvalid},
+			{"no collection", todo.View{Name: "X", Type: todo.ViewChecklist}, todo.ErrInvalid},
+			{"missing collection", todo.View{Name: "X", Type: todo.ViewChecklist, Collection: 999}, todo.ErrNotFound},
+			{"unknown aggregate", todo.View{Name: "X", Type: todo.ViewNumber, Collection: src, Number: todo.NumberSettings{Aggregate: "median"}}, todo.ErrInvalid},
+			{"missing view", todo.View{ID: 999, Name: "X", Type: todo.ViewChecklist, Collection: src}, todo.ErrNotFound},
 		}
 		for _, tt := range tests {
 			if _, err := svc.SaveView(t.Context(), tt.view); !errors.Is(err, tt.want) {
@@ -103,18 +146,18 @@ func testViews(t *testing.T, newService func(t *testing.T) todo.Service) {
 	t.Run("RejectsBadUpdate", func(t *testing.T) {
 		svc := newService(t)
 		home := mustCreateCollection(t, svc, "Home")
-		mustSaveView(t, svc, todo.View{Name: "Home", Type: todo.ViewChecklist, Sources: []todo.CollectionID{home.ID}})
-		v := mustSaveView(t, svc, todo.View{Name: "Chores", Type: todo.ViewChecklist, Sources: []todo.CollectionID{home.ID}})
+		mustSaveView(t, svc, todo.View{Name: "Home", Type: todo.ViewChecklist, Collection: home.ID})
+		v := mustSaveView(t, svc, todo.View{Name: "Chores", Type: todo.ViewChecklist, Collection: home.ID})
 
 		renamed := v
 		renamed.Name = "HOME"
 		if _, err := svc.SaveView(t.Context(), renamed); !errors.Is(err, todo.ErrConflict) {
 			t.Errorf("renaming a view to another's name in a different case: error = %v, want ErrConflict", err)
 		}
-		sourceless := v
-		sourceless.Sources = nil
-		if _, err := svc.SaveView(t.Context(), sourceless); !errors.Is(err, todo.ErrInvalid) {
-			t.Errorf("removing a view's last source: error = %v, want ErrInvalid", err)
+		missing := v
+		missing.Collection = 999
+		if _, err := svc.SaveView(t.Context(), missing); !errors.Is(err, todo.ErrNotFound) {
+			t.Errorf("moving a view to a missing collection: error = %v, want ErrNotFound", err)
 		}
 		if got, err := svc.GetView(t.Context(), v.ID); err != nil || !reflect.DeepEqual(got, v) {
 			t.Errorf("after rejected updates, GetView = %+v, %v; want %+v unchanged", got, err, v)
@@ -125,7 +168,7 @@ func testViews(t *testing.T, newService func(t *testing.T) todo.Service) {
 		svc := newService(t)
 		home := mustCreateCollection(t, svc, "Home")
 		est := mustAddColumn(t, svc, home.ID, "Est", todo.TypeNumber)
-		v := mustSaveView(t, svc, todo.View{Name: "Hours", Type: todo.ViewNumber, Sources: []todo.CollectionID{home.ID},
+		v := mustSaveView(t, svc, todo.View{Name: "Hours", Type: todo.ViewNumber, Collection: home.ID,
 			Number: todo.NumberSettings{Aggregate: todo.AggSum, Column: est.ID, Title: "Left", Prefix: "~", Suffix: " h"}})
 		got, err := svc.GetView(t.Context(), v.ID)
 		if err != nil {
@@ -154,16 +197,15 @@ func testViews(t *testing.T, newService func(t *testing.T) todo.Service) {
 func testDuplicateView(t *testing.T, newService func(t *testing.T) todo.Service) {
 	t.Run("Naming", func(t *testing.T) {
 		svc := newService(t)
-		home := mustCreateCollection(t, svc, "Home")
 		work := mustCreateCollection(t, svc, "Work")
-		v := mustSaveView(t, svc, todo.View{Name: "Today", Type: todo.ViewTable, Sources: []todo.CollectionID{work.ID, home.ID}})
+		v := mustSaveView(t, svc, todo.View{Name: "Today", Type: todo.ViewTable, Collection: work.ID})
 
 		for _, name := range []string{"Today copy", "Today copy 2", "Today copy 3"} {
 			dup, err := svc.DuplicateView(t.Context(), v.ID)
 			if err != nil {
 				t.Fatalf("DuplicateView: %v", err)
 			}
-			want := todo.View{ID: dup.ID, Name: name, Type: v.Type, Sources: v.Sources}
+			want := todo.View{ID: dup.ID, Name: name, Type: v.Type, Collection: v.Collection}
 			if dup.ID == v.ID || !reflect.DeepEqual(dup, want) {
 				t.Errorf("DuplicateView = %+v, want a new view %+v", dup, want)
 			}
@@ -176,9 +218,9 @@ func testDuplicateView(t *testing.T, newService func(t *testing.T) todo.Service)
 	t.Run("SkipsTakenNamesIgnoringCase", func(t *testing.T) {
 		svc := newService(t)
 		home := mustCreateCollection(t, svc, "Home")
-		src := []todo.CollectionID{home.ID}
-		v := mustSaveView(t, svc, todo.View{Name: "Home", Type: todo.ViewChecklist, Sources: src})
-		mustSaveView(t, svc, todo.View{Name: "HOME COPY", Type: todo.ViewChecklist, Sources: src})
+		src := home.ID
+		v := mustSaveView(t, svc, todo.View{Name: "Home", Type: todo.ViewChecklist, Collection: src})
+		mustSaveView(t, svc, todo.View{Name: "HOME COPY", Type: todo.ViewChecklist, Collection: src})
 		dup, err := svc.DuplicateView(t.Context(), v.ID)
 		if err != nil {
 			t.Fatalf("DuplicateView: %v", err)
@@ -192,12 +234,12 @@ func testDuplicateView(t *testing.T, newService func(t *testing.T) todo.Service)
 		svc := newService(t)
 		home := mustCreateCollection(t, svc, "Home")
 		work := mustCreateCollection(t, svc, "Work")
-		v := mustSaveView(t, svc, todo.View{Name: "Home", Type: todo.ViewChecklist, Sources: []todo.CollectionID{home.ID}})
+		v := mustSaveView(t, svc, todo.View{Name: "Home", Type: todo.ViewChecklist, Collection: home.ID})
 		dup, err := svc.DuplicateView(t.Context(), v.ID)
 		if err != nil {
 			t.Fatalf("DuplicateView: %v", err)
 		}
-		dup.Sources = []todo.CollectionID{work.ID}
+		dup.Collection = work.ID
 		mustSaveView(t, svc, dup)
 		if got, err := svc.GetView(t.Context(), v.ID); err != nil || !reflect.DeepEqual(got, v) {
 			t.Errorf("after changing the copy, the original is %+v, %v; want %+v", got, err, v)
@@ -216,9 +258,9 @@ func testDeleteView(t *testing.T, newService func(t *testing.T) todo.Service) {
 	t.Run("EmptiesWidgetsOnEveryCanvas", func(t *testing.T) {
 		svc := newService(t)
 		home := mustCreateCollection(t, svc, "Home")
-		src := []todo.CollectionID{home.ID}
-		gone := mustSaveView(t, svc, todo.View{Name: "Gone", Type: todo.ViewChecklist, Sources: src})
-		kept := mustSaveView(t, svc, todo.View{Name: "Kept", Type: todo.ViewChecklist, Sources: src})
+		src := home.ID
+		gone := mustSaveView(t, svc, todo.View{Name: "Gone", Type: todo.ViewChecklist, Collection: src})
+		kept := mustSaveView(t, svc, todo.View{Name: "Kept", Type: todo.ViewChecklist, Collection: src})
 
 		main := mustSaveCanvas(t, svc, todo.Canvas{Name: "Main", Root: todo.Split{
 			Dir: todo.LeftRight, Ratio: 0.5,
@@ -258,7 +300,7 @@ func testDeleteView(t *testing.T, newService func(t *testing.T) todo.Service) {
 		svc := newService(t)
 		home := mustCreateCollection(t, svc, "Home")
 		mustCreateTask(t, svc, home.ID, "Milk")
-		v := mustSaveView(t, svc, todo.View{Name: "Home", Type: todo.ViewChecklist, Sources: []todo.CollectionID{home.ID}})
+		v := mustSaveView(t, svc, todo.View{Name: "Home", Type: todo.ViewChecklist, Collection: home.ID})
 		if err := svc.DeleteView(t.Context(), v.ID); err != nil {
 			t.Fatalf("DeleteView: %v", err)
 		}
@@ -276,27 +318,24 @@ func testDeleteView(t *testing.T, newService func(t *testing.T) todo.Service) {
 }
 
 func testQueryView(t *testing.T, newService func(t *testing.T) todo.Service) {
-	t.Run("CreationOrderAcrossSources", func(t *testing.T) {
+	t.Run("CreationOrder", func(t *testing.T) {
 		svc := newService(t)
 		home := mustCreateCollection(t, svc, "Home")
 		work := mustCreateCollection(t, svc, "Work")
-		other := mustCreateCollection(t, svc, "Other")
 		milk := mustCreateTask(t, svc, home.ID, "Milk")
-		report := mustCreateTask(t, svc, work.ID, "Report")
-		mustCreateTask(t, svc, other.ID, "Not in the view")
+		mustCreateTask(t, svc, work.ID, "Not in the view")
 		eggs := mustCreateTask(t, svc, home.ID, "Eggs")
 
-		v := mustSaveView(t, svc, todo.View{Name: "Both", Type: todo.ViewChecklist, Sources: []todo.CollectionID{work.ID, home.ID}})
+		v := mustSaveView(t, svc, todo.View{Name: "Home", Type: todo.ViewChecklist, Collection: home.ID})
 		got, err := svc.QueryView(t.Context(), v.ID, todo.QueryOptions{WeekStart: 1})
 		if err != nil {
 			t.Fatalf("QueryView: %v", err)
 		}
-		work.TaskCount, home.TaskCount = 1, 2
+		home.TaskCount = 2
 		want := todo.ViewResult{
 			View:       v,
-			Tasks:      []todo.Task{milk, report, eggs},
-			Sources:    []todo.Collection{work, home},
-			Collection: &todo.CollectionPlace{},
+			Collection: home,
+			Tasks:      []todo.Task{milk, eggs},
 		}
 		if !reflect.DeepEqual(got, want) {
 			t.Errorf("QueryView = %+v, want %+v", got, want)
@@ -306,7 +345,7 @@ func testQueryView(t *testing.T, newService func(t *testing.T) todo.Service) {
 	t.Run("Empty", func(t *testing.T) {
 		svc := newService(t)
 		home := mustCreateCollection(t, svc, "Home")
-		v := mustSaveView(t, svc, todo.View{Name: "Home", Type: todo.ViewChecklist, Sources: []todo.CollectionID{home.ID}})
+		v := mustSaveView(t, svc, todo.View{Name: "Home", Type: todo.ViewChecklist, Collection: home.ID})
 		got, err := svc.QueryView(t.Context(), v.ID, todo.QueryOptions{})
 		if err != nil {
 			t.Fatalf("QueryView: %v", err)
@@ -319,10 +358,8 @@ func testQueryView(t *testing.T, newService func(t *testing.T) todo.Service) {
 	t.Run("Number", func(t *testing.T) {
 		svc := newService(t)
 		home := mustCreateCollection(t, svc, "Home")
-		work := mustCreateCollection(t, svc, "Work")
 		homeEst := mustAddColumn(t, svc, home.ID, "Est", todo.TypeNumber)
-		workEst := mustAddColumn(t, svc, work.ID, "est", todo.TypeNumber)
-		v := mustSaveView(t, svc, todo.View{Name: "Hours", Type: todo.ViewNumber, Sources: []todo.CollectionID{home.ID, work.ID}})
+		v := mustSaveView(t, svc, todo.View{Name: "Hours", Type: todo.ViewNumber, Collection: home.ID})
 
 		number := func(s todo.NumberSettings) *float64 {
 			t.Helper()
@@ -344,11 +381,11 @@ func testQueryView(t *testing.T, newService func(t *testing.T) todo.Service) {
 		}
 
 		mustCreateTaskWith(t, svc, todo.Task{CollectionID: home.ID, Title: "A", Values: map[todo.ColumnID]todo.Value{homeEst.ID: todo.Number(3)}})
-		mustCreateTaskWith(t, svc, todo.Task{CollectionID: work.ID, Title: "B", Values: map[todo.ColumnID]todo.Value{workEst.ID: todo.Number(5)}})
-		mustCreateTask(t, svc, work.ID, "C (no estimate)")
+		mustCreateTaskWith(t, svc, todo.Task{CollectionID: home.ID, Title: "B", Values: map[todo.ColumnID]todo.Value{homeEst.ID: todo.Number(5)}})
+		mustCreateTask(t, svc, home.ID, "C (no estimate)")
 
 		want("count", number(todo.NumberSettings{Aggregate: todo.AggCount}), 3)
-		want("sum across aligned sources", number(todo.NumberSettings{Aggregate: todo.AggSum, Column: workEst.ID}), 8)
+		want("sum", number(todo.NumberSettings{Aggregate: todo.AggSum, Column: homeEst.ID}), 8)
 		want("average", number(todo.NumberSettings{Aggregate: todo.AggAvg, Column: homeEst.ID}), 4)
 		want("minimum", number(todo.NumberSettings{Aggregate: todo.AggMin, Column: homeEst.ID}), 3)
 		want("maximum", number(todo.NumberSettings{Aggregate: todo.AggMax, Column: homeEst.ID}), 5)
@@ -379,7 +416,7 @@ func testCanvases(t *testing.T, newService func(t *testing.T) todo.Service) {
 	t.Run("CreateGetList", func(t *testing.T) {
 		svc := newService(t)
 		home := mustCreateCollection(t, svc, "Home")
-		v := mustSaveView(t, svc, todo.View{Name: "Home", Type: todo.ViewChecklist, Sources: []todo.CollectionID{home.ID}})
+		v := mustSaveView(t, svc, todo.View{Name: "Home", Type: todo.ViewChecklist, Collection: home.ID})
 
 		layout := todo.Split{
 			Dir: todo.LeftRight, Ratio: 0.6,
@@ -415,7 +452,7 @@ func testCanvases(t *testing.T, newService func(t *testing.T) todo.Service) {
 	t.Run("Update", func(t *testing.T) {
 		svc := newService(t)
 		home := mustCreateCollection(t, svc, "Home")
-		v := mustSaveView(t, svc, todo.View{Name: "Home", Type: todo.ViewChecklist, Sources: []todo.CollectionID{home.ID}})
+		v := mustSaveView(t, svc, todo.View{Name: "Home", Type: todo.ViewChecklist, Collection: home.ID})
 		c := mustSaveCanvas(t, svc, todo.Canvas{Name: "Main", Root: todo.WidgetNode{}})
 
 		c.Name = "Today"
@@ -470,7 +507,7 @@ func testCanvases(t *testing.T, newService func(t *testing.T) todo.Service) {
 	t.Run("Delete", func(t *testing.T) {
 		svc := newService(t)
 		home := mustCreateCollection(t, svc, "Home")
-		v := mustSaveView(t, svc, todo.View{Name: "Home", Type: todo.ViewChecklist, Sources: []todo.CollectionID{home.ID}})
+		v := mustSaveView(t, svc, todo.View{Name: "Home", Type: todo.ViewChecklist, Collection: home.ID})
 		main := mustSaveCanvas(t, svc, todo.Canvas{Name: "Main", Root: todo.WidgetNode{ViewID: v.ID}})
 		other := mustSaveCanvas(t, svc, todo.Canvas{Name: "Other"})
 

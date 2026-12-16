@@ -50,7 +50,7 @@ func arrangeTable(t *testing.T, svc todo.Service, rows ...tableRow) todo.View {
 			t.Fatal(err)
 		}
 	}
-	v := mustSaveView(t, svc, todo.View{Name: "Groceries", Type: todo.ViewTable, Sources: []todo.CollectionID{c.ID}})
+	v := mustSaveView(t, svc, todo.View{Name: "Groceries", Type: todo.ViewTable, Collection: c.ID})
 	mustSaveCanvas(t, svc, todo.Canvas{Name: "Main", Root: todo.WidgetNode{ViewID: v.ID}})
 	return v
 }

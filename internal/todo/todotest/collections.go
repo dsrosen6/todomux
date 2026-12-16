@@ -14,7 +14,7 @@ func testRenameCollection(t *testing.T, newService func(t *testing.T) todo.Servi
 		svc := newService(t)
 		work := mustCreateCollection(t, svc, "Work")
 		mustCreateTask(t, svc, work.ID, "Report")
-		v := mustSaveView(t, svc, todo.View{Name: "Work", Type: todo.ViewChecklist, Sources: []todo.CollectionID{work.ID}})
+		v := mustSaveView(t, svc, todo.View{Name: "Work", Type: todo.ViewChecklist, Collection: work.ID})
 
 		got, err := svc.RenameCollection(t.Context(), work.ID, "  Job ")
 		if err != nil {
@@ -70,38 +70,20 @@ func testDeleteCollection(t *testing.T, newService func(t *testing.T) todo.Servi
 		svc := newService(t)
 		home := mustCreateCollection(t, svc, "Home")
 		work := mustCreateCollection(t, svc, "Work")
-		homeEst := mustAddColumn(t, svc, home.ID, "Est", todo.TypeNumber)
-		workEst := mustAddColumn(t, svc, work.ID, "Est", todo.TypeNumber)
-		owner := mustAddColumn(t, svc, work.ID, "Owner", todo.TypeText)
+		mustAddColumn(t, svc, work.ID, "Est", todo.TypeNumber)
 		milk := mustCreateTask(t, svc, home.ID, "Milk")
 		mustCreateTask(t, svc, work.ID, "Report")
-		mustCreateTask(t, svc, work.ID, "Email")
 
-		workOnly := mustSaveView(t, svc, todo.View{Name: "Work", Type: todo.ViewChecklist, Sources: []todo.CollectionID{work.ID}})
-		workTable := mustSaveView(t, svc, todo.View{Name: "Work table", Type: todo.ViewTable, Sources: []todo.CollectionID{work.ID}})
-		homeOnly := mustSaveView(t, svc, todo.View{
-			Name: "Home", Type: todo.ViewTable, Sources: []todo.CollectionID{home.ID},
-			// A sort on a Work column the view doesn't draw on: it goes.
-			Sorts: []todo.Sort{{Column: owner.ID}, {Column: todo.TitleColumnID}},
-		})
-		everything := mustSaveView(t, svc, todo.View{
-			Name: "Everything", Type: todo.ViewNumber, Sources: []todo.CollectionID{work.ID, home.ID},
-			Filter: todo.Filter{Conditions: []todo.Condition{
-				{Column: workEst.ID, Op: todo.OpGe, Number: 1},
-				{Column: owner.ID, Op: todo.OpIs, Text: "me"},
-			}},
-			Sorts:   []todo.Sort{{Column: workEst.ID, Desc: true}, {Column: owner.ID}},
-			Columns: []todo.ColumnEntry{{Column: owner.ID, Hidden: true}, {Column: workEst.ID, Hidden: true}, {Column: todo.CollectionColumnID}},
-			Number:  todo.NumberSettings{Aggregate: todo.AggSum, Column: workEst.ID},
-		})
+		workOnly := mustSaveView(t, svc, todo.View{Name: "Work", Type: todo.ViewChecklist, Collection: work.ID})
+		workTable := mustSaveView(t, svc, todo.View{Name: "Work table", Type: todo.ViewTable, Collection: work.ID})
+		homeOnly := mustSaveView(t, svc, todo.View{Name: "Home", Type: todo.ViewTable, Collection: home.ID})
 
 		main := mustSaveCanvas(t, svc, todo.Canvas{Name: "Main", Root: todo.Split{
 			Dir: todo.LeftRight, Ratio: 0.5,
 			A: todo.WidgetNode{ViewID: workOnly.ID, TitleOverride: "Mine"},
-			B: todo.WidgetNode{ViewID: everything.ID},
+			B: todo.WidgetNode{ViewID: homeOnly.ID},
 		}})
 		other := mustSaveCanvas(t, svc, todo.Canvas{Name: "Other", Root: todo.WidgetNode{ViewID: workTable.ID}})
-		untouched := mustSaveCanvas(t, svc, todo.Canvas{Name: "Untouched", Root: todo.WidgetNode{ViewID: homeOnly.ID}})
 
 		if err := svc.DeleteCollection(t.Context(), work.ID); err != nil {
 			t.Fatalf("DeleteCollection: %v", err)
@@ -110,29 +92,14 @@ func testDeleteCollection(t *testing.T, newService func(t *testing.T) todo.Servi
 		if got, want := mustList(t, svc), []todo.Collection{{ID: home.ID, Name: "Home", TaskCount: 1}}; !reflect.DeepEqual(got, want) {
 			t.Errorf("ListCollections = %+v, want %+v", got, want)
 		}
-
-		homeOnly.Sorts = []todo.Sort{{Column: todo.TitleColumnID}}
-		everything.Sources = []todo.CollectionID{home.ID}
-		everything.Filter = todo.Filter{Conditions: []todo.Condition{{Column: homeEst.ID, Op: todo.OpGe, Number: 1}}}
-		everything.Sorts = []todo.Sort{{Column: homeEst.ID, Desc: true}}
-		everything.Columns = []todo.ColumnEntry{{Column: homeEst.ID, Hidden: true}, {Column: todo.CollectionColumnID}}
-		everything.Number.Column = homeEst.ID
-		if got, want := mustListViews(t, svc), []todo.View{homeOnly, everything}; !reflect.DeepEqual(got, want) {
+		if got, want := mustListViews(t, svc), []todo.View{homeOnly}; !reflect.DeepEqual(got, want) {
 			t.Errorf("ListViews = %+v,\nwant %+v", got, want)
 		}
 
-		main.Root = todo.Split{Dir: todo.LeftRight, Ratio: 0.5, A: todo.WidgetNode{}, B: todo.WidgetNode{ViewID: everything.ID}}
+		main.Root = todo.Split{Dir: todo.LeftRight, Ratio: 0.5, A: todo.WidgetNode{}, B: todo.WidgetNode{ViewID: homeOnly.ID}}
 		other.Root = todo.WidgetNode{}
-		if got, want := mustListCanvases(t, svc), []todo.Canvas{main, other, untouched}; !reflect.DeepEqual(got, want) {
+		if got, want := mustListCanvases(t, svc), []todo.Canvas{main, other}; !reflect.DeepEqual(got, want) {
 			t.Errorf("ListCanvases = %+v,\nwant %+v", got, want)
-		}
-
-		r := mustQuery(t, svc, everything.ID)
-		if len(r.Tasks) != 0 || r.Hidden != 1 {
-			t.Errorf("QueryView after the delete: %d tasks, %d hidden; want Milk hidden by Est ≥ 1", len(r.Tasks), r.Hidden)
-		}
-		if want := []todo.ViewColumn{{Name: "Est", Type: todo.TypeNumber, Members: []todo.Column{homeEst}, Hidden: true}}; !reflect.DeepEqual(r.Columns, want) {
-			t.Errorf("QueryView columns = %+v, want %+v", r.Columns, want)
 		}
 		if got := mustQueryTasks(t, svc, homeOnly.ID); len(got) != 1 || got[0].ID != milk.ID {
 			t.Errorf("Home tasks = %+v, want Milk", got)
@@ -161,56 +128,31 @@ func testDeleteCollection(t *testing.T, newService func(t *testing.T) todo.Servi
 }
 
 // testColumnRefs covers what deleting a column does to the views that
-// refer to it: filter conditions, sorts, column entries and the Number
-// column move to a surviving member of the aligned column, or go with the
-// last member.
+// refer to it: its filter conditions, sorts, column entry and Number
+// column go.
 func testColumnRefs(t *testing.T, newService func(t *testing.T) todo.Service) {
-	setup := func(t *testing.T) (svc todo.Service, homeEst, workEst todo.Column, v todo.View) {
-		t.Helper()
-		svc = newService(t)
-		home := mustCreateCollection(t, svc, "Home")
-		work := mustCreateCollection(t, svc, "Work")
-		homeEst = mustAddColumn(t, svc, home.ID, "Est", todo.TypeNumber)
-		workEst = mustAddColumn(t, svc, work.ID, "Est", todo.TypeNumber)
-		v = mustSaveView(t, svc, todo.View{
-			Name: "Both", Type: todo.ViewNumber, Sources: []todo.CollectionID{home.ID, work.ID},
-			Filter: todo.Filter{Conditions: []todo.Condition{
-				{Column: workEst.ID, Op: todo.OpGe, Number: 1},
-				{Column: todo.TitleColumnID, Op: todo.OpContains, Text: "a"},
-			}},
-			Sorts:   []todo.Sort{{Column: workEst.ID}, {Column: todo.TitleColumnID}, {Column: homeEst.ID, Desc: true}},
-			Columns: []todo.ColumnEntry{{Column: todo.DoneColumnID, Hidden: true}, {Column: workEst.ID, Hidden: true}, {Column: homeEst.ID}},
-			Number:  todo.NumberSettings{Aggregate: todo.AggMax, Column: workEst.ID},
-		})
-		return svc, homeEst, workEst, v
+	svc := newService(t)
+	home := mustCreateCollection(t, svc, "Home")
+	est := mustAddColumn(t, svc, home.ID, "Est", todo.TypeNumber)
+	owner := mustAddColumn(t, svc, home.ID, "Owner", todo.TypeText)
+	v := mustSaveView(t, svc, todo.View{
+		Name: "Home", Type: todo.ViewNumber, Collection: home.ID,
+		Filter: todo.Filter{Conditions: []todo.Condition{
+			{Column: est.ID, Op: todo.OpGe, Number: 1},
+			{Column: todo.TitleColumnID, Op: todo.OpContains, Text: "a"},
+		}},
+		Sorts:   []todo.Sort{{Column: est.ID}, {Column: todo.TitleColumnID}, {Column: owner.ID, Desc: true}},
+		Columns: []todo.ColumnEntry{{Column: todo.DoneColumnID, Hidden: true}, {Column: est.ID, Hidden: true}, {Column: owner.ID}},
+		Number:  todo.NumberSettings{Aggregate: todo.AggMax, Column: est.ID},
+	})
+	if err := svc.DeleteColumn(t.Context(), est.ID); err != nil {
+		t.Fatalf("DeleteColumn: %v", err)
 	}
-
-	t.Run("MoveToSurvivingMember", func(t *testing.T) {
-		svc, homeEst, workEst, v := setup(t)
-		if err := svc.DeleteColumn(t.Context(), workEst.ID); err != nil {
-			t.Fatalf("DeleteColumn: %v", err)
-		}
-		v.Filter.Conditions[0].Column = homeEst.ID
-		// The moved sort and entry come first; the later repeats go.
-		v.Sorts = []todo.Sort{{Column: homeEst.ID}, {Column: todo.TitleColumnID}}
-		v.Columns = []todo.ColumnEntry{{Column: todo.DoneColumnID, Hidden: true}, {Column: homeEst.ID, Hidden: true}}
-		v.Number.Column = homeEst.ID
-		if got, err := svc.GetView(t.Context(), v.ID); err != nil || !reflect.DeepEqual(got, v) {
-			t.Errorf("GetView = %+v, %v;\nwant %+v", got, err, v)
-		}
-	})
-
-	t.Run("GoWithLastMember", func(t *testing.T) {
-		svc, homeEst, workEst, v := setup(t)
-		if err := svc.DeleteColumns(t.Context(), []todo.ColumnID{workEst.ID, homeEst.ID}); err != nil {
-			t.Fatalf("DeleteColumns: %v", err)
-		}
-		v.Filter.Conditions = v.Filter.Conditions[1:]
-		v.Sorts = []todo.Sort{{Column: todo.TitleColumnID}}
-		v.Columns = []todo.ColumnEntry{{Column: todo.DoneColumnID, Hidden: true}}
-		v.Number.Column = 0
-		if got, err := svc.GetView(t.Context(), v.ID); err != nil || !reflect.DeepEqual(got, v) {
-			t.Errorf("GetView = %+v, %v;\nwant %+v", got, err, v)
-		}
-	})
+	v.Filter.Conditions = v.Filter.Conditions[1:]
+	v.Sorts = []todo.Sort{{Column: todo.TitleColumnID}, {Column: owner.ID, Desc: true}}
+	v.Columns = []todo.ColumnEntry{{Column: todo.DoneColumnID, Hidden: true}, {Column: owner.ID}}
+	v.Number.Column = 0
+	if got, err := svc.GetView(t.Context(), v.ID); err != nil || !reflect.DeepEqual(got, v) {
+		t.Errorf("GetView = %+v, %v;\nwant %+v", got, err, v)
+	}
 }

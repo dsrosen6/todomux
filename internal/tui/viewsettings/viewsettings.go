@@ -1,7 +1,7 @@
 // Package viewsettings is the View settings overlay: a form for one view,
 // opened with `v` from any widget showing it, or by clicking the view type
 // tag in a widget's top border. It switches how the view shows (its type),
-// renames it, changes its sources, shows, hides and orders a Table's columns,
+// renames it, changes its collection, shows, hides and orders a Table's columns,
 // says how many widgets on how many canvases show it, and duplicates or
 // deletes it.
 //
@@ -41,7 +41,7 @@ var (
 var viewTypes = []todo.ViewType{todo.ViewChecklist, todo.ViewTable, todo.ViewNumber}
 
 // labelWidth is the width of the label column, padding included.
-const labelWidth = 10
+const labelWidth = 12
 
 // Model is the View settings overlay for one view.
 type Model struct {
@@ -51,13 +51,10 @@ type Model struct {
 	view        todo.View
 	collections []todo.Collection
 	canvases    []todo.Canvas
-	// columns are the view's aligned columns, hidden ones included, in
-	// the view's order, as its last query gave them.
+	// columns are the view's columns, hidden ones included, in the
+	// view's order, as its last query gave them.
 	columns []todo.ViewColumn
-	// layout is columns as a Table lays them out: with a multi-source
-	// view's virtual Collection column in its place.
-	layout []todo.ViewColumn
-	loaded bool
+	loaded  bool
 
 	// cursor is the index of the row under the cursor among the rows
 	// that take actions. offset is the first line shown, as last drawn.
@@ -67,8 +64,8 @@ type Model struct {
 	edit *editor
 	// draft is the filter condition being added or edited, if any.
 	draft *filterDraft
-	// sortPick is the open list of columns for a new sort, if any.
-	sortPick *sortPicker
+	// pick is the open picker, if any.
+	pick *picker
 }
 
 // editor is a text field open in the form. done is called with the text
@@ -104,7 +101,6 @@ type loadedMsg struct {
 	collections []todo.Collection
 	canvases    []todo.Canvas
 	columns     []todo.ViewColumn
-	layout      []todo.ViewColumn
 }
 
 // savedMsg reports the end of a change to the view.
@@ -112,8 +108,8 @@ type savedMsg struct {
 	err error
 }
 
-// Init loads the view and its aligned columns, the collections it may
-// draw from, and the canvases that may show it.
+// Init loads the view and its columns, the collections it may show, and
+// the canvases that may show it.
 func (m *Model) Init() tea.Cmd {
 	env, id := m.env, m.id
 	return func() tea.Msg {
@@ -132,7 +128,7 @@ func (m *Model) Init() tea.Cmd {
 		if err != nil {
 			return widget.ErrorMsg{Err: err}
 		}
-		return loadedMsg{view: r.View, collections: collections, canvases: canvases, columns: r.Columns, layout: r.Layout()}
+		return loadedMsg{view: r.View, collections: collections, canvases: canvases, columns: r.Columns}
 	}
 }
 
@@ -141,7 +137,7 @@ func (m *Model) Contexts() []keymap.Context {
 	switch {
 	case m.edit != nil:
 		return editingContexts
-	case m.sortPick != nil:
+	case m.pick != nil:
 		return pickContexts
 	}
 	return contexts
@@ -159,7 +155,7 @@ func (m *Model) sections() [][]row {
 	return [][]row{
 		m.showAs(),
 		m.general(),
-		m.sources(),
+		m.collection(),
 		m.filter(),
 		m.sorts(),
 		m.columnRows(),
@@ -170,8 +166,8 @@ func (m *Model) sections() [][]row {
 }
 
 // showAs is the Show as row: the view's type among every type, which
-// switches it to the next type in place, keeping its sources, filter and
-// sorts. A view switched to Number for the first time counts its tasks
+// switches it to the next type in place, keeping its collection, filter
+// and sorts. A view switched to Number for the first time counts its tasks
 // (the zero Number settings).
 func (m *Model) showAs() []row {
 	names := make([]string, len(viewTypes))
@@ -223,43 +219,90 @@ func (m *Model) rename(text string) tea.Cmd {
 	return m.save(v)
 }
 
-// sources lists every collection with a box ticked for the view's sources.
-// The last source can't be removed: the view would have none.
-func (m *Model) sources() []row {
-	rows := make([]row, 0, len(m.collections))
-	for i, c := range m.collections {
-		r := row{value: "[ ] " + c.Name, hints: []keymap.Action{keymap.ToggleItem}}
-		if i == 0 {
-			r.label = "Sources"
-		}
-		if slices.Contains(m.view.Sources, c.ID) {
-			r.value = "[x] " + c.Name
-		}
-		r.act = func(a keymap.Action) (tea.Cmd, bool) {
-			if a != keymap.Select && a != keymap.ToggleItem {
-				return nil, false
-			}
-			return m.toggleSource(c.ID), true
-		}
-		rows = append(rows, r)
+// collection is the Collection row: the collection the view shows. Enter
+// opens a list of collections to show instead.
+func (m *Model) collection() []row {
+	r := row{label: "Collection", value: widget.Faint.Render("missing"), hints: []keymap.Action{keymap.Select}}
+	if c, ok := m.collectionOf(m.view.Collection); ok {
+		r.value = c.Name
 	}
-	return rows
+	r.act = func(a keymap.Action) (tea.Cmd, bool) {
+		if a != keymap.Select && a != keymap.ToggleItem {
+			return nil, false
+		}
+		m.openCollectionPicker()
+		return nil, true
+	}
+	return []row{r}
 }
 
-// toggleSource adds a collection to the view's sources, at the end, or
-// removes it.
-func (m *Model) toggleSource(id todo.CollectionID) tea.Cmd {
-	v := m.view
-	i := slices.Index(v.Sources, id)
+func (m *Model) collectionOf(id todo.CollectionID) (todo.Collection, bool) {
+	i := slices.IndexFunc(m.collections, func(c todo.Collection) bool { return c.ID == id })
 	if i < 0 {
-		v.Sources = append(slices.Clone(v.Sources), id)
-		return m.save(v)
+		return todo.Collection{}, false
 	}
-	if len(v.Sources) == 1 {
-		return widget.ErrorCmd(errors.New("a view needs at least one source: delete the view instead"))
+	return m.collections[i], true
+}
+
+// openCollectionPicker lists every collection, the cursor on the view's.
+func (m *Model) openCollectionPicker() {
+	collections := slices.Clone(m.collections)
+	names := make([]string, len(collections))
+	cursor := 0
+	for i, c := range collections {
+		names[i] = c.Name
+		if c.ID == m.view.Collection {
+			cursor = i
+		}
 	}
-	v.Sources = slices.Delete(slices.Clone(v.Sources), i, i+1)
-	return m.save(v)
+	m.pick = &picker{title: "Collection", choices: names, cursor: cursor, chosen: func(i int) tea.Cmd {
+		if collections[i].ID == m.view.Collection {
+			return nil
+		}
+		return m.retarget(collections[i])
+	}}
+}
+
+// retargetMsg carries the view moved to another collection, and how many
+// of its filter conditions, sorts, column entries and Number column refer
+// to columns of the old one and so go.
+type retargetMsg struct {
+	view    todo.View
+	to      todo.Collection
+	dropped int
+}
+
+// retarget moves the view to collection c. When anything that refers to
+// the old collection's columns would go, it asks first.
+func (m *Model) retarget(c todo.Collection) tea.Cmd {
+	env, v := m.env, m.view
+	return func() tea.Msg {
+		cols, err := env.Service.ListColumns(env.Ctx, c.ID)
+		if err != nil {
+			return widget.ErrorMsg{Err: err}
+		}
+		v.Collection = c.ID
+		v, n := v.DropRefs(todo.Strays(cols))
+		return retargetMsg{view: v, to: c, dropped: n}
+	}
+}
+
+// retargeted saves the view moved by msg, asking first when that drops
+// settings.
+func (m *Model) retargeted(msg retargetMsg) tea.Cmd {
+	if msg.dropped == 0 {
+		return m.save(msg.view)
+	}
+	from := "its collection"
+	if c, ok := m.collectionOf(m.view.Collection); ok {
+		from = strconv.Quote(c.Name)
+	}
+	prompt := fmt.Sprintf("Switch this view to %q? Its filters, sorts and column settings on %s's columns go.", msg.to.Name, from)
+	env, v := m.env, msg.view
+	return widget.Confirm(prompt, func() tea.Msg {
+		_, err := env.Service.SaveView(env.Ctx, v)
+		return savedMsg{err: err}
+	})
 }
 
 // number is a Number view's settings: the aggregate, the column it
@@ -333,15 +376,14 @@ func (m *Model) numberColumns() []todo.ViewColumn {
 	return out
 }
 
-// numberColumn returns the Number column of the view that has the column
-// with the given ID as a member.
+// numberColumn returns the view's Number column with the given ID.
 func (m *Model) numberColumn(id todo.ColumnID) (todo.ViewColumn, bool) {
-	for _, c := range m.numberColumns() {
-		if slices.ContainsFunc(c.Members, func(mem todo.Column) bool { return mem.ID == id }) {
-			return c, true
-		}
+	cols := m.numberColumns()
+	i := slices.IndexFunc(cols, func(c todo.ViewColumn) bool { return c.ID == id })
+	if i < 0 {
+		return todo.ViewColumn{}, false
 	}
-	return todo.ViewColumn{}, false
+	return cols[i], true
 }
 
 // cycleAggregate moves to the next aggregate. One that reduces a column
@@ -352,7 +394,7 @@ func (m *Model) cycleAggregate() tea.Cmd {
 	v.Number.Aggregate = todo.Aggregates[(i+1)%len(todo.Aggregates)]
 	if _, ok := m.numberColumn(v.Number.Column); v.Number.Aggregate.NeedsColumn() && !ok {
 		if cols := m.numberColumns(); len(cols) > 0 {
-			v.Number.Column = cols[0].Members[0].ID
+			v.Number.Column = cols[0].ID
 		}
 	}
 	return m.save(v)
@@ -362,13 +404,11 @@ func (m *Model) cycleAggregate() tea.Cmd {
 func (m *Model) cycleColumn() tea.Cmd {
 	cols := m.numberColumns()
 	if len(cols) == 0 {
-		return widget.ErrorCmd(errors.New("this view's sources have no Number column"))
+		return widget.ErrorCmd(errors.New("this view's collection has no Number column"))
 	}
 	v := m.view
-	i := slices.IndexFunc(cols, func(c todo.ViewColumn) bool {
-		return slices.ContainsFunc(c.Members, func(mem todo.Column) bool { return mem.ID == v.Number.Column })
-	})
-	v.Number.Column = cols[(i+1)%len(cols)].Members[0].ID
+	i := slices.IndexFunc(cols, func(c todo.ViewColumn) bool { return c.ID == v.Number.Column })
+	v.Number.Column = cols[(i+1)%len(cols)].ID
 	return m.save(v)
 }
 
@@ -479,8 +519,8 @@ func (m *Model) Action(a keymap.Action, count int) (tea.Cmd, bool) {
 	if m.edit != nil {
 		return m.editAction(a)
 	}
-	if m.sortPick != nil {
-		return m.sortPickAction(a)
+	if m.pick != nil {
+		return m.pickAction(a)
 	}
 	if !m.loaded {
 		return nil, false
@@ -542,14 +582,16 @@ func (m *Model) Text(msg tea.KeyPressMsg) tea.Cmd {
 func (m *Model) Update(msg tea.Msg) tea.Cmd {
 	switch msg := msg.(type) {
 	case loadedMsg:
-		m.view, m.collections, m.canvases, m.columns, m.layout, m.loaded = msg.view, msg.collections, msg.canvases, msg.columns, msg.layout, true
+		m.view, m.collections, m.canvases, m.columns, m.loaded = msg.view, msg.collections, msg.canvases, msg.columns, true
 		m.moveTo(m.cursor, len(m.active()))
+	case retargetMsg:
+		return m.retargeted(msg)
 	case savedMsg:
 		if msg.err != nil {
 			return tea.Batch(widget.ErrorCmd(msg.err), m.Init())
 		}
 	case duplicatedMsg:
-		m.id, m.view, m.edit, m.draft, m.sortPick = msg.view.ID, msg.view, nil, nil, nil
+		m.id, m.view, m.edit, m.draft, m.pick = msg.view.ID, msg.view, nil, nil, nil
 		return func() tea.Msg { return widget.AssignViewMsg{View: msg.view} }
 	case todo.Event:
 		switch {
@@ -573,7 +615,7 @@ func (m *Model) Hints() []keymap.Action {
 	if m.edit != nil {
 		return []keymap.Action{keymap.SaveEdit, keymap.CancelEdit}
 	}
-	if m.sortPick != nil {
+	if m.pick != nil {
 		return []keymap.Action{keymap.Select, keymap.Cancel}
 	}
 	var hints []keymap.Action
@@ -588,8 +630,8 @@ func (m *Model) View(width, maxHeight int) string {
 	if !m.loaded {
 		return widget.Block([]string{widget.Faint.Render("Loading…")}, width, 1)
 	}
-	if m.sortPick != nil {
-		return m.sortPick.view(width, maxHeight)
+	if m.pick != nil {
+		return m.pick.view(width, maxHeight)
 	}
 	var lines []string
 	cursorLine, n := 0, 0

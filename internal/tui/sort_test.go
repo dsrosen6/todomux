@@ -28,30 +28,30 @@ func (h *harness) query(v todo.View) todo.ViewResult {
 func TestViewSettingsSorts(t *testing.T) {
 	test(t, func(t *testing.T) {
 		h, v := tableApp(t, groceries...)
-		mustAddColumn(t, h.svc, v.Sources[0], "Tags", todo.TypeMultiSelect)
+		mustAddColumn(t, h.svc, v.Collection, "Tags", todo.TypeMultiSelect)
 		h.settle()
 		cols := h.query(v).Columns
-		qty := cols[1].Members[0].ID
+		qty := cols[1].ID
 
 		// Name, Type, one source, the Filter's add row, then "+ Add sort…".
 		h.press("v", "down", "down", "down", "down")
-		h.wantScreen("Sort      + Add sort…")
+		h.wantScreen("Sort        + Add sort…")
 		h.press("enter")
 		// Multi-select can't be sorted by.
 		h.wantScreen("Sort by", "Title", "Done", "Store", "Qty", "Urgent")
 		h.noScreen("│   Tags") // the table header has it
 		h.press("esc")
-		h.wantScreen("Sort      + Add sort…")
+		h.wantScreen("Sort        + Add sort…")
 		h.wantSorts(v)
 
 		h.press("enter", "down", "down", "down", "enter")
-		h.wantScreen("Sort      Qty · ascending", "+ Add sort…")
+		h.wantScreen("Sort        Qty · ascending", "+ Add sort…")
 		h.wantSorts(v, todo.Sort{Column: qty})
 		h.wantRows(v, "[ ]|Bread|Bakery on Main Street|0.5|[ ]|", "[ ]|Milk|Aldi|2|[ ]|", "[x]|Eggs||12|[x]|")
 
 		// enter or space flips the direction.
 		h.press("space")
-		h.wantScreen("Sort      Qty · descending")
+		h.wantScreen("Sort        Qty · descending")
 		h.wantSorts(v, todo.Sort{Column: qty, Desc: true})
 
 		// a adds a sort after the one under the cursor; Qty is taken.
@@ -79,7 +79,7 @@ func TestViewSettingsSorts(t *testing.T) {
 func TestTableColumnMenuSort(t *testing.T) {
 	test(t, func(t *testing.T) {
 		h, v := tableApp(t, groceries...)
-		qty := h.query(v).Columns[1].Members[0].ID
+		qty := h.query(v).Columns[1].ID
 
 		// On Qty: Add, Rename, Delete, Sort ascending, Sort descending,
 		// then Move left, Move right and Hide column.
@@ -107,7 +107,7 @@ func TestTableColumnMenuSort(t *testing.T) {
 func TestTableColumnMenuNoSortForMultiSelect(t *testing.T) {
 	test(t, func(t *testing.T) {
 		h, v := tableApp(t, groceries[:1]...)
-		mustAddColumn(t, h.svc, v.Sources[0], "Tags", todo.TypeMultiSelect)
+		mustAddColumn(t, h.svc, v.Collection, "Tags", todo.TypeMultiSelect)
 		h.settle()
 		h.press("right", "right", "right", "right", "right", "m")
 		h.wantScreen("Edit options…")

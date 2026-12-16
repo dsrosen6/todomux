@@ -6,11 +6,13 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"testing"
 	"testing/fstest"
 
 	"github.com/dsrosen6/todomux/internal/sqlite"
+	"github.com/dsrosen6/todomux/internal/todo"
 )
 
 func TestOpenCreatesFileAndReopens(t *testing.T) {
@@ -174,14 +176,20 @@ func TestOpenBacksUpBeforeMigrating(t *testing.T) {
 func TestOpenRefusesNewerDatabase(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "todomux.db")
-	openWith(t, path, migrationSet(t, 1)).Close()
+	// One version past the embedded migrations.
+	entries, err := os.ReadDir("migrations")
+	if err != nil {
+		t.Fatal(err)
+	}
+	latest := len(entries)
+	openWith(t, path, migrationSet(t, latest)).Close()
 
 	s, err := sqlite.Open(t.Context(), path)
 	if err == nil {
 		s.Close()
-		t.Fatal("Open of a v2 database by a v1 binary succeeded, want refusal")
+		t.Fatalf("Open of a v%d database by a v%d binary succeeded, want refusal", latest+1, latest)
 	}
-	want := "database is schema v2; this todomux knows up to v1. Upgrade todomux."
+	want := fmt.Sprintf("database is schema v%d; this todomux knows up to v%d. Upgrade todomux.", latest+1, latest)
 	if err.Error() != want {
 		t.Errorf("error = %q, want %q", err, want)
 	}
@@ -230,5 +238,64 @@ func TestDataVersionSeesOnlyOtherConnections(t *testing.T) {
 	}
 	if v := version(); v != after {
 		t.Errorf("with no writes, data version moved from %d to %d", after, v)
+	}
+}
+
+// TestMigrateSingleCollectionViews checks migration 2: a view saved with
+// several sources keeps the first, and loses its references to the
+// columns of the others.
+func TestMigrateSingleCollectionViews(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "todomux.db")
+	openWith(t, path, migrationSet(t, 0)).Close()
+
+	db, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = db.Exec(`
+		INSERT INTO collections (id, name) VALUES (1, 'Home'), (2, 'Work');
+		INSERT INTO columns (id, collection_id, name, type, position) VALUES
+			(10, 1, 'Est', 'number', 1), (11, 1, 'Notes', 'text', 2), (20, 2, 'Est', 'number', 1);
+		INSERT INTO views (id, name, type, definition) VALUES
+			(1, 'Both', 'number', '{"sources":[1,2],
+				"sorts":[{"column":20,"desc":true},{"column":-2},{"column":10}],
+				"columns":[{"column":-3},{"column":20,"hidden":true},{"column":-1,"hidden":true},{"column":11}],
+				"number":{"aggregate":"sum","column":20,"title":"Hours"},
+				"filter":{"join":"or","conditions":[
+					{"column":20,"op":"gt","number":1},
+					{"column":-1,"op":"unchecked"},
+					{"column":11,"op":"empty"},
+					{"group":{"conditions":[{"column":-2,"op":"empty"}]}}]}}'),
+			(2, 'Work', 'checklist', '{"sources":[2]}');`)
+	db.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	s, err := sqlite.Open(t.Context(), path)
+	if err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	defer s.Close()
+	views, err := s.ListViews(t.Context())
+	if err != nil {
+		t.Fatalf("ListViews: %v", err)
+	}
+	want := []todo.View{
+		{
+			ID: 1, Name: "Both", Type: todo.ViewNumber, Collection: 1,
+			Sorts:   []todo.Sort{{Column: todo.TitleColumnID}, {Column: 10}},
+			Columns: []todo.ColumnEntry{{Column: todo.DoneColumnID, Hidden: true}, {Column: 11}},
+			Number:  todo.NumberSettings{Aggregate: todo.AggSum, Title: "Hours"},
+			Filter: todo.Filter{Join: todo.Or, Conditions: []todo.Condition{
+				{Column: todo.DoneColumnID, Op: todo.OpUnchecked},
+				{Column: 11, Op: todo.OpEmpty},
+				{Group: &todo.Filter{Conditions: []todo.Condition{{Column: todo.TitleColumnID, Op: todo.OpEmpty}}}},
+			}},
+		},
+		{ID: 2, Name: "Work", Type: todo.ViewChecklist, Collection: 2},
+	}
+	if !reflect.DeepEqual(views, want) {
+		t.Errorf("views after migrating =\n %+v\nwant\n %+v", views, want)
 	}
 }
