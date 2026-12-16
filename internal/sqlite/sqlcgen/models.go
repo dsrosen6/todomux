@@ -4,6 +4,12 @@
 
 package sqlcgen
 
+type Canvas struct {
+	ID     int64
+	Name   string
+	Layout string
+}
+
 type Collection struct {
 	ID   int64
 	Name string
@@ -26,4 +32,11 @@ type Task struct {
 	Data         string
 	CreatedAt    string
 	UpdatedAt    string
+}
+
+type View struct {
+	ID         int64
+	Name       string
+	Type       string
+	Definition string
 }

@@ -17,6 +17,9 @@ import (
 func Run(t *testing.T, newService func(t *testing.T) todo.Service) {
 	t.Run("Collections", func(t *testing.T) { testCollections(t, newService) })
 	t.Run("Tasks", func(t *testing.T) { testTasks(t, newService) })
+	t.Run("Views", func(t *testing.T) { testViews(t, newService) })
+	t.Run("QueryView", func(t *testing.T) { testQueryView(t, newService) })
+	t.Run("Canvases", func(t *testing.T) { testCanvases(t, newService) })
 }
 
 func testCollections(t *testing.T, newService func(t *testing.T) todo.Service) {

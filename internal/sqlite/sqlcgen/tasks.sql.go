@@ -7,6 +7,7 @@ package sqlcgen
 
 import (
 	"context"
+	"strings"
 )
 
 const createTask = `-- name: CreateTask :one
@@ -34,4 +35,58 @@ func (q *Queries) CreateTask(ctx context.Context, arg CreateTaskParams) (int64, 
 	var id int64
 	err := row.Scan(&id)
 	return id, err
+}
+
+const listTasks = `-- name: ListTasks :many
+SELECT id, collection_id, title, done, data
+FROM tasks
+WHERE collection_id IN (/*SLICE:collection_ids*/?)
+ORDER BY id
+`
+
+type ListTasksRow struct {
+	ID           int64
+	CollectionID int64
+	Title        string
+	Done         int64
+	Data         string
+}
+
+func (q *Queries) ListTasks(ctx context.Context, collectionIds []int64) ([]ListTasksRow, error) {
+	query := listTasks
+	var queryParams []interface{}
+	if len(collectionIds) > 0 {
+		for _, v := range collectionIds {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:collection_ids*/?", strings.Repeat(",?", len(collectionIds))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:collection_ids*/?", "NULL", 1)
+	}
+	rows, err := q.db.QueryContext(ctx, query, queryParams...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListTasksRow
+	for rows.Next() {
+		var i ListTasksRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.CollectionID,
+			&i.Title,
+			&i.Done,
+			&i.Data,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }

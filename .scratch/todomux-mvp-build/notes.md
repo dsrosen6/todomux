@@ -18,3 +18,11 @@ Kept up to date by the coordinator after each merge. Read this before coding.
 - Test harness: `newHarness(t)` in `internal/cli/cli_test.go` (`h.run`, `h.service`, `h.writeConfig`, `wantSuccess`/`wantFailure`).
 - Don't import `pflag` directly (it would become a direct dependency); pass `*cobra.Command`.
 - `sqlite.OpenWithMigrations(ctx, path, fsys)` is test-only (in `export_test.go`): use it when a test needs another schema version. Close a `Store` before reopening the same file.
+
+## Keymap (`internal/tui/keymap`, stdlib only)
+- `Standard()`, `Preset(name)`, `NewResolver(k)`. `r.Feed(msg.Key().String(), stack, now) Result{Outcome, Action, Count}` where Outcome is `Resolved`, `Pending`, `Unbound` or `Discarded`.
+- Stacks, most specific first: Checklist `[Checklist, List, Widget, Canvas, Global]`; Table `[Table, List, Widget, Canvas, Global]`; Number `[Number, Widget, Canvas, Global]`; empty widget `[List, Canvas, Global]`; Manager `[ManagerList, List, Global]`; canvas picker `[CanvasList, List, Global]`; Settings `[SettingsMenu, List, Global]`; confirm `[Confirm, Global]`; also `ViewForm` and `Picker` contexts. Put `Editing` in front of the stack for any text field.
+- `Unbound` with `Editing` on top: pass the key to the text input. `Pending`: show `r.Pending()` in the status bar. If `Deadline()` returns ok, schedule a tick and call `Expire(now)`.
+- `tab` while editing a Checklist title resolves to `edit.save-next`: treat it as a plain save.
+- Hint and empty-state key names must come from `k.KeysFor(action, stack)`; help comes from `k.Effective(stack)`. Never hard-code key names.
+- Config (ticket 19): validate `keymap` with `Preset(name)`; pass `keys` to `WithOverrides`.

@@ -21,6 +21,19 @@ type Store interface {
 	CreateCollection(ctx context.Context, name string) (todo.Collection, error)
 	ListCollections(ctx context.Context) ([]todo.Collection, error)
 	CreateTask(ctx context.Context, t todo.Task, now time.Time) (todo.Task, error)
+	// ListTasks returns every task in the given collections, in creation
+	// order.
+	ListTasks(ctx context.Context, collections []todo.CollectionID) ([]todo.Task, error)
+
+	CreateView(ctx context.Context, v todo.View) (todo.View, error)
+	UpdateView(ctx context.Context, v todo.View) error
+	GetView(ctx context.Context, id todo.ViewID) (todo.View, error)
+	ListViews(ctx context.Context) ([]todo.View, error)
+
+	CreateCanvas(ctx context.Context, c todo.Canvas) (todo.Canvas, error)
+	UpdateCanvas(ctx context.Context, c todo.Canvas) error
+	GetCanvas(ctx context.Context, id todo.CanvasID) (todo.Canvas, error)
+	ListCanvases(ctx context.Context) ([]todo.Canvas, error)
 }
 
 // Service is the local [todo.Service].

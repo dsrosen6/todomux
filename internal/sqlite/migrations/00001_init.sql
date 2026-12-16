@@ -33,3 +33,21 @@ CREATE TABLE tasks (
 );
 
 CREATE INDEX tasks_collection_id ON tasks (collection_id);
+
+-- A view's name and type are columns; everything else about it (sources,
+-- and later filter, sorts, Number settings and column entries) is one JSON
+-- object in definition, read and written whole.
+CREATE TABLE views (
+    id         INTEGER PRIMARY KEY,
+    name       TEXT    NOT NULL UNIQUE COLLATE NOCASE,
+    type       TEXT    NOT NULL,
+    definition TEXT    NOT NULL DEFAULT '{}' CHECK (json_valid(definition))
+);
+
+-- layout is the canvas's layout tree as JSON, 'null' for a canvas with no
+-- widgets.
+CREATE TABLE canvases (
+    id     INTEGER PRIMARY KEY,
+    name   TEXT    NOT NULL UNIQUE COLLATE NOCASE,
+    layout TEXT    NOT NULL CHECK (json_valid(layout))
+);

@@ -17,3 +17,16 @@ Recorded during the autonomous MVP build. Each entry gives the ticket, the quest
 - **New database or existing one?** → No `goose_db_version` table means version 0, so no backup is taken. → goose's own version lookup errors when the table is missing.
 - **A backup with that name already exists?** → Delete it, then write the new one. → It can only come from an earlier failed upgrade of the same, still-intact database.
 - **Refusal message?** → Printed exactly as the spec words it, without a "migrating database" prefix.
+
+## 03 Keymap engine
+
+- **Keys the editing context doesn't bind?** → They go to the text field, and lookup stops there. Overrides can't put printable keys into the editing context. → Otherwise typing `q` or `Q` in a title could quit the app.
+- **Sequences where one is a prefix of another (`g` and `gg`)?** → Rejected within a context. → Avoids resolving actions on a timeout. The vim preset will need to revisit this.
+- **Canvas-prefix sequences wait indefinitely; others time out after 1s** → also true when the user rebinds the prefix.
+- **Table `h`/`l` aliases?** → Not bound. → The spec lists only `j`/`k`.
+- **Overlay keys the spec didn't give:**
+  - View settings: `space` toggle, `a` add, `d` delete, `shift+up`/`shift+down` reorder.
+  - Option picker: `space` toggle.
+  - Settings: `enter`/`space` cycle a value.
+  - Confirm: `y`/`n`.
+  - Manager: `r`, `d`. Canvas picker: `d`.

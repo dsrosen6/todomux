@@ -12,7 +12,7 @@ Covers:
 
 **Blocked by:** 01, 03
 
-**Status:** ready-for-agent
+**Status:** in-progress
 
 - [ ] `todomux` on a fresh database shows `Main` with an empty widget offering "+ New collection…"; creating `Groceries` shows a Checklist titled `Groceries`
 - [ ] Restarting shows the same canvas and view (saved through the Service)

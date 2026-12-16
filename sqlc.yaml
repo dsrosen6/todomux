@@ -7,3 +7,5 @@ sql:
       go:
         package: sqlcgen
         out: internal/sqlite/sqlcgen
+        rename:
+          canvase: Canvas

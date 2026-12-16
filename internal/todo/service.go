@@ -17,4 +17,28 @@ type Service interface {
 	// assigned ID. t.ID is ignored. The title is trimmed and must not be
 	// empty.
 	CreateTask(ctx context.Context, t Task) (Task, error)
+
+	// SaveView stores v as a whole: a new view when v.ID is 0, otherwise
+	// it replaces the view with that ID. The name is trimmed, must not be
+	// empty, and must be unique ignoring case. The type must be valid and
+	// there must be at least one source; duplicate sources are dropped.
+	// A missing view or source collection is [ErrNotFound].
+	SaveView(ctx context.Context, v View) (View, error)
+	// GetView returns the view with the given ID.
+	GetView(ctx context.Context, id ViewID) (View, error)
+	// ListViews returns every view in creation order.
+	ListViews(ctx context.Context) ([]View, error)
+	// QueryView computes what the view shows.
+	QueryView(ctx context.Context, id ViewID, opts QueryOptions) (ViewResult, error)
+
+	// SaveCanvas stores c as a whole: a new canvas when c.ID is 0,
+	// otherwise it replaces the canvas with that ID. The name is trimmed,
+	// must not be empty, and must be unique ignoring case. Every split
+	// needs a valid direction, a ratio strictly between 0 and 1 and two
+	// children; every widget's view must exist ([ErrNotFound]).
+	SaveCanvas(ctx context.Context, c Canvas) (Canvas, error)
+	// GetCanvas returns the canvas with the given ID.
+	GetCanvas(ctx context.Context, id CanvasID) (Canvas, error)
+	// ListCanvases returns every canvas in creation order.
+	ListCanvases(ctx context.Context) ([]Canvas, error)
 }

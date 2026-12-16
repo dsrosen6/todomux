@@ -205,8 +205,36 @@ func (s *Store) CreateTask(ctx context.Context, t todo.Task, now time.Time) (tod
 	return t, nil
 }
 
-// mapErr wraps constraint violations in the matching todo sentinel.
+// ListTasks returns every task in the given collections, in creation
+// order.
+func (s *Store) ListTasks(ctx context.Context, collections []todo.CollectionID) ([]todo.Task, error) {
+	ids := make([]int64, len(collections))
+	for i, c := range collections {
+		ids[i] = int64(c)
+	}
+	rows, err := s.q.ListTasks(ctx, ids)
+	if err != nil {
+		return nil, fmt.Errorf("listing tasks: %w", err)
+	}
+	tasks := make([]todo.Task, len(rows))
+	for i, r := range rows {
+		// yagni: tasks.data is decoded once columns exist.
+		tasks[i] = todo.Task{
+			ID:           todo.TaskID(r.ID),
+			CollectionID: todo.CollectionID(r.CollectionID),
+			Title:        r.Title,
+			Done:         r.Done != 0,
+		}
+	}
+	return tasks, nil
+}
+
+// mapErr wraps a missing row and constraint violations in the matching todo
+// sentinel.
 func mapErr(err error) error {
+	if errors.Is(err, sql.ErrNoRows) {
+		return fmt.Errorf("%w: %w", todo.ErrNotFound, err)
+	}
 	if e, ok := errors.AsType[*sqlite.Error](err); ok {
 		switch e.Code() {
 		case sqlite3.SQLITE_CONSTRAINT_UNIQUE:

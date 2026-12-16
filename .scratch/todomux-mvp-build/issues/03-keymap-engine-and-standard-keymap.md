@@ -6,7 +6,7 @@ Spec: [todomux MVP](../../todomux-mvp/spec.md)
 
 **Blocked by:** 01
 
-**Status:** in-progress
+**Status:** done
 
 - [ ] Table-driven resolver tests: context stack + key sequence (with counts) → action, including prefix, timeouts and text-editing priority (`ctrl+w` deletes a word while editing)
 - [ ] Static checks over `standard`: every binding names a defined action, no two bindings conflict within a context, no function keys, no keys needing the Kitty protocol
