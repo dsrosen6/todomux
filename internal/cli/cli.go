@@ -45,6 +45,8 @@ type TUIOptions struct {
 	RememberCanvas func(name string) error
 	// Config is the loaded configuration, for client settings.
 	Config Config
+	// Settings lists and changes client settings, for the Settings menu.
+	Settings *Settings
 }
 
 // Execute runs the command line and returns the process exit code. An
@@ -67,11 +69,12 @@ func NewRootCmd(env Environment, runTUI TUIRunner) *cobra.Command {
 		SilenceUsage:  true,
 		SilenceErrors: true,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			return withService(cmd, env, func(svc todo.Service, cfg Config, paths Paths) error {
+			return withService(cmd, env, func(svc todo.Service, l *loaded) error {
 				opts := TUIOptions{
-					Config: cfg,
+					Config:   l.cfg,
+					Settings: &Settings{l: l},
 					RememberCanvas: func(name string) error {
-						return updateState(paths.State, func(s *state) { s.LastCanvas = name })
+						return updateState(l.paths.State, func(s *state) { s.LastCanvas = name })
 					},
 				}
 				if cmd.Flags().Changed("canvas") {
@@ -82,7 +85,7 @@ func NewRootCmd(env Environment, runTUI TUIRunner) *cobra.Command {
 					}
 					opts.Canvas = c.Name
 				} else {
-					opts.Canvas = readState(paths.State).LastCanvas
+					opts.Canvas = readState(l.paths.State).LastCanvas
 				}
 				return runTUI(cmd.Context(), svc, opts)
 			})
@@ -107,12 +110,12 @@ func NewRootCmd(env Environment, runTUI TUIRunner) *cobra.Command {
 
 // withService loads the configuration, opens the database and calls fn with
 // a service over it and the configuration, closing the database afterwards.
-func withService(cmd *cobra.Command, env Environment, fn func(todo.Service, Config, Paths) error) (err error) {
-	cfg, paths, err := loadConfig(env, cmd)
+func withService(cmd *cobra.Command, env Environment, fn func(todo.Service, *loaded) error) (err error) {
+	l, err := load(env, cmd)
 	if err != nil {
 		return err
 	}
-	store, err := sqlite.Open(cmd.Context(), cfg.DB)
+	store, err := sqlite.Open(cmd.Context(), l.cfg.DB)
 	if err != nil {
 		return err
 	}
@@ -123,7 +126,7 @@ func withService(cmd *cobra.Command, env Environment, fn func(todo.Service, Conf
 	}()
 	svc := local.New(store)
 	defer svc.Close() // before the store closes: deferred calls run last-in first-out
-	return fn(svc, cfg, paths)
+	return fn(svc, l)
 }
 
 // findCanvas returns the canvas called name, ignoring case. An unknown

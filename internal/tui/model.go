@@ -18,7 +18,10 @@ import (
 
 // Model is the root Bubble Tea model.
 type Model struct {
-	env      widget.Env
+	env widget.Env
+	// opts are the options the app was started with, as since changed in
+	// the Settings menu.
+	opts     options
 	resolver *keymap.Resolver
 	chrome   chrome
 
@@ -74,6 +77,7 @@ func New(ctx context.Context, svc todo.Service, opts ...Option) *Model {
 		opt(&o)
 	}
 	return &Model{
+		opts: o,
 		env: widget.Env{
 			Ctx:          ctx,
 			Service:      svc,
@@ -116,14 +120,10 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.width, m.height = msg.Width, msg.Height
 	case tea.KeyPressMsg:
 		return m, m.key(msg)
-	case tea.MouseClickMsg:
-		return m, m.click(msg.Mouse())
-	case tea.MouseMotionMsg:
-		m.dragTo(msg.Mouse())
-	case tea.MouseReleaseMsg:
-		return m, m.release()
-	case tea.MouseWheelMsg:
-		return m, m.wheel(msg.Mouse())
+	case tea.MouseMsg:
+		if m.opts.mouse {
+			return m, m.mouse(msg)
+		}
 	case tea.PasteMsg:
 		if m.overlay != nil {
 			return m, m.toOverlay(m.overlay.Update(msg))
@@ -309,6 +309,8 @@ func (m *Model) action(a keymap.Action, count int) tea.Cmd {
 		return nil
 	case keymap.ViewSettings:
 		return m.openViewSettings()
+	case keymap.Settings:
+		return m.openSettings()
 	}
 	switch a {
 	case keymap.NewCanvas:
@@ -334,7 +336,9 @@ func (m *Model) action(a keymap.Action, count int) tea.Cmd {
 func (m *Model) View() tea.View {
 	v := tea.NewView(m.render())
 	v.AltScreen = true
-	v.MouseMode = tea.MouseModeCellMotion
+	if m.opts.mouse {
+		v.MouseMode = tea.MouseModeCellMotion
+	}
 	v.WindowTitle = "todomux"
 	return v
 }
@@ -395,7 +399,11 @@ func (m *Model) canvasLayers(area layout.Rect) []*lipgloss.Layer {
 		w := c.leaves[id].widget
 		focused := id == c.focus
 		b := m.chrome.body(r)
-		s := m.chrome.widget(r, w.Title(), w.View(b.W, b.H, focused), frame{focused: focused, zoomed: c.zoomed})
+		body := w.View(b.W, b.H, focused)
+		if m.opts.dimUnfocused && !focused {
+			body = dim(body)
+		}
+		s := m.chrome.widget(r, w.Title(), body, frame{focused: focused, zoomed: c.zoomed})
 		layers = append(layers, lipgloss.NewLayer(s).X(r.X).Y(r.Y))
 	}
 	for _, d := range tiling.Dividers {

@@ -30,6 +30,9 @@ type options struct {
 	canvasOpened func(name string) error
 	dates        datefmt.Format
 	numberStyle  widget.NumberStyle
+	mouse        bool
+	dimUnfocused bool
+	settings     Settings
 }
 
 // WithCanvas opens the canvas called name, ignoring case, at launch. The
@@ -68,6 +71,51 @@ func WithNumberStyle(s widget.NumberStyle) Option {
 	return func(o *options) { o.numberStyle = s }
 }
 
+// WithMouse turns mouse support on or off. Off leaves the mouse to the
+// terminal, for its own text selection. The default is on.
+func WithMouse(on bool) Option {
+	return func(o *options) { o.mouse = on }
+}
+
+// WithDimUnfocused dims the content of every widget but the focused one.
+// The default is off.
+func WithDimUnfocused(on bool) Option {
+	return func(o *options) { o.dimUnfocused = on }
+}
+
+// WithSettings gives the Settings menu (ctrl+w , in the standard keymap)
+// the client settings to show and change. Without it the menu doesn't
+// open.
+func WithSettings(s Settings) Option {
+	return func(o *options) { o.settings = s }
+}
+
+// Settings is the Settings menu's access to the client settings, which
+// live outside the app (in the config file). Its methods are called from
+// commands, off the update loop.
+type Settings interface {
+	// List returns the settings the menu shows, in order.
+	List() []Setting
+	// Set saves the setting key as value and returns the options that
+	// apply the new configuration. The setting must not change if saving
+	// fails.
+	Set(key, value string) ([]Option, error)
+}
+
+// Setting is one client setting as the Settings menu shows it.
+type Setting struct {
+	// Key is the setting's name, e.g. "week_start".
+	Key string
+	// Value is the current value.
+	Value string
+	// Values are the allowed values, in the order the menu cycles them.
+	Values []string
+	// SetBy names what forces the value from outside the config file, such
+	// as an environment variable; the menu shows it and can't change the
+	// value. Empty when the menu may change it.
+	SetBy string
+}
+
 // Run runs the app over svc until the user quits or ctx is cancelled.
 func Run(ctx context.Context, svc todo.Service, opts ...Option) error {
 	m := New(ctx, svc, opts...)
@@ -82,5 +130,6 @@ func defaultOptions() options {
 		keymap:      keymap.Standard(),
 		query:       todo.QueryOptions{WeekStart: time.Monday},
 		numberStyle: widget.NumberBig,
+		mouse:       true,
 	}
 }

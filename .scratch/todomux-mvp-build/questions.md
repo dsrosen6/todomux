@@ -148,3 +148,11 @@ Recorded during the autonomous MVP build. Each entry gives the ticket, the quest
 - **Midnight refresh?** → The service emits a `day.changed` event at local midnight (also caught after sleep); only views with relative-date filters re-query.
 - **Entering relative dates?** → Typed as words ("today", "3 days ago", "this week") with examples shown, not picked from a list.
 - **Date cells showing "today"?** → Not done; the spec doesn't ask for it.
+
+## 18 Manager overlay and collection lifecycle
+
+- **Creating things in the manager?** → Only "+ New collection…". New views stay in the empty widget's flow (type + sources).
+- **`enter` on a view?** → Assigns it to the widget the manager was opened from and closes the manager.
+- **Deleting a collection with tasks?** → Type its name to confirm (case and surrounding spaces ignored); an empty collection gets a plain y/n.
+- **Number view whose column is deleted?** → Its column is cleared; it shows no value until you pick another.
+- **References to a deleted column from a collection the view doesn't use?** → Dropped.

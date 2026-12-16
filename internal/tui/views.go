@@ -38,6 +38,9 @@ func (m *Model) openManager() tea.Cmd {
 type viewsCheckedMsg struct {
 	checked []todo.ViewID
 	views   map[todo.ViewID]todo.View
+	// rebuild rebuilds every checked view's widgets, as after a settings
+	// change that widgets copy when they are built.
+	rebuild bool
 }
 
 // followViews keeps the canvas's widgets in step with their views, which
@@ -63,10 +66,10 @@ func (m *Model) followViews(e todo.Event) tea.Cmd {
 		return tea.Batch(cmds...)
 	case todo.ViewUpdated:
 		if m.shows(e.ViewID) {
-			return m.checkViews([]todo.ViewID{e.ViewID})
+			return m.checkViews([]todo.ViewID{e.ViewID}, false)
 		}
 	case todo.Resync:
-		return m.checkViews(viewIDs(m.canvas.toTodo(m.canvas.root)))
+		return m.checkViews(viewIDs(m.canvas.toTodo(m.canvas.root)), false)
 	}
 	return nil
 }
@@ -81,8 +84,9 @@ func (m *Model) shows(view todo.ViewID) bool {
 	return false
 }
 
-// checkViews returns a command reading the given views.
-func (m *Model) checkViews(ids []todo.ViewID) tea.Cmd {
+// checkViews returns a command reading the given views, to rebuild their
+// widgets if rebuild is set.
+func (m *Model) checkViews(ids []todo.ViewID, rebuild bool) tea.Cmd {
 	if len(ids) == 0 {
 		return nil
 	}
@@ -99,7 +103,7 @@ func (m *Model) checkViews(ids []todo.ViewID) tea.Cmd {
 			}
 			views[id] = v
 		}
-		return viewsCheckedMsg{checked: ids, views: views}
+		return viewsCheckedMsg{checked: ids, views: views, rebuild: rebuild}
 	}
 }
 
@@ -118,7 +122,7 @@ func (m *Model) viewsChecked(msg viewsCheckedMsg) tea.Cmd {
 		switch {
 		case !ok:
 			m.empty(l)
-		case v.Type != l.viewType:
+		case msg.rebuild || v.Type != l.viewType:
 			m.show(l, v)
 		default:
 			continue

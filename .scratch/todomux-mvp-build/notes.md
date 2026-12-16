@@ -126,3 +126,7 @@ Kept up to date by the coordinator after each merge. Read this before coding.
 - `todo.DateOperand{Day, Relative, Offset}` (`todo/reldate.go`), `Range(now, weekStart)`, `ParseRelative`. `Filter.UsesRelativeDate()`. Event `todo.DayChanged` from the poller; `Affects` true only for relative-date views.
 - `week_start` → `Config.Weekday()` → `tui.WithQueryOptions`; copied into `widget.Env.QueryOptions` (and View settings' env). Ticket 20: a live change must update Env and re-query/rebuild widgets, like Dates and NumberStyle.
 - Synctest tests sleeping hours: use `local.WithPollInterval(1000*time.Hour)`; fake time starts 2000-01-01 UTC.
+
+## From ticket 18
+- Service: `RenameCollection`, `DeleteCollection` (one transaction; events: view.deleted…, view.updated…, collection.deleted, canvas.updated…). `unrefColumn` now cleans filters, sorts, column entries and `Number.Column` (pure `repoint`).
+- Manager: `internal/tui/manager`, `ctrl+w m`. An overlay's `AssignViewMsg` is echoed back to its `Update` after it's applied.

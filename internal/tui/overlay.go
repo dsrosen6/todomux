@@ -102,6 +102,14 @@ func (m *Model) toOverlay(cmd tea.Cmd) tea.Cmd {
 // overlay that has closed are dropped.
 func (m *Model) overlayMsg(msg overlayMsg) tea.Cmd {
 	o := m.overlay
+	if saved, ok := msg.msg.(settingSavedMsg); ok {
+		// Applied even if the menu has closed: the file holds it now.
+		cmd := m.settingSaved(saved)
+		if o != nil && o.gen == msg.gen {
+			cmd = tea.Batch(cmd, m.toOverlay(o.Update(saved)))
+		}
+		return cmd
+	}
 	if o == nil || o.gen != msg.gen {
 		return nil
 	}

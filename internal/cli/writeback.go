@@ -1,0 +1,149 @@
+package cli
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+)
+
+// setConfigKey sets one top-level key in the JSON config file at path,
+// keeping every other key, and their order, as they are. A missing file is
+// created holding only that key. The file is replaced atomically, so a
+// failed write leaves it untouched.
+//
+// This is deliberately not viper's WriteConfig, which writes out the
+// merged state and would bake defaults, env vars and flags into the file.
+func setConfigKey(path, key string, value any) error {
+	raw, err := json.Marshal(value)
+	if err != nil {
+		return fmt.Errorf("config file %s: %w", path, err)
+	}
+	b, err := os.ReadFile(path)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("config file %s: %w", path, err)
+	}
+	var entries []jsonEntry
+	if len(bytes.TrimSpace(b)) > 0 {
+		if entries, err = readObject(b); err != nil {
+			return fmt.Errorf("config file %s: %w", path, err)
+		}
+	}
+	entries = setEntry(entries, key, raw)
+
+	out, err := writeObject(entries)
+	if err != nil {
+		return fmt.Errorf("config file %s: %w", path, err)
+	}
+	if err := writeFileAtomic(path, out); err != nil {
+		return fmt.Errorf("config file %s: %w", path, err)
+	}
+	return nil
+}
+
+// jsonEntry is one member of a JSON object, its value kept as written.
+type jsonEntry struct {
+	key   string
+	value json.RawMessage
+}
+
+// readObject reads a JSON object's members in order.
+func readObject(b []byte) ([]jsonEntry, error) {
+	dec := json.NewDecoder(bytes.NewReader(b))
+	if tok, err := dec.Token(); err != nil {
+		return nil, err
+	} else if tok != json.Delim('{') {
+		return nil, errors.New("not a JSON object")
+	}
+	var entries []jsonEntry
+	for dec.More() {
+		tok, err := dec.Token()
+		if err != nil {
+			return nil, err
+		}
+		key, _ := tok.(string) // object keys are always strings
+		var value json.RawMessage
+		if err := dec.Decode(&value); err != nil {
+			return nil, err
+		}
+		entries = append(entries, jsonEntry{key, value})
+	}
+	if _, err := dec.Token(); err != nil { // the closing brace
+		return nil, err
+	}
+	if dec.More() {
+		return nil, errors.New("unexpected data after the JSON object")
+	}
+	return entries, nil
+}
+
+// setEntry replaces key's value, or adds key at the end.
+func setEntry(entries []jsonEntry, key string, value json.RawMessage) []jsonEntry {
+	for i, e := range entries {
+		if e.key == key {
+			entries[i].value = value
+			return entries
+		}
+	}
+	return append(entries, jsonEntry{key, value})
+}
+
+// writeObject writes members as an indented JSON object.
+func writeObject(entries []jsonEntry) ([]byte, error) {
+	var b bytes.Buffer
+	b.WriteByte('{')
+	for i, e := range entries {
+		if i > 0 {
+			b.WriteByte(',')
+		}
+		k, err := json.Marshal(e.key)
+		if err != nil {
+			return nil, err
+		}
+		b.Write(k)
+		b.WriteByte(':')
+		b.Write(e.value)
+	}
+	b.WriteByte('}')
+	var out bytes.Buffer
+	if err := json.Indent(&out, b.Bytes(), "", "  "); err != nil {
+		return nil, err
+	}
+	out.WriteByte('\n')
+	return out.Bytes(), nil
+}
+
+// writeFileAtomic replaces the file at path with data: it writes a
+// temporary file beside it and renames it into place, so readers see the
+// old file or the new one, never part of one. Missing directories are
+// created. An existing file keeps its permissions.
+func writeFileAtomic(path string, data []byte) error {
+	dir := filepath.Dir(path)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
+	perm := fs.FileMode(0o644)
+	if info, err := os.Stat(path); err == nil {
+		perm = info.Mode().Perm()
+	}
+	f, err := os.CreateTemp(dir, "."+filepath.Base(path)+"-*")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(f.Name()) // fails harmlessly once renamed
+	if _, err := f.Write(data); err != nil {
+		f.Close()
+		return err
+	}
+	if err := f.Chmod(perm); err != nil {
+		f.Close()
+		return err
+	}
+	if err := f.Close(); err != nil {
+		return err
+	}
+	return os.Rename(f.Name(), path)
+}

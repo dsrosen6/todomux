@@ -1,0 +1,40 @@
+ Empty widget
+ No views yet
+
+ › + New collection…
+
+
+
+
+
+
+
+
+
+
+
+                            ╭─ Settings ───────────────────────────────────────────────────╮
+                            │ week_start     monday  set by TODOMUX_WEEK_START             │
+                            │ mouse          true                                          │
+                            │ date_format    iso                                           │
+                            │ time_format    24h                                           │
+                            │ dim_unfocused  false                                         │
+                            │ number_style   big                                           │
+                            ╰──────────────────────────────────────────────────────────────╯
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+ [todomux] 0:Main*                                                             enter change value · esc cancel · ? help

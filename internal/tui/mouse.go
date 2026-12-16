@@ -7,6 +7,21 @@ import (
 	"github.com/dsrosen6/todomux/internal/tui/layout"
 )
 
+// mouse handles mouse input, when the mouse setting is on.
+func (m *Model) mouse(msg tea.MouseMsg) tea.Cmd {
+	switch msg := msg.(type) {
+	case tea.MouseClickMsg:
+		return m.click(msg.Mouse())
+	case tea.MouseMotionMsg:
+		m.dragTo(msg.Mouse())
+	case tea.MouseReleaseMsg:
+		return m.release()
+	case tea.MouseWheelMsg:
+		return m.wheel(msg.Mouse())
+	}
+	return nil
+}
+
 // click handles a mouse click. A left click on a canvas tab in the status
 // bar opens that canvas. A left click on a divider starts dragging it. A
 // left click on a widget focuses it, and a click inside its body goes to

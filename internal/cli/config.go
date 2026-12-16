@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -42,6 +43,11 @@ type Config struct {
 	Keymap string `mapstructure:"keymap"`
 	// Keys overrides the preset's bindings: action name → key sequences.
 	Keys map[string][]string `mapstructure:"keys"`
+	// Mouse turns mouse support on. Off leaves the mouse to the terminal,
+	// for its own text selection.
+	Mouse bool `mapstructure:"mouse"`
+	// DimUnfocused dims the content of every widget but the focused one.
+	DimUnfocused bool `mapstructure:"dim_unfocused"`
 
 	// Bindings is the active keymap: the preset with Keys applied.
 	Bindings keymap.Keymap `mapstructure:"-"`
@@ -76,30 +82,77 @@ type setting struct {
 	// want describes the allowed values, for error messages.
 	want  string
 	valid func(v any) bool
+	// values are the allowed values, in the order the Settings menu
+	// cycles through them; nil for a setting the menu can't cycle.
+	values []string
+	// boolean is set for a true/false setting.
+	boolean bool
 }
 
+// settings lists every key, in the order `config show` prints them.
 var settings = []setting{
 	{key: "db", flag: "db", want: "a file path", valid: isNonEmptyString},
 	oneOf("week_start", "monday", "sunday"),
 	oneOf("keymap", keymap.Presets()...),
 	{key: "keys", def: map[string]any{}, noEnv: true, want: `an object mapping action names to lists of keys, e.g. {"task.add": ["a", "n"]}`, valid: isKeyLists},
+	boolean("mouse", true),
 	oneOf("date_format", "iso", "us", "eu"),
 	oneOf("time_format", "24h", "12h"),
+	boolean("dim_unfocused", false),
 	oneOf("number_style", "big", "plain"),
+}
+
+// lookupSetting returns the setting with key.
+func lookupSetting(key string) (setting, bool) {
+	i := slices.IndexFunc(settings, func(s setting) bool { return s.key == key })
+	if i < 0 {
+		return setting{}, false
+	}
+	return settings[i], true
 }
 
 // oneOf is a setting whose value is one of the given strings, the first
 // being the default.
 func oneOf(key string, values ...string) setting {
 	return setting{
-		key:  key,
-		def:  values[0],
-		want: "one of " + strings.Join(values, ", "),
+		key:    key,
+		def:    values[0],
+		values: values,
+		want:   "one of " + strings.Join(values, ", "),
 		valid: func(v any) bool {
 			s, ok := v.(string)
 			return ok && slices.Contains(values, s)
 		},
 	}
+}
+
+// boolean is a true/false setting. The file holds a JSON boolean; an
+// environment variable may hold anything [strconv.ParseBool] accepts.
+func boolean(key string, def bool) setting {
+	return setting{
+		key:     key,
+		def:     def,
+		values:  []string{"true", "false"},
+		boolean: true,
+		want:    "true or false",
+		valid: func(v any) bool {
+			_, ok := asBool(v)
+			return ok
+		},
+	}
+}
+
+// asBool reads a boolean setting's value, from the file or an environment
+// variable.
+func asBool(v any) (bool, bool) {
+	switch v := v.(type) {
+	case bool:
+		return v, true
+	case string:
+		b, err := strconv.ParseBool(v)
+		return b, err == nil
+	}
+	return false, false
 }
 
 func isNonEmptyString(v any) bool {
@@ -132,9 +185,65 @@ func isKeyLists(v any) bool {
 // An unknown key or a bad value is an error naming where it came from, the
 // key and the allowed values. A missing config file is fine.
 func loadConfig(env Environment, cmd *cobra.Command) (Config, Paths, error) {
-	dirs, err := xdgDirs(env.LookupEnv)
+	l, err := load(env, cmd)
 	if err != nil {
 		return Config{}, Paths{}, err
+	}
+	return l.cfg, l.paths, nil
+}
+
+// loaded is a loaded configuration and how it was put together.
+type loaded struct {
+	cfg   Config
+	paths Paths
+	// v holds the merged values, for reading one back by key.
+	v *viper.Viper
+	// origins says where each key's effective value came from.
+	origins map[string]origin
+}
+
+// An origin is where a setting's effective value came from.
+type origin struct {
+	kind originKind
+	// name is the environment variable or flag ("--db"), for those kinds.
+	name string
+}
+
+type originKind int
+
+const (
+	fromDefault originKind = iota
+	fromFile
+	fromEnv
+	fromFlag
+)
+
+// String describes the origin as `config show` prints it, e.g. "default"
+// or "env TODOMUX_WEEK_START".
+func (o origin) String() string {
+	switch o.kind {
+	case fromFile:
+		return "file"
+	case fromEnv:
+		return "env " + o.name
+	case fromFlag:
+		return "flag " + o.name
+	}
+	return "default"
+}
+
+// overridden reports whether the value is set outside the config file,
+// by an environment variable or a flag, so that writing the file wouldn't
+// change it.
+func (o origin) overridden() bool {
+	return o.kind == fromEnv || o.kind == fromFlag
+}
+
+// load is loadConfig, also keeping the merged values and their origins.
+func load(env Environment, cmd *cobra.Command) (*loaded, error) {
+	dirs, err := xdgDirs(env.LookupEnv)
+	if err != nil {
+		return nil, err
 	}
 	paths := Paths{
 		Config: filepath.Join(dirs.config, "todomux", "config.json"),
@@ -158,53 +267,71 @@ func loadConfig(env Environment, cmd *cobra.Command) (Config, Paths, error) {
 	v.SetConfigFile(paths.Config)
 	v.SetConfigType("json")
 	if err := v.ReadInConfig(); err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return Config{}, Paths{}, fmt.Errorf("config file %s: %w", paths.Config, err)
+		return nil, fmt.Errorf("config file %s: %w", paths.Config, err)
 	}
 	if err := checkKeys(v, paths.Config); err != nil {
-		return Config{}, Paths{}, err
+		return nil, err
 	}
 
 	// Viper only reads the process environment, so env vars are applied
 	// here from the injected lookup. Set outranks flags in viper, so an env
 	// value is applied only when its flag wasn't given.
+	origins := map[string]origin{}
 	for _, s := range settings {
+		origins[s.key] = origin{kind: fromDefault}
+		if v.InConfig(s.key) {
+			origins[s.key] = origin{kind: fromFile}
+		}
 		f := cmd.Flags().Lookup(s.flag)
 		if f != nil {
 			if err := v.BindPFlag(s.key, f); err != nil {
-				return Config{}, Paths{}, err
+				return nil, err
+			}
+			if f.Changed {
+				origins[s.key] = origin{kind: fromFlag, name: "--" + s.flag}
+				continue
 			}
 		}
 		if s.noEnv {
 			continue
 		}
-		if val, ok := env.LookupEnv(envName(s.key)); ok && (f == nil || !f.Changed) {
+		if val, ok := env.LookupEnv(envName(s.key)); ok {
 			v.Set(s.key, val)
+			origins[s.key] = origin{kind: fromEnv, name: envName(s.key)}
 		}
 	}
 
 	for _, s := range settings {
 		if val := v.Get(s.key); !s.valid(val) {
-			return Config{}, Paths{}, fmt.Errorf("%s: key %q: got %#v, want %s",
-				source(s, env, cmd, paths.Config), s.key, val, s.want)
+			return nil, fmt.Errorf("%s: key %q: got %#v, want %s",
+				describe(origins[s.key], paths.Config), s.key, val, s.want)
 		}
 	}
 
-	var cfg Config
-	if err := v.UnmarshalExact(&cfg); err != nil {
-		return Config{}, Paths{}, fmt.Errorf("config file %s: %w", paths.Config, err)
+	cfg, err := decode(v, paths.Config)
+	if err != nil {
+		return nil, err
 	}
 	paths.DB = cfg.DB
+	return &loaded{cfg: cfg, paths: paths, v: v, origins: origins}, nil
+}
 
+// decode reads the merged values into a Config, building its keymap.
+func decode(v *viper.Viper, file string) (Config, error) {
+	var cfg Config
+	if err := v.UnmarshalExact(&cfg); err != nil {
+		return Config{}, fmt.Errorf("config file %s: %w", file, err)
+	}
 	preset, err := keymap.Preset(cfg.Keymap) // already validated
 	if err != nil {
-		return Config{}, Paths{}, err
+		return Config{}, err
 	}
 	if cfg.Bindings, err = preset.WithOverrides(cfg.Keys); err != nil {
 		// Only the file sets keys. Several problems are joined on one
 		// line, so the error is still printed as one.
-		return Config{}, Paths{}, fmt.Errorf("config file %s: %s", paths.Config, strings.ReplaceAll(err.Error(), "\n", "; "))
+		return Config{}, fmt.Errorf("config file %s: %s", file, strings.ReplaceAll(err.Error(), "\n", "; "))
 	}
-	return cfg, paths, nil
+	return cfg, nil
 }
 
 // checkKeys rejects keys the config doesn't know. Defaults and flags only
@@ -224,13 +351,14 @@ func checkKeys(v *viper.Viper, file string) error {
 	return nil
 }
 
-// source names where a setting's effective value came from.
-func source(s setting, env Environment, cmd *cobra.Command, file string) string {
-	if f := cmd.Flags().Lookup(s.flag); f != nil && f.Changed {
-		return "flag --" + s.flag
-	}
-	if _, ok := env.LookupEnv(envName(s.key)); ok && !s.noEnv {
-		return "environment variable " + envName(s.key)
+// describe names where a bad value came from, for an error message. A
+// bad default can't happen, so anything else came from the file.
+func describe(o origin, file string) string {
+	switch o.kind {
+	case fromFlag:
+		return "flag " + o.name
+	case fromEnv:
+		return "environment variable " + o.name
 	}
 	return "config file " + file
 }

@@ -30,14 +30,49 @@ func main() {
 
 // runTUI runs the interactive app.
 func runTUI(ctx context.Context, svc todo.Service, opts cli.TUIOptions) error {
-	return tui.Run(ctx, svc,
+	tuiOpts := append(clientOptions(opts.Config),
 		tui.WithCanvas(opts.Canvas),
 		tui.WithKeymap(opts.Config.Bindings),
-		tui.WithCanvasOpened(opts.RememberCanvas),
+		tui.WithCanvasOpened(opts.RememberCanvas))
+	if opts.Settings != nil {
+		tuiOpts = append(tuiOpts, tui.WithSettings(settings{opts.Settings}))
+	}
+	return tui.Run(ctx, svc, tuiOpts...)
+}
+
+// clientOptions are the app options for the client settings the Settings
+// menu can change while the app runs.
+func clientOptions(cfg cli.Config) []tui.Option {
+	return []tui.Option{
 		tui.WithDateFormat(datefmt.Format{
-			Order: datefmt.Order(opts.Config.DateFormat),
-			Clock: datefmt.Clock(opts.Config.TimeFormat),
+			Order: datefmt.Order(cfg.DateFormat),
+			Clock: datefmt.Clock(cfg.TimeFormat),
 		}),
-		tui.WithNumberStyle(widget.NumberStyle(opts.Config.NumberStyle)),
-		tui.WithQueryOptions(todo.QueryOptions{WeekStart: opts.Config.Weekday()}))
+		tui.WithNumberStyle(widget.NumberStyle(cfg.NumberStyle)),
+		tui.WithQueryOptions(todo.QueryOptions{WeekStart: cfg.Weekday()}),
+		tui.WithMouse(cfg.Mouse),
+		tui.WithDimUnfocused(cfg.DimUnfocused),
+	}
+}
+
+// settings gives the app's Settings menu the command line's settings.
+type settings struct {
+	s *cli.Settings
+}
+
+func (s settings) List() []tui.Setting {
+	infos := s.s.List()
+	out := make([]tui.Setting, len(infos))
+	for i, in := range infos {
+		out[i] = tui.Setting{Key: in.Key, Value: in.Value, Values: in.Values, SetBy: in.SetBy}
+	}
+	return out
+}
+
+func (s settings) Set(key, value string) ([]tui.Option, error) {
+	cfg, err := s.s.Set(key, value)
+	if err != nil {
+		return nil, err
+	}
+	return clientOptions(cfg), nil
 }

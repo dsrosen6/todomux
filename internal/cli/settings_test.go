@@ -1,0 +1,257 @@
+package cli_test
+
+import (
+	"maps"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/dsrosen6/todomux/internal/cli"
+)
+
+func TestConfigShow(t *testing.T) {
+	tests := []struct {
+		name string
+		file string // config file content; none when empty
+		env  map[string]string
+		args []string
+		want func(home string) string
+		// loose compares the output with runs of spaces as one.
+		loose   bool
+		wantErr string
+	}{
+		{
+			name: "defaults",
+			want: func(home string) string {
+				return "" +
+					"db             " + home + "/.local/share/todomux/todomux.db  (default)\n" +
+					"week_start     monday  (default)\n" +
+					"keymap         standard  (default)\n" +
+					"keys           {}  (default)\n" +
+					"mouse          true  (default)\n" +
+					"date_format    iso  (default)\n" +
+					"time_format    24h  (default)\n" +
+					"dim_unfocused  false  (default)\n" +
+					"number_style   big  (default)\n"
+			},
+			loose: true,
+		},
+		{
+			name: "file, env and flag",
+			file: `{"db": "/file/my.db", "week_start": "sunday", "keys": {"task.add": ["n"]}, "mouse": false, "number_style": "plain"}`,
+			env: map[string]string{
+				"TODOMUX_DB":           "/env/my.db",
+				"TODOMUX_NUMBER_STYLE": "big",
+				"TODOMUX_DATE_FORMAT":  "eu",
+				"TODOMUX_KEYS":         `{"app.quit": ["x"]}`, // env doesn't set keys
+			},
+			args: []string{"--db", "/flag/my.db"},
+			want: func(string) string {
+				return "" +
+					"db             /flag/my.db         (flag --db)\n" +
+					"week_start     sunday              (file)\n" +
+					"keymap         standard            (default)\n" +
+					"keys           {\"task.add\":[\"n\"]}  (file)\n" +
+					"mouse          false               (file)\n" +
+					"date_format    eu                  (env TODOMUX_DATE_FORMAT)\n" +
+					"time_format    24h                 (default)\n" +
+					"dim_unfocused  false               (default)\n" +
+					"number_style   big                 (env TODOMUX_NUMBER_STYLE)\n"
+			},
+		},
+		{
+			name: "env db beats file",
+			file: `{"db": "/file/my.db", "dim_unfocused": true}`,
+			env:  map[string]string{"TODOMUX_DB": "/env/my.db", "TODOMUX_MOUSE": "0"},
+			want: func(string) string {
+				return "" +
+					"db             /env/my.db  (env TODOMUX_DB)\n" +
+					"week_start     monday      (default)\n" +
+					"keymap         standard    (default)\n" +
+					"keys           {}          (default)\n" +
+					"mouse          false       (env TODOMUX_MOUSE)\n" +
+					"date_format    iso         (default)\n" +
+					"time_format    24h         (default)\n" +
+					"dim_unfocused  true        (file)\n" +
+					"number_style   big         (default)\n"
+			},
+		},
+		{
+			name:    "bad bool from env",
+			env:     map[string]string{"TODOMUX_DIM_UNFOCUSED": "maybe"},
+			wantErr: `environment variable TODOMUX_DIM_UNFOCUSED: key "dim_unfocused": got "maybe", want true or false`,
+		},
+		{
+			name:    "bad bool in file",
+			file:    `{"mouse": "yes"}`,
+			wantErr: `key "mouse": got "yes", want true or false`,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			h := newHarness(t)
+			maps.Copy(h.env, tt.env)
+			if tt.file != "" {
+				h.writeConfig(filepath.Join(h.home, ".config", "todomux", "config.json"), tt.file)
+			}
+			r := h.run(append([]string{"config", "show"}, tt.args...)...)
+			if tt.wantErr != "" {
+				wantFailure(t, r, tt.wantErr)
+				return
+			}
+			wantSuccess(t, r)
+			got, want := r.stdout, tt.want(h.home)
+			if tt.loose {
+				got, want = squeeze(got), squeeze(want)
+			}
+			if got != want {
+				t.Errorf("stdout =\n%s\nwant\n%s", got, want)
+			}
+		})
+	}
+}
+
+// squeeze turns each run of spaces in s into one.
+func squeeze(s string) string {
+	var lines []string
+	for l := range strings.Lines(s) {
+		lines = append(lines, strings.Join(strings.Fields(l), " "))
+	}
+	return strings.Join(lines, "\n")
+}
+
+// settingsOf runs the TUI with the given config file and env, and
+// returns what it was given for the Settings menu.
+func settingsOf(t *testing.T, h *harness, file string) *cli.Settings {
+	t.Helper()
+	if file != "" {
+		h.writeConfig(filepath.Join(h.home, ".config", "todomux", "config.json"), file)
+	}
+	wantSuccess(t, h.run())
+	if h.tuiOpts.Settings == nil {
+		t.Fatal("the TUI got no settings")
+	}
+	return h.tuiOpts.Settings
+}
+
+func TestSettingsList(t *testing.T) {
+	h := newHarness(t)
+	h.env["TODOMUX_WEEK_START"] = "sunday"
+	s := settingsOf(t, h, `{"number_style": "plain"}`)
+	want := []cli.SettingInfo{
+		{Key: "week_start", Value: "sunday", Values: []string{"monday", "sunday"}, SetBy: "TODOMUX_WEEK_START"},
+		{Key: "mouse", Value: "true", Values: []string{"true", "false"}},
+		{Key: "date_format", Value: "iso", Values: []string{"iso", "us", "eu"}},
+		{Key: "time_format", Value: "24h", Values: []string{"24h", "12h"}},
+		{Key: "dim_unfocused", Value: "false", Values: []string{"true", "false"}},
+		{Key: "number_style", Value: "plain", Values: []string{"big", "plain"}},
+	}
+	got := s.List()
+	if !slices.EqualFunc(got, want, func(a, b cli.SettingInfo) bool {
+		return a.Key == b.Key && a.Value == b.Value && a.SetBy == b.SetBy && slices.Equal(a.Values, b.Values)
+	}) {
+		t.Errorf("List() =\n%+v\nwant (keymap hidden while there is one preset)\n%+v", got, want)
+	}
+}
+
+func TestSettingsSetWritesOneKey(t *testing.T) {
+	h := newHarness(t)
+	s := settingsOf(t, h, "") // no config file yet
+	cfg, err := s.Set("week_start", "sunday")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Weekday() != time.Sunday {
+		t.Errorf("the new config's week starts on %s, want Sunday", cfg.Weekday())
+	}
+	if cfg.NumberStyle != "big" || !cfg.Mouse || cfg.Bindings.Name() != "standard" {
+		t.Errorf("other settings changed: %+v", cfg)
+	}
+	path := filepath.Join(h.home, ".config", "todomux", "config.json")
+	if got, want := readFile(t, path), "{\n  \"week_start\": \"sunday\"\n}\n"; got != want {
+		t.Errorf("config file = %q, want only the changed key: %q", got, want)
+	}
+
+	cfg, err = s.Set("dim_unfocused", "true")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !cfg.DimUnfocused || cfg.Weekday() != time.Sunday {
+		t.Errorf("config after a second change = %+v", cfg)
+	}
+	if got, want := readFile(t, path), "{\n  \"week_start\": \"sunday\",\n  \"dim_unfocused\": true\n}\n"; got != want {
+		t.Errorf("config file = %q, want %q", got, want)
+	}
+	if v := valueOf(s, "dim_unfocused"); v != "true" {
+		t.Errorf("List shows dim_unfocused %s after the change, want true", v)
+	}
+
+	// The next launch reads what the menu wrote.
+	h2 := newHarness(t)
+	h2.home, h2.env["HOME"] = h.home, h.home
+	wantSuccess(t, h2.run())
+	if c := h2.tuiOpts.Config; c.WeekStart != "sunday" || !c.DimUnfocused {
+		t.Errorf("relaunched with %+v", c)
+	}
+}
+
+func TestSettingsSetRejectsOverriddenValue(t *testing.T) {
+	h := newHarness(t)
+	h.env["TODOMUX_NUMBER_STYLE"] = "big"
+	s := settingsOf(t, h, `{"number_style": "plain"}`)
+	if _, err := s.Set("number_style", "plain"); err == nil || !strings.Contains(err.Error(), "set by TODOMUX_NUMBER_STYLE") {
+		t.Errorf("Set on an env-set value: error = %v, want one naming the variable", err)
+	}
+	if got := readFile(t, filepath.Join(h.home, ".config", "todomux", "config.json")); got != `{"number_style": "plain"}` {
+		t.Errorf("config file = %q, want it untouched", got)
+	}
+}
+
+func TestSettingsSetRejectsOtherKeysAndValues(t *testing.T) {
+	h := newHarness(t)
+	s := settingsOf(t, h, "")
+	for _, kv := range [][2]string{{"db", "/x.db"}, {"keys", "{}"}, {"keymap", "standard"}, {"week_start", "friday"}, {"colour", "red"}} {
+		if _, err := s.Set(kv[0], kv[1]); err == nil {
+			t.Errorf("Set(%q, %q) succeeded", kv[0], kv[1])
+		}
+	}
+	if _, err := os.Stat(filepath.Join(h.home, ".config", "todomux", "config.json")); err == nil {
+		t.Error("a rejected change wrote the config file")
+	}
+}
+
+func TestSettingsSetFailureKeepsOldValue(t *testing.T) {
+	h := newHarness(t)
+	s := settingsOf(t, h, "")
+	// Something that can't be replaced now stands where the file goes.
+	if err := os.MkdirAll(filepath.Join(h.home, ".config", "todomux", "config.json", "x"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Set("time_format", "12h"); err == nil {
+		t.Fatal("Set succeeded without a writable config file")
+	}
+	if v := valueOf(s, "time_format"); v != "24h" {
+		t.Errorf("time_format = %s after a failed write, want 24h kept", v)
+	}
+}
+
+func valueOf(s *cli.Settings, key string) string {
+	for _, st := range s.List() {
+		if st.Key == key {
+			return st.Value
+		}
+	}
+	return ""
+}
+
+func readFile(t *testing.T, path string) string {
+	t.Helper()
+	b, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
