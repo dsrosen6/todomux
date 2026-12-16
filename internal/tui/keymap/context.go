@@ -1,0 +1,56 @@
+package keymap
+
+// A Context is a place in the UI where a binding applies. The TUI passes a
+// stack of contexts, most specific first, to each lookup: for a focused
+// Checklist that is
+//
+//	[Checklist, List, Widget, Canvas, Global]
+//
+// and while editing a title in it, [Editing] goes in front. Later keymaps
+// (vim) add their modes as more contexts; the engine needs no change.
+type Context string
+
+// Contexts used by the standard keymap.
+const (
+	// Editing is a text field. It is a text context: keys it doesn't bind
+	// go to the text field rather than to the contexts below it, so
+	// printable keys are text and ctrl+w deletes a word.
+	Editing Context = "editing"
+
+	// Overlays.
+	Confirm      Context = "confirm"
+	SettingsMenu Context = "settings"
+	ManagerList  Context = "manager"
+	CanvasList   Context = "canvas-picker"
+	ViewForm     Context = "view-settings"
+	Picker       Context = "picker"
+
+	// View types.
+	Checklist Context = "checklist"
+	Table     Context = "table"
+	Number    Context = "number"
+
+	// List is cursor movement through rows: Checklist and Table rows, the
+	// empty widget's view list and overlay lists.
+	List Context = "list"
+
+	// Widget holds bindings shared by every view type.
+	Widget Context = "widget"
+
+	// Canvas is a prefix context: a sequence started here waits for its
+	// next key indefinitely, tmux style, rather than timing out.
+	Canvas Context = "canvas"
+
+	Global Context = "global"
+)
+
+var contexts = []Context{
+	Editing, Confirm, SettingsMenu, ManagerList, CanvasList, ViewForm, Picker,
+	Checklist, Table, Number, List, Widget, Canvas, Global,
+}
+
+// isText reports whether keys c doesn't bind belong to a text field.
+func (c Context) isText() bool { return c == Editing }
+
+// isPrefix reports whether sequences started in c never time out.
+func (c Context) isPrefix() bool { return c == Canvas }

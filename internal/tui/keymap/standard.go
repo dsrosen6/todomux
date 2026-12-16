@@ -1,0 +1,123 @@
+package keymap
+
+import (
+	"fmt"
+	"strings"
+	"sync"
+)
+
+// Prefix is the standard keymap's prefix key for canvas actions.
+const Prefix = "ctrl+w"
+
+// standardBindings is the standard keymap as data. Each entry binds one
+// action in one context to one or more key sequences.
+var standardBindings = []struct {
+	context Context
+	action  Action
+	keys    []string
+}{
+	// Text editing. Unbound keys go to the text field.
+	{Editing, SaveEdit, []string{"enter"}},
+	{Editing, SaveEditNext, []string{"tab"}},
+	{Editing, CancelEdit, []string{"esc"}},
+	{Editing, DeleteWord, []string{"ctrl+w"}},
+	{Editing, Quit, []string{"ctrl+c"}},
+
+	// Overlays.
+	{Confirm, ConfirmYes, []string{"y"}},
+	{Confirm, ConfirmNo, []string{"n"}},
+	{SettingsMenu, CycleSetting, []string{"enter", "space"}},
+	{ManagerList, RenameItem, []string{"r"}},
+	{ManagerList, DeleteItem, []string{"d"}},
+	{CanvasList, DeleteItem, []string{"d"}},
+	{ViewForm, ToggleItem, []string{"space"}},
+	{ViewForm, AddItem, []string{"a"}},
+	{ViewForm, DeleteItem, []string{"d"}},
+	{ViewForm, MoveItemUp, []string{"shift+up"}},
+	{ViewForm, MoveItemDown, []string{"shift+down"}},
+	{Picker, ToggleItem, []string{"space"}},
+
+	// Checklist.
+	{Checklist, ToggleDone, []string{"space"}},
+	{Checklist, EditTask, []string{"enter", "e"}},
+	{Checklist, AddTask, []string{"a"}},
+	{Checklist, DeleteTask, []string{"d", "delete"}},
+
+	// Table.
+	{Table, CellLeft, []string{"left"}},
+	{Table, CellRight, []string{"right"}},
+	{Table, EditCell, []string{"enter", "e"}},
+	{Table, ToggleCell, []string{"space"}},
+	{Table, AddTask, []string{"a"}},
+	{Table, DeleteTask, []string{"d", "delete"}},
+	{Table, ColumnMenu, []string{"m"}},
+
+	// Rows and lists.
+	{List, CursorUp, []string{"up", "k"}},
+	{List, CursorDown, []string{"down", "j"}},
+	{List, CursorTop, []string{"home"}},
+	{List, CursorBottom, []string{"end"}},
+	{List, CursorPageUp, []string{"pgup"}},
+	{List, CursorPageDown, []string{"pgdown"}},
+	{List, Select, []string{"enter"}},
+
+	// Every view type.
+	{Widget, ViewSettings, []string{"v"}},
+
+	// Canvas, behind the prefix.
+	{Canvas, SplitRight, []string{Prefix + " |"}},
+	{Canvas, SplitBelow, []string{Prefix + " -"}},
+	{Canvas, FocusLeft, []string{Prefix + " left"}},
+	{Canvas, FocusRight, []string{Prefix + " right"}},
+	{Canvas, FocusUp, []string{Prefix + " up"}},
+	{Canvas, FocusDown, []string{Prefix + " down"}},
+	{Canvas, ResizeLeft, []string{Prefix + " shift+left"}},
+	{Canvas, ResizeRight, []string{Prefix + " shift+right"}},
+	{Canvas, ResizeUp, []string{Prefix + " shift+up"}},
+	{Canvas, ResizeDown, []string{Prefix + " shift+down"}},
+	{Canvas, CloseWidget, []string{Prefix + " x"}},
+	{Canvas, Zoom, []string{Prefix + " z"}},
+	{Canvas, NewCanvas, []string{Prefix + " c"}},
+	{Canvas, NextCanvas, []string{Prefix + " n"}},
+	{Canvas, PrevCanvas, []string{Prefix + " p"}},
+	{Canvas, CanvasPicker, []string{Prefix + " s"}},
+	{Canvas, RenameCanvas, []string{Prefix + " r"}},
+	{Canvas, Manager, []string{Prefix + " m"}},
+	{Canvas, Settings, []string{Prefix + " ,"}},
+
+	// Global.
+	{Global, FocusNext, []string{"tab"}},
+	{Global, FocusPrev, []string{"shift+tab"}},
+	{Global, Help, []string{"?"}},
+	{Global, Quit, []string{"q", "ctrl+c"}},
+	{Global, Cancel, []string{"esc"}},
+}
+
+var standard = sync.OnceValue(func() Keymap {
+	var bindings []Binding
+	for _, e := range standardBindings {
+		for _, seq := range e.keys {
+			bindings = append(bindings, Binding{Context: e.context, Keys: strings.Fields(seq), Action: e.action})
+		}
+	}
+	k, err := New("standard", bindings)
+	if err != nil {
+		panic(err) // a bug in standardBindings; the tests catch it
+	}
+	return k
+})
+
+// Standard returns the standard keymap.
+func Standard() Keymap { return standard() }
+
+// Presets lists the names of the built-in keymaps.
+func Presets() []string { return []string{"standard"} }
+
+// Preset returns the built-in keymap with the given name.
+func Preset(name string) (Keymap, error) {
+	switch name {
+	case "standard":
+		return Standard(), nil
+	}
+	return Keymap{}, fmt.Errorf("unknown keymap %q (want one of: %s)", name, strings.Join(Presets(), ", "))
+}

@@ -1,0 +1,186 @@
+package keymap
+
+// An Action is a named operation the user can trigger. Its string form is
+// stable: it appears in the user's `keys` config, so renaming one breaks
+// configs.
+type Action string
+
+// Global actions, available everywhere.
+const (
+	Quit      Action = "app.quit"
+	Cancel    Action = "app.cancel"
+	Help      Action = "help.open"
+	FocusNext Action = "widget.focus-next"
+	FocusPrev Action = "widget.focus-prev"
+)
+
+// Canvas actions, reached through the prefix in the standard keymap.
+const (
+	SplitRight   Action = "canvas.split-right"
+	SplitBelow   Action = "canvas.split-below"
+	FocusLeft    Action = "widget.focus-left"
+	FocusRight   Action = "widget.focus-right"
+	FocusUp      Action = "widget.focus-up"
+	FocusDown    Action = "widget.focus-down"
+	ResizeLeft   Action = "widget.resize-left"
+	ResizeRight  Action = "widget.resize-right"
+	ResizeUp     Action = "widget.resize-up"
+	ResizeDown   Action = "widget.resize-down"
+	CloseWidget  Action = "widget.close"
+	Zoom         Action = "widget.zoom"
+	NewCanvas    Action = "canvas.new"
+	NextCanvas   Action = "canvas.next"
+	PrevCanvas   Action = "canvas.prev"
+	CanvasPicker Action = "canvas.picker"
+	RenameCanvas Action = "canvas.rename"
+	Manager      Action = "manager.open"
+	Settings     Action = "settings.open"
+)
+
+// Widget actions, available in every view type.
+const (
+	ViewSettings Action = "view.settings"
+)
+
+// Cursor movement through rows of a Checklist, Table or any list.
+const (
+	CursorUp       Action = "cursor.up"
+	CursorDown     Action = "cursor.down"
+	CursorTop      Action = "cursor.top"
+	CursorBottom   Action = "cursor.bottom"
+	CursorPageUp   Action = "cursor.page-up"
+	CursorPageDown Action = "cursor.page-down"
+	Select         Action = "list.select"
+)
+
+// Task actions in Checklist and Table views.
+const (
+	AddTask    Action = "task.add"
+	DeleteTask Action = "task.delete"
+	ToggleDone Action = "task.toggle-done"
+	EditTask   Action = "task.edit"
+)
+
+// Table actions.
+const (
+	CellLeft   Action = "cell.left"
+	CellRight  Action = "cell.right"
+	EditCell   Action = "cell.edit"
+	ToggleCell Action = "cell.toggle"
+	ColumnMenu Action = "column.menu"
+)
+
+// Overlay item actions: the manager, canvas picker, View settings, option
+// pickers and the Settings menu.
+const (
+	RenameItem   Action = "item.rename"
+	DeleteItem   Action = "item.delete"
+	AddItem      Action = "item.add"
+	ToggleItem   Action = "item.toggle"
+	MoveItemUp   Action = "item.move-up"
+	MoveItemDown Action = "item.move-down"
+	CycleSetting Action = "setting.cycle"
+	ConfirmYes   Action = "confirm.yes"
+	ConfirmNo    Action = "confirm.no"
+)
+
+// Text-editing actions. Keys not bound to one of these go to the text field.
+const (
+	SaveEdit     Action = "edit.save"
+	SaveEditNext Action = "edit.save-next"
+	CancelEdit   Action = "edit.cancel"
+	DeleteWord   Action = "edit.delete-word"
+)
+
+// actions lists every action in help order, with its description.
+var actions = []struct {
+	action Action
+	desc   string
+}{
+	{Quit, "quit"},
+	{Cancel, "cancel"},
+	{Help, "help"},
+	{FocusNext, "focus next widget"},
+	{FocusPrev, "focus previous widget"},
+
+	{SplitRight, "split right"},
+	{SplitBelow, "split below"},
+	{FocusLeft, "focus left"},
+	{FocusRight, "focus right"},
+	{FocusUp, "focus up"},
+	{FocusDown, "focus down"},
+	{ResizeLeft, "resize left"},
+	{ResizeRight, "resize right"},
+	{ResizeUp, "resize up"},
+	{ResizeDown, "resize down"},
+	{CloseWidget, "close widget"},
+	{Zoom, "zoom widget"},
+	{NewCanvas, "new canvas"},
+	{NextCanvas, "next canvas"},
+	{PrevCanvas, "previous canvas"},
+	{CanvasPicker, "canvas picker"},
+	{RenameCanvas, "rename canvas"},
+	{Manager, "views and collections"},
+	{Settings, "settings"},
+
+	{ViewSettings, "view settings"},
+
+	{CursorUp, "up"},
+	{CursorDown, "down"},
+	{CursorTop, "top"},
+	{CursorBottom, "bottom"},
+	{CursorPageUp, "page up"},
+	{CursorPageDown, "page down"},
+	{Select, "select"},
+
+	{AddTask, "add task"},
+	{DeleteTask, "delete task"},
+	{ToggleDone, "toggle done"},
+	{EditTask, "edit title"},
+
+	{CellLeft, "left"},
+	{CellRight, "right"},
+	{EditCell, "edit cell"},
+	{ToggleCell, "toggle checkbox"},
+	{ColumnMenu, "column menu"},
+
+	{RenameItem, "rename"},
+	{DeleteItem, "delete"},
+	{AddItem, "add"},
+	{ToggleItem, "toggle"},
+	{MoveItemUp, "move up"},
+	{MoveItemDown, "move down"},
+	{CycleSetting, "change value"},
+	{ConfirmYes, "yes"},
+	{ConfirmNo, "no"},
+
+	{SaveEdit, "save"},
+	{SaveEditNext, "save and next"},
+	{CancelEdit, "cancel edit"},
+	{DeleteWord, "delete word"},
+}
+
+// Actions returns every defined action, in help order.
+func Actions() []Action {
+	out := make([]Action, len(actions))
+	for i, a := range actions {
+		out[i] = a.action
+	}
+	return out
+}
+
+// Valid reports whether a is a defined action.
+func (a Action) Valid() bool {
+	return a.Description() != ""
+}
+
+// Description returns a short, lower-case description of a for help and
+// hints, or "" if a is not defined.
+func (a Action) Description() string {
+	for _, d := range actions {
+		if d.action == a {
+			return d.desc
+		}
+	}
+	return ""
+}

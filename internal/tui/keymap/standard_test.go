@@ -1,0 +1,168 @@
+package keymap
+
+import (
+	"reflect"
+	"slices"
+	"strings"
+	"testing"
+)
+
+func TestStandardBindingsNameDefinedActions(t *testing.T) {
+	for _, b := range Standard().Bindings() {
+		if !b.Action.Valid() {
+			t.Errorf("%s %q: undefined action %q", b.Context, b.Sequence(), b.Action)
+		}
+	}
+}
+
+func TestStandardBindsEveryAction(t *testing.T) {
+	bound := map[Action]bool{}
+	for _, b := range Standard().Bindings() {
+		bound[b.Action] = true
+	}
+	for _, a := range Actions() {
+		if !bound[a] {
+			t.Errorf("action %s has no standard binding", a)
+		}
+	}
+}
+
+func TestStandardHasNoConflicts(t *testing.T) {
+	seen := map[Context]map[string]Action{}
+	for _, b := range Standard().Bindings() {
+		if seen[b.Context] == nil {
+			seen[b.Context] = map[string]Action{}
+		}
+		for seq, other := range seen[b.Context] {
+			s := b.Sequence()
+			if seq == s || strings.HasPrefix(s, seq+" ") || strings.HasPrefix(seq, s+" ") {
+				t.Errorf("%s: %q (%s) conflicts with %q (%s)", b.Context, s, b.Action, seq, other)
+			}
+		}
+		seen[b.Context][b.Sequence()] = b.Action
+	}
+	if _, err := New("standard", Standard().Bindings()); err != nil {
+		t.Errorf("rebuilding standard: %v", err)
+	}
+}
+
+func TestStandardWorksInLegacyTerminals(t *testing.T) {
+	for _, b := range Standard().Bindings() {
+		for _, k := range b.Keys {
+			if reason := legacyProblem(k); reason != "" {
+				t.Errorf("%s %s %q: %s", b.Context, b.Action, b.Sequence(), reason)
+			}
+		}
+	}
+}
+
+// legacyProblem says why k doesn't work in a plain terminal or inside tmux
+// without the Kitty keyboard protocol, or returns "".
+func legacyProblem(k string) string {
+	mods, base := splitKey(k)
+	if isFunctionKey(base) {
+		return "function key (macOS takes F1 to F12)"
+	}
+	for _, m := range []string{"meta", "hyper", "super"} {
+		if slices.Contains(strings.Split(mods, "+"), m) {
+			return m + " needs the Kitty protocol"
+		}
+	}
+	switch k {
+	case "shift+enter", "ctrl+enter", "ctrl+i", "ctrl+m", "ctrl+[", "ctrl+tab",
+		"ctrl+backspace", "shift+backspace", "shift+space", "shift+esc", "ctrl+esc":
+		return "indistinguishable without the Kitty protocol"
+	}
+	if mods == "ctrl+shift" && len(base) == 1 {
+		return "ctrl+shift+letter is indistinguishable from ctrl+letter"
+	}
+	if mods == "shift" && len(base) == 1 {
+		return "shifted printable keys arrive as their text (\"A\", not \"shift+a\")"
+	}
+	return ""
+}
+
+func TestLegacyProblem(t *testing.T) {
+	tests := map[string]bool{
+		"f1": true, "ctrl+f5": true, "shift+enter": true, "ctrl+i": true, "super+a": true,
+		"ctrl+shift+a": true, "shift+a": true,
+		"a": false, "|": false, "ctrl+w": false, "shift+up": false, "shift+tab": false, "f": false,
+		"+": false, "ctrl++": false,
+	}
+	for k, want := range tests {
+		if got := legacyProblem(k) != ""; got != want {
+			t.Errorf("legacyProblem(%q) flagged = %v, want %v", k, got, want)
+		}
+	}
+}
+
+// TestStandardMatchesSpec pins every binding the spec lists.
+func TestStandardMatchesSpec(t *testing.T) {
+	editing := append([]Context{Editing}, tableStack...)
+	tests := []struct {
+		stack  []Context
+		action Action
+		want   []string
+	}{
+		{checklistStack, SplitRight, []string{"ctrl+w |"}},
+		{checklistStack, SplitBelow, []string{"ctrl+w -"}},
+		{checklistStack, FocusLeft, []string{"ctrl+w left"}},
+		{checklistStack, FocusRight, []string{"ctrl+w right"}},
+		{checklistStack, FocusUp, []string{"ctrl+w up"}},
+		{checklistStack, FocusDown, []string{"ctrl+w down"}},
+		{checklistStack, ResizeLeft, []string{"ctrl+w shift+left"}},
+		{checklistStack, ResizeRight, []string{"ctrl+w shift+right"}},
+		{checklistStack, ResizeUp, []string{"ctrl+w shift+up"}},
+		{checklistStack, ResizeDown, []string{"ctrl+w shift+down"}},
+		{checklistStack, CloseWidget, []string{"ctrl+w x"}},
+		{checklistStack, Zoom, []string{"ctrl+w z"}},
+		{checklistStack, NewCanvas, []string{"ctrl+w c"}},
+		{checklistStack, NextCanvas, []string{"ctrl+w n"}},
+		{checklistStack, PrevCanvas, []string{"ctrl+w p"}},
+		{checklistStack, CanvasPicker, []string{"ctrl+w s"}},
+		{checklistStack, RenameCanvas, []string{"ctrl+w r"}},
+		{checklistStack, Manager, []string{"ctrl+w m"}},
+		{checklistStack, Settings, []string{"ctrl+w ,"}},
+		{checklistStack, FocusNext, []string{"tab"}},
+		{checklistStack, FocusPrev, []string{"shift+tab"}},
+		{checklistStack, Help, []string{"?"}},
+		{checklistStack, Quit, []string{"q", "ctrl+c"}},
+		{checklistStack, Cancel, []string{"esc"}},
+		{checklistStack, CursorUp, []string{"up", "k"}},
+		{checklistStack, CursorDown, []string{"down", "j"}},
+		{checklistStack, CursorTop, []string{"home"}},
+		{checklistStack, CursorBottom, []string{"end"}},
+		{checklistStack, CursorPageUp, []string{"pgup"}},
+		{checklistStack, CursorPageDown, []string{"pgdown"}},
+		{checklistStack, ToggleDone, []string{"space"}},
+		{checklistStack, EditTask, []string{"enter", "e"}},
+		{checklistStack, AddTask, []string{"a"}},
+		{checklistStack, DeleteTask, []string{"d", "delete"}},
+		{checklistStack, ViewSettings, []string{"v"}},
+		{checklistStack, Select, nil}, // enter edits the title instead
+		{tableStack, CellLeft, []string{"left"}},
+		{tableStack, CellRight, []string{"right"}},
+		{tableStack, EditCell, []string{"enter", "e"}},
+		{tableStack, ToggleCell, []string{"space"}},
+		{tableStack, AddTask, []string{"a"}},
+		{tableStack, DeleteTask, []string{"d", "delete"}},
+		{tableStack, ColumnMenu, []string{"m"}},
+		{numberStack, ViewSettings, []string{"v"}},
+		{editing, SaveEdit, []string{"enter"}},
+		{editing, SaveEditNext, []string{"tab"}},
+		{editing, CancelEdit, []string{"esc"}},
+		{editing, DeleteWord, []string{"ctrl+w"}},
+		{editing, SplitRight, nil}, // ctrl+w deletes a word instead
+		{managerStack, RenameItem, []string{"r"}},
+		{managerStack, DeleteItem, []string{"d"}},
+		{managerStack, Select, []string{"enter"}},
+		{[]Context{CanvasList, List, Global}, DeleteItem, []string{"d"}},
+		{[]Context{SettingsMenu, List, Global}, CycleSetting, []string{"enter", "space"}},
+	}
+	k := Standard()
+	for _, tt := range tests {
+		if got := k.KeysFor(tt.action, tt.stack); !reflect.DeepEqual(got, tt.want) {
+			t.Errorf("KeysFor(%s, %v) = %q, want %q", tt.action, tt.stack, got, tt.want)
+		}
+	}
+}

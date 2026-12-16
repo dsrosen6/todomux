@@ -17,3 +17,4 @@ Kept up to date by the coordinator after each merge. Read this before coding.
 - Config: adding a setting means an entry in the `settings` table in `internal/cli/config.go`, a `Config` field and a default. Each setting has a `valid(any) bool` check. Unknown keys are rejected.
 - Test harness: `newHarness(t)` in `internal/cli/cli_test.go` (`h.run`, `h.service`, `h.writeConfig`, `wantSuccess`/`wantFailure`).
 - Don't import `pflag` directly (it would become a direct dependency); pass `*cobra.Command`.
+- `sqlite.OpenWithMigrations(ctx, path, fsys)` is test-only (in `export_test.go`): use it when a test needs another schema version. Close a `Store` before reopening the same file.

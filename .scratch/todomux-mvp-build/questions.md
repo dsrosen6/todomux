@@ -11,3 +11,9 @@ Recorded during the autonomous MVP build. Each entry gives the ticket, the quest
 - **Env injection and precedence?** → Viper's `AutomaticEnv` is not used. Config reads `TODOMUX_*` through an injected lookup, keeping flag > env > file > default. → Tests stay hermetic, and `config show` can report each value's source.
 - **SQLite connection settings?** → WAL, `busy_timeout=5000`, foreign keys on, one open connection. → A CLI `add` can run beside an open TUI, and `data_version` polling sees one stable connection.
 - **`add` arguments?** → Exactly one title argument, so a title with spaces must be quoted. → Follows the spec's `add <title>`.
+
+## 02 Database safety on open
+
+- **New database or existing one?** → No `goose_db_version` table means version 0, so no backup is taken. → goose's own version lookup errors when the table is missing.
+- **A backup with that name already exists?** → Delete it, then write the new one. → It can only come from an earlier failed upgrade of the same, still-intact database.
+- **Refusal message?** → Printed exactly as the spec words it, without a "migrating database" prefix.

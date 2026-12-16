@@ -6,7 +6,7 @@ Spec: [todomux MVP](../../todomux-mvp/spec.md)
 
 **Blocked by:** 01
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [ ] Opening a version-0 or new database creates no backup
 - [ ] Opening a database with data and pending migrations writes `<db>.bak-v<old>` first and removes older `.bak-v*` files
