@@ -489,7 +489,7 @@ func (m *Model) line(it item, name, detail string, nameW, width int, cursor bool
 	}
 	switch {
 	case cursor:
-		return widget.Cursor.Render(widget.Fit(text+detail, width))
+		return widget.Highlight(text+widget.Faint.Render(detail), width)
 	case detail == "":
 		return text
 	}

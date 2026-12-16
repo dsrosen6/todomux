@@ -1,40 +1,40 @@
- Groceries                                                                                              Table · 3 tasks
- Done Title                                                                             Store                 Qty Urgent
- [ ]  Milk                                                                              Aldi                    2 [ ]
- [ ]  Butter                                                                            Lidl                      [ ]
- [x]  Eggs                                                                                                     12 [x]
- [ ]  Bread                                                                             Bakery on Main Street 0.5 [ ]
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
- [todomux] 0:Main*                                                     enter save · tab save and next · esc cancel edit
+╭─ Groceries · table ▾ ────────────────────────────────────────────────────────────────────────────────────── 3 tasks ─╮
+│  Done Title                                                                         Store                 Qty Urgent │
+│  [ ]  Milk                                                                          Aldi                    2 [ ]    │
+│  [ ]  Butter                                                                        Lidl                      [ ]    │
+│  [x]  Eggs                                                                                                 12 [x]    │
+│  [ ]  Bread                                                                         Bakery on Main Street 0.5 [ ]    │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+ ◆ Main                                                                enter save · tab save and next · esc cancel edit

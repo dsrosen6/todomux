@@ -372,9 +372,9 @@ func (m *Model) columnIndex(k key) int {
 
 // Title implements [widget.Widget].
 func (m *Model) Title() widget.Title {
-	t := widget.Title{Name: m.view.Name, Detail: widget.TypeName(todo.ViewTable)}
+	t := widget.Title{Name: m.view.Name, Type: widget.TypeTag(todo.ViewTable)}
 	if m.loaded {
-		t.Detail += " · " + taskCount(len(m.tasks))
+		t.Detail = taskCount(len(m.tasks))
 	}
 	return t
 }

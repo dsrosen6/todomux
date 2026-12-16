@@ -1,24 +1,24 @@
- Work                                                           Table · 3 tasks
- Done Title                    Due        At               Priority Tags
- [ ]  Re╭─ View settings ──────────────────────────────────────────────╮, urgent
- [ ]  Di│   Name      Work                                             │
- [ ]  Ta│   Type      Table                                            │
-        │                                                              │
-        │   Sources   [x] Work                                         │
-        │                                                              │
-        │   Filter    Match any condition (OR)                         │
-        │ ›           Done is unchecked                                │
-        │             Due is before 2026-12-15                         │
-        │             Priority is none of Low, Med                     │
-        │             + Add condition                                  │
-        │                                                              │
-        │   Sort      + Add sort…                                      │
-        │                                                              │
-        │   Columns   [x] Done                                         │
-        │             [x] Title                                        │
-        │             [x] Due                                          │
-        │             [x] At                                           │
-        ╰──────────────────────────────────────────────────────────────╯
-
-
- [todomux] 0:Main*        enter select · d delete · a add · esc cancel · ? help
+╭─ Work · table ▾ ─────────────────────────────────────────────────── 3 tasks ─╮
+│  Done Title                Due        At               Priority Tags         │
+│  [ ]  ╭─ View settings ──────────────────────────────────────────────╮urgent │
+│  [ ]  │   Name      Work                                             │       │
+│  [ ]  │   Type      Table                                            │       │
+│       │                                                              │       │
+│       │   Sources   [x] Work                                         │       │
+│       │                                                              │       │
+│       │   Filter    Match any condition (OR)                         │       │
+│       │ ›           Done is unchecked                                │       │
+│       │             Due is before 2026-12-15                         │       │
+│       │             Priority is none of Low, Med                     │       │
+│       │             + Add condition                                  │       │
+│       │                                                              │       │
+│       │   Sort      + Add sort…                                      │       │
+│       │                                                              │       │
+│       │   Columns   [x] Done                                         │       │
+│       │             [x] Title                                        │       │
+│       │             [x] Due                                          │       │
+│       │             [x] At                                           │       │
+│       ╰──────────────────────────────────────────────────────────────╯       │
+│                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+ ◆ Main                   enter select · d delete · a add · esc cancel · ? help

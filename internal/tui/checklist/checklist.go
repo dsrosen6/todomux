@@ -322,9 +322,9 @@ func (m *Model) load(r todo.ViewResult) {
 
 // Title implements [widget.Widget].
 func (m *Model) Title() widget.Title {
-	t := widget.Title{Name: m.view.Name, Detail: widget.TypeName(todo.ViewChecklist)}
+	t := widget.Title{Name: m.view.Name, Type: widget.TypeTag(todo.ViewChecklist)}
 	if m.loaded {
-		t.Detail += " · " + taskCount(len(m.tasks))
+		t.Detail = taskCount(len(m.tasks))
 	}
 	return t
 }
@@ -395,8 +395,8 @@ func (m *Model) View(width, height int, focused bool) string {
 	return widget.Block(lines, width, height)
 }
 
-// line renders one row. The cursor row is reversed in a focused widget and
-// marked with a faint › otherwise; a row being edited shows the field.
+// line renders one row. The cursor row is highlighted in a focused widget
+// and marked with a faint › otherwise; a row being edited shows the field.
 func (m *Model) line(r row, cursor, focused bool, width int) string {
 	box := "[ ]"
 	if r.task.Done {
@@ -406,28 +406,24 @@ func (m *Model) line(r row, cursor, focused bool, width int) string {
 		return " " + box + " " + m.edit.field.View(width-titleStart)
 	}
 
-	margin, style := " ", lipgloss.NewStyle()
-	switch {
-	case cursor && focused:
-		style = widget.Cursor
-		margin = style.Render(margin)
-	case cursor:
+	margin, boxStyle, titleStyle := " ", lipgloss.NewStyle(), lipgloss.NewStyle()
+	if cursor && !focused {
 		margin = widget.Faint.Render("›")
 	}
-	titleStyle := style
 	if r.task.Done {
-		titleStyle = titleStyle.Inherit(widget.Done)
+		boxStyle, titleStyle = lipgloss.NewStyle().Foreground(widget.ColorDone), widget.Done
 	}
-	// Style each part on its own: nesting styles breaks reverse video.
 	room := max(0, width-titleStart)
 	suffix := m.suffix(r.task)
 	if room-ansi.StringWidth(suffix) < minTitle {
 		suffix = ""
 	}
 	title := ansi.Truncate(r.task.Title, room-ansi.StringWidth(suffix), "…")
-	pad := max(0, room-ansi.StringWidth(title)-ansi.StringWidth(suffix))
-	return margin + style.Render(box+" ") + titleStyle.Render(title) +
-		style.Inherit(widget.Faint).Render(suffix) + style.Render(strings.Repeat(" ", pad))
+	line := margin + boxStyle.Render(box) + " " + titleStyle.Render(title) + widget.Faint.Render(suffix)
+	if cursor && focused {
+		return widget.Highlight(line, width)
+	}
+	return widget.Fit(line, width)
 }
 
 // minTitle is the least room a title keeps: narrower, and a row drops its

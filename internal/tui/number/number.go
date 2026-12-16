@@ -70,11 +70,11 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 }
 
 // Title implements [widget.Widget]: the detail says what is counted, such
-// as "Number · Sum of Est".
+// as "Sum of Est".
 func (m *Model) Title() widget.Title {
-	t := widget.Title{Name: m.view.Name, Detail: widget.TypeName(todo.ViewNumber)}
+	t := widget.Title{Name: m.view.Name, Type: widget.TypeTag(todo.ViewNumber)}
 	if m.loaded {
-		t.Detail += " · " + m.describe()
+		t.Detail = m.describe()
 	}
 	return t
 }

@@ -1,40 +1,40 @@
- Groceries                                                                                              Table · 3 tasks
- Done Title                                                                             Store                 Qty Urgent
- [ ]  Milk                                                                              Aldi                    2 [ ]
- [x]  Eggs                                                                                                     12 [x]
- [ ]  Bread                                                                             Bakery on Main Street 0.5 [ ]
-
-                     ╭─ Help ─────────────────────────────────────────────────────────────────────╮
-                     │ Table                                 Canvas · ctrl+w, then                │
-                     │   a          add task                   right        focus right           │
-                     │   d, delete  delete task                up           focus up              │
-                     │   left       left                       down         focus down            │
-                     │   right      right                      shift+left   resize left           │
-                     │   enter, e   edit cell                  shift+right  resize right          │
-                     │   space      toggle checkbox            shift+up     resize up             │
-                     │   m          column menu                shift+down   resize down           │
-                     │                                         x            close widget          │
-                     │ Rows                                    z            zoom widget           │
-                     │   up, k    up                           c            new canvas            │
-                     │   down, j  down                         n            next canvas           │
-                     │   home     top                          p            previous canvas       │
-                     │   end      bottom                       s            canvas picker         │
-                     │   pgup     page up                      r            rename canvas         │
-                     │   pgdown   page down                    m            views and collections │
-                     │                                         ,            settings              │
-                     │ Every view                                                                 │
-                     │   v  view settings                    Everywhere                           │
-                     │                                         q, ctrl+c  quit                    │
-                     │ Canvas · ctrl+w, then                   esc        cancel                  │
-                     │   |            split right              ?          help                    │
-                     │   -            split below              tab        focus next widget       │
-                     │   left         focus left               shift+tab  focus previous widget   │
-                     ╰────────────────────────────────────────────────────────────────────────────╯
-
-
-
-
-
-
-
- [todomux] 0:Main*                                                                                  esc cancel · ? help
+╭─ Groceries · table ▾ ────────────────────────────────────────────────────────────────────────────────────── 3 tasks ─╮
+│  Done Title                                                                         Store                 Qty Urgent │
+│  [ ]  Milk                                                                          Aldi                    2 [ ]    │
+│  [x]  Eggs                                                                                                 12 [x]    │
+│  [ ]  Bread                                                                         Bakery on Main Street 0.5 [ ]    │
+│                                                                                                                      │
+│                    ╭─ Help ─────────────────────────────────────────────────────────────────────╮                    │
+│                    │ Table                                 Canvas · ctrl+w, then                │                    │
+│                    │   a          add task                   right        focus right           │                    │
+│                    │   d, delete  delete task                up           focus up              │                    │
+│                    │   left       left                       down         focus down            │                    │
+│                    │   right      right                      shift+left   resize left           │                    │
+│                    │   enter, e   edit cell                  shift+right  resize right          │                    │
+│                    │   space      toggle checkbox            shift+up     resize up             │                    │
+│                    │   m          column menu                shift+down   resize down           │                    │
+│                    │                                         x            close widget          │                    │
+│                    │ Rows                                    z            zoom widget           │                    │
+│                    │   up, k    up                           c            new canvas            │                    │
+│                    │   down, j  down                         n            next canvas           │                    │
+│                    │   home     top                          p            previous canvas       │                    │
+│                    │   end      bottom                       s            canvas picker         │                    │
+│                    │   pgup     page up                      r            rename canvas         │                    │
+│                    │   pgdown   page down                    m            views and collections │                    │
+│                    │                                         ,            settings              │                    │
+│                    │ Every view                                                                 │                    │
+│                    │   v  view settings                    Everywhere                           │                    │
+│                    │                                         q, ctrl+c  quit                    │                    │
+│                    │ Canvas · ctrl+w, then                   esc        cancel                  │                    │
+│                    │   |            split right              ?          help                    │                    │
+│                    │   -            split below              tab        focus next widget       │                    │
+│                    │   left         focus left               shift+tab  focus previous widget   │                    │
+│                    ╰────────────────────────────────────────────────────────────────────────────╯                    │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+ ◆ Main                                                                                             esc cancel · ? help

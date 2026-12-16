@@ -22,8 +22,7 @@ func (m *Model) mouse(msg tea.MouseMsg) tea.Cmd {
 	return nil
 }
 
-// click handles a mouse click. A left click on a canvas tab in the status
-// bar opens that canvas. A left click on a divider starts dragging it. A
+// click handles a mouse click. A left click on a canvas tab in the footer opens that canvas. A left click on a divider starts dragging it. A
 // left click on a widget focuses it, and a click inside its body goes to
 // the widget with coordinates relative to the body. Clicks are ignored
 // while a confirm or an overlay is open.
@@ -41,8 +40,8 @@ func (m *Model) click(ms tea.Mouse) tea.Cmd {
 		return nil
 	}
 	t := m.tiling()
-	if d, ok := m.chrome.dividerAt(t, ms.X, ms.Y); ok {
-		m.drag = &d
+	if h, ok := m.chrome.dividerAt(t, ms.X, ms.Y); ok {
+		m.drag = &h
 		return nil
 	}
 	id, ok := t.LeafAt(ms.X, ms.Y)
@@ -69,7 +68,7 @@ func (m *Model) dragTo(ms tea.Mouse) {
 	if m.drag == nil || m.canvas == nil {
 		return
 	}
-	if root, ok := layout.SetRatio(m.canvas.root, m.drag.Split, m.drag.RatioAt(ms.X, ms.Y)); ok {
+	if root, ok := layout.SetRatio(m.canvas.root, m.drag.Split, m.drag.ratioAt(ms.X, ms.Y)); ok {
 		m.canvas.root = root
 	}
 }

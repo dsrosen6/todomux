@@ -11,10 +11,10 @@ import (
 	"github.com/dsrosen6/todomux/internal/tui/widget"
 )
 
-// chrome draws everything around widget bodies: title bars, dividers and
-// the status bar, and finds dividers under the mouse. Each widget style
-// (tmux now, boxed later) is one implementation; the split tree and its
-// tiling don't change between styles.
+// chrome draws everything around widget bodies: borders, modals and the
+// footer, and finds dividers under the mouse. The split tree and its tiling
+// don't depend on it, so another style (borderless, say) is another
+// implementation.
 type chrome interface {
 	// gutter is the width of the space between split halves.
 	gutter() int
@@ -22,19 +22,17 @@ type chrome interface {
 	body(r layout.Rect) layout.Rect
 	// widget draws a whole widget in r around its rendered body.
 	widget(r layout.Rect, t widget.Title, body string, f frame) string
-	// divider draws a split's divider.
-	divider(d layout.Divider) string
-	// dividerAt returns the divider under the cell (x, y).
-	dividerAt(t layout.Tiling, x, y int) (layout.Divider, bool)
-	// statusBar draws the bottom line.
-	statusBar(width int, s status) string
+	// dividerAt returns the divider handle under the cell (x, y).
+	dividerAt(t layout.Tiling, x, y int) (handle, bool)
+	// footer draws the bottom line.
+	footer(width int, s status) string
 	// tabAt returns the index of the canvas tab drawn at column x of the
-	// status bar.
+	// footer.
 	tabAt(s status, x int) (int, bool)
-	// overlay draws an overlay's box, width cells wide, around its body:
-	// a border with the title in its top edge and one cell of padding on
+	// modal draws a modal's box, width cells wide, around its body: a
+	// border with the title in its top edge and one cell of padding on
 	// each side, so the body is width-4 cells wide.
-	overlay(title, body string, width int) string
+	modal(title, body string, width int) string
 }
 
 // frame is the canvas's state of one widget, which its chrome shows.
@@ -44,124 +42,190 @@ type frame struct {
 	zoomed bool
 }
 
-// status is what the status bar shows.
+// A handle is a divider grabbed with the mouse at some cell. Offset is
+// added to the mouse position to find where the split falls, so that
+// grabbing either side of a divider doesn't move it.
+type handle struct {
+	layout.Divider
+	dx, dy int
+}
+
+// ratioAt is the split's ratio with the handle dragged to (x, y).
+func (h handle) ratioAt(x, y int) float64 {
+	return h.RatioAt(x+h.dx, y+h.dy)
+}
+
+// status is what the footer shows.
 type status struct {
+	// tabs are the canvases' names; active is the open one's index, or
+	// -1.
 	tabs   []string
 	active int
 	// message is an error or notice; it replaces the hints while set.
 	message string
-	// confirm is an open yes/no question; it replaces everything else
-	// on the right.
-	confirm string
 	// pending is the key sequence waiting for its next key.
 	pending string
 	// hints are the contextual key hints, "? help" last.
-	hints string
+	hints []hint
 }
 
-// tmuxChrome is the tmux style: shared one-cell dividers, a one-row title
-// bar per widget (coloured when focused) and a coloured status bar.
-type tmuxChrome struct{}
+// A hint is a key and what it does, such as "a" and "add task".
+type hint struct {
+	key, desc string
+}
 
+// roundedChrome draws each widget in its own rounded border, with the
+// title and view type in the top edge. Neighbouring borders touch, so
+// splits need no gutter.
+type roundedChrome struct{}
+
+// Chrome styles. Colours come from the widget package's palette.
 var (
-	colorAccent = lipgloss.Color("2") // green, as tmux
-	colorDim    = lipgloss.Color("8")
-	colorInk    = lipgloss.Color("0")
-
-	titleStyle        = lipgloss.NewStyle().Foreground(colorInk).Background(colorDim)
-	focusedTitleStyle = lipgloss.NewStyle().Foreground(colorInk).Background(colorAccent).Bold(true)
-	dividerStyle      = lipgloss.NewStyle().Foreground(colorDim)
-	statusStyle       = lipgloss.NewStyle().Foreground(colorInk).Background(colorAccent)
-	overlayStyle      = lipgloss.NewStyle().Foreground(colorAccent)
+	borderStyle        = lipgloss.NewStyle().Foreground(widget.ColorBorder)
+	focusedBorderStyle = lipgloss.NewStyle().Foreground(widget.ColorAccent)
+	titleStyle         = lipgloss.NewStyle().Foreground(widget.ColorMuted)
+	focusedTitleStyle  = lipgloss.NewStyle().Foreground(widget.ColorText).Bold(true)
+	textStyle          = lipgloss.NewStyle().Foreground(widget.ColorText)
 )
 
-func (tmuxChrome) gutter() int { return 1 }
+// separator goes between parts of a title and between hints.
+const separator = " · "
 
-func (tmuxChrome) body(r layout.Rect) layout.Rect {
-	if r.H == 0 {
-		return r
-	}
-	return layout.Rect{X: r.X, Y: r.Y + 1, W: r.W, H: r.H - 1}
+func (roundedChrome) gutter() int { return 0 }
+
+func (roundedChrome) body(r layout.Rect) layout.Rect {
+	return layout.Rect{X: r.X + 2, Y: r.Y + 1, W: max(0, r.W-4), H: max(0, r.H-2)}
 }
 
-func (c tmuxChrome) widget(r layout.Rect, t widget.Title, body string, f frame) string {
-	if r.W <= 0 || r.H <= 0 {
-		return ""
+func (c roundedChrome) widget(r layout.Rect, t widget.Title, body string, f frame) string {
+	if r.W < 2 || r.H < 1 {
+		return widget.Block(nil, r.W, r.H)
 	}
-	style := titleStyle
+	bs, ts := borderStyle, titleStyle
 	if f.focused {
-		style = focusedTitleStyle
+		bs, ts = focusedBorderStyle, focusedTitleStyle
 	}
-	bar := style.Render(titleBar(t, f.zoomed, r.W))
-	if r.H == 1 {
-		return bar
+	lines := []string{topEdge(r.W, t, f.zoomed, bs, ts)}
+	b := c.body(r)
+	bodyLines := strings.Split(widget.Block(strings.Split(body, "\n"), b.W, b.H), "\n")
+	side := bs.Render("│")
+	for i := range r.H - 2 {
+		inner := strings.Repeat(" ", r.W-2)
+		if b.W > 0 {
+			inner = " " + bodyLines[i] + " "
+		}
+		lines = append(lines, side+inner+side)
 	}
-	return bar + "\n" + body
+	if r.H >= 2 {
+		lines = append(lines, bs.Render("╰"+strings.Repeat("─", r.W-2)+"╯"))
+	}
+	return strings.Join(lines, "\n")
 }
 
-// zoomFlag marks a zoomed widget's title bar.
-const zoomFlag = "ZOOM"
+// zoomFlag marks a zoomed widget's top edge.
+const zoomFlag = "zoomed"
 
-// titleBar lays out a title bar: the name on the left; the detail and,
-// when zoomed, the zoom flag on the right. When there isn't room for
-// everything the detail goes first, then the flag, so that the name stays
-// readable.
-func titleBar(t widget.Title, zoomed bool, width int) string {
-	left := " " + t.Name
-	var parts []string
+// topEdge draws a widget's top border, w cells wide:
+// "╭─ Name · type ▾ ───── detail ─╮". When there isn't room for
+// everything the detail goes first, then the zoom flag, then the type tag,
+// and then the name is cut short.
+func topEdge(w int, t widget.Title, zoomed bool, bs, ts lipgloss.Style) string {
+	inner := w - 2
+	if inner < 3 {
+		return bs.Render("╭" + strings.Repeat("─", inner) + "╮")
+	}
+	name, tag := t.Name, ""
+	if t.Type != "" {
+		tag = t.Type + " ▾"
+	}
+	head := func() int { // "─ name · tag "
+		n := 3 + ansi.StringWidth(name)
+		if tag != "" {
+			n += ansi.StringWidth(separator + tag)
+		}
+		return n
+	}
+	var right []string
 	if t.Detail != "" {
-		parts = append(parts, t.Detail)
+		right = append(right, t.Detail)
 	}
 	if zoomed {
-		parts = append(parts, zoomFlag)
+		right = append(right, zoomFlag)
 	}
-	for len(parts) > 0 {
-		right := strings.Join(parts, " · ") + " "
-		if ansi.StringWidth(left)+1+ansi.StringWidth(right) <= width {
-			return widget.Fit(left, width-ansi.StringWidth(right)) + right
+	for len(right) > 0 && head()+ansi.StringWidth(" "+strings.Join(right, separator)+" ─") > inner {
+		right = right[1:]
+	}
+	if head() > inner {
+		tag = ""
+	}
+	if head() > inner {
+		name = ansi.Truncate(name, inner-3, "…")
+	}
+
+	var b strings.Builder
+	b.WriteString(bs.Render("╭─ "))
+	b.WriteString(ts.Render(name))
+	if tag != "" {
+		b.WriteString(widget.Fainter.Render(separator) + widget.Faint.Render(tag))
+	}
+	b.WriteString(" ")
+	used := head()
+	var tail string
+	if len(right) > 0 {
+		parts := make([]string, len(right))
+		for i, p := range right {
+			style := widget.Faint
+			if p == zoomFlag && zoomed && i == len(right)-1 {
+				style = widget.Accent
+			}
+			parts[i] = style.Render(p)
 		}
-		parts = parts[1:]
+		tail = " " + strings.Join(parts, widget.Fainter.Render(separator)) + " " + bs.Render("─")
+		used += ansi.StringWidth(tail)
 	}
-	return widget.Fit(left, width)
+	b.WriteString(bs.Render(strings.Repeat("─", max(0, inner-used))))
+	b.WriteString(tail)
+	b.WriteString(bs.Render("╮"))
+	return b.String()
 }
 
-func (tmuxChrome) divider(d layout.Divider) string {
-	r := d.Rect
-	if r.W <= 0 || r.H <= 0 {
-		return ""
-	}
-	if d.Dir == todo.LeftRight {
-		return dividerStyle.Render(strings.TrimSuffix(strings.Repeat("│\n", r.H), "\n"))
-	}
-	return dividerStyle.Render(strings.Repeat("─", r.W))
-}
-
-func (tmuxChrome) dividerAt(t layout.Tiling, x, y int) (layout.Divider, bool) {
+// dividerAt finds the divider whose borders are under (x, y). A
+// left-right divider is grabbed by either of the two border columns that
+// meet there. A top-bottom one is grabbed only by the upper widget's
+// bottom border: the lower one's top border holds its title, which a
+// click focuses.
+func (roundedChrome) dividerAt(t layout.Tiling, x, y int) (handle, bool) {
 	for _, d := range t.Dividers {
-		if d.Rect.Contains(x, y) {
-			return d, true
+		r := d.Rect
+		if d.Dir == todo.LeftRight {
+			if y >= r.Y && y < r.Y+r.H && (x == r.X-1 || x == r.X) {
+				return handle{Divider: d, dx: r.X - x}, true
+			}
+			continue
+		}
+		if x >= r.X && x < r.X+r.W && y == r.Y-1 {
+			return handle{Divider: d, dy: 1}, true
 		}
 	}
-	return layout.Divider{}, false
+	return handle{}, false
 }
 
-// statusLabel starts the status bar, before the canvas tabs.
-const statusLabel = " [todomux] "
-
-// tabText is how a canvas tab reads: its label, with the active one
-// marked.
+// tabText is how a canvas tab reads: the open one is marked with ◆.
 func tabText(s status, i int) string {
 	if i == s.active {
-		return s.tabs[i] + "*"
+		return "◆ " + s.tabs[i]
 	}
 	return s.tabs[i]
 }
 
-func (tmuxChrome) tabAt(s status, x int) (int, bool) {
-	start := ansi.StringWidth(statusLabel)
+// tabGap separates canvas tabs.
+const tabGap = "  "
+
+func (roundedChrome) tabAt(s status, x int) (int, bool) {
+	start := 1
 	for i := range s.tabs {
-		// Each tab owns the space after it.
-		end := start + ansi.StringWidth(tabText(s, i)) + 1
+		// Each tab owns the gap after it.
+		end := start + ansi.StringWidth(tabText(s, i)+tabGap)
 		if x >= start && x < end {
 			return i, true
 		}
@@ -170,83 +234,84 @@ func (tmuxChrome) tabAt(s status, x int) (int, bool) {
 	return 0, false
 }
 
-func (tmuxChrome) statusBar(width int, s status) string {
-	bold := statusStyle.Bold(true)
-	type segment struct {
-		text  string
-		style lipgloss.Style
+func (roundedChrome) footer(width int, s status) string {
+	if width <= 0 {
+		return ""
 	}
-	segs := []segment{{statusLabel, statusStyle}}
+	left := " "
 	for i := range s.tabs {
+		if i > 0 {
+			left += tabGap
+		}
 		if i == s.active {
-			segs = append(segs, segment{tabText(s, i), bold}, segment{" ", statusStyle})
+			left += widget.Accent.Bold(true).Render("◆") + " " + textStyle.Bold(true).Render(s.tabs[i])
 		} else {
-			segs = append(segs, segment{tabText(s, i) + " ", statusStyle})
+			left += widget.Faint.Render(s.tabs[i])
 		}
 	}
 
-	var right []segment
+	var right string
 	switch {
-	case s.confirm != "":
-		right = []segment{{s.confirm, bold}}
 	case s.message != "":
-		right = []segment{{s.message, bold}}
+		right = widget.Warning.Render(s.message)
 	case s.pending != "":
-		right = []segment{{s.pending + " …  ", bold}, {s.hints, statusStyle}}
+		right = widget.Accent.Render(s.pending+" …") + "  " + hintText(s.hints)
 	default:
-		right = []segment{{s.hints, statusStyle}}
+		right = hintText(s.hints)
 	}
-	right = append(right, segment{" ", statusStyle})
+	right += " "
 
-	used := 0
-	for _, seg := range segs {
-		used += ansi.StringWidth(seg.text)
+	lw, rw := ansi.StringWidth(left), ansi.StringWidth(right)
+	if lw >= width {
+		return widget.Fit(left, width)
 	}
-	rightWidth := 0
-	for _, seg := range right {
-		rightWidth += ansi.StringWidth(seg.text)
+	if room := width - lw - 1; rw > room {
+		right = ansi.Truncate(right, room, "…")
+		rw = ansi.StringWidth(right)
 	}
-	if pad := width - used - rightWidth; pad > 0 {
-		segs = append(segs, segment{strings.Repeat(" ", pad), statusStyle})
-	}
-	segs = append(segs, right...)
-
-	// Lay the segments out in width cells, truncating the last that
-	// doesn't fit and padding a short bar.
-	var b strings.Builder
-	left := width
-	for _, seg := range segs {
-		if left <= 0 {
-			break
-		}
-		text := seg.text
-		if w := ansi.StringWidth(text); w > left {
-			text = ansi.Truncate(text, left, "…")
-		}
-		left -= ansi.StringWidth(text)
-		b.WriteString(seg.style.Render(text))
-	}
-	if left > 0 {
-		b.WriteString(statusStyle.Render(strings.Repeat(" ", left)))
-	}
-	return b.String()
+	return left + strings.Repeat(" ", width-lw-rw) + right
 }
 
-func (tmuxChrome) overlay(title, body string, width int) string {
+// hintText lays hints out as "key desc · key desc", keys in the accent
+// colour.
+func hintText(hints []hint) string {
+	parts := make([]string, len(hints))
+	for i, h := range hints {
+		parts[i] = widget.Accent.Render(h.key) + " " + widget.Faint.Render(h.desc)
+	}
+	return strings.Join(parts, widget.Fainter.Render(separator))
+}
+
+func (roundedChrome) modal(title, body string, width int) string {
 	inner := width - 2
 	if inner < 2 {
 		return ""
 	}
-	// Each part is rendered on its own, so the body's styles survive.
-	head := "─ " + title + " "
-	if ansi.StringWidth(head) > inner {
-		head = ansi.Truncate(head, inner, "…")
-	}
-	lines := []string{overlayStyle.Render("╭" + head + strings.Repeat("─", inner-ansi.StringWidth(head)) + "╮")}
-	side := overlayStyle.Render("│")
+	bs := focusedBorderStyle
+	lines := []string{modalTop(title, inner, bs)}
+	side := bs.Render("│")
 	for l := range strings.SplitSeq(body, "\n") {
 		lines = append(lines, side+" "+widget.Fit(l, inner-2)+" "+side)
 	}
-	lines = append(lines, overlayStyle.Render("╰"+strings.Repeat("─", inner)+"╯"))
+	lines = append(lines, bs.Render("╰"+strings.Repeat("─", inner)+"╯"))
 	return strings.Join(lines, "\n")
+}
+
+// modalTop draws a modal's top border with its title. A title in parts,
+// such as "Inbox · collection settings", has its first part bold and the
+// rest muted.
+func modalTop(title string, inner int, bs lipgloss.Style) string {
+	if ansi.StringWidth("─ "+title+" ") > inner {
+		title = ansi.Truncate(title, max(0, inner-3), "…")
+	}
+	if inner < 3 {
+		return bs.Render("╭" + strings.Repeat("─", inner) + "╮")
+	}
+	parts := strings.Split(title, separator)
+	styled := focusedTitleStyle.Render(parts[0])
+	for _, p := range parts[1:] {
+		styled += widget.Fainter.Render(separator) + widget.Faint.Render(p)
+	}
+	fill := max(0, inner-ansi.StringWidth("─ "+title+" "))
+	return bs.Render("╭─ ") + styled + " " + bs.Render(strings.Repeat("─", fill)+"╮")
 }

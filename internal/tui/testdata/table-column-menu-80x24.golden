@@ -1,24 +1,24 @@
- Groceries                                                      Table · 3 tasks
- Done Title                                     Store                 Qty Urgent
- [ ]  Milk                                      ┌────────────────────────┐[ ]
- [x]  Eggs                                      │ Store                  │[x]
- [ ]  Bread                                     │ Add column             │[ ]
-                                                │ Rename column          │
-                                                │ Delete column          │
-                                                │ Sort ascending         │
-                                                │ Sort descending        │
-                                                │ Move left              │
-                                                │ Move right             │
-                                                │ Hide column            │
-                                                └────────────────────────┘
-
-
-
-
-
-
-
-
-
-
- [todomux] 0:Main*                           enter select · esc cancel · ? help
+╭─ Groceries · table ▾ ────────────────────────────────────────────── 3 tasks ─╮
+│  Done Title                                 Store                 Qty Urgent │
+│  [ ]  Milk                                  ╭────────────────────────╮[ ]    │
+│  [x]  Eggs                                  │ Store                  │[x]    │
+│  [ ]  Bread                                 │ Add column             │[ ]    │
+│                                             │ Rename column          │       │
+│                                             │ Delete column          │       │
+│                                             │ Sort ascending         │       │
+│                                             │ Sort descending        │       │
+│                                             │ Move left              │       │
+│                                             │ Move right             │       │
+│                                             │ Hide column            │       │
+│                                             ╰────────────────────────╯       │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+ ◆ Main                                      enter select · esc cancel · ? help

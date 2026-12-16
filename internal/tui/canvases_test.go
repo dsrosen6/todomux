@@ -59,13 +59,13 @@ func canvasNames(t *testing.T, svc todo.Service) []string {
 	return names
 }
 
-// wantTabs fails the test unless the status bar's tabs read want.
+// wantTabs fails the test unless the footer's tabs read want.
 func (h *harness) wantTabs(want string) {
 	h.t.Helper()
 	lines := strings.Split(strings.TrimRight(h.screen(), "\n"), "\n")
 	line := lines[len(lines)-1]
-	if !strings.HasPrefix(line, " [todomux] "+want+" ") {
-		h.t.Errorf("status bar = %q, want tabs %q", line, want)
+	if !strings.HasPrefix(line, " "+want+" ") && line != " "+want {
+		h.t.Errorf("footer = %q, want tabs %q", line, want)
 	}
 }
 
@@ -74,7 +74,7 @@ func TestNewCanvas(t *testing.T) {
 		svc := localtest.New(t)
 		var r remembered
 		h := start(t, svc, 80, 24, r.option())
-		h.wantTabs("0:Main*")
+		h.wantTabs("◆ Main")
 
 		h.press("ctrl+w", "c")
 		h.wantScreen("New canvas")
@@ -82,7 +82,7 @@ func TestNewCanvas(t *testing.T) {
 		h.press("enter")
 
 		h.noScreen("New canvas")
-		h.wantTabs("0:Main 1:Work*")
+		h.wantTabs("Main  ◆ Work")
 		h.wantScreen("No views yet")
 		cs := mustListCanvases(t, svc)
 		if len(cs) != 2 || cs[1].Name != "Work" || !reflect.DeepEqual(cs[1].Root, todo.WidgetNode{}) {
@@ -133,11 +133,11 @@ func TestSwitchCanvases(t *testing.T) {
 		twoCanvases(t, svc)
 		var r remembered
 		h := start(t, svc, 80, 24, r.option())
-		h.wantTabs("0:Main* 1:Work")
+		h.wantTabs("◆ Main  Work")
 		h.wantScreen(" B ", " C ")
 
 		h.press("ctrl+w", "n")
-		h.wantTabs("0:Main 1:Work*")
+		h.wantTabs("Main  ◆ Work")
 		h.noScreen(" B ", " C ")
 		if got := r.last(); got != "Work" {
 			t.Errorf("remembered %q, want Work", got)
@@ -145,12 +145,12 @@ func TestSwitchCanvases(t *testing.T) {
 
 		// Next wraps around, and previous goes back.
 		h.press("ctrl+w", "n")
-		h.wantTabs("0:Main* 1:Work")
+		h.wantTabs("◆ Main  Work")
 		h.wantScreen(" B ", " C ")
 		h.press("ctrl+w", "p")
-		h.wantTabs("0:Main 1:Work*")
+		h.wantTabs("Main  ◆ Work")
 		h.press("ctrl+w", "p")
-		h.wantTabs("0:Main* 1:Work")
+		h.wantTabs("◆ Main  Work")
 	})
 }
 
@@ -163,7 +163,7 @@ func TestSwitchKeepsLayoutChanges(t *testing.T) {
 		// Split Work, then switch away and back at once: the split is
 		// saved before Work is read again.
 		h.press("ctrl+w", "n", "ctrl+w", "|", "ctrl+w", "p", "ctrl+w", "n")
-		h.wantTabs("0:Main 1:Work*")
+		h.wantTabs("Main  ◆ Work")
 		h.wantScreen("Choose a view")
 		root := mustListCanvases(t, svc)[1].Root
 		if _, ok := root.(todo.Split); !ok {
@@ -178,14 +178,15 @@ func TestClickTab(t *testing.T) {
 		twoCanvases(t, svc)
 		h := start(t, svc, 80, 24)
 
-		// " [todomux] 0:Main* 1:Work": "1:Work" starts at column 18.
-		h.click(19, 23)
-		h.wantTabs("0:Main 1:Work*")
-		h.click(12, 23)
-		h.wantTabs("0:Main* 1:Work")
+		// " ◆ Main  Work": "Work" starts at column 9.
+		h.click(10, 23)
+		h.wantTabs("Main  ◆ Work")
+		// " Main  ◆ Work": "Main" is columns 1 to 4.
+		h.click(2, 23)
+		h.wantTabs("◆ Main  Work")
 		// Past the tabs, a click does nothing.
 		h.click(40, 23)
-		h.wantTabs("0:Main* 1:Work")
+		h.wantTabs("◆ Main  Work")
 	})
 }
 
@@ -209,7 +210,7 @@ func TestRenameCanvas(t *testing.T) {
 		h.typeText("Home")
 		h.press("enter")
 		h.noScreen("Rename canvas")
-		h.wantTabs("0:Home* 1:Work")
+		h.wantTabs("◆ Home  Work")
 		if got := canvasNames(t, svc); !reflect.DeepEqual(got, []string{"Home", "Work"}) {
 			t.Errorf("canvases = %v, want Home and Work", got)
 		}
@@ -230,7 +231,7 @@ func TestCanvasPicker(t *testing.T) {
 		h := start(t, svc, 80, 24)
 
 		h.press("ctrl+w", "s")
-		h.wantScreen("Canvases", "0:Main*", "1:Work")
+		h.wantScreen("Canvases", "◆ Main", "  Work")
 		// esc closes it.
 		h.press("esc")
 		h.noScreen("Canvases")
@@ -238,7 +239,7 @@ func TestCanvasPicker(t *testing.T) {
 		// enter opens the canvas under the cursor and closes the picker.
 		h.press("ctrl+w", "s", "j", "enter")
 		h.noScreen("Canvases")
-		h.wantTabs("0:Main 1:Work*")
+		h.wantTabs("Main  ◆ Work")
 
 		// While it is open, keys don't reach the canvas: tab doesn't
 		// move focus, d doesn't delete a task.
@@ -257,11 +258,11 @@ func TestPickerDeletesCanvas(t *testing.T) {
 
 		// Deleting another canvas keeps the open one.
 		h.press("ctrl+w", "s", "j", "d")
-		h.wantScreen(`Delete canvas "Work"? Views are kept. y/n`)
+		h.wantConfirm(`Delete canvas "Work"? Views are kept.`)
 		h.press("y")
-		h.wantScreen("Canvases", "0:Main*")
+		h.wantScreen("Canvases", "◆ Main")
 		h.noScreen("Work")
-		h.wantTabs("0:Main*")
+		h.wantTabs("◆ Main")
 		if got := canvasNames(t, svc); !reflect.DeepEqual(got, []string{"Main"}) {
 			t.Errorf("canvases = %v, want only Main", got)
 		}
@@ -271,12 +272,12 @@ func TestPickerDeletesCanvas(t *testing.T) {
 
 		// n declines.
 		h.press("d", "n")
-		h.wantTabs("0:Main*")
+		h.wantTabs("◆ Main")
 		h.wantScreen("Task B", "Task C")
 
 		// Deleting the last canvas leaves a fresh, empty Main.
 		h.press("d", "y")
-		h.wantTabs("0:Main*")
+		h.wantTabs("◆ Main")
 		h.wantScreen("Canvases", "Choose a view")
 		cs := mustListCanvases(t, svc)
 		if len(cs) != 1 || cs[0].Name != "Main" || !reflect.DeepEqual(cs[0].Root, todo.WidgetNode{}) {
@@ -299,16 +300,16 @@ func TestPickerDeletesOpenCanvas(t *testing.T) {
 			mustSaveCanvas(t, svc, todo.Canvas{Name: name, Root: todo.WidgetNode{ViewID: v.a.ID}})
 		}
 		h := start(t, svc, 80, 24, tui.WithCanvas("two"))
-		h.wantTabs("0:One 1:Two* 2:Three")
+		h.wantTabs("One  ◆ Two  Three")
 
 		// The canvas after it in the list takes its place.
 		h.press("ctrl+w", "s", "d", "y")
-		h.wantTabs("0:One 1:Three*")
+		h.wantTabs("One  ◆ Three")
 		h.wantScreen("Canvases")
 
 		// Deleting the last in the list opens the one before.
 		h.press("d", "y")
-		h.wantTabs("0:One*")
+		h.wantTabs("◆ One")
 	})
 }
 
@@ -318,7 +319,7 @@ func TestOpensNamedCanvasAtLaunch(t *testing.T) {
 		twoCanvases(t, svc)
 		var r remembered
 		h := start(t, svc, 80, 24, tui.WithCanvas("WORK"), r.option())
-		h.wantTabs("0:Main 1:Work*")
+		h.wantTabs("Main  ◆ Work")
 		if got := r.last(); got != "Work" {
 			t.Errorf("remembered %q, want Work", got)
 		}
@@ -328,7 +329,7 @@ func TestOpensNamedCanvasAtLaunch(t *testing.T) {
 		svc := localtest.New(t)
 		twoCanvases(t, svc)
 		h := start(t, svc, 80, 24, tui.WithCanvas("Gone"))
-		h.wantTabs("0:Main* 1:Work")
+		h.wantTabs("◆ Main  Work")
 	})
 }
 
@@ -347,7 +348,7 @@ func TestTabsFollowOtherClients(t *testing.T) {
 		h := start(t, svc, 80, 24)
 		mustSaveCanvas(t, svc, todo.Canvas{Name: "Elsewhere"})
 		h.settle()
-		h.wantTabs("0:Main* 1:Elsewhere")
+		h.wantTabs("◆ Main  Elsewhere")
 	})
 }
 

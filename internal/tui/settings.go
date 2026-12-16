@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/dsrosen6/todomux/internal/tui/keymap"
@@ -60,13 +61,13 @@ func (m *Model) reconfigure(opts []Option) tea.Cmd {
 	return m.checkViews(viewIDs(m.canvas.toTodo(m.canvas.root)), true)
 }
 
-// dim draws an unfocused widget's body faint, for the dim_unfocused
-// setting. The body's own styles are dropped: a style inside another
-// breaks it.
-func dim(body string) string {
-	lines := strings.Split(ansi.Strip(body), "\n")
+// dim redraws s in style, for an unfocused widget's body with the
+// dim_unfocused setting and for the canvas behind a modal. Its own styles
+// are dropped: a style inside another breaks it.
+func dim(s string, style lipgloss.Style) string {
+	lines := strings.Split(ansi.Strip(s), "\n")
 	for i, l := range lines {
-		lines[i] = widget.Faint.Render(l)
+		lines[i] = style.Render(l)
 	}
 	return strings.Join(lines, "\n")
 }
@@ -169,7 +170,7 @@ func (s *settingsMenu) View(width, maxHeight int) string {
 			note = "  set by " + st.SetBy
 		}
 		if i == s.cursor {
-			lines = append(lines, widget.Cursor.Render(widget.Fit(text+note, width)))
+			lines = append(lines, widget.Highlight(text+widget.Faint.Render(note), width))
 		} else {
 			lines = append(lines, widget.Fit(text+widget.Faint.Render(note), width))
 		}

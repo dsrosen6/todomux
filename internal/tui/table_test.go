@@ -130,7 +130,7 @@ func TestTableShowsColumnsAndValues(t *testing.T) {
 	test(t, func(t *testing.T) {
 		h, _ := tableApp(t, groceries...)
 		h.wantScreen(
-			"Groceries", "Table · 3 tasks",
+			"Groceries", "table ▾", "3 tasks",
 			"Done Title", "Store", "Qty Urgent",
 			"[ ]  Milk", "Aldi", "   2 [ ]",
 			"[x]  Eggs", "  12 [x]",
@@ -324,7 +324,7 @@ func TestTableDelete(t *testing.T) {
 	test(t, func(t *testing.T) {
 		h, v := tableApp(t, groceries...)
 		h.press("down", "d")
-		h.wantScreen(`Delete task "Eggs"? y/n`)
+		h.wantConfirm(`Delete task "Eggs"?`)
 		h.press("n")
 		h.wantRows(v, "[ ]|Milk|Aldi|2|[ ]", "[x]|Eggs||12|[x]", "[ ]|Bread|Bakery on Main Street|0.5|[ ]")
 		h.press("delete", "y")
@@ -404,7 +404,7 @@ func TestTableColumnMenuDelete(t *testing.T) {
 	test(t, func(t *testing.T) {
 		h, v := tableApp(t, groceries...)
 		h.press("right", "right", "m", "down", "down", "enter")
-		h.wantScreen(`Delete column "Store"? 2 tasks lose their value. y/n`)
+		h.wantConfirm(`Delete column "Store"? 2 tasks lose their value.`)
 		h.press("n")
 		h.wantRows(v, "[ ]|Milk|Aldi|2|[ ]", "[x]|Eggs||12|[x]", "[ ]|Bread|Bakery on Main Street|0.5|[ ]")
 		h.press("m", "down", "down", "enter", "y")
@@ -434,8 +434,8 @@ func TestTableColumnMenuOnBuiltins(t *testing.T) {
 func TestTableClick(t *testing.T) {
 	test(t, func(t *testing.T) {
 		h, v := tableApp(t, groceries[:2]...)
-		// The title bar is screen row 0, the header row 1 and the tasks
-		// start at row 2.
+		// The top border is screen row 0, the header row 1 and the tasks
+		// start at row 2. The body starts at column 2.
 		s := strings.Split(h.screen(), "\n")
 		qty := ansi.StringWidth(s[1][:strings.Index(s[1], "Qty")])
 		urgent := ansi.StringWidth(s[1][:strings.Index(s[1], "Urgent")])
@@ -447,7 +447,7 @@ func TestTableClick(t *testing.T) {
 		// Clicking a checkbox toggles it.
 		h.click(urgent, 2)
 		h.wantRows(v, "[ ]|Milk|Aldi|2|[x]", "[x]|Eggs||12|[x]")
-		h.click(2, 3)
+		h.click(4, 3)
 		h.wantRows(v, "[ ]|Milk|Aldi|2|[x]", "[ ]|Eggs||12|[x]")
 
 		// The header and the gaps between columns do nothing.

@@ -486,7 +486,7 @@ func (m *Model) deletePrompt(c column) string {
 }
 
 // menuStyle draws the menu's frame.
-var menuStyle = lipgloss.NewStyle().Border(lipgloss.NormalBorder()).Padding(0, 1)
+var menuStyle = lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).BorderForeground(widget.ColorAccent).Padding(0, 1)
 
 // menuWidth is the width inside the menu's frame.
 const menuWidth = 22
@@ -541,7 +541,7 @@ func (mu *menu) view() string {
 		case mu.stage == choosing && !mu.enabled(i):
 			s = widget.Faint.Render(s)
 		case i == mu.cursor:
-			s = widget.Cursor.Render(s)
+			s = widget.Highlight(s, menuWidth)
 		}
 		lines = append(lines, s)
 	}

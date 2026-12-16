@@ -1,24 +1,24 @@
- Work                                                           Table · 3 tasks
- Done Title                    Due        At               Priority Tags
- [ ]  Report                   2026-12-15 2026-12-15 14:30 High     work, urgent
- [ ]  Dishes                              2026-03-05       Low      home
- [ ]  Taxes
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
- [todomux] 0:Main*        enter edit cell · a add task · m column menu · ? help
+╭─ Work · table ▾ ─────────────────────────────────────────────────── 3 tasks ─╮
+│  Done Title                Due        At               Priority Tags         │
+│  [ ]  Report               2026-12-15 2026-12-15 14:30 High     work, urgent │
+│  [ ]  Dishes                          2026-03-05       Low      home         │
+│  [ ]  Taxes                                                                  │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+ ◆ Main                   enter edit cell · a add task · m column menu · ? help

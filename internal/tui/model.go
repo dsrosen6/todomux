@@ -2,7 +2,6 @@ package tui
 
 import (
 	"context"
-	"fmt"
 	"slices"
 	"strings"
 	"time"
@@ -41,7 +40,7 @@ type Model struct {
 	events <-chan todo.Event
 
 	// drag is the divider being dragged with the mouse, if any.
-	drag *layout.Divider
+	drag *handle
 
 	// saving is set while a canvas save runs. queued holds the saves
 	// waiting for it, at most one per canvas, and afterSaves what waits
@@ -62,7 +61,7 @@ type Model struct {
 	overlay    *openOverlay
 	overlayGen int
 
-	// status is an error or notice for the status bar, cleared by the next
+	// status is an error or notice for the footer, cleared by the next
 	// key.
 	status string
 	// err ends the app: Run returns it.
@@ -87,7 +86,7 @@ func New(ctx context.Context, svc todo.Service, opts ...Option) *Model {
 			NumberStyle:  o.numberStyle,
 		},
 		resolver:     keymap.NewResolver(o.keymap),
-		chrome:       tmuxChrome{},
+		chrome:       roundedChrome{},
 		start:        canvasTarget{name: o.canvas},
 		canvasOpened: o.canvasOpened,
 	}
@@ -118,6 +117,8 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		m.width, m.height = msg.Width, msg.Height
+	case tea.ColorProfileMsg:
+		widget.SetColorProfile(msg.Profile)
 	case tea.KeyPressMsg:
 		return m, m.key(msg)
 	case tea.MouseMsg:
@@ -343,8 +344,9 @@ func (m *Model) View() tea.View {
 	return v
 }
 
-// render draws the screen: the canvas above, the status bar on the last
-// line.
+// render draws the screen: the canvas above, the footer on the last line.
+// While a modal (an overlay, help or a confirm) is open, the canvas behind
+// it is dimmed.
 func (m *Model) render() string {
 	if m.width <= 0 || m.height <= 0 {
 		return ""
@@ -353,18 +355,22 @@ func (m *Model) render() string {
 	layers := []*lipgloss.Layer{
 		lipgloss.NewLayer(strings.TrimSuffix(strings.Repeat(blank+"\n", m.height), "\n")),
 	}
-	layers = append(layers, m.canvasLayers(m.canvasArea())...)
+	modal := m.overlay != nil || m.help != nil || m.confirm != nil
+	layers = append(layers, m.canvasLayers(m.canvasArea(), modal)...)
 	if m.overlay != nil {
 		layers = append(layers, m.overlayLayer())
 	}
 	if m.help != nil {
 		layers = append(layers, m.overlayBox(m.help))
 	}
-	layers = append(layers, lipgloss.NewLayer(m.chrome.statusBar(m.width, m.statusLine())).Y(m.height-1))
+	if m.confirm != nil {
+		layers = append(layers, m.confirmLayer())
+	}
+	layers = append(layers, lipgloss.NewLayer(m.chrome.footer(m.width, m.statusLine())).Y(m.height-1))
 	return lipgloss.NewCompositor(layers...).Render()
 }
 
-// canvasArea is the screen area the canvas fills: all but the status bar.
+// canvasArea is the screen area the canvas fills: all but the footer.
 func (m *Model) canvasArea() layout.Rect {
 	return layout.Rect{W: m.width, H: max(0, m.height-1)}
 }
@@ -380,14 +386,19 @@ func (m *Model) tiling() layout.Tiling {
 	return layout.Tile(c.root, m.canvasArea(), m.chrome.gutter())
 }
 
-// canvasLayers draws the open canvas in area.
-func (m *Model) canvasLayers(area layout.Rect) []*lipgloss.Layer {
+// canvasLayers draws the open canvas in area, all dimmed when dimmed is
+// set.
+func (m *Model) canvasLayers(area layout.Rect, dimmed bool) []*lipgloss.Layer {
 	c := m.canvas
 	if c == nil || area.H <= 0 {
 		return nil
 	}
 	if c.root == nil {
-		return []*lipgloss.Layer{m.emptyCanvas(area)}
+		l := m.emptyCanvas(area)
+		if dimmed {
+			l = lipgloss.NewLayer(dim(l.GetContent(), widget.Fainter)).X(area.X).Y(area.Y)
+		}
+		return []*lipgloss.Layer{l}
 	}
 	var layers []*lipgloss.Layer
 	tiling := m.tiling()
@@ -401,13 +412,13 @@ func (m *Model) canvasLayers(area layout.Rect) []*lipgloss.Layer {
 		b := m.chrome.body(r)
 		body := w.View(b.W, b.H, focused)
 		if m.opts.dimUnfocused && !focused {
-			body = dim(body)
+			body = dim(body, widget.Faint)
 		}
 		s := m.chrome.widget(r, w.Title(), body, frame{focused: focused, zoomed: c.zoomed})
+		if dimmed {
+			s = dim(s, widget.Fainter)
+		}
 		layers = append(layers, lipgloss.NewLayer(s).X(r.X).Y(r.Y))
-	}
-	for _, d := range tiling.Dividers {
-		layers = append(layers, lipgloss.NewLayer(m.chrome.divider(d)).X(d.Rect.X).Y(d.Rect.Y))
 	}
 	return layers
 }
@@ -423,34 +434,32 @@ func (m *Model) emptyCanvas(area layout.Rect) *lipgloss.Layer {
 	return lipgloss.NewLayer(widget.Block(lines, area.W, area.H)).X(area.X).Y(area.Y)
 }
 
-// statusLine gathers what the status bar shows.
+// statusLine gathers what the footer shows.
 func (m *Model) statusLine() status {
-	s := status{message: m.status, pending: m.resolver.Pending()}
-	if m.confirm != nil {
-		s.confirm = m.confirm.question(m.env)
-	}
-	s.active = -1
+	s := status{message: m.status, pending: m.resolver.Pending(), active: -1}
 	for i, c := range m.canvases {
 		if m.canvas != nil && c.id == m.canvas.id {
 			c.name, s.active = m.canvas.name, i
 		}
-		s.tabs = append(s.tabs, fmt.Sprintf("%d:%s", i, c.name))
+		s.tabs = append(s.tabs, c.name)
 	}
 	s.hints = m.hints()
 	return s
 }
 
-// hints lists what the keys can do now, as "key action" pairs with key
-// names from the keymap: what the pending sequence's next key can do; or
-// help's, the open overlay's or the focused widget's hints (on an empty
-// canvas, how to add a widget), then help.
-func (m *Model) hints() string {
+// hints lists what the keys can do now, with key names from the keymap:
+// what the pending sequence's next key can do; or an open confirm's
+// answers; or help's, the open overlay's or the focused widget's hints (on
+// an empty canvas, how to add a widget), then help.
+func (m *Model) hints() []hint {
 	stack := m.stack()
 	if pending := m.resolver.PendingKeys(); len(pending) > 0 {
 		return m.pendingHints(pending, stack)
 	}
 	var actions []keymap.Action
 	switch _, w := m.focused(); {
+	case m.confirm != nil:
+		actions = []keymap.Action{keymap.ConfirmYes, keymap.ConfirmNo}
 	case m.help != nil:
 		actions = m.help.Hints()
 	case m.overlay != nil:
@@ -460,14 +469,16 @@ func (m *Model) hints() string {
 	case m.canvas != nil:
 		actions = []keymap.Action{keymap.SplitRight}
 	}
-	actions = append(actions, keymap.Help)
-	var parts []string
+	if m.confirm == nil {
+		actions = append(actions, keymap.Help)
+	}
+	var hints []hint
 	for _, a := range actions {
 		if key := m.env.KeyFor(a, stack); key != "" {
-			parts = append(parts, key+" "+a.Description())
+			hints = append(hints, hint{key, a.Description()})
 		}
 	}
-	return strings.Join(parts, " · ")
+	return hints
 }
 
 // pendingFirst are the continuations of a pending sequence worth showing
@@ -479,10 +490,10 @@ var pendingFirst = []keymap.Action{
 
 // pendingHints lists the keys that complete the pending sequence from
 // stack, e.g. "| split right · - split below".
-func (m *Model) pendingHints(pending []string, stack []keymap.Context) string {
+func (m *Model) pendingHints(pending []string, stack []keymap.Context) []hint {
 	type next struct {
 		rank int
-		text string
+		hint hint
 	}
 	var nexts []next
 	seen := map[keymap.Action]bool{}
@@ -495,12 +506,12 @@ func (m *Model) pendingHints(pending []string, stack []keymap.Context) string {
 		if j := slices.Index(pendingFirst, b.Action); j >= 0 {
 			rank = j
 		}
-		nexts = append(nexts, next{rank, strings.Join(b.Keys[len(pending):], " ") + " " + b.Action.Description()})
+		nexts = append(nexts, next{rank, hint{strings.Join(b.Keys[len(pending):], " "), b.Action.Description()}})
 	}
 	slices.SortStableFunc(nexts, func(a, b next) int { return a.rank - b.rank })
-	parts := make([]string, len(nexts))
+	hints := make([]hint, len(nexts))
 	for i, n := range nexts {
-		parts[i] = n.text
+		hints[i] = n.hint
 	}
-	return strings.Join(parts, " · ")
+	return hints
 }

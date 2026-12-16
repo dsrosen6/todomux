@@ -79,13 +79,12 @@ func (p *canvasPicker) View(width, maxHeight int) string {
 	top := max(0, p.cursor-height+1)
 	var lines []string
 	for i := top; i < top+height; i++ {
-		row := fmt.Sprintf("%d:%s", i, canvases[i].name)
+		row := "  " + canvases[i].name
 		if i == current {
-			row += "*"
+			row = widget.Accent.Render("◆") + " " + canvases[i].name
 		}
-		row = widget.Fit(row, width)
 		if i == p.cursor {
-			row = widget.Cursor.Render(row)
+			row = widget.Highlight(row, width)
 		}
 		lines = append(lines, row)
 	}

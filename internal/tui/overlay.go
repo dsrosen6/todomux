@@ -36,7 +36,7 @@ type overlay interface {
 	Update(msg tea.Msg) tea.Cmd
 	// Title is shown in the box's top border.
 	Title() string
-	// Hints lists the actions worth showing in the status bar now.
+	// Hints lists the actions worth showing in the footer now.
 	Hints() []keymap.Action
 	// View renders the overlay's body width cells wide and at most
 	// maxHeight lines tall. The box is as tall as the body.
@@ -169,11 +169,16 @@ func (m *Model) overlayBox(o overlay) *lipgloss.Layer {
 	if wo, ok := o.(wideOverlay); ok {
 		maxBody = area.H - 2
 		w = wo.BodyWidth(area.W-4, maxBody) + 4
+		if area.W-w < 2*overlayMargin {
+			// Nearly full width: cover the widget borders entirely
+			// rather than leave slivers of them beside the box.
+			w = area.W
+		}
 	}
 	if w < 8 || maxBody < 1 {
 		w, maxBody = area.W, max(1, area.H-2) // tiny screens: use it all
 	}
-	box := m.chrome.overlay(o.Title(), o.View(w-4, maxBody), w)
+	box := m.chrome.modal(o.Title(), o.View(w-4, maxBody), w)
 	x := area.X + (area.W-w)/2
 	y := area.Y + max(0, (area.H-lipgloss.Height(box))/2)
 	return lipgloss.NewLayer(box).X(x).Y(y)

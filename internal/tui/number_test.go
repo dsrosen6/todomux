@@ -84,7 +84,7 @@ func TestGoldenNumberTiny(t *testing.T) {
 	// A Checklist fills most of the canvas, leaving the Number a strip
 	// too short and narrow for big digits.
 	goldenNumber(t, "number-tiny", hoursLeft, func(v todo.View) todo.Node {
-		return todo.Split{Dir: todo.TopBottom, Ratio: 0.93,
+		return todo.Split{Dir: todo.TopBottom, Ratio: 0.87,
 			A: todo.WidgetNode{},
 			B: todo.Split{Dir: todo.LeftRight, Ratio: 0.9, A: todo.WidgetNode{}, B: todo.WidgetNode{ViewID: v.ID}},
 		}
@@ -96,11 +96,11 @@ func TestNumberAggregates(t *testing.T) {
 		settings todo.NumberSettings
 		want     string
 	}{
-		{todo.NumberSettings{}, "Number · Count"},
+		{todo.NumberSettings{}, "Count ─╮"},
 		{todo.NumberSettings{Aggregate: todo.AggCount}, "3"},
 		{todo.NumberSettings{Aggregate: todo.AggSum}, "7.5"},
 		{todo.NumberSettings{Aggregate: todo.AggAvg}, "3.75"},
-		{todo.NumberSettings{Aggregate: todo.AggMin}, "Number · Minimum of Est"},
+		{todo.NumberSettings{Aggregate: todo.AggMin}, "Minimum of Est ─╮"},
 		{todo.NumberSettings{Aggregate: todo.AggMax, Prefix: "~", Suffix: " h"}, "~4.5 h"},
 	}
 	for _, tt := range tests {
@@ -206,7 +206,7 @@ func TestViewSettingsNumber(t *testing.T) {
 		}
 		h.wantScreen(`Title     "Hours left"`, `Suffix    " h"`)
 		h.press("esc")
-		h.wantScreen("Hours left", "7.5 h", "Number · Sum of Est")
+		h.wantScreen("Hours left", "7.5 h", "number ▾", "Sum of Est ─╮")
 
 		// Other view types have no Number settings.
 		h.press("v", "down", "space")

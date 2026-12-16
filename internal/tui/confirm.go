@@ -2,12 +2,13 @@ package tui
 
 import (
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/dsrosen6/todomux/internal/tui/keymap"
-	"github.com/dsrosen6/todomux/internal/tui/widget"
 )
 
-// confirmation is a yes/no question shown in the status bar. While one is
+// confirmation is a yes/no question shown in a modal. While one is
 // open it sits in front of everything else: keys resolve against
 // confirmStack only, clicks are ignored, and an answer closes it.
 type confirmation struct {
@@ -43,12 +44,32 @@ func (m *Model) answer(a keymap.Action) tea.Cmd {
 	return nil
 }
 
-// question is the prompt followed by the keys that answer it, such as
-// `Delete task "Milk"? y/n`.
-func (c *confirmation) question(env widget.Env) string {
-	yes, no := env.KeyFor(keymap.ConfirmYes, confirmStack), env.KeyFor(keymap.ConfirmNo, confirmStack)
-	if yes == "" || no == "" {
-		return c.prompt
+// confirmTitle is the confirm modal's title.
+const confirmTitle = "Confirm"
+
+// confirmWidth is the widest a confirm modal gets.
+const confirmWidth = 56
+
+// confirmLayer draws the open confirm as a modal centred on the canvas:
+// the prompt, wrapped, then the keys that answer it.
+func (m *Model) confirmLayer() *lipgloss.Layer {
+	area := m.canvasArea()
+	w := min(confirmWidth, area.W-2*overlayMargin)
+	if w < 8 {
+		w = area.W
 	}
-	return c.prompt + " " + yes + "/" + no
+	body := ansi.Wrap(m.confirm.prompt, max(1, w-4), "")
+	var answers []hint
+	for _, a := range []keymap.Action{keymap.ConfirmYes, keymap.ConfirmNo} {
+		if key := m.env.KeyFor(a, confirmStack); key != "" {
+			answers = append(answers, hint{key, a.Description()})
+		}
+	}
+	if len(answers) > 0 {
+		body += "\n\n" + hintText(answers)
+	}
+	box := m.chrome.modal(confirmTitle, body, w)
+	x := area.X + (area.W-w)/2
+	y := area.Y + max(0, (area.H-lipgloss.Height(box))/2)
+	return lipgloss.NewLayer(box).X(x).Y(y)
 }

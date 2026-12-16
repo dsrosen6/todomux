@@ -36,6 +36,7 @@ Recorded during the autonomous MVP build. Each entry gives the ticket, the quest
 - **Empty widget marker?** → `WidgetNode.ViewID == 0` means empty. → Store-assigned IDs are never 0.
 - **How views and canvases are stored?** → Views: `id`, `name` (UNIQUE NOCASE), `type`, plus a `definition` JSON column. Canvases: the layout tree as JSON. → Filters, sorts and column entries can be added later without a migration.
 - **First collection plus view?** → Two Service calls (CreateCollection, then SaveView), not atomic. If the view name is taken, the view becomes `<name> 2`, `<name> 3` and so on.
+  - **Changed 2026-12-16 (polish round 1):** first launch now creates an `Inbox` collection, an `Inbox` Checklist view and a canvas holding it, without asking. Nothing to answer.
 - **Text input?** → A small in-repo `textfield` package instead of bubbles `textinput`. → A deterministic field with no blinking cursor keeps golden snapshots stable, and it avoids another dependency.
 - **`? help` hint while typing?** → Hidden while a text field is open, because `?` is typed text there.
 
@@ -51,6 +52,7 @@ Recorded during the autonomous MVP build. Each entry gives the ticket, the quest
 - **Zoom?** → Not saved. Tab, directional focus, split and close all end a zoom (as tmux does). Resize does nothing while zoomed.
 - **Name of a view made with "+ New view…"?** → The source names joined with " & ", plus " Table" or " Number" for those types (e.g. "Home & Work Table"). A taken name gets ` 2`, ` 3` and so on. Renamed in View settings (ticket 09).
 - **New-view flow?** → Pick a type, then multi-select source collections. "+ New collection…" stays in the main empty-widget menu rather than also appearing inside the source picker.
+  - **Changed 2026-12-16 (polish round 1):** reversed. The empty widget offers existing views and "+ New view…" only; "+ New collection…" moves into the source picker. Nothing to answer.
 - **Does the TUI react to canvas events?** → No, not even from other processes. → Reloading on our own saves would fight the user. Cross-process canvas sync could be added later if wanted.
 - **Mouse wheel?** → Scrolls the widget under the pointer without focusing it.
 - **Event buffer size?** → 64 per subscriber. On overflow, the buffer is drained and replaced by one `Resync`.
@@ -61,6 +63,7 @@ Recorded during the autonomous MVP build. Each entry gives the ticket, the quest
 - **`tab` while editing?** → Saves and moves to the next cell that takes typing, skipping checkboxes.
 - **Adding a task in a Table?** → A draft row collects values across cells, and the task is created with all of them in one call when editing ends.
 - **`m` column menu: overlay or inline?** → Inline inside the widget, since everything in it is about this table. Rename and delete are skipped (and drawn faint) on Done and Title.
+  - **Changed 2026-12-16 (polish round 1):** the `m` menu stays as the quick path from a table; the new collection settings page (`C`) is the full editor for a collection's columns.
 - **Interim widths:** a simple fit with Title taking the rest; ticket 12 replaces it.
 - **Layering:** `sqlite` imports `local` for the `Store`/`InTx` interface type. → Simplest way to type `InTx`. It inverts the usual direction (adapter depends on the core's port), which is common in Go "ports" layouts, but it could move to `todo` if you prefer.
 
@@ -152,7 +155,28 @@ Recorded during the autonomous MVP build. Each entry gives the ticket, the quest
 ## 18 Manager overlay and collection lifecycle
 
 - **Creating things in the manager?** → Only "+ New collection…". New views stay in the empty widget's flow (type + sources).
+  - **Changed 2026-12-16 (polish round 1):** `enter` on a collection now opens its collection settings page (name and columns). Creating stays as is.
 - **`enter` on a view?** → Assigns it to the widget the manager was opened from and closes the manager.
 - **Deleting a collection with tasks?** → Type its name to confirm (case and surrounding spaces ignored); an empty collection gets a plain y/n.
 - **Number view whose column is deleted?** → Its column is cleared; it shows no value until you pick another.
 - **References to a deleted column from a collection the view doesn't use?** → Dropped.
+
+## 20 Settings menu and config show
+
+- **Labels in the Settings menu?** → Config key names (`week_start`), values `true`/`false`, matching the file and `config show`.
+- **Display setting change?** → Rebuilds every widget on the open canvas (cursor and scroll positions reset).
+- **Writing the file?** → Only the changed key; other keys keep values and order, but the file is re-indented (hand formatting is lost).
+- **Other running todomux processes?** → Don't pick up Settings changes until restarted (no file watching, per spec).
+- **`dim_unfocused`?** → Unfocused bodies drawn faint; their own styling (strikethrough on done) is lost while dimmed.
+- **New settings added:** `mouse` (default true), `dim_unfocused` (default false).
+
+## Polish round 1 (2026-12-16)
+
+Decided with Danny in conversation (the five calls below approved by Danny on 2026-12-16): rounded-border chrome, Inbox-first launch, "Show as" in view settings, continuous add, and a collection settings page. Tickets in `.scratch/todomux-polish/issues/`. Judgment calls made while writing them:
+
+- **Header title?** → The view's name (as before), then ` · <view type> ▾`. An auto-made view is named after its collection, so a fresh Inbox reads `Inbox · checklist ▾`.
+- **`C` on a view with several sources?** → Asks which collection first.
+- **Reordering columns on the collection settings page?** → Not offered. Column order belongs to each view, not the collection, so the page lists columns in creation order and reordering stays in view settings. (The prototype showed `J`/`K`; it was dropped for this reason.)
+- **Changing a column's type?** → A new service operation that keeps the column's ID and place in views, clears its values in every task, and drops filters and sorts that refer to it. The UI warns first. Converting values (for example text "3" to number 3) is not attempted.
+- **Colours?** → One fixed palette (from the prototype), not the terminal theme. A theme option can come with customisation.
+

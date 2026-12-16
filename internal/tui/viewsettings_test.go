@@ -117,7 +117,7 @@ func TestViewSettingsType(t *testing.T) {
 		}
 		h.press("esc")
 		// Both widgets are rebuilt as Tables.
-		if n := strings.Count(h.screen(), "Table ·"); n != 2 {
+		if n := strings.Count(h.screen(), "table ▾"); n != 2 {
 			t.Errorf("%d widgets show a Table, want 2:\n%s", n, h.screen())
 		}
 		// View settings opens from a Table too, and cycles on.
@@ -187,7 +187,7 @@ func TestViewSettingsDelete(t *testing.T) {
 	test(t, func(t *testing.T) {
 		h, s := startShared(t)
 		h.press("v", "end", "enter")
-		h.wantScreen(`Delete view "Groceries"? 2 widgets on 1 canvas will be emptied. y/n`)
+		h.wantConfirm(`Delete view "Groceries"? 2 widgets on 1 canvas will be emptied.`)
 
 		// No keeps everything, with the form still open.
 		h.press("n")

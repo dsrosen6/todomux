@@ -174,7 +174,7 @@ func (p *sortPicker) view(width, maxHeight int) string {
 	for i, c := range p.choices[offset:min(len(p.choices), offset+height)] {
 		s := "  " + c.name
 		if offset+i == p.cursor {
-			s = widget.Cursor.Render(widget.Fit("› "+c.name, width))
+			s = widget.Highlight(widget.Accent.Render("›")+" "+c.name, width)
 		}
 		lines = append(lines, s)
 	}

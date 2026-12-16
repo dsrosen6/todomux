@@ -149,8 +149,8 @@ func TestTableShowsDatesAndOptions(t *testing.T) {
 	test(t, func(t *testing.T) {
 		h, _ := workApp(t, datefmt.Format{}, work...)
 		h.wantScreen("Due", "At", "Priority", "Tags",
-			"Report                   2026-12-15 2026-12-15 14:30 High     work, urgent",
-			"Dishes                              2026-03-05       Low      home")
+			"Report"+strings.Repeat(" ", 15)+"2026-12-15 2026-12-15 14:30 High     work, urgent",
+			"Dishes"+strings.Repeat(" ", 26)+"2026-03-05       Low      home")
 	})
 }
 
@@ -180,7 +180,7 @@ func TestTableDateEntry(t *testing.T) {
 		h.typeText("someday")
 		h.press("enter")
 		h.wantScreen(`"someday" isn't a date like 12/15/2026 or 2026-12-15`)
-		h.wantScreen("Taxes                 someday") // still typing
+		h.wantScreen("Taxes" + strings.Repeat(" ", 22) + "someday") // still typing
 		// A time in a date-only column is refused too.
 		h.press("ctrl+w", "ctrl+w")
 		h.typeText("1/2/2027 9am")
@@ -325,7 +325,7 @@ func TestTableEditOptions(t *testing.T) {
 
 		// Deleting High asks first, then removes it from Report.
 		h.press("home", "d")
-		h.wantScreen(`Delete option "High"? 1 task loses it. y/n`)
+		h.wantConfirm(`Delete option "High"? 1 task loses it.`)
 		h.press("n")
 		h.wantOptions(v, "Priority", "High", "Low", "Medium", "Urgent")
 		h.press("d", "y")
@@ -353,7 +353,7 @@ func TestTableToggleTime(t *testing.T) {
 
 		// Turning it off for At cuts Report's time, after asking.
 		h.press("right", "m", "down", "down", "enter")
-		h.wantScreen(`Turn off the time of day in "At"? 1 task loses its time. y/n`)
+		h.wantConfirm(`Turn off the time of day in "At"? 1 task loses its time.`)
 		h.press("y")
 		rows[0].at = "2026-12-15"
 		h.wantWork(v, rows...)

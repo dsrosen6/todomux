@@ -134,7 +134,7 @@ func TestManagerDeleteView(t *testing.T) {
 	test(t, func(t *testing.T) {
 		h, s := startManaged(t)
 		h.press("d")
-		h.wantScreen(`Delete view "Groceries"? 2 widgets on 1 canvas will be emptied. y/n`)
+		h.wantConfirm(`Delete view "Groceries"? 2 widgets on 1 canvas will be emptied.`)
 		h.press("y")
 		if views := mustListViews(t, h.svc); len(views) != 2 {
 			t.Errorf("views = %+v, want Groceries gone", views)
@@ -145,7 +145,7 @@ func TestManagerDeleteView(t *testing.T) {
 		}
 		// The cursor stays in place, on the next view.
 		h.press("d")
-		h.wantScreen(`Delete view "Work"? y/n`)
+		h.wantConfirm(`Delete view "Work"?`)
 		h.press("n")
 		_ = s
 	})
@@ -155,7 +155,7 @@ func TestManagerDeleteEmptyCollection(t *testing.T) {
 	test(t, func(t *testing.T) {
 		h, s := startManaged(t)
 		h.press("end", "up", "d")
-		h.wantScreen(`Delete collection "Work"? views deleted: Work · removed from: Everything. y/n`)
+		h.wantConfirm(`Delete collection "Work"? views deleted: Work · removed from: Everything.`)
 		h.press("y")
 		if got := mustList(t, h.svc); len(got) != 1 {
 			t.Errorf("collections = %+v, want Work gone", got)

@@ -86,7 +86,7 @@ type row struct {
 	// whether it handled it. It is nil for a line the cursor skips, such
 	// as a note.
 	act func(a keymap.Action) (tea.Cmd, bool)
-	// hints are the actions the row takes, for the status bar.
+	// hints are the actions the row takes, for the footer.
 	hints []keymap.Action
 }
 
@@ -606,7 +606,7 @@ func (m *Model) View(width, maxHeight int) string {
 
 // line renders one row: the cursor marker, the label column, then the
 // value or, on the row being edited, the text field. The cursor row is
-// also reversed.
+// also highlighted.
 func (m *Model) line(r row, cursor bool, width int) string {
 	marker := "  "
 	if cursor {
@@ -617,7 +617,7 @@ func (m *Model) line(r row, cursor bool, width int) string {
 		return label + m.edit.field.View(width-ansi.StringWidth(label))
 	}
 	if cursor {
-		return widget.Cursor.Render(widget.Fit(label+ansi.Strip(r.value), width))
+		return widget.Highlight(label+r.value, width)
 	}
 	return label + r.value
 }

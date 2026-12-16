@@ -16,6 +16,7 @@ package widget
 import (
 	"context"
 	"slices"
+	"strings"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -87,10 +88,10 @@ type Widget interface {
 	// for a view).
 	Update(msg tea.Msg) tea.Cmd
 
-	// Title describes the widget's title bar.
+	// Title describes what the widget's top border says.
 	Title() Title
 
-	// Hints lists the actions worth showing in the status bar now, most
+	// Hints lists the actions worth showing in the footer now, most
 	// useful first. The canvas looks their keys up in the keymap.
 	Hints() []keymap.Action
 
@@ -98,12 +99,15 @@ type Widget interface {
 	View(width, height int, focused bool) string
 }
 
-// Title is what a widget's title bar says.
+// Title is what a widget's border says in its top edge.
 type Title struct {
-	// Name is the view's name (or a title override), shown on the left.
+	// Name is the view's name (or a title override), shown first.
 	Name string
-	// Detail is shown on the right, such as "Checklist · 3 tasks". It is
-	// dropped first when the widget is narrow.
+	// Type is the view type tag, such as "checklist", shown after the
+	// name with a ▾. It is "" for a widget with no view.
+	Type string
+	// Detail is shown at the right of the top edge, such as "3 tasks". It
+	// is dropped first when the widget is narrow.
 	Detail string
 }
 
@@ -113,8 +117,8 @@ type AssignViewMsg struct {
 	View todo.View
 }
 
-// ConfirmMsg asks the canvas to put a yes/no question to the user in the
-// status bar. If the answer is yes, the canvas runs Yes for the widget that
+// ConfirmMsg asks the canvas to put a yes/no question to the user in a
+// modal. If the answer is yes, the canvas runs Yes for the widget that
 // asked, and Yes's result comes back to that widget; otherwise nothing
 // happens.
 type ConfirmMsg struct {
@@ -137,7 +141,7 @@ type CloseMsg struct{}
 // See [CloseMsg].
 func Close() tea.Msg { return CloseMsg{} }
 
-// ErrorMsg reports a failed command to the user in the status bar.
+// ErrorMsg reports a failed command to the user in the footer.
 type ErrorMsg struct {
 	Err error
 }
@@ -196,6 +200,11 @@ func (e Env) KeyFor(action keymap.Action, stack []keymap.Context) string {
 // against it: the widget's own contexts, then Canvas and Global.
 func Stack(w Widget) []keymap.Context {
 	return slices.Concat(w.Contexts(), []keymap.Context{keymap.Canvas, keymap.Global})
+}
+
+// TypeTag is a view type as a widget's title shows it, e.g. "checklist".
+func TypeTag(t todo.ViewType) string {
+	return strings.ToLower(TypeName(t))
 }
 
 // TypeName is how a view type is shown to the user, e.g. "Checklist".

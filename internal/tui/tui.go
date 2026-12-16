@@ -1,5 +1,5 @@
 // Package tui is todomux's terminal app: the root Bubble Tea model, the
-// canvas with its split tree of widgets, focus, chrome and the status bar.
+// canvas with its split tree of widgets, focus, chrome and the footer.
 //
 // The root model turns keys into actions through the keymap and offers
 // each action to the focused widget first; what the widget doesn't handle,
@@ -43,7 +43,7 @@ func WithCanvas(name string) Option {
 
 // WithCanvasOpened calls fn with the open canvas's name each time a canvas
 // opens or the open one is renamed, so that the next launch can reopen it
-// (see [WithCanvas]). An error fn returns shows in the status bar.
+// (see [WithCanvas]). An error fn returns shows in the footer.
 func WithCanvasOpened(fn func(name string) error) Option {
 	return func(o *options) { o.canvasOpened = fn }
 }

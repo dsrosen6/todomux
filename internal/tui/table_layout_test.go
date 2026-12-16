@@ -34,8 +34,8 @@ func TestTableScrollsWithCursor(t *testing.T) {
 		svc := localtest.New(t)
 		arrangeWide(t, svc)
 		h := start(t, svc, 80, 24)
-		h.wantScreen("Done Title", "Col A", "Col C", "+3›")
-		h.noScreen("‹", "Col D")
+		h.wantScreen("Done Title", "Col A", "Col B", "+4›")
+		h.noScreen("‹", "Col C")
 
 		// Moving onto a column off-screen scrolls just enough to show it;
 		// Done and Title stay pinned.
@@ -46,19 +46,19 @@ func TestTableScrollsWithCursor(t *testing.T) {
 		// At the right end, columns fill back in from the left.
 		h.press("right", "right")
 		h.wantCell("First", "Col F")
-		h.wantScreen("‹3", "Col D", "Col E", "Col F")
+		h.wantScreen("‹4", "Col E", "Col F")
 		h.noScreen("+")
 
 		// Moving left within what shows doesn't scroll; past it does.
-		h.press("left", "left")
-		h.wantScreen("‹3", "Col D")
 		h.press("left")
-		h.wantScreen("‹2", "Col C", "Col D", "+2›")
+		h.wantScreen("‹4", "Col E")
+		h.press("left")
+		h.wantScreen("‹3", "Col D", "Col E", "+1›")
 
 		// A click on a pinned column keeps the table scrolled.
-		h.click(2, 2)
+		h.click(4, 2)
 		h.wantCell("First", "Done")
-		h.wantScreen("‹2", "Col C")
+		h.wantScreen("‹3", "Col D")
 	})
 }
 

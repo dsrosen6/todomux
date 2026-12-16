@@ -100,7 +100,7 @@ func TestFirstRunCreatesMain(t *testing.T) {
 		if len(canvases) != 1 || canvases[0].Name != "Main" || !reflect.DeepEqual(canvases[0].Root, todo.WidgetNode{}) {
 			t.Fatalf("after first run, canvases = %+v, want only Main holding one empty widget", canvases)
 		}
-		h.wantScreen("Empty widget", "No views yet", "› + New collection…", "0:Main*", "? help")
+		h.wantScreen("Empty widget", "No views yet", "› + New collection…", "◆ Main", "? help")
 	})
 }
 
@@ -128,7 +128,7 @@ func TestFirstCollection(t *testing.T) {
 		if len(canvases) != 1 || !reflect.DeepEqual(canvases[0].Root, todo.WidgetNode{ViewID: want.ID}) {
 			t.Fatalf("canvases = %+v, want Main showing view %d", canvases, want.ID)
 		}
-		h.wantScreen(" Groceries", "Checklist · 0 tasks", "No tasks yet · a to add")
+		h.wantScreen(" Groceries", "checklist ▾", "0 tasks", "No tasks yet · a to add")
 		h.noScreen("Empty widget")
 	})
 }
@@ -149,7 +149,7 @@ func TestRestartShowsSavedCanvas(t *testing.T) {
 		if got := restarted.screen(); got != before {
 			t.Errorf("after restart the screen is\n%s\nwant\n%s", got, before)
 		}
-		restarted.wantScreen("Groceries", "Checklist · 0 tasks")
+		restarted.wantScreen("Groceries", "checklist ▾", "0 tasks")
 		if n := len(mustListCanvases(t, restarted.svc)); n != 1 {
 			t.Errorf("after restart, %d canvases exist, want 1", n)
 		}
@@ -168,7 +168,7 @@ func TestChecklistListsTasksInCreationOrder(t *testing.T) {
 			}
 		}
 		h := start(t, svc, 80, 24)
-		h.wantScreen("Checklist · 2 tasks", "[ ] Milk\n [ ] Eggs")
+		h.wantScreen("checklist ▾", "2 tasks", "[ ] Milk\n [ ] Eggs")
 	})
 }
 
@@ -185,7 +185,7 @@ func TestAssignExistingView(t *testing.T) {
 		if root := mustListCanvases(t, svc)[0].Root; !reflect.DeepEqual(root, todo.WidgetNode{ViewID: chores.ID}) {
 			t.Errorf("canvas root = %+v, want a widget showing Chores", root)
 		}
-		h.wantScreen(" Chores", "Checklist · 0 tasks")
+		h.wantScreen(" Chores", "checklist ▾", "0 tasks")
 	})
 }
 
@@ -257,7 +257,7 @@ func TestViewNameTakenGetsSuffix(t *testing.T) {
 		if len(views) != 2 || views[1].Name != "Work 2" {
 			t.Fatalf("views = %+v, want a new view named Work 2", views)
 		}
-		h.wantScreen(" Work 2", "Checklist · 0 tasks")
+		h.wantScreen(" Work 2", "checklist ▾", "0 tasks")
 	})
 }
 

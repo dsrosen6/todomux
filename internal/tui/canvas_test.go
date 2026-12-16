@@ -51,7 +51,7 @@ func startThree(t *testing.T, w, h int) (*harness, threeViews) {
 func (h *harness) wantFocus(title string) {
 	h.t.Helper()
 	h.press("d")
-	h.wantScreen(`Delete task "` + title + `"?`)
+	h.wantConfirm(`Delete task "` + title + `"?`)
 	h.press("n")
 }
 
@@ -102,7 +102,7 @@ func TestSameViewInTwoWidgetsStaysInSync(t *testing.T) {
 			t.Fatal(err)
 		}
 		h.settle()
-		for _, want := range []string{"Checklist · 2 tasks", "[ ] Eggs"} {
+		for _, want := range []string{"checklist ▾", "2 tasks", "[ ] Eggs"} {
 			if got := strings.Count(h.screen(), want); got != 2 {
 				t.Errorf("%q shows in %d widgets, want 2:\n%s", want, got, h.screen())
 			}
@@ -232,21 +232,61 @@ func TestResizeKeys(t *testing.T) {
 func TestDragDivider(t *testing.T) {
 	test(t, func(t *testing.T) {
 		h, _ := startThree(t, 80, 24)
-		// The canvas is 80 × 23; the outer divider is column 40 of 79
-		// usable columns.
+		// The canvas is 80 × 23; the outer split falls at column 40, where
+		// B's left border is.
 		h.click(40, 5)
 		h.send(tea.MouseMotionMsg{X: 50, Y: 5, Button: tea.MouseLeft})
 		h.send(tea.MouseMotionMsg{X: 60, Y: 7, Button: tea.MouseLeft})
 		h.send(tea.MouseReleaseMsg{X: 60, Y: 7, Button: tea.MouseLeft})
 
-		if got, want := h.root().(todo.Split).Ratio, 60.0/79; got != want {
+		if got, want := h.root().(todo.Split).Ratio, 60.0/80; got != want {
 			t.Errorf("after the drag the ratio is %v, want %v", got, want)
 		}
-		if line := screenLine(h.screen(), 5); len([]rune(line)) <= 60 || []rune(line)[60] != '│' {
-			t.Errorf("the divider isn't at column 60:\n%s", h.screen())
+		if line := []rune(screenLine(h.screen(), 5)); len(line) <= 60 || string(line[59:61]) != "││" {
+			t.Errorf("the borders don't meet at column 60:\n%s", h.screen())
 		}
 		// Grabbing the divider didn't move focus.
 		h.wantFocus("Task A")
+	})
+}
+
+func TestDragDividerByEitherBorder(t *testing.T) {
+	test(t, func(t *testing.T) {
+		h, _ := startThree(t, 80, 24)
+		// A's right border (column 39) grabs the outer split too, without
+		// moving it by a cell.
+		h.click(39, 5)
+		h.send(tea.MouseMotionMsg{X: 39, Y: 5, Button: tea.MouseLeft})
+		if got := h.root().(todo.Split).Ratio; got != 0.5 {
+			t.Errorf("grabbing A's border moved the split to %v", got)
+		}
+		h.send(tea.MouseMotionMsg{X: 49, Y: 5, Button: tea.MouseLeft})
+		h.send(tea.MouseReleaseMsg{X: 49, Y: 5, Button: tea.MouseLeft})
+		if got, want := h.root().(todo.Split).Ratio, 50.0/80; got != want {
+			t.Errorf("after the drag the ratio is %v, want %v", got, want)
+		}
+	})
+}
+
+func TestDragTopBottomDivider(t *testing.T) {
+	test(t, func(t *testing.T) {
+		h, _ := startThree(t, 80, 24)
+		// B is rows 0 to 11 on the right, so its bottom border is row 11.
+		h.click(60, 11)
+		h.send(tea.MouseMotionMsg{X: 60, Y: 15, Button: tea.MouseLeft})
+		h.send(tea.MouseReleaseMsg{X: 60, Y: 15, Button: tea.MouseLeft})
+		right := h.root().(todo.Split).B.(todo.Split)
+		if got, want := right.Ratio, 16.0/23; got != want {
+			t.Errorf("after the drag the ratio is %v, want %v", got, want)
+		}
+		if line := []rune(screenLine(h.screen(), 15)); len(line) <= 60 || line[60] != '─' {
+			t.Errorf("B's bottom border isn't on row 15:\n%s", h.screen())
+		}
+		h.wantFocus("Task A")
+
+		// C's top border holds its title: a click there focuses C.
+		h.click(60, 16)
+		h.wantFocus("Task C")
 	})
 }
 
@@ -273,20 +313,20 @@ func TestZoom(t *testing.T) {
 	test(t, func(t *testing.T) {
 		h, _ := startThree(t, 80, 24)
 		h.press("ctrl+w", "z")
-		h.wantScreen(" A ", "ZOOM")
-		h.noScreen(" B ", " C ", "│")
+		h.wantScreen("╭─ A ", "zoomed")
+		h.noScreen("╭─ B ", "╭─ C ")
 
 		// The zoomed widget fills the canvas for the mouse too.
 		h.click(70, 18)
 		h.wantFocus("Task A")
 
 		h.press("ctrl+w", "z")
-		h.wantScreen(" A ", " B ", " C ", "│")
-		h.noScreen("ZOOM")
+		h.wantScreen("╭─ A ", "╭─ B ", "╭─ C ")
+		h.noScreen("zoomed")
 
 		// Moving focus ends a zoom.
 		h.press("ctrl+w", "z", "tab")
-		h.noScreen("ZOOM")
+		h.noScreen("zoomed")
 		h.wantFocus("Task B")
 	})
 }
@@ -295,7 +335,7 @@ func TestCloseWidget(t *testing.T) {
 	test(t, func(t *testing.T) {
 		h, v := startThree(t, 80, 24)
 		h.press("tab", "ctrl+w", "x")
-		h.wantScreen(`Close widget "B" (the view is kept)? y/n`)
+		h.wantConfirm(`Close widget "B" (the view is kept)?`)
 		h.press("n")
 		if _, ok := h.root().(todo.Split).B.(todo.Split); !ok {
 			t.Fatal("answering no closed the widget")
@@ -332,7 +372,7 @@ func TestCloseEmptyWidget(t *testing.T) {
 	test(t, func(t *testing.T) {
 		h := start(t, localtest.New(t), 80, 24)
 		h.press("ctrl+w", "x")
-		h.wantScreen("Close the empty widget? y/n")
+		h.wantConfirm("Close the empty widget?")
 	})
 }
 
@@ -390,7 +430,7 @@ func TestNewViewWithoutChoosingUsesCursor(t *testing.T) {
 		if len(views) != 2 || views[1].Name != "Work 2" || !reflect.DeepEqual(views[1].Sources, []todo.CollectionID{work.ID}) {
 			t.Fatalf("views = %+v, want a new view Work 2 of Work", views)
 		}
-		h.wantScreen(" Work 2", "Checklist · 0 tasks")
+		h.wantScreen(" Work 2", "checklist ▾", "0 tasks")
 	})
 }
 
@@ -421,12 +461,12 @@ func TestNarrowTitleBar(t *testing.T) {
 	test(t, func(t *testing.T) {
 		h, _ := startThree(t, 24, 12)
 		// No room for the type and count beside the name.
-		h.wantScreen(" A ", "│ B")
-		h.noScreen("Checklist")
+		h.wantScreen("╭─ A ─", "╭─ B ─")
+		h.noScreen("checklist", "1 task")
 
-		// Zoomed, the flag outlasts the detail.
+		// Zoomed, the type outlasts the count and the flag.
 		h.press("ctrl+w", "z")
-		h.wantScreen(" A ", "ZOOM")
-		h.noScreen("Checklist")
+		h.wantScreen("╭─ A · checklist ▾ ─")
+		h.noScreen("1 task", "zoomed")
 	})
 }

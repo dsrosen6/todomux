@@ -1,24 +1,24 @@
- Wide                                                           Table · 2 tasks
- Done Title                               ‹2 Col C           Col D           +2›
- [ ]  First                                  C value here... D value here...
- [ ]  Second                                 C value here... D value here...
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
- [todomux] 0:Main*        enter edit cell · a add task · m column menu · ? help
+╭─ Wide · table ▾ ─────────────────────────────────────────────────── 2 tasks ─╮
+│  Done Title                           ‹2 Col C           Col D           +2› │
+│  [ ]  First                              C value here... D value here...     │
+│  [ ]  Second                             C value here... D value here...     │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+ ◆ Main                   enter edit cell · a add task · m column menu · ? help

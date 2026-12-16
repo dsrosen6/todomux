@@ -310,9 +310,8 @@ func (p *picker) view() string {
 }
 
 func (p *picker) entry(i int, s string) string {
-	s = widget.Fit(s, pickerWidth)
 	if i == p.cursor {
-		return widget.Cursor.Render(s)
+		return widget.Highlight(s, pickerWidth)
 	}
-	return s
+	return widget.Fit(s, pickerWidth)
 }

@@ -72,7 +72,7 @@ func (h *harness) wantTasks(v todo.View, want ...string) {
 func (h *harness) wantCursor(title string) {
 	h.t.Helper()
 	h.press("d")
-	h.wantScreen(fmt.Sprintf("Delete task %q? y/n", title))
+	h.wantConfirm(fmt.Sprintf("Delete task %q?", title))
 	h.press("n")
 }
 
@@ -90,7 +90,7 @@ func TestChecklistAdd(t *testing.T) {
 		// Tasks keep creation order, so it lands at the end, and the
 		// cursor follows it.
 		h.wantTasks(v, "Milk", "Eggs", "Bread and jam")
-		h.wantScreen(" [ ] Milk\n [ ] Eggs\n [ ] Bread and jam", "Checklist · 3 tasks")
+		h.wantScreen(" [ ] Milk\n [ ] Eggs\n [ ] Bread and jam", "checklist ▾", "3 tasks")
 		h.wantCursor("Bread and jam")
 	})
 }
@@ -103,7 +103,7 @@ func TestChecklistAddToEmpty(t *testing.T) {
 		h.typeText("Milk")
 		h.press("enter")
 		h.wantTasks(v, "Milk")
-		h.wantScreen(" [ ] Milk", "Checklist · 1 task")
+		h.wantScreen(" [ ] Milk", "checklist ▾", "1 task")
 	})
 }
 
@@ -119,7 +119,7 @@ func TestChecklistAddDiscardsEmpty(t *testing.T) {
 				h, v := checklistApp(t, "Milk")
 				h.press(keys...)
 				h.wantTasks(v, "Milk")
-				h.wantScreen("Checklist · 1 task", "space toggle done")
+				h.wantScreen("checklist ▾", "1 task", "space toggle done")
 				h.noScreen("[ ] Mi\n", "enter save")
 			})
 		})
@@ -143,8 +143,8 @@ func TestChecklistDoneStyle(t *testing.T) {
 	test(t, func(t *testing.T) {
 		// The cursor is on Milk, so Eggs shows only the done style.
 		h, _ := checklistApp(t, "Milk", "x Eggs")
-		// SGR 2 is faint and 9 is strikethrough.
-		if raw := h.m.View().Content; !strings.Contains(raw, " [x] \x1b[2;9mEggs\x1b[m") {
+		// The faint colour is #585B70, and SGR 9 is strikethrough.
+		if raw := h.m.View().Content; !strings.Contains(raw, "\x1b[38;2;88;91;112;9mEggs\x1b[m") {
 			t.Errorf("the done task is not faint and struck through:\n%q", raw)
 		}
 	})
@@ -207,17 +207,17 @@ func TestChecklistDelete(t *testing.T) {
 			test(t, func(t *testing.T) {
 				h, v := checklistApp(t, "Milk", "Eggs", "Bread")
 				h.press("down", key)
-				h.wantScreen(`Delete task "Eggs"? y/n`)
+				h.wantConfirm(`Delete task "Eggs"?`)
 				h.noScreen("space toggle done")
 
 				// Keys that don't answer leave the question open.
 				h.press("j", "space", "a")
-				h.wantScreen(`Delete task "Eggs"? y/n`)
+				h.wantConfirm(`Delete task "Eggs"?`)
 				h.wantTasks(v, "Milk", "Eggs", "Bread")
 
 				h.press("y")
 				h.wantTasks(v, "Milk", "Bread")
-				h.wantScreen(" [ ] Milk\n [ ] Bread", "Checklist · 2 tasks")
+				h.wantScreen(" [ ] Milk\n [ ] Bread", "checklist ▾", "2 tasks")
 				h.noScreen("Delete task")
 				// The cursor keeps its row: now the next task.
 				h.wantCursor("Bread")
@@ -247,7 +247,7 @@ func TestChecklistCursor(t *testing.T) {
 	for i := range titles {
 		titles[i] = fmt.Sprintf("Task %02d", i+1)
 	}
-	// The body is 22 rows: 24 less the title bar and the status bar.
+	// The body is 21 rows: 24 less the borders and the footer.
 	tests := []struct {
 		keys []string
 		want string
@@ -261,9 +261,9 @@ func TestChecklistCursor(t *testing.T) {
 		{[]string{"end"}, "Task 50"},
 		{[]string{"end", "down"}, "Task 50"},
 		{[]string{"end", "home"}, "Task 01"},
-		{[]string{"pgdown"}, "Task 23"},
+		{[]string{"pgdown"}, "Task 22"},
 		{[]string{"pgdown", "pgdown", "pgdown"}, "Task 50"},
-		{[]string{"end", "pgup"}, "Task 28"},
+		{[]string{"end", "pgup"}, "Task 29"},
 		{[]string{"end", "pgup", "pgup", "pgup"}, "Task 01"},
 	}
 	for _, tt := range tests {
@@ -284,35 +284,36 @@ func TestChecklistScrolls(t *testing.T) {
 	}
 	test(t, func(t *testing.T) {
 		h, _ := checklistApp(t, titles...)
-		h.wantScreen("Task 01", "Task 22")
-		h.noScreen("Task 23")
+		h.wantScreen("Task 01", "Task 21")
+		h.noScreen("Task 22")
 
 		// Moving past the bottom scrolls one row.
 		h.press("end", "home")
-		h.press("2", "2", "j")
-		h.wantScreen("Task 02", "Task 23")
+		h.press("2", "1", "j")
+		h.wantScreen("Task 02", "Task 22")
 		h.noScreen("Task 01")
 
 		h.press("end")
-		h.wantScreen("Task 09", "Task 30")
-		h.noScreen("Task 08")
+		h.wantScreen("Task 10", "Task 30")
+		h.noScreen("Task 09")
 
 		// Moving above the top scrolls back.
 		h.press("home")
-		h.wantScreen("Task 01", "Task 22")
-		h.noScreen("Task 23")
+		h.wantScreen("Task 01", "Task 21")
+		h.noScreen("Task 22")
 
 		// Clicks land on the rows as scrolled.
 		h.press("end")
 		h.click(10, 1)
-		h.wantCursor("Task 09")
+		h.wantCursor("Task 10")
 	})
 }
 
 func TestChecklistClick(t *testing.T) {
 	test(t, func(t *testing.T) {
 		h, v := checklistApp(t, "Milk", "Eggs", "Bread")
-		// The widget's title bar is screen row 0; its rows start at 1.
+		// The widget's top border is screen row 0; its rows start at 1, and
+		// its body at column 2.
 
 		// Clicking a title selects the row.
 		h.click(10, 2)
@@ -320,13 +321,13 @@ func TestChecklistClick(t *testing.T) {
 		h.wantTasks(v, "Milk", "Eggs", "Bread")
 
 		// Clicking the box toggles the task too.
-		for _, x := range []int{1, 2, 3} {
+		for _, x := range []int{3, 4, 5} {
 			h.click(x, 3)
 			h.wantCursor("Bread")
 		}
 		h.wantTasks(v, "Milk", "Eggs", "x Bread")
 
-		// Clicks below the last row or on the title bar do nothing.
+		// Clicks below the last row or on the border do nothing.
 		h.click(2, 10)
 		h.click(2, 0)
 		h.wantCursor("Bread")
@@ -343,7 +344,7 @@ func TestChecklistClickDuringConfirmOrEdit(t *testing.T) {
 		h, v := checklistApp(t, "Milk", "Eggs")
 		h.press("d")
 		h.click(2, 2)
-		h.wantScreen(`Delete task "Milk"? y/n`)
+		h.wantConfirm(`Delete task "Milk"?`)
 		h.press("n")
 		h.wantTasks(v, "Milk", "Eggs")
 

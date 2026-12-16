@@ -6,7 +6,7 @@ Spec: [todomux MVP](../../todomux-mvp/spec.md)
 
 **Blocked by:** 06, 11, 14, 16
 
-**Status:** in-progress
+**Status:** done
 
 - [ ] Write-back tests: only the changed key is written, file created if missing, atomic replace, failure keeps the old value
 - [ ] Model tests: cycling values applies them live (e.g. `dim_unfocused`, `number_style`); env-set values are read-only

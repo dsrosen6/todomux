@@ -74,7 +74,11 @@ func (m *Model) View(width, height int, focused bool) string {
 		m.offset = cursor - m.page + 1
 	}
 	for i := m.offset; i < min(len(rows), m.offset+m.page); i++ {
-		lines = append(lines, m.line(rows[i], p, i == cursor, focused))
+		line := m.line(rows[i], p, i == cursor, focused)
+		if i == cursor && focused {
+			line = widget.Highlight(line, width)
+		}
+		lines = append(lines, line)
 	}
 	body := widget.Block(lines, width, height)
 
@@ -108,8 +112,9 @@ func (m *Model) header(p placement) string {
 	}, func(s string) string { return widget.Faint.Render(s) })
 }
 
-// line renders one row. In a focused widget the cursor cell is reversed;
-// otherwise the cursor row is marked with a faint ›. Done rows are faint,
+// line renders one row. In a focused widget the cursor cell is marked (the
+// caller highlights the row); otherwise the cursor row is marked with a
+// faint ›. Done rows are faint,
 // with the title struck through. A cell being edited shows the field.
 func (m *Model) line(r row, p placement, cursor, focused bool) string {
 	lead := " "
@@ -128,9 +133,9 @@ func (m *Model) line(r row, p placement, cursor, focused bool) string {
 			}
 		}
 		if cursor && focused && i == m.col {
-			style = style.Inherit(widget.Cursor)
+			style = style.Inherit(widget.CursorCell)
 		}
-		// Style each cell on its own: nesting styles breaks reverse video.
+		// Style each cell on its own: a style inside another breaks.
 		return style.Render(align(c.text(r.task), p.widths[i], c.rightAligned()))
 	}, func(s string) string { return strings.Repeat(" ", ansi.StringWidth(s)) })
 }

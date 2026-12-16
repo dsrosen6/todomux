@@ -43,7 +43,7 @@ func TestGoldenPrefixPending(t *testing.T) {
 	})
 }
 
-// footer returns the status bar: the screen's last line.
+// footer returns the footer: the screen's last line.
 func (h *harness) footer() string {
 	lines := strings.Split(strings.TrimSuffix(h.screen(), "\n"), "\n")
 	return lines[len(lines)-1]
@@ -80,7 +80,7 @@ func TestFooterHints(t *testing.T) {
 		{
 			name:    "empty checklist",
 			arrange: func(t *testing.T, svc todo.Service) { arrangeChecklist(t, svc) },
-			want:    "0:Main*                                                       ? help",
+			want:    "◆ Main                                                                  ? help",
 		},
 		{
 			name:    "editing",
@@ -97,7 +97,7 @@ func TestFooterHints(t *testing.T) {
 			name:    "prefix pending",
 			arrange: func(t *testing.T, svc todo.Service) { arrangeChecklist(t, svc, "Milk") },
 			keys:    []string{"ctrl+w"},
-			want:    "0:Main* ctrl+w …  | split right · - split below · x close widget · z…",
+			want:    "◆ Main ctrl+w …  | split right · - split below · x close widget · z zoom widge…",
 		},
 		{
 			name:    "help open",
@@ -109,7 +109,7 @@ func TestFooterHints(t *testing.T) {
 			name:    "confirm",
 			arrange: func(t *testing.T, svc todo.Service) { arrangeChecklist(t, svc, "Milk") },
 			keys:    []string{"d"},
-			want:    `Delete task "Milk"? y/n`,
+			want:    "y yes · n no",
 		},
 	}
 	for _, tt := range tests {

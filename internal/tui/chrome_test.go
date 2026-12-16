@@ -1,0 +1,178 @@
+package tui_test
+
+import (
+	"strconv"
+	"strings"
+	"testing"
+
+	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/colorprofile"
+	"github.com/charmbracelet/x/ansi"
+
+	"github.com/dsrosen6/todomux/internal/tui/widget"
+)
+
+// cell is one screen cell's text and the SGR state it was drawn in.
+type cell struct {
+	text     string
+	bg       string // the background parameters, "" for none
+	fg       string // the foreground parameters, "" for none
+	reversed bool
+}
+
+// cells decodes one rendered line into cells, tracking the SGR state.
+func cells(line string) []cell {
+	var out []cell
+	var cur cell
+	p := ansi.GetParser()
+	defer ansi.PutParser(p)
+	state := byte(0)
+	for len(line) > 0 {
+		seq, width, n, newState := ansi.DecodeSequence(line, state, p)
+		state = newState
+		line = line[n:]
+		if width > 0 {
+			c := cur
+			c.text = seq
+			out = append(out, c)
+			continue
+		}
+		if !strings.HasPrefix(seq, "\x1b[") || !strings.HasSuffix(seq, "m") {
+			continue
+		}
+		params := strings.Split(strings.TrimSuffix(strings.TrimPrefix(seq, "\x1b["), "m"), ";")
+		for i := 0; i < len(params); i++ {
+			switch params[i] {
+			case "", "0":
+				cur = cell{}
+			case "7":
+				cur.reversed = true
+			case "27":
+				cur.reversed = false
+			case "39":
+				cur.fg = ""
+			case "49":
+				cur.bg = ""
+			case "38", "48":
+				end := i + 2 // 38;5;n
+				if i+1 < len(params) && params[i+1] == "2" {
+					end = i + 4 // 38;2;r;g;b
+				}
+				end = min(end, len(params)-1)
+				v := strings.Join(params[i+1:end+1], ";")
+				if params[i] == "38" {
+					cur.fg = v
+				} else {
+					cur.bg = v
+				}
+				i = end
+			}
+		}
+	}
+	return out
+}
+
+// selectionBg is the selection background as SGR parameters.
+var selectionBg = func() string {
+	r, g, b, _ := widget.ColorSelection.RGBA()
+	return "2;" + strconv.Itoa(int(r>>8)) + ";" + strconv.Itoa(int(g>>8)) + ";" + strconv.Itoa(int(b>>8))
+}()
+
+// rawLine returns row y of the rendered screen, with its styles.
+func (h *harness) rawLine(y int) string {
+	return strings.Split(h.m.View().Content, "\n")[y]
+}
+
+// wantHighlight fails the test unless row y is highlighted exactly from
+// column from to column to (exclusive), the inside of a widget's border.
+func (h *harness) wantHighlight(y, from, to int, lit func(cell) bool) {
+	h.t.Helper()
+	cs := cells(h.rawLine(y))
+	for x, c := range cs {
+		if want := x >= from && x < to; lit(c) != want {
+			h.t.Errorf("row %d, column %d (%q): highlighted = %v, want %v\n%q", y, x, c.text, lit(c), want, h.rawLine(y))
+			return
+		}
+	}
+}
+
+func hasSelectionBg(c cell) bool { return c.bg == selectionBg }
+
+func TestCursorRowHighlightSpansStyledText(t *testing.T) {
+	test(t, func(t *testing.T) {
+		// The cursor is on Milk, which is done: its title has a style of
+		// its own, which must not cut the highlight short.
+		h, _ := checklistApp(t, "x Milk", "Eggs")
+		// The body is columns 2 to 77, inside the border and its padding.
+		h.wantHighlight(1, 2, 78, hasSelectionBg)
+		h.wantHighlight(2, 0, 0, hasSelectionBg)
+
+		h.press("down")
+		h.wantHighlight(1, 0, 0, hasSelectionBg)
+		h.wantHighlight(2, 2, 78, hasSelectionBg)
+	})
+}
+
+func TestTableCursorRowHighlight(t *testing.T) {
+	test(t, func(t *testing.T) {
+		h, _ := tableApp(t, groceries...)
+		h.press("down")
+		// Row 1 is the header; the cursor is on the second task.
+		h.wantHighlight(3, 2, 78, hasSelectionBg)
+		h.wantHighlight(2, 0, 0, hasSelectionBg)
+	})
+}
+
+func TestHighlightOnSixteenColours(t *testing.T) {
+	test(t, func(t *testing.T) {
+		t.Cleanup(func() { widget.SetColorProfile(colorprofile.TrueColor) })
+		h, _ := checklistApp(t, "Milk", "Eggs")
+		// The selection background would downsample to black, so 16-colour
+		// terminals get reverse video instead.
+		h.send(tea.ColorProfileMsg{Profile: colorprofile.ANSI})
+		h.wantHighlight(1, 2, 78, func(c cell) bool { return c.reversed })
+
+		h.send(tea.ColorProfileMsg{Profile: colorprofile.ANSI256})
+		h.wantHighlight(1, 2, 78, hasSelectionBg)
+	})
+}
+
+func TestModalDimsCanvas(t *testing.T) {
+	test(t, func(t *testing.T) {
+		h, _ := checklistApp(t, "Milk", "Eggs")
+		faint := func(y int) bool {
+			for _, c := range cells(h.rawLine(y)) {
+				if c.text == "E" { // Eggs, on row 2
+					return c.fg == "2;88;91;112" && c.bg == ""
+				}
+			}
+			t.Fatalf("no Eggs on row %d:\n%s", y, h.screen())
+			return false
+		}
+		if faint(2) {
+			t.Fatal("the canvas is dim with no modal open")
+		}
+		for _, open := range [][]string{{"v"}, {"d"}} {
+			h.press(open...)
+			if !faint(2) {
+				t.Errorf("after %v the canvas isn't dimmed:\n%q", open, h.rawLine(2))
+			}
+			h.press("esc")
+		}
+	})
+}
+
+func TestFocusedBorderIsAccent(t *testing.T) {
+	test(t, func(t *testing.T) {
+		h, _ := startThree(t, 80, 24)
+		accent := func(x, y int) bool { return cells(h.rawLine(y))[x].fg == "2;138;173;244" }
+		// A (left) is focused; B (top right) isn't.
+		if !accent(0, 0) || accent(40, 0) {
+			t.Errorf("A's border is accent = %v, B's = %v; want only A's", accent(0, 0), accent(40, 0))
+		}
+		h.press("tab")
+		if accent(0, 0) || !accent(40, 0) {
+			t.Errorf("after tab, A's border is accent = %v, B's = %v; want only B's", accent(0, 0), accent(40, 0))
+		}
+	})
+}

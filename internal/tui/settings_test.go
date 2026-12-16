@@ -138,9 +138,10 @@ func faintBefore(screen, text string) bool {
 	if i < 0 {
 		return false
 	}
-	// The faint attribute is set in the SGR sequence just before the text.
+	// The muted colour (#7F849C) is set in the SGR sequence just before
+	// the text.
 	j := strings.LastIndex(screen[:i], "\x1b[")
-	return j >= 0 && strings.Contains(screen[j:i], "2m")
+	return j >= 0 && strings.Contains(screen[j:i], "38;2;127;132;156m")
 }
 
 func TestSettingsDimUnfocusedLive(t *testing.T) {

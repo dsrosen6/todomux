@@ -160,7 +160,7 @@ func TestMultiSourceTableRenameAligned(t *testing.T) {
 		h.press("right", "right", "right", "m", "down", "enter", "ctrl+w")
 		h.typeText("Deadline")
 		h.press("enter")
-		h.wantScreen(`Rename "Due" to "Deadline" in Home and Work? y/n`)
+		h.wantConfirm(`Rename "Due" to "Deadline" in Home and Work?`)
 		h.press("n")
 		h.wantColumns(v, "Due:Home,Work", "Est:Home", "Est:Work", "Owner:Work")
 
@@ -184,7 +184,7 @@ func TestMultiSourceTableDeleteAligned(t *testing.T) {
 	test(t, func(t *testing.T) {
 		h, v := everythingApp(t, todo.ViewTable)
 		h.press("right", "right", "right", "m", "down", "down", "down", "enter")
-		h.wantScreen(`Delete column "Due" from Home and Work? 2 tasks lose their value. y/n`)
+		h.wantConfirm(`Delete column "Due" from Home and Work? 2 tasks lose their value.`)
 		h.press("y")
 		h.wantColumns(v, "Est:Home", "Est:Work", "Owner:Work")
 		h.noScreen("2026-12-15")

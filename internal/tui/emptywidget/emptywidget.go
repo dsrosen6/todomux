@@ -426,7 +426,7 @@ func (m *Model) View(width, height int, focused bool) string {
 }
 
 // menuRow renders a list entry. The cursor row is marked with › and, when
-// the widget is focused, reversed.
+// the widget is focused, highlighted.
 func menuRow(label, detail string, cursor, focused bool, width int) string {
 	marker := "  "
 	if cursor {
@@ -436,7 +436,7 @@ func menuRow(label, detail string, cursor, focused bool, width int) string {
 		detail = "  " + detail
 	}
 	if cursor && focused {
-		return widget.Cursor.Render(widget.Fit(" "+marker+label+detail, width))
+		return widget.Highlight(" "+marker+label+widget.Faint.Render(detail), width)
 	}
 	return " " + marker + label + widget.Faint.Render(detail)
 }

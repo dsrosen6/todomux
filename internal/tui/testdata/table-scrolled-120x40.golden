@@ -1,40 +1,40 @@
- Wide                                                                                                   Table · 2 tasks
- Done Title                          Col A           Col B           Col C           Col D           Col E           +1›
- [ ]  First                          A value here... B value here... C value here... D value here... E value here...
- [ ]  Second                         A value here... B value here... C value here... D value here... E value here...
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
- [todomux] 0:Main*                                                enter edit cell · a add task · m column menu · ? help
+╭─ Wide · table ▾ ─────────────────────────────────────────────────────────────────────────────────────────── 2 tasks ─╮
+│  Done Title                      Col A           Col B           Col C           Col D           Col E           +1› │
+│  [ ]  First                      A value here... B value here... C value here... D value here... E value here...     │
+│  [ ]  Second                     A value here... B value here... C value here... D value here... E value here...     │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+ ◆ Main                                                           enter edit cell · a add task · m column menu · ? help
