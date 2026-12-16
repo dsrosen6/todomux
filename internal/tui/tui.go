@@ -17,6 +17,7 @@ import (
 	"github.com/dsrosen6/todomux/internal/todo"
 	"github.com/dsrosen6/todomux/internal/tui/datefmt"
 	"github.com/dsrosen6/todomux/internal/tui/keymap"
+	"github.com/dsrosen6/todomux/internal/tui/widget"
 )
 
 // An Option configures the app.
@@ -28,6 +29,7 @@ type options struct {
 	canvas       string
 	canvasOpened func(name string) error
 	dates        datefmt.Format
+	numberStyle  widget.NumberStyle
 }
 
 // WithCanvas opens the canvas called name, ignoring case, at launch. The
@@ -60,6 +62,12 @@ func WithQueryOptions(q todo.QueryOptions) Option {
 	return func(o *options) { o.query = q }
 }
 
+// WithNumberStyle sets how Number widgets draw their number. The default
+// is big block digits.
+func WithNumberStyle(s widget.NumberStyle) Option {
+	return func(o *options) { o.numberStyle = s }
+}
+
 // Run runs the app over svc until the user quits or ctx is cancelled.
 func Run(ctx context.Context, svc todo.Service, opts ...Option) error {
 	m := New(ctx, svc, opts...)
@@ -71,7 +79,8 @@ func Run(ctx context.Context, svc todo.Service, opts ...Option) error {
 
 func defaultOptions() options {
 	return options{
-		keymap: keymap.Standard(),
-		query:  todo.QueryOptions{WeekStart: time.Monday},
+		keymap:      keymap.Standard(),
+		query:       todo.QueryOptions{WeekStart: time.Monday},
+		numberStyle: widget.NumberBig,
 	}
 }

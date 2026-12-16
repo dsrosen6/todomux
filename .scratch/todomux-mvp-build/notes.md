@@ -78,3 +78,10 @@ Kept up to date by the coordinator after each merge. Read this before coding.
 - State file: `readState(path)` and `updateState(path, func(*state))` (atomic) in `internal/cli/state.go`.
 - The canvas picker and name prompt are overlays in `internal/tui/canvaspicker.go`; requests are handled by `Model.canvasRequest` in `canvases.go`. `DeleteCanvas` publishes `canvas.deleted`.
 - `m.whenSaved(cmd)` waits for pending canvas saves; use it before reading or deleting a canvas. `m.canvas` can be nil briefly while a canvas is replaced. Test helper `h.wantTabs("0:Main* 1:Work")`.
+
+## From ticket 11
+- `todo.Date{Time, HasTime}` with `NewDate`, `NewDateTime`, `DateOf`, `ParseDate` (ISO), `String()` (ISO, sorts as text), `IsZero`, `DateOnly`. Compare by day with `DateOnly()`.
+- `UpdateColumn` takes the whole option list: ID 0 is new, a known ID is a rename or move, an omitted ID is a delete (cascade inside `InTx`, publishes `task.updated` per changed task). `Column.Option(id)`; option order = `Column.Options` order.
+- `internal/tui/datefmt`: `Format{Order, Clock}` with `Show`, `Parse`, `Example`. Widgets get it as `widget.Env.Dates`; the Table copies it on load, so a live Settings change must reload widgets.
+- Client settings: `cli.TUIOptions.Config` carries the loaded `Config`; `withService` passes `(svc, cfg, paths)`; `main.go` maps to `tui.With...` options. Config `setting` has `def` and `oneOf(key, values...)`; use them for new settings.
+- Table: `table/picker.go` (pickers), `table/options.go` (option editing, time toggle), `menu.items()` per column type. An error in the status bar replaces the hints.

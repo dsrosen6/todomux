@@ -12,6 +12,7 @@ import (
 	"github.com/dsrosen6/todomux/internal/tui/checklist"
 	"github.com/dsrosen6/todomux/internal/tui/emptywidget"
 	"github.com/dsrosen6/todomux/internal/tui/layout"
+	"github.com/dsrosen6/todomux/internal/tui/number"
 	"github.com/dsrosen6/todomux/internal/tui/table"
 	"github.com/dsrosen6/todomux/internal/tui/widget"
 )
@@ -216,15 +217,16 @@ func (c *canvas) toTodo(n layout.Node) todo.Node {
 	return nil
 }
 
-// viewWidget returns the widget for a view's type.
+// viewWidget returns the widget for a view's type. The service accepts
+// only known types, so anything else is shown as a Checklist.
 func (m *Model) viewWidget(v todo.View) widget.Widget {
 	switch v.Type {
-	case todo.ViewChecklist:
-		return checklist.New(m.env, v)
 	case todo.ViewTable:
 		return table.New(m.env, v)
+	case todo.ViewNumber:
+		return number.New(m.env, v)
 	}
-	return newPlaceholder(v)
+	return checklist.New(m.env, v)
 }
 
 // assign shows v in the widget at id and saves the canvas.

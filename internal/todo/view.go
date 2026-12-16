@@ -1,6 +1,9 @@
 package todo
 
-import "time"
+import (
+	"slices"
+	"time"
+)
 
 // ViewID identifies a [View].
 type ViewID int64
@@ -32,6 +35,70 @@ type View struct {
 	// Sources are the collections the view draws tasks from, in the order
 	// the user chose them. A view always has at least one.
 	Sources []CollectionID
+	// Number holds a Number view's settings. Other view types keep them,
+	// so switching the type back and forth loses nothing.
+	Number NumberSettings
+}
+
+// Aggregate is how a Number view reduces its tasks to one number.
+type Aggregate string
+
+const (
+	// AggCount counts the view's tasks. An empty Aggregate counts too.
+	AggCount Aggregate = "count"
+	// AggSum, AggAvg, AggMin and AggMax reduce the values of one Number
+	// column, skipping tasks with no value.
+	AggSum Aggregate = "sum"
+	AggAvg Aggregate = "avg"
+	AggMin Aggregate = "min"
+	AggMax Aggregate = "max"
+)
+
+// Aggregates lists every aggregate, in the order they are offered.
+var Aggregates = []Aggregate{AggCount, AggSum, AggAvg, AggMin, AggMax}
+
+// Valid reports whether a is a known aggregate or empty (a count).
+func (a Aggregate) Valid() bool {
+	return a == "" || slices.Contains(Aggregates, a)
+}
+
+// String returns how the aggregate is shown to the user, such as "Average".
+func (a Aggregate) String() string {
+	switch a {
+	case AggCount, "":
+		return "Count"
+	case AggSum:
+		return "Sum"
+	case AggAvg:
+		return "Average"
+	case AggMin:
+		return "Minimum"
+	case AggMax:
+		return "Maximum"
+	}
+	return string(a)
+}
+
+// NeedsColumn reports whether a reduces a column's values rather than
+// counting tasks.
+func (a Aggregate) NeedsColumn() bool {
+	return a != AggCount && a != ""
+}
+
+// NumberSettings are what a Number view shows. The zero value counts the
+// view's tasks with no title, prefix or suffix.
+type NumberSettings struct {
+	Aggregate Aggregate
+	// Column is the Number column that Sum, Avg, Min and Max reduce: the
+	// aligned view column that this column is a member of, so values of
+	// every source with a member count. 0, or a column that is not a
+	// Number member of the view's columns, gives no values.
+	Column ColumnID
+	// Title is shown above the number, if set.
+	Title string
+	// Prefix and Suffix are shown around the number, as in "$120" or
+	// "14 h".
+	Prefix, Suffix string
 }
 
 // QueryOptions are the client's settings that affect a view's results.
@@ -52,6 +119,10 @@ type ViewResult struct {
 	// Tasks are the view's tasks after filtering and sorting. With no
 	// sorts they are in creation order.
 	Tasks []Task
+	// Number is a Number view's aggregate over Tasks. It is nil for other
+	// view types, and when there is no value: the average, minimum or
+	// maximum of no values. A count or sum of nothing is 0.
+	Number *float64
 }
 
 // A ViewColumn is one custom column of a view's result: the columns of the

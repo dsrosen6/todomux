@@ -65,7 +65,8 @@ type Service interface {
 	// it replaces the view with that ID. The name is trimmed, must not be
 	// empty, and must be unique ignoring case. The type must be valid and
 	// there must be at least one source; duplicate sources are dropped.
-	// A missing view or source collection is [ErrNotFound].
+	// The Number aggregate must be valid or empty. A missing view or
+	// source collection is [ErrNotFound].
 	SaveView(ctx context.Context, v View) (View, error)
 	// GetView returns the view with the given ID.
 	GetView(ctx context.Context, id ViewID) (View, error)
@@ -80,7 +81,8 @@ type Service interface {
 	// change, empties every widget showing it on every canvas. A missing
 	// view is [ErrNotFound].
 	DeleteView(ctx context.Context, id ViewID) error
-	// QueryView computes what the view shows.
+	// QueryView computes what the view shows: its aligned columns, its
+	// tasks and, for a Number view, its aggregate.
 	QueryView(ctx context.Context, id ViewID, opts QueryOptions) (ViewResult, error)
 
 	// SaveCanvas stores c as a whole: a new canvas when c.ID is 0,

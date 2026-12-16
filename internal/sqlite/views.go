@@ -14,6 +14,16 @@ import (
 // added here without a migration.
 type viewDefinition struct {
 	Sources []todo.CollectionID `json:"sources"`
+	Number  numberDefinition    `json:"number,omitzero"`
+}
+
+// numberDefinition is a view's [todo.NumberSettings].
+type numberDefinition struct {
+	Aggregate todo.Aggregate `json:"aggregate,omitempty"`
+	Column    todo.ColumnID  `json:"column,omitzero"`
+	Title     string         `json:"title,omitempty"`
+	Prefix    string         `json:"prefix,omitempty"`
+	Suffix    string         `json:"suffix,omitempty"`
 }
 
 // CreateView inserts v and returns it with its new ID. A name already
@@ -87,7 +97,7 @@ func (s *Store) DeleteView(ctx context.Context, id todo.ViewID) error {
 }
 
 func encodeView(v todo.View) (string, error) {
-	b, err := json.Marshal(viewDefinition{Sources: v.Sources})
+	b, err := json.Marshal(viewDefinition{Sources: v.Sources, Number: numberDefinition(v.Number)})
 	if err != nil {
 		return "", fmt.Errorf("encoding view %q: %w", v.Name, err)
 	}
@@ -104,5 +114,6 @@ func decodeView(r sqlcgen.View) (todo.View, error) {
 		Name:    r.Name,
 		Type:    todo.ViewType(r.Type),
 		Sources: def.Sources,
+		Number:  todo.NumberSettings(def.Number),
 	}, nil
 }

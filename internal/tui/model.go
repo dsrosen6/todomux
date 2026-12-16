@@ -77,6 +77,7 @@ func New(ctx context.Context, svc todo.Service, opts ...Option) *Model {
 			Keymap:       o.keymap,
 			QueryOptions: o.query,
 			Dates:        o.dates,
+			NumberStyle:  o.numberStyle,
 		},
 		resolver:     keymap.NewResolver(o.keymap),
 		chrome:       tmuxChrome{},

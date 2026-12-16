@@ -361,6 +361,17 @@ func TestStrictConfigValidation(t *testing.T) {
 			want:    []string{"environment variable TODOMUX_TIME_FORMAT", `key "time_format"`, "want one of 24h, 12h"},
 		},
 		{
+			name:    "bad number_style",
+			content: `{"number_style": "huge"}`,
+			want:    []string{"config file ", `key "number_style"`, `got "huge"`, "want one of big, plain"},
+		},
+		{
+			name:    "bad number_style env value",
+			content: `{}`,
+			env:     map[string]string{"TODOMUX_NUMBER_STYLE": "Big"},
+			want:    []string{"environment variable TODOMUX_NUMBER_STYLE", `key "number_style"`, "want one of big, plain"},
+		},
+		{
 			name:    "malformed JSON",
 			content: `{"db": `,
 			want:    []string{"config file "},
@@ -417,6 +428,32 @@ func TestDateAndTimeFormats(t *testing.T) {
 			if h.tuiOpts.Config.DateFormat != tt.date || h.tuiOpts.Config.TimeFormat != tt.time {
 				t.Errorf("the TUI got date_format %q and time_format %q, want %q and %q",
 					h.tuiOpts.Config.DateFormat, h.tuiOpts.Config.TimeFormat, tt.date, tt.time)
+			}
+		})
+	}
+}
+
+func TestNumberStyle(t *testing.T) {
+	tests := []struct {
+		name    string
+		content string
+		env     string
+		want    string
+	}{
+		{"Default", `{}`, "", "big"},
+		{"File", `{"number_style": "plain"}`, "", "plain"},
+		{"EnvBeatsFile", `{"number_style": "plain"}`, "big", "big"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			h := newHarness(t)
+			h.writeConfig(filepath.Join(h.home, ".config", "todomux", "config.json"), tt.content)
+			if tt.env != "" {
+				h.env["TODOMUX_NUMBER_STYLE"] = tt.env
+			}
+			wantSuccess(t, h.run())
+			if got := h.tuiOpts.Config.NumberStyle; got != tt.want {
+				t.Errorf("the TUI got number_style %q, want %q", got, tt.want)
 			}
 		})
 	}

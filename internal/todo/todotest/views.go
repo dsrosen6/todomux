@@ -87,6 +87,7 @@ func testViews(t *testing.T, newService func(t *testing.T) todo.Service) {
 			{"unknown type", todo.View{Name: "X", Type: "kanban", Sources: src}, todo.ErrInvalid},
 			{"no sources", todo.View{Name: "X", Type: todo.ViewChecklist}, todo.ErrInvalid},
 			{"missing source", todo.View{Name: "X", Type: todo.ViewChecklist, Sources: []todo.CollectionID{home.ID, 999}}, todo.ErrNotFound},
+			{"unknown aggregate", todo.View{Name: "X", Type: todo.ViewNumber, Sources: src, Number: todo.NumberSettings{Aggregate: "median"}}, todo.ErrInvalid},
 			{"missing view", todo.View{ID: 999, Name: "X", Type: todo.ViewChecklist, Sources: src}, todo.ErrNotFound},
 		}
 		for _, tt := range tests {
@@ -117,6 +118,28 @@ func testViews(t *testing.T, newService func(t *testing.T) todo.Service) {
 		}
 		if got, err := svc.GetView(t.Context(), v.ID); err != nil || !reflect.DeepEqual(got, v) {
 			t.Errorf("after rejected updates, GetView = %+v, %v; want %+v unchanged", got, err, v)
+		}
+	})
+
+	t.Run("NumberSettingsRoundTrip", func(t *testing.T) {
+		svc := newService(t)
+		home := mustCreateCollection(t, svc, "Home")
+		est := mustAddColumn(t, svc, home.ID, "Est", todo.TypeNumber)
+		v := mustSaveView(t, svc, todo.View{Name: "Hours", Type: todo.ViewNumber, Sources: []todo.CollectionID{home.ID},
+			Number: todo.NumberSettings{Aggregate: todo.AggSum, Column: est.ID, Title: "Left", Prefix: "~", Suffix: " h"}})
+		got, err := svc.GetView(t.Context(), v.ID)
+		if err != nil {
+			t.Fatalf("GetView: %v", err)
+		}
+		if !reflect.DeepEqual(got, v) {
+			t.Errorf("GetView = %+v, want %+v", got, v)
+		}
+		dup, err := svc.DuplicateView(t.Context(), v.ID)
+		if err != nil {
+			t.Fatalf("DuplicateView: %v", err)
+		}
+		if dup.Number != v.Number {
+			t.Errorf("DuplicateView Number = %+v, want %+v", dup.Number, v.Number)
 		}
 	})
 
@@ -284,6 +307,50 @@ func testQueryView(t *testing.T, newService func(t *testing.T) todo.Service) {
 		}
 		if len(got.Tasks) != 0 || !reflect.DeepEqual(got.View, v) {
 			t.Errorf("QueryView of an empty collection = %+v, want view %+v and no tasks", got, v)
+		}
+	})
+
+	t.Run("Number", func(t *testing.T) {
+		svc := newService(t)
+		home := mustCreateCollection(t, svc, "Home")
+		work := mustCreateCollection(t, svc, "Work")
+		homeEst := mustAddColumn(t, svc, home.ID, "Est", todo.TypeNumber)
+		workEst := mustAddColumn(t, svc, work.ID, "est", todo.TypeNumber)
+		v := mustSaveView(t, svc, todo.View{Name: "Hours", Type: todo.ViewNumber, Sources: []todo.CollectionID{home.ID, work.ID}})
+
+		number := func(s todo.NumberSettings) *float64 {
+			t.Helper()
+			v.Number = s
+			v = mustSaveView(t, svc, v)
+			return mustQuery(t, svc, v.ID).Number
+		}
+		want := func(name string, got *float64, want float64) {
+			t.Helper()
+			if got == nil || *got != want {
+				t.Errorf("%s = %v, want %v", name, deref(got), want)
+			}
+		}
+		// Nothing yet: count and sum are 0, average has no value.
+		want("count of nothing", number(todo.NumberSettings{}), 0)
+		want("sum of nothing", number(todo.NumberSettings{Aggregate: todo.AggSum, Column: homeEst.ID}), 0)
+		if got := number(todo.NumberSettings{Aggregate: todo.AggAvg, Column: homeEst.ID}); got != nil {
+			t.Errorf("average of nothing = %v, want no value", *got)
+		}
+
+		mustCreateTaskWith(t, svc, todo.Task{CollectionID: home.ID, Title: "A", Values: map[todo.ColumnID]todo.Value{homeEst.ID: todo.Number(3)}})
+		mustCreateTaskWith(t, svc, todo.Task{CollectionID: work.ID, Title: "B", Values: map[todo.ColumnID]todo.Value{workEst.ID: todo.Number(5)}})
+		mustCreateTask(t, svc, work.ID, "C (no estimate)")
+
+		want("count", number(todo.NumberSettings{Aggregate: todo.AggCount}), 3)
+		want("sum across aligned sources", number(todo.NumberSettings{Aggregate: todo.AggSum, Column: workEst.ID}), 8)
+		want("average", number(todo.NumberSettings{Aggregate: todo.AggAvg, Column: homeEst.ID}), 4)
+		want("minimum", number(todo.NumberSettings{Aggregate: todo.AggMin, Column: homeEst.ID}), 3)
+		want("maximum", number(todo.NumberSettings{Aggregate: todo.AggMax, Column: homeEst.ID}), 5)
+
+		v.Type = todo.ViewChecklist
+		v = mustSaveView(t, svc, v)
+		if got := mustQuery(t, svc, v.ID).Number; got != nil {
+			t.Errorf("Checklist view Number = %v, want nil", *got)
 		}
 	})
 
@@ -467,4 +534,11 @@ func mustListCanvases(t *testing.T, svc todo.Service) []todo.Canvas {
 		t.Fatalf("ListCanvases: %v", err)
 	}
 	return cs
+}
+
+func deref(f *float64) any {
+	if f == nil {
+		return "no value"
+	}
+	return *f
 }

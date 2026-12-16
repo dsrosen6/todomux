@@ -1,6 +1,7 @@
 package local
 
 import (
+	"slices"
 	"strings"
 	"time"
 
@@ -11,10 +12,62 @@ import (
 // sources (tasks in creation order), at now with weeks starting on
 // weekStart. It is pure, so view logic is tested without a database.
 //
-// yagni: no filters, sorts or aggregates yet; tasks keep creation order.
-// now and weekStart are for relative dates.
+// yagni: no filters or sorts yet; tasks keep creation order. now and
+// weekStart are for relative dates.
 func computeView(v todo.View, columns []todo.Column, tasks []todo.Task, now time.Time, weekStart time.Weekday) todo.ViewResult {
-	return todo.ViewResult{View: v, Columns: align(v.Sources, columns), Tasks: tasks}
+	r := todo.ViewResult{View: v, Columns: align(v.Sources, columns), Tasks: tasks}
+	if v.Type == todo.ViewNumber {
+		r.Number = aggregate(v.Number, r.Columns, r.Tasks)
+	}
+	return r
+}
+
+// aggregate reduces tasks to a Number view's number. Count and Sum of
+// nothing are 0; Avg, Min and Max of no values are nil. Tasks without a
+// value in the column are skipped, as are all tasks when the column is
+// not a Number column of the view.
+func aggregate(s todo.NumberSettings, columns []todo.ViewColumn, tasks []todo.Task) *float64 {
+	if !s.Aggregate.NeedsColumn() {
+		return new(float64(len(tasks)))
+	}
+	var values []float64
+	if col, ok := numberColumn(columns, s.Column); ok {
+		for _, t := range tasks {
+			if v, ok := col.Value(t); ok {
+				if n, ok := v.(todo.Number); ok {
+					values = append(values, float64(n))
+				}
+			}
+		}
+	}
+	var sum float64
+	for _, v := range values {
+		sum += v
+	}
+	switch {
+	case s.Aggregate == todo.AggSum:
+		return new(sum)
+	case len(values) == 0:
+		return nil
+	case s.Aggregate == todo.AggAvg:
+		return new(sum / float64(len(values)))
+	case s.Aggregate == todo.AggMin:
+		return new(slices.Min(values))
+	case s.Aggregate == todo.AggMax:
+		return new(slices.Max(values))
+	}
+	return nil
+}
+
+// numberColumn returns the Number view column that has the column with
+// the given ID as a member.
+func numberColumn(columns []todo.ViewColumn, id todo.ColumnID) (todo.ViewColumn, bool) {
+	for _, c := range columns {
+		if c.Type == todo.TypeNumber && slices.ContainsFunc(c.Members, func(m todo.Column) bool { return m.ID == id }) {
+			return c, true
+		}
+	}
+	return todo.ViewColumn{}, false
 }
 
 // align lines up the sources' columns: columns of different sources with

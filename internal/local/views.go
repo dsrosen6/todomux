@@ -19,6 +19,9 @@ func (s *Service) SaveView(ctx context.Context, v todo.View) (todo.View, error) 
 	if !v.Type.Valid() {
 		return todo.View{}, fmt.Errorf("view type %q: %w", v.Type, todo.ErrInvalid)
 	}
+	if !v.Number.Aggregate.Valid() {
+		return todo.View{}, fmt.Errorf("view aggregate %q: %w", v.Number.Aggregate, todo.ErrInvalid)
+	}
 	v.Sources = uniq(v.Sources)
 	if len(v.Sources) == 0 {
 		return todo.View{}, fmt.Errorf("view %q has no sources: %w", v.Name, todo.ErrInvalid)

@@ -1,8 +1,10 @@
 package local
 
 import (
+	"fmt"
 	"reflect"
 	"testing"
+	"time"
 
 	"github.com/dsrosen6/todomux/internal/todo"
 )
@@ -53,4 +55,72 @@ func TestAlign(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestComputeNumber(t *testing.T) {
+	const home, work = todo.CollectionID(1), todo.CollectionID(2)
+	homeEst := todo.Column{ID: 1, CollectionID: home, Name: "Est", Type: todo.TypeNumber}
+	workEst := todo.Column{ID: 2, CollectionID: work, Name: "est", Type: todo.TypeNumber}
+	notes := todo.Column{ID: 3, CollectionID: home, Name: "Notes", Type: todo.TypeText}
+	columns := []todo.Column{homeEst, workEst, notes}
+	task := func(coll todo.CollectionID, values map[todo.ColumnID]todo.Value) todo.Task {
+		return todo.Task{CollectionID: coll, Values: values}
+	}
+	tasks := []todo.Task{
+		task(home, map[todo.ColumnID]todo.Value{homeEst.ID: todo.Number(2)}),
+		task(home, nil), // no value: skipped
+		task(work, map[todo.ColumnID]todo.Value{workEst.ID: todo.Number(4.5)}),
+		task(work, map[todo.ColumnID]todo.Value{workEst.ID: todo.Number(-1)}),
+	}
+	noValues := []todo.Task{task(home, nil), task(work, nil)}
+
+	tests := []struct {
+		name     string
+		settings todo.NumberSettings
+		tasks    []todo.Task
+		want     *float64
+	}{
+		{"CountDefault", todo.NumberSettings{}, tasks, new(4.0)},
+		{"Count", todo.NumberSettings{Aggregate: todo.AggCount}, tasks, new(4.0)},
+		{"CountEmpty", todo.NumberSettings{}, nil, new(0.0)},
+		// Either member names the aligned column, across both sources.
+		{"Sum", todo.NumberSettings{Aggregate: todo.AggSum, Column: workEst.ID}, tasks, new(5.5)},
+		{"Avg", todo.NumberSettings{Aggregate: todo.AggAvg, Column: homeEst.ID}, tasks, new(5.5 / 3)},
+		{"Min", todo.NumberSettings{Aggregate: todo.AggMin, Column: homeEst.ID}, tasks, new(-1.0)},
+		{"Max", todo.NumberSettings{Aggregate: todo.AggMax, Column: homeEst.ID}, tasks, new(4.5)},
+		{"SumEmpty", todo.NumberSettings{Aggregate: todo.AggSum, Column: homeEst.ID}, nil, new(0.0)},
+		{"SumNoValues", todo.NumberSettings{Aggregate: todo.AggSum, Column: homeEst.ID}, noValues, new(0.0)},
+		{"AvgEmpty", todo.NumberSettings{Aggregate: todo.AggAvg, Column: homeEst.ID}, nil, nil},
+		{"MinNoValues", todo.NumberSettings{Aggregate: todo.AggMin, Column: homeEst.ID}, noValues, nil},
+		{"MaxNoValues", todo.NumberSettings{Aggregate: todo.AggMax, Column: homeEst.ID}, noValues, nil},
+		{"NoColumn", todo.NumberSettings{Aggregate: todo.AggSum}, tasks, new(0.0)},
+		{"NoColumnAvg", todo.NumberSettings{Aggregate: todo.AggAvg}, tasks, nil},
+		{"NotNumberColumn", todo.NumberSettings{Aggregate: todo.AggMax, Column: notes.ID}, tasks, nil},
+		{"UnknownColumn", todo.NumberSettings{Aggregate: todo.AggMax, Column: 99}, tasks, nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			v := todo.View{Type: todo.ViewNumber, Sources: []todo.CollectionID{home, work}, Number: tt.settings}
+			got := computeView(v, columns, tt.tasks, time.Time{}, time.Monday).Number
+			switch {
+			case got == nil && tt.want == nil:
+			case got == nil || tt.want == nil || *got != *tt.want:
+				t.Errorf("Number = %s, want %s", show(got), show(tt.want))
+			}
+		})
+	}
+
+	t.Run("OtherTypes", func(t *testing.T) {
+		v := todo.View{Type: todo.ViewTable, Sources: []todo.CollectionID{home}}
+		if got := computeView(v, columns, tasks, time.Time{}, time.Monday).Number; got != nil {
+			t.Errorf("Table view Number = %v, want nil", *got)
+		}
+	})
+}
+
+func show(f *float64) string {
+	if f == nil {
+		return "nil"
+	}
+	return fmt.Sprint(*f)
 }

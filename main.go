@@ -12,6 +12,7 @@ import (
 	"github.com/dsrosen6/todomux/internal/todo"
 	"github.com/dsrosen6/todomux/internal/tui"
 	"github.com/dsrosen6/todomux/internal/tui/datefmt"
+	"github.com/dsrosen6/todomux/internal/tui/widget"
 )
 
 func main() {
@@ -35,5 +36,6 @@ func runTUI(ctx context.Context, svc todo.Service, opts cli.TUIOptions) error {
 		tui.WithDateFormat(datefmt.Format{
 			Order: datefmt.Order(opts.Config.DateFormat),
 			Clock: datefmt.Clock(opts.Config.TimeFormat),
-		}))
+		}),
+		tui.WithNumberStyle(widget.NumberStyle(opts.Config.NumberStyle)))
 }

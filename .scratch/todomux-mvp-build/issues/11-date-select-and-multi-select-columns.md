@@ -6,7 +6,7 @@ Spec: [todomux MVP](../../todomux-mvp/spec.md)
 
 **Blocked by:** 10
 
-**Status:** in-progress
+**Status:** done
 
 - [ ] `todotest`: value round-trip for Date (with and without time), Select and Multi-select; option rules; has-time toggling; option delete cascade
 - [ ] Model tests for date entry (including invalid input) and the option pickers

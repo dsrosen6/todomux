@@ -36,7 +36,21 @@ type Env struct {
 	QueryOptions todo.QueryOptions
 	// Dates is how dates are shown and typed.
 	Dates datefmt.Format
+	// NumberStyle is how Number widgets draw their number.
+	NumberStyle NumberStyle
 }
+
+// NumberStyle is how Number widgets draw their number. The zero value is
+// [NumberBig].
+type NumberStyle string
+
+const (
+	// NumberBig draws 3-row block digits when the widget has room, and
+	// plain bold text otherwise.
+	NumberBig NumberStyle = "big"
+	// NumberPlain always draws plain bold text.
+	NumberPlain NumberStyle = "plain"
+)
 
 // A Widget is the content of one widget on a canvas. Widgets are used
 // through pointers and update themselves in place; their commands run

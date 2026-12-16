@@ -25,6 +25,9 @@ type Config struct {
 	DateFormat string `mapstructure:"date_format"`
 	// TimeFormat is how times of day are shown and typed: 24h or 12h.
 	TimeFormat string `mapstructure:"time_format"`
+	// NumberStyle is how Number widgets draw their number: big block
+	// digits or plain bold text.
+	NumberStyle string `mapstructure:"number_style"`
 }
 
 // Paths are the files todomux reads and writes.
@@ -51,6 +54,7 @@ var settings = []setting{
 	{key: "db", flag: "db", want: "a file path", valid: isNonEmptyString},
 	oneOf("date_format", "iso", "us", "eu"),
 	oneOf("time_format", "24h", "12h"),
+	oneOf("number_style", "big", "plain"),
 }
 
 // oneOf is a setting whose value is one of the given strings, the first

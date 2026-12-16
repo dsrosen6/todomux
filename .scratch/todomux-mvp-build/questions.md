@@ -83,3 +83,12 @@ Recorded during the autonomous MVP build. Each entry gives the ticket, the quest
 - **`ctrl+w c`?** → Asks for a name first. The new canvas holds one empty widget.
 - **Switching canvases?** → The canvas reloads from the service, focus goes to the first widget, and cursor positions are not kept.
 - **Deleting the open canvas?** → Opens the canvas that takes its place in the list, or the one before it if it was last.
+
+## 11 Date, Select and Multi-select columns
+
+- **Option IDs?** → Assigned by the service, unique within the column (highest + 1). Matching across collections is by label.
+- **A time typed into a date-only column?** → Rejected (ErrInvalid), not silently cut.
+- **Multi-select order?** → Stored without duplicates, in the column's option order.
+- **Date entry?** → ISO or the configured order, with 24h or 12h times (`2pm` works). Words like "today" aren't supported yet.
+- **Turning "Time of day" off when tasks have times?** → Asks first, then cuts the times.
+- **Option editor keys?** → Reuses the View settings form keys (`enter` rename, `a` add, `d` delete, `shift+up/down` reorder).

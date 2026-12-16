@@ -6,14 +6,16 @@
 // Every change is saved at once, so every widget showing the view follows
 // it. The form is a list of sections (see [Model.sections]); each section
 // is a method returning its rows, and each row carries out the actions
-// pressed on it. Filter, Sort, Number settings and Columns are later
-// sections.
+// pressed on it. Number views also get their Number settings. Filter,
+// Sort and Columns are later sections.
 package viewsettings
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -46,7 +48,9 @@ type Model struct {
 	view        todo.View
 	collections []todo.Collection
 	canvases    []todo.Canvas
-	loaded      bool
+	// columns are the view's aligned columns, as its last query gave them.
+	columns []todo.ViewColumn
+	loaded  bool
 
 	// cursor is the index of the row under the cursor among the rows
 	// that take actions. offset is the first line shown, as last drawn.
@@ -88,6 +92,7 @@ type loadedMsg struct {
 	view        todo.View
 	collections []todo.Collection
 	canvases    []todo.Canvas
+	columns     []todo.ViewColumn
 }
 
 // savedMsg reports the end of a change to the view.
@@ -95,8 +100,8 @@ type savedMsg struct {
 	err error
 }
 
-// Init loads the view, the collections it may draw from, and the canvases
-// that may show it.
+// Init loads the view, the collections it may draw from, the canvases
+// that may show it and its aligned columns.
 func (m *Model) Init() tea.Cmd {
 	env, id := m.env, m.id
 	return func() tea.Msg {
@@ -115,7 +120,11 @@ func (m *Model) Init() tea.Cmd {
 		if err != nil {
 			return widget.ErrorMsg{Err: err}
 		}
-		return loadedMsg{view: v, collections: collections, canvases: canvases}
+		r, err := env.Service.QueryView(env.Ctx, id, env.QueryOptions)
+		if err != nil {
+			return widget.ErrorMsg{Err: err}
+		}
+		return loadedMsg{view: v, collections: collections, canvases: canvases, columns: r.Columns}
 	}
 }
 
@@ -137,8 +146,8 @@ func (m *Model) sections() [][]row {
 		m.general(),
 		m.sources(),
 		// Later sections go here, each a method like sources:
-		//   Filter (ticket 15), Sort (ticket 17), Number settings for
-		//   Number views (ticket 14) and Columns (ticket 12).
+		//   Filter (ticket 15), Sort (ticket 17) and Columns (ticket 12).
+		m.number(),
 		m.usage(),
 		m.manage(),
 	}
@@ -219,6 +228,116 @@ func (m *Model) toggleSource(id todo.CollectionID) tea.Cmd {
 		return widget.ErrorCmd(errors.New("a view needs at least one source: delete the view instead"))
 	}
 	v.Sources = slices.Delete(slices.Clone(v.Sources), i, i+1)
+	return m.save(v)
+}
+
+// number is a Number view's settings: the aggregate, the column it
+// reduces (except for a count), and the title, prefix and suffix. Other
+// view types have none.
+func (m *Model) number() []row {
+	if m.view.Type != todo.ViewNumber {
+		return nil
+	}
+	s := m.view.Number
+	agg := row{label: "Aggregate", value: s.Aggregate.String(), hints: []keymap.Action{keymap.ToggleItem}}
+	agg.act = func(a keymap.Action) (tea.Cmd, bool) {
+		if a != keymap.Select && a != keymap.ToggleItem {
+			return nil, false
+		}
+		return m.cycleAggregate(), true
+	}
+	rows := []row{agg}
+	if s.Aggregate.NeedsColumn() {
+		col := row{label: "Column", value: widget.Faint.Render("none"), hints: []keymap.Action{keymap.ToggleItem}}
+		if c, ok := m.numberColumn(s.Column); ok {
+			col.value = c.Name
+		}
+		col.act = func(a keymap.Action) (tea.Cmd, bool) {
+			if a != keymap.Select && a != keymap.ToggleItem {
+				return nil, false
+			}
+			return m.cycleColumn(), true
+		}
+		rows = append(rows, col)
+	}
+	text := func(label, value string, set func(*todo.NumberSettings, string)) row {
+		r := row{label: label, value: widget.Faint.Render("none"), hints: []keymap.Action{keymap.Select}}
+		if value != "" {
+			r.value = strconv.Quote(value)
+		}
+		r.act = func(a keymap.Action) (tea.Cmd, bool) {
+			if a != keymap.Select {
+				return nil, false
+			}
+			m.edit = &editor{field: textfield.New(value), done: func(text string) tea.Cmd {
+				m.edit = nil
+				if text == value {
+					return nil
+				}
+				v := m.view
+				set(&v.Number, text)
+				return m.save(v)
+			}}
+			return nil, true
+		}
+		return r
+	}
+	return append(rows,
+		text("Title", s.Title, func(n *todo.NumberSettings, t string) { n.Title = strings.TrimSpace(t) }),
+		// Spaces in a prefix or suffix are kept: "14 h" has its suffix
+		// " h", "$120" its prefix "$".
+		text("Prefix", s.Prefix, func(n *todo.NumberSettings, t string) { n.Prefix = t }),
+		text("Suffix", s.Suffix, func(n *todo.NumberSettings, t string) { n.Suffix = t }),
+	)
+}
+
+// numberColumns returns the view's Number columns.
+func (m *Model) numberColumns() []todo.ViewColumn {
+	var out []todo.ViewColumn
+	for _, c := range m.columns {
+		if c.Type == todo.TypeNumber {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+// numberColumn returns the Number column of the view that has the column
+// with the given ID as a member.
+func (m *Model) numberColumn(id todo.ColumnID) (todo.ViewColumn, bool) {
+	for _, c := range m.numberColumns() {
+		if slices.ContainsFunc(c.Members, func(mem todo.Column) bool { return mem.ID == id }) {
+			return c, true
+		}
+	}
+	return todo.ViewColumn{}, false
+}
+
+// cycleAggregate moves to the next aggregate. One that reduces a column
+// starts on the view's first Number column when it has none chosen.
+func (m *Model) cycleAggregate() tea.Cmd {
+	v := m.view
+	i := slices.Index(todo.Aggregates, cmp.Or(v.Number.Aggregate, todo.AggCount))
+	v.Number.Aggregate = todo.Aggregates[(i+1)%len(todo.Aggregates)]
+	if _, ok := m.numberColumn(v.Number.Column); v.Number.Aggregate.NeedsColumn() && !ok {
+		if cols := m.numberColumns(); len(cols) > 0 {
+			v.Number.Column = cols[0].Members[0].ID
+		}
+	}
+	return m.save(v)
+}
+
+// cycleColumn moves to the view's next Number column.
+func (m *Model) cycleColumn() tea.Cmd {
+	cols := m.numberColumns()
+	if len(cols) == 0 {
+		return widget.ErrorCmd(errors.New("this view's sources have no Number column"))
+	}
+	v := m.view
+	i := slices.IndexFunc(cols, func(c todo.ViewColumn) bool {
+		return slices.ContainsFunc(c.Members, func(mem todo.Column) bool { return mem.ID == v.Number.Column })
+	})
+	v.Number.Column = cols[(i+1)%len(cols)].Members[0].ID
 	return m.save(v)
 }
 
@@ -385,7 +504,7 @@ func (m *Model) Text(msg tea.KeyPressMsg) tea.Cmd {
 func (m *Model) Update(msg tea.Msg) tea.Cmd {
 	switch msg := msg.(type) {
 	case loadedMsg:
-		m.view, m.collections, m.canvases, m.loaded = msg.view, msg.collections, msg.canvases, true
+		m.view, m.collections, m.canvases, m.columns, m.loaded = msg.view, msg.collections, msg.canvases, msg.columns, true
 		m.moveTo(m.cursor, len(m.active()))
 	case savedMsg:
 		if msg.err != nil {

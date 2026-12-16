@@ -6,7 +6,7 @@ Spec: [todomux MVP](../../todomux-mvp/spec.md)
 
 **Blocked by:** 09, 11
 
-**Status:** ready-for-agent
+**Status:** in-progress
 
 - [ ] Exhaustive table-driven view-compute tests per type and operator, including empty values, missing columns and labels across collections
 - [ ] The stored filter format round-trips through the Service, and a test documents that it accepts a nested group shape
