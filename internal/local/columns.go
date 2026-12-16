@@ -30,11 +30,8 @@ func (s *Service) AddColumn(ctx context.Context, c todo.Column) (todo.Column, er
 		return todo.Column{}, fmt.Errorf("column type %q: %w", c.Type, todo.ErrInvalid)
 	}
 	c.ID = 0
-	c.Options = slices.Clone(c.Options)
-	for i := range c.Options {
-		c.Options[i].ID = 0
-	}
-	if err := cleanColumn(&c, nil); err != nil {
+	fresh(&c)
+	if err := cleanColumn(&c, todo.Column{}); err != nil {
 		return todo.Column{}, err
 	}
 
@@ -90,7 +87,7 @@ func (s *Service) updateColumn(ctx context.Context, tx Store, old todo.Column, c
 			old.Name, old.Type, todo.ErrInvalid)
 	}
 	c.CollectionID = old.CollectionID
-	if err := cleanColumn(c, old.Options); err != nil {
+	if err := cleanColumn(c, old); err != nil {
 		return err
 	}
 	if err := checkColumnName(ctx, tx, *c); err != nil {
@@ -104,15 +101,15 @@ func (s *Service) updateColumn(ctx context.Context, tx Store, old todo.Column, c
 		return err
 	}
 	*changed = append(*changed, tasks...)
-	vs, err := relabel(ctx, tx, old.Options, *c)
+	vs, err := relabel(ctx, tx, old, *c)
 	*views = append(*views, vs...)
 	return err
 }
 
 // migrateValues brings the values of column old, now changed to c, in
-// line with it: deleted options leave every task's value, and turning
-// HasTime off cuts the time from every date. It returns the tasks it
-// changed.
+// line with it: deleted options and statuses leave every task's value,
+// and turning HasTime off cuts the time from every date. It returns the
+// tasks it changed.
 func (s *Service) migrateValues(ctx context.Context, tx Store, old, c todo.Column) ([]todo.Task, error) {
 	deleted := deletedOptions(old, c)
 	cutTime := old.HasTime && !c.HasTime
@@ -156,7 +153,7 @@ func (s *Service) migrateValues(ctx context.Context, tx Store, old, c todo.Colum
 // deletedOptions returns the options of column old that c no longer has.
 func deletedOptions(old, c todo.Column) []todo.OptionID {
 	var deleted []todo.OptionID
-	for _, o := range old.Options {
+	for _, o := range slices.Concat(old.Options, old.Statuses()) {
 		if _, ok := c.Option(o.ID); !ok {
 			deleted = append(deleted, o.ID)
 		}
@@ -175,6 +172,10 @@ func migrateValue(v todo.Value, deleted []todo.OptionID, cutTime bool) todo.Valu
 	case todo.Select:
 		if slices.Contains(deleted, todo.OptionID(v)) {
 			return todo.Select(0)
+		}
+	case todo.Status:
+		if slices.Contains(deleted, todo.OptionID(v)) {
+			return todo.Status(0)
 		}
 	case todo.MultiSelect:
 		return slices.DeleteFunc(slices.Clone(v), func(id todo.OptionID) bool { return slices.Contains(deleted, id) })
@@ -217,11 +218,34 @@ func (s *Service) DeleteColumn(ctx context.Context, id todo.ColumnID) error {
 	return nil
 }
 
+// fresh readies c's options, categories and statuses to be added as
+// new: their IDs are cleared. A Status column with no categories gets
+// [todo.DefaultCategories].
+func fresh(c *todo.Column) {
+	c.Options = slices.Clone(c.Options)
+	for i := range c.Options {
+		c.Options[i].ID = 0
+	}
+	if c.Type == todo.TypeStatus && len(c.Categories) == 0 {
+		c.Categories = todo.DefaultCategories()
+	}
+	c.Categories = slices.Clone(c.Categories)
+	for i, k := range c.Categories {
+		k.ID = 0
+		k.Statuses = slices.Clone(k.Statuses)
+		for j := range k.Statuses {
+			k.Statuses[j].ID = 0
+		}
+		c.Categories[i] = k
+	}
+}
+
 // cleanColumn trims c's name and checks the rules that need no stored
 // data: the name isn't empty, type-specific settings are only on the
-// types that have them, and the options follow cleanOptions. old
-// are the column's options before the change, nil for a new column.
-func cleanColumn(c *todo.Column, old []todo.Option) error {
+// types that have them, the options follow cleanOptions and the
+// categories cleanCategories. old is the column before the change, the
+// zero Column for a new one.
+func cleanColumn(c *todo.Column, old todo.Column) error {
 	name, err := cleanName("column", c.Name)
 	if err != nil {
 		return err
@@ -233,8 +257,81 @@ func cleanColumn(c *todo.Column, old []todo.Option) error {
 	if len(c.Options) > 0 && !hasOptions(c.Type) {
 		return fmt.Errorf("a %s column has no options: %w", c.Type, todo.ErrInvalid)
 	}
-	c.Options, err = cleanOptions(c.Options, old)
+	if c.Options, err = cleanOptions("option", c.Options, old.Options); err != nil {
+		return err
+	}
+	if c.Type != todo.TypeStatus {
+		if len(c.Categories) > 0 {
+			return fmt.Errorf("a %s column has no statuses: %w", c.Type, todo.ErrInvalid)
+		}
+		return nil
+	}
+	c.Categories, err = cleanCategories(c.Categories, old.Categories)
 	return err
+}
+
+// cleanCategories returns a Status column's categories with names and
+// status labels trimmed, and new categories and statuses (ID 0) given IDs
+// after the highest in use. There must be at least one category. Category
+// names must not be empty and must be unique ignoring case, and so must
+// status labels across all categories (see cleanOptions). Any other ID
+// must be one of old's, once; a status may move to another category.
+func cleanCategories(cats, old []todo.Category) ([]todo.Category, error) {
+	if len(cats) == 0 {
+		return nil, fmt.Errorf("a status column needs a category: %w", todo.ErrInvalid)
+	}
+	var next todo.CategoryID = 1
+	for _, k := range slices.Concat(old, cats) {
+		next = max(next, k.ID+1)
+	}
+	// Statuses are cleaned as one list, so labels and IDs are unique
+	// across categories, and then dealt back.
+	var statuses, oldStatuses []todo.Option
+	for _, k := range old {
+		oldStatuses = append(oldStatuses, k.Statuses...)
+	}
+	for _, k := range cats {
+		statuses = append(statuses, k.Statuses...)
+	}
+	statuses, err := cleanOptions("status", statuses, oldStatuses)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]todo.Category, 0, len(cats))
+	for _, k := range cats {
+		k.Name = strings.TrimSpace(k.Name)
+		if k.Name == "" {
+			return nil, fmt.Errorf("category name is empty: %w", todo.ErrInvalid)
+		}
+		for _, prev := range out {
+			if strings.EqualFold(prev.Name, k.Name) {
+				return nil, fmt.Errorf("category %q is listed twice: %w", k.Name, todo.ErrInvalid)
+			}
+			if k.ID != 0 && prev.ID == k.ID {
+				return nil, fmt.Errorf("category %d is listed twice: %w", k.ID, todo.ErrInvalid)
+			}
+		}
+		switch {
+		case k.ID == 0:
+			k.ID = next
+			next++
+		case !slices.ContainsFunc(old, func(p todo.Category) bool { return p.ID == k.ID }):
+			return nil, fmt.Errorf("category %d is not one of the column's: %w", k.ID, todo.ErrInvalid)
+		}
+		n := len(k.Statuses)
+		k.Statuses, statuses = nilIfNone(statuses[:n:n]), statuses[n:]
+		out = append(out, k)
+	}
+	return out, nil
+}
+
+// nilIfNone returns nil for an empty slice, so a column reads back the
+// same way it was cleaned.
+func nilIfNone[T any](s []T) []T {
+	if len(s) == 0 {
+		return nil
+	}
+	return s
 }
 
 func hasOptions(t todo.ColumnType) bool {
@@ -244,11 +341,12 @@ func hasOptions(t todo.ColumnType) bool {
 // cleanOptions returns opts with their labels trimmed and new options
 // (ID 0) given IDs after the highest in use. Labels must not be empty and
 // must be unique ignoring case; any other ID must be one of old's, once.
+// noun names an option in errors: "option" or "status".
 //
 // yagni: deleting the highest option and adding another can reuse its ID.
 // Harmless, since the delete removed it from every task in the same
 // transaction and filters match options by label.
-func cleanOptions(opts, old []todo.Option) ([]todo.Option, error) {
+func cleanOptions(noun string, opts, old []todo.Option) ([]todo.Option, error) {
 	if len(opts) == 0 {
 		return nil, nil
 	}
@@ -260,14 +358,14 @@ func cleanOptions(opts, old []todo.Option) ([]todo.Option, error) {
 	for _, o := range opts {
 		o.Label = strings.TrimSpace(o.Label)
 		if o.Label == "" {
-			return nil, fmt.Errorf("option label is empty: %w", todo.ErrInvalid)
+			return nil, fmt.Errorf("%s label is empty: %w", noun, todo.ErrInvalid)
 		}
 		for _, prev := range out {
 			if strings.EqualFold(prev.Label, o.Label) {
-				return nil, fmt.Errorf("option %q is listed twice: %w", o.Label, todo.ErrInvalid)
+				return nil, fmt.Errorf("%s %q is listed twice: %w", noun, o.Label, todo.ErrInvalid)
 			}
 			if o.ID != 0 && prev.ID == o.ID {
-				return nil, fmt.Errorf("option %d is listed twice: %w", o.ID, todo.ErrInvalid)
+				return nil, fmt.Errorf("%s %d is listed twice: %w", noun, o.ID, todo.ErrInvalid)
 			}
 		}
 		switch {
@@ -275,7 +373,7 @@ func cleanOptions(opts, old []todo.Option) ([]todo.Option, error) {
 			o.ID = next
 			next++
 		case !slices.ContainsFunc(old, func(p todo.Option) bool { return p.ID == o.ID }):
-			return nil, fmt.Errorf("option %d is not one of the column's: %w", o.ID, todo.ErrInvalid)
+			return nil, fmt.Errorf("%s %d is not one of the column's: %w", noun, o.ID, todo.ErrInvalid)
 		}
 		out = append(out, o)
 	}
@@ -363,6 +461,10 @@ func cleanValue(c todo.Column, v todo.Value) (todo.Value, error) {
 		if _, ok := c.Option(todo.OptionID(v)); v != 0 && !ok {
 			return nil, fmt.Errorf("column %q has no option %d: %w", c.Name, v, todo.ErrInvalid)
 		}
+	case todo.Status:
+		if _, ok := c.Option(todo.OptionID(v)); v != 0 && !ok {
+			return nil, fmt.Errorf("column %q has no status %d: %w", c.Name, v, todo.ErrInvalid)
+		}
 	case todo.MultiSelect:
 		for _, id := range v {
 			if _, ok := c.Option(id); !ok {
@@ -394,10 +496,7 @@ func (s *Service) ChangeColumnType(ctx context.Context, c todo.Column) (todo.Col
 	if !c.Type.Valid() {
 		return todo.Column{}, fmt.Errorf("column type %q: %w", c.Type, todo.ErrInvalid)
 	}
-	c.Options = slices.Clone(c.Options)
-	for i := range c.Options {
-		c.Options[i].ID = 0
-	}
+	fresh(&c)
 
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -412,7 +511,7 @@ func (s *Service) ChangeColumnType(ctx context.Context, c todo.Column) (todo.Col
 			return fmt.Errorf("column %q is already %s: %w", old.Name, old.Type, todo.ErrInvalid)
 		}
 		c.Name, c.CollectionID = old.Name, old.CollectionID
-		if err := cleanColumn(&c, nil); err != nil {
+		if err := cleanColumn(&c, todo.Column{}); err != nil {
 			return err
 		}
 		if views, err = unref(ctx, tx, old, true); err != nil {

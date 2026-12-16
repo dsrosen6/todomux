@@ -93,7 +93,7 @@ func CheckPatch(id ColumnID, checked bool) TaskPatch {
 }
 
 // IsEmpty reports whether v is an empty value: nil, an empty Text, an
-// unchecked Checkbox, a zero Date or Select, or an empty MultiSelect.
+// unchecked Checkbox, a zero Date, Select or Status, or an empty MultiSelect.
 // Empty values are stored as no value at all.
 func IsEmpty(v Value) bool {
 	switch v := v.(type) {
@@ -106,6 +106,8 @@ func IsEmpty(v Value) bool {
 	case Date:
 		return v.IsZero()
 	case Select:
+		return v == 0
+	case Status:
 		return v == 0
 	case MultiSelect:
 		return len(v) == 0

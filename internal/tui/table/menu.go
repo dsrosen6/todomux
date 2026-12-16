@@ -10,6 +10,7 @@ import (
 
 	"github.com/dsrosen6/todomux/internal/todo"
 	"github.com/dsrosen6/todomux/internal/tui/keymap"
+	"github.com/dsrosen6/todomux/internal/tui/statusedit"
 	"github.com/dsrosen6/todomux/internal/tui/textfield"
 	"github.com/dsrosen6/todomux/internal/tui/widget"
 )
@@ -18,8 +19,9 @@ import (
 // column under the cursor. Adding a column asks for its name and then its
 // type, and adds it to the view's collection; renaming asks for the new
 // name; deleting asks to confirm. A Date column can turn its time of day
-// on and off, and a Select or Multi-select column opens its option list,
-// where options are added, renamed, moved and deleted.
+// on and off, a Select or Multi-select column opens its option list,
+// where options are added, renamed, moved and deleted, and a Status
+// column opens its status editor (see [statusedit]).
 //
 // It lives inside the widget rather than as a canvas overlay: everything
 // it does is about this table, and it closes before anything else happens.
@@ -40,6 +42,8 @@ type menu struct {
 	// left and right report whether the column can move that way: see
 	// [Model.movable].
 	left, right bool
+	// status edits a Status column's statuses, in the statuses stage.
+	status *statusedit.Editor
 }
 
 type stage int
@@ -49,6 +53,7 @@ const (
 	naming                // typing a column or option name
 	typing                // choosing a new column's type
 	options               // the column's options
+	statuses              // a Status column's categories and statuses
 )
 
 type purpose int
@@ -81,7 +86,7 @@ func (mu *menu) items() []item {
 	items := []item{addItem, renameItem}
 	switch {
 	case mu.col.builtin():
-	case hasOptions(mu.col.typ()):
+	case hasOptions(mu.col.typ()), mu.col.typ() == todo.TypeStatus:
 		items = append(items, optionsItem)
 	case mu.col.typ() == todo.TypeDate:
 		items = append(items, timeItem)
@@ -100,6 +105,9 @@ func (mu *menu) label(it item) string {
 	case renameItem:
 		return "Rename column"
 	case optionsItem:
+		if mu.col.typ() == todo.TypeStatus {
+			return "Edit statuses…"
+		}
 		return "Edit options…"
 	case timeItem:
 		if mu.member.HasTime {
@@ -126,7 +134,7 @@ func hasOptions(t todo.ColumnType) bool {
 
 // columnTypes are the types offered for a new column.
 var columnTypes = []todo.ColumnType{
-	todo.TypeText, todo.TypeNumber, todo.TypeCheckbox, todo.TypeDate, todo.TypeSelect, todo.TypeMultiSelect,
+	todo.TypeText, todo.TypeNumber, todo.TypeCheckbox, todo.TypeDate, todo.TypeSelect, todo.TypeMultiSelect, todo.TypeStatus,
 }
 
 // Keymap stacks for the menu, above Canvas and Global. The option list
@@ -145,6 +153,8 @@ func (mu *menu) naming() bool { return mu.stage == naming }
 
 func (mu *menu) contexts() []keymap.Context {
 	switch mu.stage {
+	case statuses:
+		return mu.status.Contexts()
 	case naming:
 		return namingContexts
 	case options:
@@ -155,6 +165,8 @@ func (mu *menu) contexts() []keymap.Context {
 
 func (mu *menu) hints() []keymap.Action {
 	switch mu.stage {
+	case statuses:
+		return mu.status.Actions()
 	case naming:
 		return []keymap.Action{keymap.SaveEdit, keymap.CancelEdit}
 	case options:
@@ -213,6 +225,16 @@ type columnSavedMsg struct {
 // menuAction handles an action while the column menu is open.
 func (m *Model) menuAction(a keymap.Action) (tea.Cmd, bool) {
 	mu := m.menu
+	if mu.stage == statuses {
+		if cmd, ok := mu.status.Action(a, 0); ok {
+			return cmd, true
+		}
+		if a == keymap.Cancel {
+			m.menu = nil
+			return nil, true
+		}
+		return nil, false
+	}
 	if mu.naming() {
 		switch a {
 		case keymap.SaveEdit, keymap.SaveEditNext:
@@ -281,6 +303,10 @@ func (m *Model) choose() tea.Cmd {
 	case renameItem:
 		mu.stage, mu.purpose, mu.field = naming, columnName, textfield.New(mu.col.name())
 	case optionsItem:
+		if mu.col.typ() == todo.TypeStatus {
+			mu.stage, mu.status = statuses, m.statusEditor(mu.member)
+			return nil
+		}
 		mu.stage, mu.cursor = options, 0
 	case timeItem:
 		return m.toggleTime()
@@ -446,6 +472,9 @@ func (mu *menu) view() string {
 		for _, t := range columnTypes {
 			entries = append(entries, t.String())
 		}
+	case statuses:
+		title = fmt.Sprintf("Statuses of %q", mu.col.name())
+		entries = nil
 	case options:
 		title = fmt.Sprintf("Options of %q", mu.col.name())
 		for _, o := range mu.member.Options {
@@ -455,6 +484,10 @@ func (mu *menu) view() string {
 	}
 
 	lines := []string{widget.Bold.Render(widget.Fit(title, menuWidth))}
+	if mu.stage == statuses {
+		ls, _ := mu.status.View(menuWidth)
+		lines = append(lines, ls...)
+	}
 	if mu.naming() {
 		lines = append(lines, mu.field.View(menuWidth))
 	}

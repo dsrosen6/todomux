@@ -283,3 +283,14 @@ Decided with Danny in conversation (the five calls below approved by Danny on 20
 - **Week start for "next week" defaults?** → From the `week_start` setting.
 - **Column changes?** → Delete or retype drops the default; rename keeps it; deleting a Select option that is the default clears it; turning off a Date's time cuts the time from its default.
 
+### Status column type
+
+- **Migration?** → None needed; categories live in the column's JSON config and the check in the view's JSON.
+- **Status names unique within a category or the whole column?** → The whole column (ignoring case), since a task shows only its status and filters match by name.
+- **Filters and checks name statuses how?** → Filters by label (renames followed per kind); checks by ID, so renaming or moving keeps them.
+- **Unticking?** → Sets the collection's default status unless this check counts it as checked (or it no longer exists). Otherwise: a status check clears the value if the check is the very first status, else sets the first status; a category check sets the first status of the first other category with statuses, or clears.
+- **Ticking an empty category?** → Does nothing.
+- **"+ New option" in the status picker?** → Left out; statuses are added in the editor (they need a category).
+- **Checklist rows show the status?** → No; the checklist shows no columns.
+- **Deleting the last category?** → Refused. Deleting a status, or a category with its statuses, asks first; moving statuses doesn't.
+

@@ -8,6 +8,7 @@ import (
 
 	"github.com/dsrosen6/todomux/internal/todo"
 	"github.com/dsrosen6/todomux/internal/tui/keymap"
+	"github.com/dsrosen6/todomux/internal/tui/statusedit"
 	"github.com/dsrosen6/todomux/internal/tui/widget"
 )
 
@@ -145,6 +146,37 @@ func (m *Model) toggleTime() tea.Cmd {
 	return widget.Confirm(fmt.Sprintf("Turn off the time of day in %q? %d tasks lose their time.", mu.col.name(), n), cmd)
 }
 
+// statusSavedMsg reports the end of a change made in the menu's status
+// editor.
+type statusSavedMsg struct {
+	col todo.Column
+	err error
+}
+
+// statusEditor returns the status editor of Status column c.
+func (m *Model) statusEditor(c todo.Column) *statusedit.Editor {
+	env := m.env
+	return statusedit.New(c, func(c todo.Column) tea.Cmd {
+		return func() tea.Msg {
+			col, err := env.Service.UpdateColumn(env.Ctx, c)
+			return statusSavedMsg{col: col, err: err}
+		}
+	})
+}
+
+// statusSaved handles the end of a change made in the status editor.
+func (m *Model) statusSaved(msg statusSavedMsg) tea.Cmd {
+	if mu := m.menu; mu != nil && mu.stage == statuses {
+		if msg.err != nil {
+			mu.status.Failed()
+		} else if mu.status.Column().ID == msg.col.ID {
+			mu.status.Saved(msg.col)
+			mu.member = msg.col
+		}
+	}
+	return tea.Batch(widget.ErrorCmd(msg.err), m.env.Query(m.view.ID))
+}
+
 // reloadMenu keeps the menu in step with a fresh result: it closes if its
 // column has gone, and otherwise takes the column's current state.
 func (m *Model) reloadMenu() {
@@ -160,6 +192,13 @@ func (m *Model) reloadMenu() {
 		return
 	}
 	mu.member = mu.col.custom.Column
+	if mu.stage == statuses {
+		if mu.member.Type != todo.TypeStatus {
+			m.menu = nil
+			return
+		}
+		mu.status.Reload(mu.member)
+	}
 	if mu.stage == naming && mu.purpose == optionName && mu.cursor >= len(mu.member.Options) {
 		mu.stage = options
 	}

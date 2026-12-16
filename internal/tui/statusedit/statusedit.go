@@ -1,0 +1,607 @@
+// Package statusedit edits a Status column's categories and statuses. It
+// is a list embedded by its hosts, the collection settings page and the
+// Table's column menu: each category, its statuses indented under it,
+// then "+ New category…".
+//
+// enter renames the entry under the cursor (or adds a category, on the
+// last row); a adds a status to the cursor's category; d deletes; the
+// move keys reorder. Moving a status past the first or last place in its
+// category moves it into the neighbouring category, so a status can
+// change category. Deleting a category that still has statuses first
+// asks whether to move them to another category or delete them too.
+// Every change is saved at once, through the host's save function.
+package statusedit
+
+import (
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+
+	tea "charm.land/bubbletea/v2"
+
+	"github.com/dsrosen6/todomux/internal/todo"
+	"github.com/dsrosen6/todomux/internal/tui/keymap"
+	"github.com/dsrosen6/todomux/internal/tui/textfield"
+	"github.com/dsrosen6/todomux/internal/tui/widget"
+)
+
+// Keymap stacks, above Global: browsing borrows View settings' list keys
+// (add, delete, move), as option lists do.
+var (
+	browseContexts = []keymap.Context{keymap.ViewForm, keymap.List}
+	namingContexts = []keymap.Context{keymap.Editing, keymap.ViewForm, keymap.List}
+	choiceContexts = []keymap.Context{keymap.Picker, keymap.List}
+)
+
+// Editor is the list of a Status column's categories and statuses.
+type Editor struct {
+	col  todo.Column
+	save func(todo.Column) tea.Cmd
+
+	cursor int
+	// name is an open text field, if any.
+	name *naming
+	// choice is open while choosing what becomes of a deleted category's
+	// statuses.
+	choice *choice
+	// busy is set while a change is saved.
+	busy bool
+	// follow is the entry the cursor goes to once the change being saved
+	// is back.
+	follow followed
+}
+
+// New returns an editor of Status column col. save stores a changed
+// column (with [todo.Service.UpdateColumn]); the host reports how that
+// went with [Editor.Saved] or [Editor.Failed].
+func New(col todo.Column, save func(todo.Column) tea.Cmd) *Editor {
+	return &Editor{col: col, save: save}
+}
+
+// Column is the column being edited, as last saved or loaded.
+func (e *Editor) Column() todo.Column { return e.col }
+
+type rowKind int
+
+const (
+	categoryRow rowKind = iota
+	statusRow
+	newCategoryRow
+)
+
+// row is one selectable entry: a category, one of its statuses, or "+ New
+// category…".
+type row struct {
+	kind   rowKind
+	cat    int // index into the column's categories
+	status int // index into the category's statuses
+}
+
+func rowsOf(col todo.Column) []row {
+	var out []row
+	for i, k := range col.Categories {
+		out = append(out, row{kind: categoryRow, cat: i})
+		for j := range k.Statuses {
+			out = append(out, row{kind: statusRow, cat: i, status: j})
+		}
+	}
+	return append(out, row{kind: newCategoryRow})
+}
+
+func (e *Editor) rows() []row { return rowsOf(e.col) }
+
+func (e *Editor) current() row {
+	rows := e.rows()
+	e.cursor = max(0, min(e.cursor, len(rows)-1))
+	return rows[e.cursor]
+}
+
+// naming is an open text field: renaming the entry at on, or, when
+// adding, naming a new status of category on.cat (on is that category's
+// row) or a new category (on is the newCategoryRow).
+type naming struct {
+	field  textfield.Field
+	on     row
+	adding bool
+}
+
+// choice is the list offered when deleting a category that has statuses:
+// move them to one of the other categories, or delete them too.
+type choice struct {
+	cat    int
+	cursor int // len(targets) is "delete them too"
+	// targets are the indexes of the other categories.
+	targets []int
+}
+
+// followed names an entry by its category name or status label: a new
+// entry has no ID until it is saved.
+type followed struct {
+	category bool
+	name     string
+}
+
+// Contexts returns the editor's keymap contexts.
+func (e *Editor) Contexts() []keymap.Context {
+	switch {
+	case e.name != nil:
+		return namingContexts
+	case e.choice != nil:
+		return choiceContexts
+	}
+	return browseContexts
+}
+
+// Naming reports whether a text field is open.
+func (e *Editor) Naming() bool { return e.name != nil }
+
+// A Hint is an action with what it does in the editor.
+type Hint struct {
+	Action keymap.Action
+	Desc   string
+}
+
+// Hints lists what the keys do now.
+func (e *Editor) Hints() []Hint {
+	switch {
+	case e.name != nil:
+		return []Hint{{keymap.SaveEdit, "save"}, {keymap.CancelEdit, "cancel"}}
+	case e.choice != nil:
+		return []Hint{{keymap.Select, "choose"}, {keymap.Cancel, "back"}}
+	}
+	if e.current().kind == newCategoryRow {
+		return []Hint{{keymap.Select, "add category"}, {keymap.Cancel, "done"}}
+	}
+	return []Hint{{keymap.Select, "rename"}, {keymap.AddItem, "add status"}, {keymap.DeleteItem, "delete"},
+		{keymap.MoveItemUp, "move"}, {keymap.Cancel, "done"}}
+}
+
+// Actions is Hints without their descriptions.
+func (e *Editor) Actions() []keymap.Action {
+	var out []keymap.Action
+	for _, h := range e.Hints() {
+		out = append(out, h.Action)
+	}
+	return out
+}
+
+// Action handles an action. Cancel while browsing is left to the host,
+// which closes the editor.
+func (e *Editor) Action(a keymap.Action, count int) (tea.Cmd, bool) {
+	switch {
+	case e.name != nil:
+		return e.namingAction(a)
+	case e.choice != nil:
+		return e.choiceAction(a, count)
+	}
+	if moved, ok := move(a, count, e.cursor, len(e.rows())); ok {
+		e.cursor = moved
+		return nil, true
+	}
+	switch a {
+	case keymap.Select, keymap.ToggleItem, keymap.AddItem, keymap.DeleteItem, keymap.MoveItemUp, keymap.MoveItemDown:
+		if e.busy {
+			return nil, true
+		}
+	default:
+		return nil, false
+	}
+	r := e.current()
+	switch a {
+	case keymap.Select, keymap.ToggleItem:
+		switch r.kind {
+		case categoryRow:
+			e.name = &naming{field: textfield.New(e.col.Categories[r.cat].Name), on: r}
+		case statusRow:
+			e.name = &naming{field: textfield.New(e.col.Categories[r.cat].Statuses[r.status].Label), on: r}
+		default:
+			e.name = &naming{on: r, adding: true}
+		}
+	case keymap.AddItem:
+		on := r
+		if r.kind == statusRow {
+			on = row{kind: categoryRow, cat: r.cat}
+		}
+		e.name = &naming{on: on, adding: true}
+	case keymap.DeleteItem:
+		return e.delete(r), true
+	case keymap.MoveItemUp:
+		return e.move(r, -1), true
+	case keymap.MoveItemDown:
+		return e.move(r, 1), true
+	}
+	return nil, true
+}
+
+// move applies a cursor movement to cursor in a list of n entries,
+// reporting whether a was one.
+func move(a keymap.Action, count, cursor, n int) (int, bool) {
+	steps := max(1, count)
+	switch a {
+	case keymap.CursorUp:
+		cursor -= steps
+	case keymap.CursorDown:
+		cursor += steps
+	case keymap.CursorTop, keymap.CursorPageUp:
+		cursor = 0
+	case keymap.CursorBottom, keymap.CursorPageDown:
+		cursor = n - 1
+	default:
+		return cursor, false
+	}
+	return max(0, min(cursor, n-1)), true
+}
+
+func (e *Editor) namingAction(a keymap.Action) (tea.Cmd, bool) {
+	switch a {
+	case keymap.SaveEdit, keymap.SaveEditNext:
+		return e.submit(), true
+	case keymap.CancelEdit:
+		e.name = nil
+	case keymap.DeleteWord:
+		e.name.field.DeleteWord()
+	default:
+		return nil, false
+	}
+	return nil, true
+}
+
+// Text types into the open text field.
+func (e *Editor) Text(msg tea.KeyPressMsg) {
+	if e.name != nil {
+		e.name.field.Key(msg)
+	}
+}
+
+// Paste pastes into the open text field.
+func (e *Editor) Paste(s string) {
+	if e.name != nil {
+		e.name.field.Paste(s)
+	}
+}
+
+// cats returns a deep copy of the column's categories, to change.
+func (e *Editor) cats() []todo.Category {
+	out := slices.Clone(e.col.Categories)
+	for i := range out {
+		out[i].Statuses = slices.Clone(out[i].Statuses)
+	}
+	return out
+}
+
+// submit saves the open field's text. A blank one keeps it open; an
+// unchanged one just closes it.
+func (e *Editor) submit() tea.Cmd {
+	n := e.name
+	text := strings.TrimSpace(n.field.Value())
+	if text == "" || e.busy {
+		return nil
+	}
+	cats := e.cats()
+	switch {
+	case n.adding && n.on.kind == newCategoryRow:
+		cats = append(cats, todo.Category{Name: text})
+		return e.commit(cats, followed{category: true, name: text})
+	case n.adding:
+		k := &cats[n.on.cat]
+		k.Statuses = append(k.Statuses, todo.Option{Label: text})
+		return e.commit(cats, followed{name: text})
+	case n.on.kind == categoryRow:
+		if cats[n.on.cat].Name == text {
+			e.name = nil
+			return nil
+		}
+		cats[n.on.cat].Name = text
+		return e.commit(cats, followed{category: true, name: text})
+	}
+	s := &cats[n.on.cat].Statuses[n.on.status]
+	if s.Label == text {
+		e.name = nil
+		return nil
+	}
+	s.Label = text
+	return e.commit(cats, followed{name: text})
+}
+
+// commit saves cats as the column's categories; the cursor then goes to
+// f.
+func (e *Editor) commit(cats []todo.Category, f followed) tea.Cmd {
+	col := e.col
+	col.Categories = cats
+	e.busy, e.follow = true, f
+	return e.save(col)
+}
+
+// delete deletes the entry under the cursor, after a warning when tasks
+// may lose a status. A category with statuses first asks what becomes of
+// them; the last category can't go.
+func (e *Editor) delete(r row) tea.Cmd {
+	cats := e.cats()
+	switch r.kind {
+	case statusRow:
+		k := &cats[r.cat]
+		label := k.Statuses[r.status].Label
+		k.Statuses = slices.Delete(k.Statuses, r.status, r.status+1)
+		return widget.Confirm(fmt.Sprintf("Delete status %q? Tasks that have it lose it.", label), e.commitLater(cats, e.near(r)))
+	case categoryRow:
+		if len(cats) == 1 {
+			return widget.ErrorCmd(errors.New("a Status column needs at least one category"))
+		}
+		k := cats[r.cat]
+		if len(k.Statuses) == 0 {
+			return widget.Confirm(fmt.Sprintf("Delete category %q?", k.Name),
+				e.commitLater(slices.Delete(cats, r.cat, r.cat+1), e.near(r)))
+		}
+		c := &choice{cat: r.cat}
+		for i := range cats {
+			if i != r.cat {
+				c.targets = append(c.targets, i)
+			}
+		}
+		e.choice = c
+	}
+	return nil
+}
+
+// near is where the cursor goes after deleting the entry at r: the entry
+// before it.
+func (e *Editor) near(r row) followed {
+	k := e.col.Categories[r.cat]
+	switch {
+	case r.kind == statusRow && r.status > 0:
+		return followed{name: k.Statuses[r.status-1].Label}
+	case r.kind == statusRow:
+		return followed{category: true, name: k.Name}
+	case r.cat > 0:
+		return followed{category: true, name: e.col.Categories[r.cat-1].Name}
+	}
+	return followed{}
+}
+
+// commitLater is commit, run when a confirm is answered yes: the host
+// passes the message it returns to [Editor.Update].
+func (e *Editor) commitLater(cats []todo.Category, f followed) tea.Cmd {
+	return func() tea.Msg {
+		return commitMsg{editor: e, cats: cats, follow: f}
+	}
+}
+
+// commitMsg carries a confirmed change back to the editor that asked.
+type commitMsg struct {
+	editor *Editor
+	cats   []todo.Category
+	follow followed
+}
+
+// Update handles the editor's own messages, reporting whether msg was
+// one.
+func (e *Editor) Update(msg tea.Msg) (tea.Cmd, bool) {
+	m, ok := msg.(commitMsg)
+	if !ok || m.editor != e {
+		return nil, false
+	}
+	return e.commit(m.cats, m.follow), true
+}
+
+func (e *Editor) choiceAction(a keymap.Action, count int) (tea.Cmd, bool) {
+	c := e.choice
+	if moved, ok := move(a, count, c.cursor, len(c.targets)+1); ok {
+		c.cursor = moved
+		return nil, true
+	}
+	switch a {
+	case keymap.Select, keymap.ToggleItem:
+		e.choice = nil
+		cats := e.cats()
+		k := cats[c.cat]
+		if c.cursor == len(c.targets) {
+			prompt := fmt.Sprintf("Delete category %q and its statuses? Tasks that have them lose them.", k.Name)
+			f := e.near(row{kind: categoryRow, cat: c.cat})
+			return widget.Confirm(prompt, e.commitLater(slices.Delete(cats, c.cat, c.cat+1), f)), true
+		}
+		to := c.targets[c.cursor]
+		cats[to].Statuses = append(cats[to].Statuses, k.Statuses...)
+		name := cats[to].Name
+		return e.commit(slices.Delete(cats, c.cat, c.cat+1), followed{category: true, name: name}), true
+	case keymap.Cancel:
+		e.choice = nil
+		return nil, true
+	}
+	return nil, false
+}
+
+// move moves the entry at r one place in direction step (-1 up, 1 down).
+// A category swaps with its neighbour; a status moves within its
+// category, or past its edge into the neighbouring category.
+func (e *Editor) move(r row, step int) tea.Cmd {
+	cats := e.cats()
+	switch r.kind {
+	case categoryRow:
+		j := r.cat + step
+		if j < 0 || j >= len(cats) {
+			return nil
+		}
+		cats[r.cat], cats[j] = cats[j], cats[r.cat]
+		return e.commit(cats, followed{category: true, name: cats[j].Name})
+	case statusRow:
+		k := &cats[r.cat]
+		s := k.Statuses[r.status]
+		j := r.status + step
+		switch {
+		case j >= 0 && j < len(k.Statuses):
+			k.Statuses[r.status], k.Statuses[j] = k.Statuses[j], k.Statuses[r.status]
+		case r.cat+step < 0 || r.cat+step >= len(cats):
+			return nil
+		default:
+			k.Statuses = slices.Delete(k.Statuses, r.status, r.status+1)
+			to := &cats[r.cat+step]
+			if step < 0 {
+				to.Statuses = append(to.Statuses, s)
+			} else {
+				to.Statuses = slices.Insert(to.Statuses, 0, s)
+			}
+		}
+		return e.commit(cats, followed{name: s.Label})
+	}
+	return nil
+}
+
+// Saved takes the column as saved after a change: the field closes and
+// the cursor goes where the change put it.
+func (e *Editor) Saved(col todo.Column) {
+	e.busy, e.name = false, nil
+	e.col = col
+	if i := slices.IndexFunc(e.rows(), func(r row) bool { return e.is(r, e.follow) }); i >= 0 {
+		e.cursor = i
+	}
+	e.follow = followed{}
+	e.current()
+}
+
+// Failed reports a failed change: a text field stays open to fix it.
+func (e *Editor) Failed() {
+	e.busy, e.follow = false, followed{}
+}
+
+// is reports whether row r is the entry f names.
+func (e *Editor) is(r row, f followed) bool {
+	if f.name == "" {
+		return false
+	}
+	switch r.kind {
+	case categoryRow:
+		return f.category && strings.EqualFold(e.col.Categories[r.cat].Name, f.name)
+	case statusRow:
+		return !f.category && strings.EqualFold(e.col.Categories[r.cat].Statuses[r.status].Label, f.name)
+	}
+	return false
+}
+
+// Reload takes the column as it now is, after a change made elsewhere,
+// keeping the cursor on its entry (by ID) when it is still there. A
+// field renaming an entry that has gone closes, and so does a choice.
+func (e *Editor) Reload(col todo.Column) {
+	old := e.current()
+	var catID todo.CategoryID
+	var statusID todo.OptionID
+	switch old.kind {
+	case categoryRow:
+		catID = e.col.Categories[old.cat].ID
+	case statusRow:
+		statusID = e.col.Categories[old.cat].Statuses[old.status].ID
+	}
+	e.col = col
+	for i, r := range e.rows() {
+		switch {
+		case r.kind == categoryRow && catID != 0 && col.Categories[r.cat].ID == catID,
+			r.kind == statusRow && statusID != 0 && col.Categories[r.cat].Statuses[r.status].ID == statusID,
+			r.kind == newCategoryRow && old.kind == newCategoryRow:
+			e.cursor = i
+		}
+	}
+	e.current()
+	if n := e.name; n != nil && n.on.kind != newCategoryRow &&
+		(n.on.cat >= len(col.Categories) || n.on.kind == statusRow && n.on.status >= len(col.Categories[n.on.cat].Statuses)) {
+		e.name = nil
+	}
+	e.choice = nil
+}
+
+// View renders the editor as lines width wide, statuses indented under
+// their category; the cursor's line is marked and highlighted unless a
+// field is open. It also returns the cursor's line.
+func (e *Editor) View(width int) (lines []string, cursorLine int) {
+	if e.choice != nil {
+		return e.choiceView(width)
+	}
+	fieldW := max(4, width-6)
+	line := func(i int, text string) {
+		if i == e.cursor {
+			cursorLine = len(lines)
+			if e.name == nil {
+				lines = append(lines, widget.Highlight("› "+text, width))
+				return
+			}
+		}
+		lines = append(lines, "  "+text)
+	}
+	field := func(r row, adding bool) (string, bool) {
+		n := e.name
+		if n == nil || n.adding != adding || n.on != r {
+			return "", false
+		}
+		return n.field.View(fieldW), true
+	}
+	for i, r := range e.rows() {
+		var text string
+		switch r.kind {
+		case categoryRow:
+			text = widget.Bold.Render(e.col.Categories[r.cat].Name)
+		case statusRow:
+			text = "  " + e.col.Categories[r.cat].Statuses[r.status].Label
+		case newCategoryRow:
+			text = widget.Faint.Render("+ New category…")
+			if f, ok := field(r, true); ok {
+				text = f
+				cursorLine = len(lines)
+			}
+			line(i, text)
+			continue
+		}
+		if f, ok := field(r, false); ok {
+			text = f
+			if r.kind == statusRow {
+				text = "  " + f
+			}
+			cursorLine = len(lines)
+		}
+		line(i, text)
+		// A new status's field goes after its category's last status.
+		n := len(e.col.Categories[r.cat].Statuses)
+		last := r.kind == categoryRow && n == 0 || r.kind == statusRow && r.status == n-1
+		if f, ok := field(row{kind: categoryRow, cat: r.cat}, true); ok && last {
+			cursorLine = len(lines)
+			lines = append(lines, "    "+f)
+		}
+	}
+	return lines, cursorLine
+}
+
+// choiceView renders the choice offered when deleting a category with
+// statuses.
+func (e *Editor) choiceView(width int) ([]string, int) {
+	c := e.choice
+	k := e.col.Categories[c.cat]
+	what := "its status"
+	if n := len(k.Statuses); n > 1 {
+		what = fmt.Sprintf("its %d statuses", n)
+	}
+	lines := []string{widget.Bold.Render(widget.Fit(fmt.Sprintf("Delete %q:", k.Name), width))}
+	var entries []string
+	for _, t := range c.targets {
+		entries = append(entries, fmt.Sprintf("Move %s to %s", what, e.col.Categories[t].Name))
+	}
+	entries = append(entries, fmt.Sprintf("Delete %s too", what))
+	for i, s := range entries {
+		if i == c.cursor {
+			lines = append(lines, widget.Highlight("› "+s, width))
+			continue
+		}
+		lines = append(lines, "  "+widget.Fit(s, width-2))
+	}
+	return lines, c.cursor + 1
+}
+
+// Summary describes a Status column's statuses in a few words, as in "4
+// statuses in 3 categories".
+func Summary(c todo.Column) string {
+	statuses := fmt.Sprintf("%d statuses", len(c.Statuses()))
+	if len(c.Statuses()) == 1 {
+		statuses = "1 status"
+	}
+	if len(c.Categories) == 1 {
+		return statuses + " in 1 category"
+	}
+	return fmt.Sprintf("%s in %d categories", statuses, len(c.Categories))
+}

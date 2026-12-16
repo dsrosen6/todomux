@@ -31,7 +31,7 @@ func widthRange(c column) (lo, hi int) {
 		return w, w
 	case todo.TypeNumber:
 		return minWidth, 12
-	case todo.TypeSelect:
+	case todo.TypeSelect, todo.TypeStatus:
 		return minWidth, 16
 	}
 	return minWidth, 30 // Text and Multi-select

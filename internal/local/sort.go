@@ -103,6 +103,8 @@ func keyFunc(columns []todo.ViewColumn, id todo.ColumnID) (of func(todo.Task) so
 //     its day.
 //   - Select: by the option's position in m's options. An option m no
 //     longer has is empty.
+//   - Status: by its category's position, then its position in the
+//     category: its position in m's statuses in order.
 func keyOf(m todo.Column, v todo.Value) sortKey {
 	switch v := v.(type) {
 	case todo.Text:
@@ -112,17 +114,25 @@ func keyOf(m todo.Column, v todo.Value) sortKey {
 	case todo.Date:
 		return sortKey{s: v.String(), ok: !v.IsZero()}
 	case todo.Select:
-		i := slices.IndexFunc(m.Options, func(o todo.Option) bool { return o.ID == todo.OptionID(v) })
-		if i < 0 {
-			return sortKey{}
-		}
-		return sortKey{n: float64(i), ok: true}
+		return position(m.Options, todo.OptionID(v))
+	case todo.Status:
+		return position(m.Statuses(), todo.OptionID(v))
 	}
 	if m.Type == todo.TypeCheckbox {
 		checked, _ := v.(todo.Checkbox)
 		return sortKey{n: float64(boolInt(bool(checked))), ok: true}
 	}
 	return sortKey{}
+}
+
+// position is the sort key of the option with the given ID among opts:
+// its index, or empty when opts lack it.
+func position(opts []todo.Option, id todo.OptionID) sortKey {
+	i := slices.IndexFunc(opts, func(o todo.Option) bool { return o.ID == id })
+	if i < 0 {
+		return sortKey{}
+	}
+	return sortKey{n: float64(i), ok: true}
 }
 
 // fold returns s in a form where strings equal but for case compare

@@ -7,7 +7,8 @@
 // custom columns (name, then
 // type, then a Date's time of day or a Select's options); renames,
 // retypes and deletes them, warning before values are lost; edits a
-// Select or Multi-select column's options; and lists the views that show
+// Select or Multi-select column's options and a Status column's
+// categories and statuses (see [statusedit]); and lists the views that show
 // the collection and the canvases they are on.
 //
 // A last section, "New tasks start with", sets the collection's default
@@ -32,6 +33,7 @@ import (
 
 	"github.com/dsrosen6/todomux/internal/todo"
 	"github.com/dsrosen6/todomux/internal/tui/keymap"
+	"github.com/dsrosen6/todomux/internal/tui/statusedit"
 	"github.com/dsrosen6/todomux/internal/tui/textfield"
 	"github.com/dsrosen6/todomux/internal/tui/widget"
 )
@@ -49,7 +51,7 @@ var (
 
 // columnTypes are the types a column can have, in the order offered.
 var columnTypes = []todo.ColumnType{
-	todo.TypeText, todo.TypeNumber, todo.TypeDate, todo.TypeCheckbox, todo.TypeSelect, todo.TypeMultiSelect,
+	todo.TypeText, todo.TypeNumber, todo.TypeDate, todo.TypeCheckbox, todo.TypeSelect, todo.TypeMultiSelect, todo.TypeStatus,
 }
 
 // Icon is how a column type is marked on the page, such as "#" for
@@ -66,6 +68,8 @@ func Icon(t todo.ColumnType) string {
 		return "▾"
 	case todo.TypeMultiSelect:
 		return "≡"
+	case todo.TypeStatus:
+		return "◑"
 	}
 	return "Aa"
 }
@@ -100,6 +104,7 @@ type Model struct {
 	edit   *editor
 	pick   *typePicker
 	opts   *optionList
+	status *statusedit.Editor
 	choose *valuePicker
 }
 
@@ -288,6 +293,8 @@ func (m *Model) load() tea.Cmd {
 // Contexts returns the overlay's keymap contexts.
 func (m *Model) Contexts() []keymap.Context {
 	switch {
+	case m.status != nil:
+		return m.status.Contexts()
 	case m.edit != nil:
 		return editingContexts
 	case m.pick != nil:
@@ -313,6 +320,15 @@ func (m *Model) Title() string {
 // canvas, which closes the overlay.
 func (m *Model) Action(a keymap.Action, count int) (tea.Cmd, bool) {
 	switch {
+	case m.status != nil:
+		if cmd, ok := m.status.Action(a, count); ok {
+			return cmd, true
+		}
+		if a == keymap.Cancel {
+			m.status = nil
+			return nil, true
+		}
+		return nil, false
 	case m.edit != nil:
 		return m.editAction(a)
 	case m.id == 0:
@@ -354,10 +370,10 @@ func (m *Model) Action(a keymap.Action, count int) (tea.Cmd, bool) {
 		}
 		m.pick = &typePicker{col: it.col, cursor: slices.Index(columnTypes, it.col.Type)}
 	case keymap.EditOptions:
-		if it.kind != columnItem || !hasOptions(it.col.Type) {
+		if it.kind != columnItem || (!hasOptions(it.col.Type) && it.col.Type != todo.TypeStatus) {
 			return nil, false
 		}
-		m.opts = &optionList{col: it.col}
+		m.openOptions(it.col)
 	case keymap.DeleteItem:
 		switch it.kind {
 		case columnItem:
@@ -515,11 +531,7 @@ func (m *Model) pickType(t todo.ColumnType, hasTime bool) tea.Cmd {
 	p := m.pick
 	m.pick = nil
 	env := m.env
-	openOptions := func(c todo.Column) {
-		if hasOptions(c.Type) {
-			m.opts = &optionList{col: c}
-		}
-	}
+	openOptions := m.openOptions
 	if p.col.ID == 0 {
 		c := todo.Column{CollectionID: m.id, Name: p.name, Type: t, HasTime: hasTime}
 		return func() tea.Msg {
@@ -547,12 +559,36 @@ func (m *Model) pickType(t todo.ColumnType, hasTime bool) tea.Cmd {
 		return widget.Confirm(fmt.Sprintf("Turn off the time of day in %q? Every task's date in it loses its time.", c.Name), save)
 	}
 	from := c.Type
-	c.Type, c.HasTime, c.Options = t, hasTime, nil
+	c.Type, c.HasTime, c.Options, c.Categories = t, hasTime, nil, nil
 	prompt := fmt.Sprintf("Change %q from %s to %s? Its values go from every task, and filters and sorts on it are removed.", c.Name, from, t)
 	return widget.Confirm(prompt, func() tea.Msg {
 		col, err := env.Service.ChangeColumnType(env.Ctx, c)
 		return doneMsg{col: col, err: err, then: openOptions}
 	})
+}
+
+// openOptions opens column c's options, or its statuses for a Status
+// column; other types have neither.
+func (m *Model) openOptions(c todo.Column) {
+	switch {
+	case hasOptions(c.Type):
+		m.opts = &optionList{col: c}
+	case c.Type == todo.TypeStatus:
+		env := m.env
+		m.status = statusedit.New(c, func(c todo.Column) tea.Cmd {
+			return func() tea.Msg {
+				col, err := env.Service.UpdateColumn(env.Ctx, c)
+				return statusSavedMsg{col: col, err: err}
+			}
+		})
+	}
+}
+
+// statusSavedMsg reports the end of a change made in the open status
+// editor.
+type statusSavedMsg struct {
+	col todo.Column
+	err error
 }
 
 // addFailedMsg reports a failed column add: the name field opens again
@@ -666,6 +702,10 @@ func (m *Model) saveOptions(opts []todo.Option, cursor int) tea.Cmd {
 
 // Text types into the open text field.
 func (m *Model) Text(msg tea.KeyPressMsg) tea.Cmd {
+	if m.status != nil {
+		m.status.Text(msg)
+		return nil
+	}
 	if m.edit != nil {
 		m.edit.field.Key(msg)
 	}
@@ -674,7 +714,22 @@ func (m *Model) Text(msg tea.KeyPressMsg) tea.Cmd {
 
 // Update handles the page's own results and service events.
 func (m *Model) Update(msg tea.Msg) tea.Cmd {
+	if m.status != nil {
+		if cmd, ok := m.status.Update(msg); ok {
+			return cmd
+		}
+	}
 	switch msg := msg.(type) {
+	case statusSavedMsg:
+		if m.status == nil || m.status.Column().ID != msg.col.ID && msg.err == nil {
+			return m.load()
+		}
+		if msg.err != nil {
+			m.status.Failed()
+			return widget.ErrorCmd(msg.err)
+		}
+		m.status.Saved(msg.col)
+		return m.load()
 	case collectionMsg:
 		m.id = msg.id
 		return m.load()
@@ -714,6 +769,9 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 			return m.load()
 		}
 	case tea.PasteMsg:
+		if m.status != nil {
+			m.status.Paste(msg.Content)
+		}
 		if m.edit != nil {
 			m.edit.field.Paste(msg.Content)
 		}
@@ -762,10 +820,17 @@ func (m *Model) show(msg loadedMsg) {
 			m.opts = nil
 		}
 	}
+	if m.status != nil {
+		if c, _, ok := find(m.status.Column().ID); ok && c.Type == todo.TypeStatus {
+			m.status.Reload(c)
+		} else {
+			m.status = nil
+		}
+	}
 	if v := m.choose; v != nil {
-		if c, _, ok := find(v.col.ID); ok && hasOptions(c.Type) {
+		if c, _, ok := find(v.col.ID); ok && (hasOptions(c.Type) || c.Type == todo.TypeStatus) {
 			v.col = c
-			v.cursor = min(v.cursor, max(0, len(c.Options)-1))
+			v.cursor = min(v.cursor, max(0, len(choices(c))-1))
 		} else {
 			m.choose = nil
 		}
@@ -795,6 +860,12 @@ type hint struct {
 
 func (m *Model) hints() []hint {
 	switch {
+	case m.status != nil:
+		var out []hint
+		for _, h := range m.status.Hints() {
+			out = append(out, hint{h.Action, h.Desc})
+		}
+		return out
 	case m.edit != nil:
 		return []hint{{keymap.SaveEdit, "save"}, {keymap.CancelEdit, "cancel"}}
 	case m.id == 0:
@@ -816,8 +887,11 @@ func (m *Model) hints() []hint {
 		return []hint{{keymap.Select, "rename"}, {keymap.Cancel, "close"}}
 	case columnItem:
 		out := []hint{{keymap.Select, "rename"}, {keymap.ChangeType, "type"}}
-		if hasOptions(it.col.Type) {
+		switch {
+		case hasOptions(it.col.Type):
 			out = append(out, hint{keymap.EditOptions, "options"})
+		case it.col.Type == todo.TypeStatus:
+			out = append(out, hint{keymap.EditOptions, "statuses"})
 		}
 		return append(out, hint{keymap.DeleteItem, "delete"}, hint{keymap.Cancel, "close"})
 	case defaultItem:
@@ -869,6 +943,8 @@ func typeText(c todo.Column) string {
 		s += " · 1 option"
 	case hasOptions(c.Type):
 		s += fmt.Sprintf(" · %d options", len(c.Options))
+	case c.Type == todo.TypeStatus:
+		s += " · " + statusedit.Summary(c)
 	}
 	return s
 }
@@ -914,7 +990,7 @@ func (m *Model) View(width, maxHeight int) string {
 func (m *Model) page(width int) ([]string, int) {
 	nameW := min(22, max(8, width-28))
 	cur := m.selected()
-	browsing := m.pick == nil && m.opts == nil && m.edit == nil && m.choose == nil
+	browsing := m.pick == nil && m.opts == nil && m.edit == nil && m.choose == nil && m.status == nil
 	var lines []string
 	cursorLine := 0
 	// row adds a selectable row, marked and highlighted under the cursor.
@@ -971,6 +1047,14 @@ func (m *Model) page(width int) ([]string, int) {
 			cursorLine = len(lines) + o.cursor
 			lines = append(lines, m.optionsView(o, width)...)
 		}
+		if s := m.status; s != nil && s.Column().ID == c.ID {
+			const indent = "      "
+			ls, at := s.View(width - len(indent))
+			cursorLine = len(lines) + at
+			for _, l := range ls {
+				lines = append(lines, indent+l)
+			}
+		}
 	}
 	add := widget.Accent.Render("+ ") + widget.Faint.Render("Add column")
 	if f, ok := field(target{kind: addItem}, width-4); ok {
@@ -999,7 +1083,7 @@ func (m *Model) page(width int) ([]string, int) {
 		}
 		row(item{kind: defaultItem, col: c}, column(c.Type, c.Name, m.defaultView(c)))
 		if v := m.choose; v != nil && v.col.ID == c.ID {
-			cursorLine = len(lines) + v.cursor
+			cursorLine = len(lines) + v.line()
 			lines = append(lines, m.chooseView(v, width)...)
 		}
 	}

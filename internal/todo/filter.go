@@ -90,8 +90,9 @@ type Condition struct {
 	Number float64
 	// Date is a Date operand.
 	Date DateOperand
-	// Labels are Select and Multi-select operands: option labels, so one
-	// condition works across collections.
+	// Labels are Select, Multi-select and Status operands: option labels,
+	// or status labels, or (for [OpInCategory] and [OpNotInCategory])
+	// category names. A rename follows them.
 	Labels []string
 
 	// Group, when set, makes the condition a nested group.
@@ -140,6 +141,12 @@ const (
 	OpAnyOf  Operator = "any_of"
 	OpAllOf  Operator = "all_of"
 	OpNoneOf Operator = "none_of"
+
+	// Status, besides OpAnyOf ("is") and OpNoneOf ("is not") a status:
+	// whether the task's status is in one of some categories. Not in
+	// matches an empty value.
+	OpInCategory    Operator = "in_category"
+	OpNotInCategory Operator = "not_in_category"
 )
 
 // Operators returns the operators a column of type t takes, in the order
@@ -158,6 +165,8 @@ func Operators(t ColumnType) []Operator {
 		return []Operator{OpAnyOf, OpNoneOf, OpEmpty, OpNotEmpty}
 	case TypeMultiSelect:
 		return []Operator{OpAnyOf, OpAllOf, OpNoneOf, OpEmpty, OpNotEmpty}
+	case TypeStatus:
+		return []Operator{OpAnyOf, OpNoneOf, OpInCategory, OpNotInCategory, OpEmpty, OpNotEmpty}
 	}
 	return nil
 }
@@ -171,9 +180,23 @@ func (op Operator) TakesOperand() bool {
 	return true
 }
 
+// Categorical reports whether op takes category names as its operand:
+// [OpInCategory] and [OpNotInCategory].
+func (op Operator) Categorical() bool {
+	return op == OpInCategory || op == OpNotInCategory
+}
+
 // Label returns how op reads on a column of type t, such as "is any of"
-// for a Select and "has any of" for a Multi-select.
+// for a Select, "has any of" for a Multi-select and "is" for a Status.
 func (op Operator) Label(t ColumnType) string {
+	if t == TypeStatus {
+		switch op {
+		case OpAnyOf:
+			return "is"
+		case OpNoneOf:
+			return "is not"
+		}
+	}
 	if t == TypeMultiSelect {
 		switch op {
 		case OpAnyOf:
@@ -229,6 +252,10 @@ func (op Operator) Label(t ColumnType) string {
 		return "has all of"
 	case OpNoneOf:
 		return "is none of"
+	case OpInCategory:
+		return "is in"
+	case OpNotInCategory:
+		return "is not in"
 	}
 	return string(op)
 }
@@ -253,7 +280,7 @@ func (f Filter) Check(columns []ViewColumn) error {
 // allOperators is every operator any type takes.
 var allOperators = slices.Concat(
 	Operators(TypeText), Operators(TypeNumber), Operators(TypeCheckbox),
-	Operators(TypeDate), Operators(TypeSelect), Operators(TypeMultiSelect))
+	Operators(TypeDate), Operators(TypeSelect), Operators(TypeMultiSelect), Operators(TypeStatus))
 
 func (c Condition) check(columns []ViewColumn) error {
 	if c.Group != nil {
@@ -277,7 +304,7 @@ func (c Condition) check(columns []ViewColumn) error {
 		if err := c.Date.check(c.Op == OpWithin); err != nil {
 			return fmt.Errorf("filter on %q: %w", col.Name, err)
 		}
-	case TypeSelect, TypeMultiSelect:
+	case TypeSelect, TypeMultiSelect, TypeStatus:
 		if len(c.Labels) == 0 {
 			return fmt.Errorf("filter on %q has no options: %w", col.Name, ErrInvalid)
 		}

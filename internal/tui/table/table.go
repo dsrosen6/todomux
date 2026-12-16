@@ -167,7 +167,7 @@ func (m *Model) index(id todo.TaskID) int {
 // checks is what the view's check needs to read and toggle tasks: the
 // view and its columns.
 func (m *Model) checks() todo.ViewResult {
-	return todo.ViewResult{View: m.view, Columns: m.all}
+	return todo.ViewResult{View: m.view, Collection: m.collection, Columns: m.all}
 }
 
 // toggle flips the Checkbox cell under the cursor. On any other cell it
@@ -218,6 +218,8 @@ func (m *Model) delete(id todo.TaskID) tea.Cmd {
 // Text implements [widget.Widget].
 func (m *Model) Text(msg tea.KeyPressMsg) tea.Cmd {
 	switch {
+	case m.menu != nil && m.menu.stage == statuses:
+		m.menu.status.Text(msg)
 	case m.menu != nil && m.menu.naming():
 		m.menu.field.Key(msg)
 	case m.picker != nil && m.picker.naming:
@@ -252,7 +254,14 @@ func (m *Model) Click(x, y int) tea.Cmd {
 
 // Update implements [widget.Widget].
 func (m *Model) Update(msg tea.Msg) tea.Cmd {
+	if mu := m.menu; mu != nil && mu.stage == statuses {
+		if cmd, ok := mu.status.Update(msg); ok {
+			return cmd
+		}
+	}
 	switch msg := msg.(type) {
+	case statusSavedMsg:
+		return m.statusSaved(msg)
 	case widget.ResultMsg:
 		if msg.Result.View.ID == m.view.ID {
 			m.load(msg.Result)
@@ -277,6 +286,8 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 		return m.optionsSaved(msg)
 	case tea.PasteMsg:
 		switch {
+		case m.menu != nil && m.menu.stage == statuses:
+			m.menu.status.Paste(msg.Content)
 		case m.menu != nil && m.menu.naming():
 			m.menu.field.Paste(msg.Content)
 		case m.picker != nil && m.picker.naming:

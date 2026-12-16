@@ -197,3 +197,10 @@ Danny will squash every migration into a single `00001` when versioning starts. 
 - Collection settings items: name, title, columns, add, defaults; use `addIndex()` / `defaultsStart()`. Editors in `collsettings/defaults.go` (`editDefault`, `defaultText`). Table new-task row: `newDraft`.
 - Migration `00004_collection_defaults.sql`.
 
+## Status columns
+
+- Domain: `internal/todo/status.go`: `TypeStatus`, `Category{ID, Name, Statuses []Option}`, `Column.Categories`, value `Status(OptionID)`, `DefaultCategories()`, `Column.Category/CategoryOf/Statuses`. `Column.Option(id)` also finds statuses: read `c.Options` for Select-only. Operators `OpInCategory`/`OpNotInCategory`.
+- Check: `Check{Column, Status, Category}`, `Check.Fits`, `Check.Label`, `ViewResult.CheckLabel`; `ToggleCheck` reads defaults from `ViewResult.Collection` (widgets must pass it in).
+- Service: category updates take the whole list (ID 0 new, known ID renames/moves, missing deleted). `local.cleanOptions(noun)`, `cleanColumn(old Column)`.
+- TUI: `internal/tui/statusedit.Editor` (hosts route Text/Paste/Update, call `Saved`/`Failed`/`Reload`, treat unhandled Cancel as close); used by collection settings (`o`) and the Table `m` menu.
+

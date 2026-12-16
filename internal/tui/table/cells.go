@@ -100,6 +100,8 @@ func (c column) text(t todo.Task) string {
 		return c.dates.Show(v)
 	case todo.Select:
 		return label(mem, todo.OptionID(v))
+	case todo.Status:
+		return label(mem, todo.OptionID(v))
 	case todo.MultiSelect:
 		labels := make([]string, len(v))
 		for i, id := range v {
@@ -131,10 +133,14 @@ func (c column) typed() bool {
 	return false
 }
 
-// picked reports whether the column's cells are edited with an option
-// picker.
+// picked reports whether the column's cells are edited with a picker of
+// options or statuses.
 func (c column) picked() bool {
-	return c.kind == customColumn && (c.custom.Type == todo.TypeSelect || c.custom.Type == todo.TypeMultiSelect)
+	switch c.custom.Type {
+	case todo.TypeSelect, todo.TypeMultiSelect, todo.TypeStatus:
+		return c.kind == customColumn
+	}
+	return false
 }
 
 // toggled reports whether the column's cells are checkboxes to toggle.

@@ -205,7 +205,7 @@ func TestCollectionSettingsAddSelectColumn(t *testing.T) {
 		h, s := startStocked(t)
 		h.press("a")
 		h.typeText("Aisle")
-		h.press("enter", "end", "up", "enter")
+		h.press("enter", "end", "up", "up", "enter")
 		// A Select asks for its options at once.
 		h.wantScreen("+ New option…")
 		h.press("a")

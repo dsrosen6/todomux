@@ -23,7 +23,9 @@ type viewDefinition struct {
 
 // checkDefinition is a view's [todo.Check].
 type checkDefinition struct {
-	Column todo.ColumnID `json:"column,omitzero"`
+	Column   todo.ColumnID   `json:"column,omitzero"`
+	Status   todo.OptionID   `json:"status,omitzero"`
+	Category todo.CategoryID `json:"category,omitzero"`
 }
 
 // sortDefinition is one of a view's [todo.Sort] keys.

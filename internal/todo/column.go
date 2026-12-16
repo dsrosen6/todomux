@@ -16,6 +16,7 @@ const (
 	TypeDate        ColumnType = "date"
 	TypeSelect      ColumnType = "select"
 	TypeMultiSelect ColumnType = "multi_select"
+	TypeStatus      ColumnType = "status"
 )
 
 // A Column is a typed custom field defined on a collection.
@@ -28,6 +29,9 @@ type Column struct {
 	HasTime bool
 	// Options are the ordered choices of a Select or Multi-select column.
 	Options []Option
+	// Categories are a Status column's ordered categories, each holding
+	// its ordered statuses. A Status column has at least one.
+	Categories []Category
 }
 
 // An Option is one choice of a Select or Multi-select column. Option IDs
@@ -38,11 +42,19 @@ type Option struct {
 	Label string
 }
 
-// Option returns the column's option with the given ID.
+// Option returns the column's option with the given ID: one of a Select
+// or Multi-select column's options, or one of a Status column's statuses.
 func (c Column) Option(id OptionID) (Option, bool) {
 	for _, o := range c.Options {
 		if o.ID == id {
 			return o, true
+		}
+	}
+	for _, k := range c.Categories {
+		for _, o := range k.Statuses {
+			if o.ID == id {
+				return o, true
+			}
 		}
 	}
 	return Option{}, false
@@ -51,7 +63,7 @@ func (c Column) Option(id OptionID) (Option, bool) {
 // Valid reports whether t is a known column type.
 func (t ColumnType) Valid() bool {
 	switch t {
-	case TypeText, TypeNumber, TypeCheckbox, TypeDate, TypeSelect, TypeMultiSelect:
+	case TypeText, TypeNumber, TypeCheckbox, TypeDate, TypeSelect, TypeMultiSelect, TypeStatus:
 		return true
 	}
 	return false
@@ -72,6 +84,8 @@ func (t ColumnType) String() string {
 		return "Select"
 	case TypeMultiSelect:
 		return "Multi-select"
+	case TypeStatus:
+		return "Status"
 	}
 	return string(t)
 }

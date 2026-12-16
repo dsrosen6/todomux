@@ -18,7 +18,7 @@ Context: [README](../README.md). Designed with Danny on 2026-12-16 ("Status desi
 
 **Blocked by:** 07 (Check with, and the column model without built-in Done)
 
-**Status:** in-progress
+**Status:** done
 
 - [ ] Status columns with categories and statuses, editable as described
 - [ ] Table picker grouped by category

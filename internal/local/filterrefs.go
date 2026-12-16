@@ -9,14 +9,15 @@ import (
 )
 
 // Keeping views in step with column changes. Filter conditions, sorts,
-// column entries and Number columns refer to columns by ID, and Select
-// operands are option labels, so:
+// column entries, Number columns and checks refer to columns by ID, and
+// Select and Status operands are labels, so:
 //   - deleting a column drops every reference to it;
 //   - changing a column's type drops the references that depend on its
 //     type (all but column entries);
-//   - renaming an option renames the label in conditions on its column,
-//     and deleting one removes the label (dropping a condition left with
-//     none).
+//   - renaming an option, status or category renames the label in
+//     conditions on its column, and deleting one removes the label
+//     (dropping a condition left with none); deleting a status or
+//     category also clears a check of it.
 //
 // Renaming a column needs nothing: references are by ID.
 
@@ -51,13 +52,15 @@ func unref(ctx context.Context, tx Store, c todo.Column, keepEntry bool) ([]todo
 	return changed, nil
 }
 
-// relabel updates the filters of every view of c's collection, whose
-// options were old and are now c.Options (c is already saved): conditions
-// on c follow renamed labels and lose deleted ones. A condition left with
-// no labels is dropped. It returns the views it changed.
-func relabel(ctx context.Context, tx Store, old []todo.Option, c todo.Column) ([]todo.ViewID, error) {
-	renamed := map[string]string{} // old label → new label, "" when deleted
-	for _, o := range old {
+// relabel updates every view of c's collection whose column was old and
+// is now c (c is already saved). Conditions on c follow renamed options,
+// statuses and categories, and lose deleted ones; a condition left with
+// no labels is dropped. A check of a status or category c no longer has
+// becomes none. It returns the views it changed.
+func relabel(ctx context.Context, tx Store, old, c todo.Column) ([]todo.ViewID, error) {
+	// Option and status renames: old label → new label, "" when deleted.
+	renamed := map[string]string{}
+	for _, o := range slices.Concat(old.Options, old.Statuses()) {
 		n, ok := c.Option(o.ID)
 		switch {
 		case !ok:
@@ -66,7 +69,18 @@ func relabel(ctx context.Context, tx Store, old []todo.Option, c todo.Column) ([
 			renamed[o.Label] = n.Label
 		}
 	}
-	if len(renamed) == 0 {
+	// Category renames, likewise.
+	recategorised := map[string]string{}
+	for _, k := range old.Categories {
+		n, ok := c.Category(k.ID)
+		switch {
+		case !ok:
+			recategorised[k.Name] = ""
+		case n.Name != k.Name:
+			recategorised[k.Name] = n.Name
+		}
+	}
+	if len(renamed) == 0 && len(recategorised) == 0 {
 		return nil, nil
 	}
 	views, err := tx.ListViews(ctx)
@@ -75,16 +89,20 @@ func relabel(ctx context.Context, tx Store, old []todo.Option, c todo.Column) ([
 	}
 	var changed []todo.ViewID
 	for _, v := range views {
-		if v.Filter.IsZero() || v.Collection != c.CollectionID {
+		if v.Collection != c.CollectionID {
 			continue
 		}
 		f, ch := v.Filter.Rewrite(func(cond todo.Condition) (todo.Condition, bool) {
 			if len(cond.Labels) == 0 || cond.Column != c.ID {
 				return cond, true
 			}
+			names := renamed
+			if cond.Op.Categorical() {
+				names = recategorised
+			}
 			var labels []string
 			for _, l := range cond.Labels {
-				l = relabelOne(renamed, l)
+				l = relabelOne(names, l)
 				if l != "" && !slices.ContainsFunc(labels, func(k string) bool { return strings.EqualFold(k, l) }) {
 					labels = append(labels, l)
 				}
@@ -92,6 +110,9 @@ func relabel(ctx context.Context, tx Store, old []todo.Option, c todo.Column) ([
 			cond.Labels = labels
 			return cond, len(labels) > 0
 		})
+		if v.Check.Column == c.ID && !v.Check.Fits(c) {
+			v.Check, ch = todo.Check{}, true
+		}
 		if !ch {
 			continue
 		}

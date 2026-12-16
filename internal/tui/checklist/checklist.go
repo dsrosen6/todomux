@@ -39,9 +39,12 @@ type Model struct {
 	// columns are the view's columns, as its last result gave them: the
 	// check is one of them.
 	columns []todo.ViewColumn
-	tasks   []todo.Task
-	hidden  int // tasks the view's filter hid
-	loaded  bool
+	// collection is the view's collection, as last loaded: its defaults
+	// decide what unticking a Status check sets.
+	collection todo.Collection
+	tasks      []todo.Task
+	hidden     int // tasks the view's filter hid
+	loaded     bool
 
 	cursor int // index into tasks
 	// follow, when set, is the task the cursor moves to when the next
@@ -222,7 +225,7 @@ func (m *Model) create(title string, at int) tea.Cmd {
 // checks is what the view's check needs to read and toggle tasks: the
 // view and its columns.
 func (m *Model) checks() todo.ViewResult {
-	return todo.ViewResult{View: m.view, Columns: m.columns}
+	return todo.ViewResult{View: m.view, Collection: m.collection, Columns: m.columns}
 }
 
 // boxed reports whether rows have a box: whether the view has a check.
@@ -335,7 +338,7 @@ func (m *Model) load(r todo.ViewResult) {
 		want = t.ID
 	}
 	m.follow = 0
-	m.view, m.columns, m.tasks, m.hidden, m.loaded = r.View, r.Columns, r.Tasks, r.Hidden, true
+	m.view, m.collection, m.columns, m.tasks, m.hidden, m.loaded = r.View, r.Collection, r.Columns, r.Tasks, r.Hidden, true
 	if i := m.index(want); want != 0 && i >= 0 {
 		m.cursor = i
 	} else {
@@ -371,11 +374,12 @@ func (m *Model) adding() bool {
 }
 
 // HintLabel implements [widget.HintLabeler]: while adding, saving opens
-// the next task and cancelling stops adding. Toggling names the column
-// checked with, as in "toggle Done".
+// the next task and cancelling stops adding. Toggling names what the
+// view checks with, as in "toggle Done" (a Checkbox column, a status or
+// a status category).
 func (m *Model) HintLabel(a keymap.Action) string {
-	if c, ok := m.checks().CheckColumn(); ok && a == keymap.ToggleCheck {
-		return "toggle " + c.Name
+	if l := m.checks().CheckLabel(); l != "" && a == keymap.ToggleCheck {
+		return "toggle " + l
 	}
 	return widget.AddingHint(a, m.adding())
 }

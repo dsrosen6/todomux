@@ -125,7 +125,7 @@ func (m *Model) operand(c todo.Condition, t todo.ColumnType) string {
 			return c.Date.String()
 		}
 		return m.env.Dates.Show(c.Date.Day)
-	case todo.TypeSelect, todo.TypeMultiSelect:
+	case todo.TypeSelect, todo.TypeMultiSelect, todo.TypeStatus:
 		return strings.Join(c.Labels, ", ")
 	}
 	return ""
@@ -254,13 +254,16 @@ func (m *Model) operatorRows() []row {
 // or saves the condition when it takes none.
 func (m *Model) chooseOperator(op todo.Operator, t todo.ColumnType) tea.Cmd {
 	d := m.draft
+	if d.cond.Op.Categorical() != op.Categorical() {
+		d.cond.Labels = nil // statuses and categories don't mix
+	}
 	d.cond.Op = op
 	if !op.TakesOperand() {
 		return m.commitFilter()
 	}
 	m.cursor = 0
 	switch t {
-	case todo.TypeSelect, todo.TypeMultiSelect:
+	case todo.TypeSelect, todo.TypeMultiSelect, todo.TypeStatus:
 		d.step = pickLabels
 		if len(d.cond.Labels) > 0 {
 			m.cursor = max(0, slices.IndexFunc(m.labelChoices(), func(l string) bool { return strings.EqualFold(l, d.cond.Labels[0]) }))
@@ -368,8 +371,10 @@ func (m *Model) dateOperand(text string, within bool) (todo.DateOperand, error) 
 	return todo.DateOperand{Day: day.DateOnly()}, nil
 }
 
-// labelChoices are the option labels of the draft's column, in order,
-// then any label the condition has that no option does.
+// labelChoices are the option labels of the draft's column, in order
+// (for a Status, its statuses, or its categories' names when the
+// operator tests categories), then any label the condition has that no
+// option does.
 func (m *Model) labelChoices() []string {
 	var out []string
 	add := func(l string) {
@@ -378,8 +383,19 @@ func (m *Model) labelChoices() []string {
 		}
 	}
 	col, _ := m.findColumn(m.draft.cond.Column)
-	for _, o := range col.Options {
-		add(o.Label)
+	switch {
+	case m.draft.cond.Op.Categorical():
+		for _, k := range col.Categories {
+			add(k.Name)
+		}
+	case col.Type == todo.TypeStatus:
+		for _, s := range col.Statuses() {
+			add(s.Label)
+		}
+	default:
+		for _, o := range col.Options {
+			add(o.Label)
+		}
 	}
 	for _, l := range m.draft.cond.Labels {
 		add(l)
@@ -390,8 +406,15 @@ func (m *Model) labelChoices() []string {
 func (m *Model) labelRows() []row {
 	d := m.draft
 	choices := m.labelChoices()
+	heading, none := "Options", "This column has no options"
+	switch {
+	case d.cond.Op.Categorical():
+		heading = "Categories"
+	case m.draftType() == todo.TypeStatus:
+		heading, none = "Statuses", "This column has no statuses"
+	}
 	if len(choices) == 0 {
-		return []row{{label: "Options", value: widget.Faint.Render("This column has no options")}}
+		return []row{{label: heading, value: widget.Faint.Render(none)}}
 	}
 	var rows []row
 	for _, l := range choices {
@@ -415,7 +438,7 @@ func (m *Model) labelRows() []row {
 		}
 		rows = append(rows, r)
 	}
-	rows[0].label = "Options"
+	rows[0].label = heading
 	return rows
 }
 
@@ -449,7 +472,7 @@ func (m *Model) commitFilter() tea.Cmd {
 			c.Number = d.cond.Number
 		case todo.TypeDate:
 			c.Date = d.cond.Date
-		case todo.TypeSelect, todo.TypeMultiSelect:
+		case todo.TypeSelect, todo.TypeMultiSelect, todo.TypeStatus:
 			c.Labels = d.cond.Labels
 		}
 	}

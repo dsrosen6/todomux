@@ -86,6 +86,8 @@ func (m matcher) matchCondition(c todo.Condition, t todo.Task) bool {
 		return m.matchDate(c, v)
 	case todo.TypeSelect, todo.TypeMultiSelect:
 		return matchLabels(c, labelsOf(col.Column, v))
+	case todo.TypeStatus:
+		return matchStatus(c, col.Column, v)
 	}
 	return false
 }
@@ -164,6 +166,8 @@ func labelsOf(c todo.Column, v todo.Value) []string {
 	switch v := v.(type) {
 	case todo.Select:
 		ids = []todo.OptionID{todo.OptionID(v)}
+	case todo.Status:
+		ids = []todo.OptionID{todo.OptionID(v)}
 	case todo.MultiSelect:
 		ids = v
 	}
@@ -174,6 +178,27 @@ func labelsOf(c todo.Column, v todo.Value) []string {
 		}
 	}
 	return out
+}
+
+// matchStatus tests a Status value (nil when empty) of column col: "is"
+// and "is not" by the status's label, "is in" and "is not in" by its
+// category's name.
+func matchStatus(c todo.Condition, col todo.Column, v todo.Value) bool {
+	if !c.Op.Categorical() {
+		return matchLabels(c, labelsOf(col, v))
+	}
+	var have []string
+	if s, ok := v.(todo.Status); ok {
+		if k, ok := col.CategoryOf(todo.OptionID(s)); ok {
+			have = []string{k.Name}
+		}
+	}
+	op := todo.OpAnyOf
+	if c.Op == todo.OpNotInCategory {
+		op = todo.OpNoneOf
+	}
+	c.Op = op
+	return matchLabels(c, have)
 }
 
 // matchLabels tests a Select or Multi-select value, as its labels,

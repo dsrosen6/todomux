@@ -55,6 +55,11 @@ func encodeValue(v todo.Value) (any, error) {
 			return nil, nil
 		}
 		return int64(v), nil
+	case todo.Status:
+		if v == 0 {
+			return nil, nil
+		}
+		return int64(v), nil
 	case todo.MultiSelect:
 		if len(v) == 0 {
 			return nil, nil
@@ -185,6 +190,10 @@ func decodeValue(typ todo.ColumnType, msg json.RawMessage) (todo.Value, error) {
 		var id todo.OptionID
 		err := json.Unmarshal(msg, &id)
 		return todo.Select(id), err
+	case todo.TypeStatus:
+		var id todo.OptionID
+		err := json.Unmarshal(msg, &id)
+		return todo.Status(id), err
 	case todo.TypeMultiSelect:
 		var ids []todo.OptionID
 		err := json.Unmarshal(msg, &ids)
@@ -195,9 +204,19 @@ func decodeValue(typ todo.ColumnType, msg json.RawMessage) (todo.Value, error) {
 
 // columnConfig is the JSON stored in columns.config: the type-specific
 // settings of a column.
+//
+// A Status column's categories are
+// {"categories": [{"id": n, "name": "...", "statuses": [{"id": n, "label": "..."}]}]}.
 type columnConfig struct {
-	HasTime bool           `json:"has_time,omitzero"`
-	Options []optionConfig `json:"options,omitempty"`
+	HasTime    bool             `json:"has_time,omitzero"`
+	Options    []optionConfig   `json:"options,omitempty"`
+	Categories []categoryConfig `json:"categories,omitempty"`
+}
+
+type categoryConfig struct {
+	ID       todo.CategoryID `json:"id"`
+	Name     string          `json:"name"`
+	Statuses []optionConfig  `json:"statuses,omitempty"`
 }
 
 type optionConfig struct {
@@ -209,6 +228,13 @@ func encodeConfig(c todo.Column) (string, error) {
 	cfg := columnConfig{HasTime: c.HasTime}
 	for _, o := range c.Options {
 		cfg.Options = append(cfg.Options, optionConfig(o))
+	}
+	for _, k := range c.Categories {
+		kc := categoryConfig{ID: k.ID, Name: k.Name}
+		for _, o := range k.Statuses {
+			kc.Statuses = append(kc.Statuses, optionConfig(o))
+		}
+		cfg.Categories = append(cfg.Categories, kc)
 	}
 	b, err := json.Marshal(cfg)
 	if err != nil {
@@ -232,6 +258,13 @@ func decodeColumn(r sqlcgen.Column) (todo.Column, error) {
 	}
 	for _, o := range cfg.Options {
 		c.Options = append(c.Options, todo.Option(o))
+	}
+	for _, kc := range cfg.Categories {
+		k := todo.Category{ID: kc.ID, Name: kc.Name}
+		for _, o := range kc.Statuses {
+			k.Statuses = append(k.Statuses, todo.Option(o))
+		}
+		c.Categories = append(c.Categories, k)
 	}
 	return c, nil
 }

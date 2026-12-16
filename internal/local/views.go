@@ -91,12 +91,21 @@ func checkSorts(v todo.View, columns []todo.Column) error {
 }
 
 // checkCheck rejects a check of a column of v's collection (given as
-// columns) that isn't a Checkbox column. A check of a column the
-// collection doesn't have is left for DropRefs to drop.
+// columns) that it doesn't fit (see [todo.Check.Fits]): a column that
+// isn't a Checkbox or Status column, or a status or category the column
+// doesn't have. A check of a column the collection doesn't have is left
+// for DropRefs to drop; a check with no column must have no status or
+// category either.
 func checkCheck(v todo.View, columns []todo.Column) error {
+	if v.Check.Column == 0 {
+		if !v.Check.IsZero() {
+			return fmt.Errorf("view %q checks with a status or category of no column: %w", v.Name, todo.ErrInvalid)
+		}
+		return nil
+	}
 	i := slices.IndexFunc(columns, func(c todo.Column) bool { return c.ID == v.Check.Column })
-	if v.Check.Column != 0 && i >= 0 && columns[i].Type != todo.TypeCheckbox {
-		return fmt.Errorf("view %q can't check with %s column %q: %w", v.Name, columns[i].Type, columns[i].Name, todo.ErrInvalid)
+	if i >= 0 && !v.Check.Fits(columns[i]) {
+		return fmt.Errorf("view %q can't check with %s column %q that way: %w", v.Name, columns[i].Type, columns[i].Name, todo.ErrInvalid)
 	}
 	return nil
 }

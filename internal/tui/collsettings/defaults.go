@@ -16,9 +16,10 @@ import (
 	"github.com/dsrosen6/todomux/internal/tui/widget"
 )
 
-// valuePicker chooses a Select or Multi-select column's default from its
-// options, open under the default's row. As in a Table cell's picker,
-// enter chooses a Select's option (or clears it, when it is the one
+// valuePicker chooses a Select, Multi-select or Status column's default
+// from its options (a Status's statuses, under their category names),
+// open under the default's row. As in a Table cell's picker, enter
+// chooses a Select's option or a status (or clears it, when it is the one
 // chosen); a Multi-select's options are toggled with space and saved with
 // enter.
 type valuePicker struct {
@@ -29,28 +30,41 @@ type valuePicker struct {
 
 func (v *valuePicker) multi() bool { return v.col.Type == todo.TypeMultiSelect }
 
+// options are the picker's choices: the column's options, or its
+// statuses in order.
+func (v *valuePicker) options() []todo.Option { return choices(v.col) }
+
+func choices(c todo.Column) []todo.Option {
+	if c.Type == todo.TypeStatus {
+		return c.Statuses()
+	}
+	return c.Options
+}
+
 // editDefault starts editing column c's default: a text field for Text,
 // Number and Date, a toggle for Checkbox, and the options for Select and
-// Multi-select.
+// Multi-select, and the statuses for Status.
 func (m *Model) editDefault(c todo.Column) tea.Cmd {
 	d := m.collection.Defaults[c.ID]
 	switch c.Type {
 	case todo.TypeCheckbox:
 		checked, _ := d.Value.(todo.Checkbox)
 		return m.setDefault(c.ID, todo.Default{Value: !checked})
-	case todo.TypeSelect, todo.TypeMultiSelect:
-		if len(c.Options) == 0 {
+	case todo.TypeSelect, todo.TypeMultiSelect, todo.TypeStatus:
+		if len(choices(c)) == 0 {
 			return widget.ErrorCmd(fmt.Errorf("%s has no options yet: add some with %s on its column", c.Name, m.env.KeyFor(keymap.EditOptions, append(slices.Clone(contexts), keymap.Global))))
 		}
 		v := &valuePicker{col: c}
 		switch val := d.Value.(type) {
 		case todo.Select:
 			v.chosen = []todo.OptionID{todo.OptionID(val)}
+		case todo.Status:
+			v.chosen = []todo.OptionID{todo.OptionID(val)}
 		case todo.MultiSelect:
 			v.chosen = slices.Clone(val)
 		}
 		if len(v.chosen) > 0 {
-			v.cursor = max(0, slices.IndexFunc(c.Options, func(o todo.Option) bool { return o.ID == v.chosen[0] }))
+			v.cursor = max(0, slices.IndexFunc(v.options(), func(o todo.Option) bool { return o.ID == v.chosen[0] }))
 		}
 		m.choose = v
 		return nil
@@ -77,11 +91,16 @@ func (m *Model) setDefault(id todo.ColumnID, d todo.Default) tea.Cmd {
 // chooseAction handles an action while a default's options are open.
 func (m *Model) chooseAction(a keymap.Action, count int) (tea.Cmd, bool) {
 	v := m.choose
-	if moved, ok := move(a, count, v.cursor, len(v.col.Options)); ok {
+	opts := v.options()
+	if moved, ok := move(a, count, v.cursor, len(opts)); ok {
 		v.cursor = moved
 		return nil, true
 	}
-	id := v.col.Options[v.cursor].ID
+	if a == keymap.Cancel || len(opts) == 0 {
+		m.choose = nil
+		return nil, a == keymap.Cancel
+	}
+	id := opts[v.cursor].ID
 	switch {
 	case a == keymap.Cancel:
 		m.choose = nil
@@ -105,6 +124,9 @@ func (m *Model) chooseAction(a keymap.Action, count int) (tea.Cmd, bool) {
 		if slices.Contains(v.chosen, id) {
 			return m.setDefault(v.col.ID, todo.Default{}), true
 		}
+		if v.col.Type == todo.TypeStatus {
+			return m.setDefault(v.col.ID, todo.Default{Value: todo.Status(id)}), true
+		}
 		return m.setDefault(v.col.ID, todo.Default{Value: todo.Select(id)}), true
 	default:
 		return nil, false
@@ -112,17 +134,36 @@ func (m *Model) chooseAction(a keymap.Action, count int) (tea.Cmd, bool) {
 	return nil, true
 }
 
-// chooseView renders the open options of a default, marking those chosen.
+// chooseView renders the open options of a default, marking those
+// chosen. A Status's statuses come under faint category headings.
 func (m *Model) chooseView(v *valuePicker, width int) []string {
-	entries := make([]string, len(v.col.Options))
-	for i, o := range v.col.Options {
+	entry := func(o todo.Option) string {
 		mark := "  "
 		if slices.Contains(v.chosen, o.ID) {
 			mark = widget.Accent.Render("✓ ")
 		}
-		entries[i] = mark + o.Label
+		return mark + o.Label
 	}
-	return listView(entries, v.cursor, width)
+	if v.col.Type != todo.TypeStatus {
+		entries := make([]string, len(v.col.Options))
+		for i, o := range v.col.Options {
+			entries[i] = entry(o)
+		}
+		return listView(entries, v.cursor, width)
+	}
+	var entries []string
+	cursor, i := -1, 0
+	for _, k := range v.col.Categories {
+		entries = append(entries, widget.Faint.Render(k.Name))
+		for _, s := range k.Statuses {
+			if i == v.cursor {
+				cursor = len(entries)
+			}
+			entries = append(entries, "  "+entry(s))
+			i++
+		}
+	}
+	return listView(entries, cursor, width)
 }
 
 // defaultText returns column c's default as it is typed: words for a
@@ -144,6 +185,8 @@ func (m *Model) defaultText(c todo.Column) string {
 	case todo.Date:
 		return m.env.Dates.Show(v)
 	case todo.Select:
+		return label(c, todo.OptionID(v))
+	case todo.Status:
 		return label(c, todo.OptionID(v))
 	case todo.MultiSelect:
 		labels := make([]string, len(v))
@@ -225,4 +268,24 @@ func relativeWithTime(s string) bool {
 		}
 	}
 	return false
+}
+
+// line is the cursor's line in chooseView: a Status's category headings
+// come before its statuses.
+func (v *valuePicker) line() int {
+	if v.col.Type != todo.TypeStatus {
+		return v.cursor
+	}
+	line, i := 0, 0
+	for _, k := range v.col.Categories {
+		line++
+		for range k.Statuses {
+			if i == v.cursor {
+				return line
+			}
+			line++
+			i++
+		}
+	}
+	return line
 }

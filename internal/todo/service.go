@@ -58,7 +58,12 @@ type Service interface {
 	// Select and Multi-select ([ErrInvalid] otherwise). Option labels are
 	// trimmed, must not be empty and must be unique in the column ignoring
 	// case ([ErrInvalid]); the given option IDs are ignored and new ones
-	// assigned, starting at 1. A missing collection is [ErrNotFound].
+	// assigned, starting at 1. Categories are only for Status columns
+	// ([ErrInvalid] otherwise); a Status column given none gets
+	// [DefaultCategories]. Category names, and status labels across all
+	// the column's categories, follow the option label rules; category
+	// and status IDs are assigned like option IDs. A missing collection
+	// is [ErrNotFound].
 	AddColumn(ctx context.Context, c Column) (Column, error)
 	// UpdateColumn changes the column with c.ID to match c and returns it
 	// as it now is: renaming it touches no values. The name and option
@@ -72,6 +77,16 @@ type Service interface {
 	// option left out is deleted, and in the same transaction removed from
 	// every task's value. Turning HasTime off cuts the time from every
 	// task's date in the column; turning it on leaves dates date-only.
+	//
+	// c.Categories is likewise a Status column's whole category list, each
+	// with its whole status list: IDs of 0 are new, known IDs rename or
+	// move (a status may move to another category), and a category or
+	// status left out is deleted. A Status column must keep at least one
+	// category ([ErrInvalid]). A deleted status is removed from every
+	// task. Filter conditions follow renamed options, statuses and
+	// categories and lose deleted ones (a condition left with none goes),
+	// and a view checking with a deleted status or category checks with
+	// none.
 	UpdateColumn(ctx context.Context, c Column) (Column, error)
 	// DeleteColumn deletes the column with the given ID and, in the same
 	// transaction, its value from every task and every view's filter
@@ -80,8 +95,8 @@ type Service interface {
 	// column is [ErrNotFound].
 	DeleteColumn(ctx context.Context, id ColumnID) error
 	// ChangeColumnType gives the column with c.ID the type c.Type, with
-	// c's type-specific settings (HasTime, Options) under AddColumn's
-	// rules: the given option IDs are ignored and new ones assigned. It
+	// c's type-specific settings (HasTime, Options, Categories) under
+	// AddColumn's rules: the given IDs are ignored and new ones assigned. It
 	// returns the column as it now is. The column keeps its ID, name and
 	// collection; c.Name and c.CollectionID are ignored. Values are not
 	// converted: in the same transaction the column's value is cleared
@@ -97,10 +112,11 @@ type Service interface {
 	// assigned ID. t.ID is ignored. The title is trimmed and must not be
 	// empty. Each custom value must belong to a column of the collection
 	// and match its type ([ErrInvalid]); empty values (an empty Text, an
-	// unchecked Checkbox, a zero Date or Select, an empty MultiSelect) are
+	// unchecked Checkbox, a zero Date, Select or Status, an empty MultiSelect) are
 	// dropped, and a Number must be finite. A Date has no time unless its
 	// column has HasTime, and is stored to the minute. A Select or
-	// MultiSelect must name options of its column; a MultiSelect is stored
+	// MultiSelect must name options of its column, and a Status one of
+	// its column's statuses; a MultiSelect is stored
 	// without duplicates, in the column's option order.
 	//
 	// A column t.Values leaves out starts with the collection's
@@ -123,8 +139,8 @@ type Service interface {
 	// the Number aggregate valid or empty. Filter conditions, sorts,
 	// column entries, the Number column and the check that refer to a
 	// column not in the view's collection are dropped (see
-	// [View.DropRefs]), so a view may change its collection; a check of
-	// any column but a Checkbox is [ErrInvalid]. A new view (ID 0) with
+	// [View.DropRefs]), so a view may change its collection; a check that
+	// doesn't fit its column (see [Check.Fits]) is [ErrInvalid]. A new view (ID 0) with
 	// no check gets its collection's [DefaultCheck]. A missing view or
 	// collection is [ErrNotFound].
 	SaveView(ctx context.Context, v View) (View, error)

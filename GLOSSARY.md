@@ -17,8 +17,16 @@ A typed field defined on a collection. Title is the only built-in column, presen
 _Avoid_: Property, field, attribute
 
 **Done**:
-The Checkbox column every new collection starts with. It is an ordinary custom column: it can be renamed, hidden or deleted.
-_Avoid_: Completed, status (until the Status type exists)
+The Checkbox column every new collection starts with. It is an ordinary custom column: it can be renamed, hidden or deleted. (Also the default name of a status in a Status column's Complete category.)
+_Avoid_: Completed
+
+**Status**:
+A column type whose value is one of the column's own statuses, such as "Doing". Each status belongs to one category. A new Status column starts with Not started (To do), In progress (Doing) and Complete (Done, Cancelled); its categories and statuses can be added, renamed, reordered and deleted, and a status can move to another category. Status labels are unique across the whole column.
+_Avoid_: State, stage, option (for a status)
+
+**Category**:
+One of a Status column's ordered groups of statuses, such as "Complete". Filters can test whether a task's status is in a category, sorts go by category then status, and a view can check with a category. A Status column has at least one.
+_Avoid_: Status group, status type
 
 **Default**:
 What one custom column starts as in each new task of its collection: a fixed value, or for a Date column a relative date resolved when the task is created. Together a collection's defaults are its default task, like Notion's default page template. They belong to the collection, not to each column; Title has none. Values given while adding a task override them.
@@ -47,7 +55,7 @@ How a view renders its tasks: Checklist, Table, or Number.
 _Avoid_: Layout, mode, display
 
 **Check column**:
-The Checkbox column a Checklist or Table view checks tasks with, chosen under "Check with" in View settings, or none. Its boxes show in a Checklist, space toggles it, and a checked task is styled as done.
+What a Checklist or Table view checks tasks with, chosen under "Check with" in View settings: a Checkbox column, a particular status of a Status column, a category of a Status column, or none. Its boxes show in a Checklist, space toggles it, and a checked task is styled as done. Ticking a status sets it; ticking a category sets its first status; unticking sets the collection's default status when the check doesn't count it as checked, else the first status of the first (other) category.
 _Avoid_: Done column (Done is only the default)
 
 **Widget**:

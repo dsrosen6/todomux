@@ -12,12 +12,16 @@ import (
 	"github.com/dsrosen6/todomux/internal/tui/widget"
 )
 
-// picker edits a Select or Multi-select cell: a list of the column's
-// options, drawn below the cell, ending in an entry that adds a new one.
+// picker edits a Select, Multi-select or Status cell: a list of the
+// column's options, drawn below the cell, ending in an entry that adds a
+// new one. A Status cell lists the column's statuses under their category
+// names (faint headings, not selectable), with no entry to add one:
+// statuses are added in the column's status editor, which needs a
+// category for each.
 //
 // For a Select, enter chooses the option under the cursor and space
 // toggles it (choosing it, or clearing the cell if it is the one chosen);
-// either closes the picker. For a Multi-select, space toggles options and
+// either closes the picker. A Status works like a Select. For a Multi-select, space toggles options and
 // enter saves the choice. esc closes without saving.
 type picker struct {
 	task todo.TaskID
@@ -26,6 +30,7 @@ type picker struct {
 	// member is the column, as last loaded.
 	member todo.Column
 	multi  bool
+	status bool
 	// chosen is the choice so far.
 	chosen []todo.OptionID
 	cursor int
@@ -45,15 +50,18 @@ var (
 // newPicker opens a picker on column col (c) of task t.
 func newPicker(c column, col int, t todo.Task) *picker {
 	mem := c.custom.Column
-	p := &picker{task: t.ID, col: col, key: c.key(), member: mem, multi: c.custom.Type == todo.TypeMultiSelect}
+	p := &picker{task: t.ID, col: col, key: c.key(), member: mem,
+		multi: c.custom.Type == todo.TypeMultiSelect, status: c.custom.Type == todo.TypeStatus}
 	switch v := t.Values[mem.ID].(type) {
 	case todo.Select:
+		p.chosen = []todo.OptionID{todo.OptionID(v)}
+	case todo.Status:
 		p.chosen = []todo.OptionID{todo.OptionID(v)}
 	case todo.MultiSelect:
 		p.chosen = slices.Clone(v)
 	}
 	if len(p.chosen) > 0 {
-		p.cursor = max(0, slices.IndexFunc(mem.Options, func(o todo.Option) bool { return o.ID == p.chosen[0] }))
+		p.cursor = max(0, slices.IndexFunc(p.options(), func(o todo.Option) bool { return o.ID == p.chosen[0] }))
 	}
 	return p
 }
@@ -75,11 +83,26 @@ func (p *picker) hints() []keymap.Action {
 	return []keymap.Action{keymap.Select, keymap.ToggleItem, keymap.Cancel}
 }
 
-// size is the number of entries: the options and "+ New option…".
-func (p *picker) size() int { return len(p.member.Options) + 1 }
+// options are the entries to choose from: the column's options, or its
+// statuses in order.
+func (p *picker) options() []todo.Option {
+	if p.status {
+		return p.member.Statuses()
+	}
+	return p.member.Options
+}
+
+// size is the number of entries: the options and "+ New option…" (but
+// for a Status).
+func (p *picker) size() int {
+	if p.status {
+		return len(p.options())
+	}
+	return len(p.options()) + 1
+}
 
 // onNew reports whether the cursor is on "+ New option…".
-func (p *picker) onNew() bool { return p.cursor == len(p.member.Options) }
+func (p *picker) onNew() bool { return !p.status && p.cursor == len(p.options()) }
 
 // toggle flips option id in the choice. A Select holds at most one.
 func (p *picker) toggle(id todo.OptionID) {
@@ -97,7 +120,7 @@ func (p *picker) toggle(id todo.OptionID) {
 // nothing is chosen.
 func (p *picker) value() todo.Value {
 	var ids []todo.OptionID
-	for _, o := range p.member.Options {
+	for _, o := range p.options() {
 		if slices.Contains(p.chosen, o.ID) {
 			ids = append(ids, o.ID)
 		}
@@ -107,6 +130,8 @@ func (p *picker) value() todo.Value {
 		return nil
 	case p.multi:
 		return todo.MultiSelect(ids)
+	case p.status:
+		return todo.Status(ids[0])
 	}
 	return todo.Select(ids[0])
 }
@@ -143,18 +168,18 @@ func (m *Model) pickerAction(a keymap.Action) (tea.Cmd, bool) {
 	case keymap.CursorTop:
 		p.cursor = 0
 	case keymap.CursorBottom:
-		p.cursor = p.size() - 1
+		p.cursor = max(0, p.size()-1)
 	case keymap.Select, keymap.ToggleItem:
 		switch {
-		case p.busy:
+		case p.busy, p.cursor >= p.size():
 		case p.onNew():
 			p.naming, p.field = true, textfield.Field{}
 		case p.multi && a == keymap.ToggleItem:
-			p.toggle(p.member.Options[p.cursor].ID)
+			p.toggle(p.options()[p.cursor].ID)
 		case p.multi:
 			return m.savePick(), true
 		default:
-			id := p.member.Options[p.cursor].ID
+			id := p.options()[p.cursor].ID
 			if a == keymap.Select {
 				p.chosen = nil // enter always chooses
 			}
@@ -265,7 +290,7 @@ func (m *Model) reloadPicker() {
 		_, ok := mem.Option(id)
 		return !ok
 	})
-	p.cursor = min(p.cursor, p.size()-1)
+	p.cursor = max(0, min(p.cursor, p.size()-1))
 }
 
 // pickerWidth is the width inside the picker's frame.
@@ -282,6 +307,9 @@ func (p *picker) view() string {
 		lines = append(lines, p.field.View(pickerWidth))
 		return menuStyle.Render(strings.Join(lines, "\n"))
 	}
+	if p.status {
+		return menuStyle.Render(strings.Join(append(lines, p.statusLines()...), "\n"))
+	}
 	for i, o := range p.member.Options {
 		mark := "( ) "
 		if p.multi {
@@ -297,6 +325,28 @@ func (p *picker) view() string {
 	}
 	lines = append(lines, p.entry(len(p.member.Options), "+ New option…"))
 	return menuStyle.Render(strings.Join(lines, "\n"))
+}
+
+// statusLines are a Status picker's entries: each category's name as a
+// faint heading, then its statuses.
+func (p *picker) statusLines() []string {
+	var lines []string
+	i := 0
+	for _, k := range p.member.Categories {
+		lines = append(lines, widget.Faint.Render(widget.Fit(k.Name, pickerWidth)))
+		for _, s := range k.Statuses {
+			mark := "( ) "
+			if slices.Contains(p.chosen, s.ID) {
+				mark = "(•) "
+			}
+			lines = append(lines, p.entry(i, "  "+mark+s.Label))
+			i++
+		}
+	}
+	if i == 0 {
+		lines = append(lines, widget.Faint.Render(widget.Fit("No statuses yet", pickerWidth)))
+	}
+	return lines
 }
 
 func (p *picker) entry(i int, s string) string {
