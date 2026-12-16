@@ -25,6 +25,12 @@ type Model struct {
 	canvas   *canvas // nil until loaded
 	lastLeaf layout.LeafID
 
+	// events is the service's event channel, nil until subscribed.
+	events <-chan todo.Event
+
+	// drag is the divider being dragged with the mouse, if any.
+	drag *layout.Divider
+
 	// saving is set while a canvas save runs; saveAgain asks for another
 	// when it finishes.
 	saving, saveAgain bool
@@ -72,9 +78,10 @@ type leafMsg struct {
 // timed out.
 type expireMsg struct{}
 
-// Init implements [tea.Model].
+// Init implements [tea.Model]. It subscribes to events before loading
+// the canvas, so no change made after the load is missed.
 func (m *Model) Init() tea.Cmd {
-	return m.loadCanvas()
+	return m.subscribe()
 }
 
 // Update implements [tea.Model].
@@ -86,12 +93,23 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.key(msg)
 	case tea.MouseClickMsg:
 		return m, m.click(msg.Mouse())
+	case tea.MouseMotionMsg:
+		m.dragTo(msg.Mouse())
+	case tea.MouseReleaseMsg:
+		return m, m.release()
+	case tea.MouseWheelMsg:
+		return m, m.wheel(msg.Mouse())
 	case tea.PasteMsg:
 		if id, w := m.focused(); w != nil {
 			return m, m.toLeaf(id, w.Update(msg))
 		}
 	case expireMsg:
 		m.resolver.Expire(time.Now())
+	case subscribedMsg:
+		m.events = msg.events
+		return m, tea.Batch(m.loadCanvas(), nextEvent(m.env.Ctx, m.events))
+	case eventMsg:
+		return m, m.event(msg)
 	case canvasLoadedMsg:
 		return m, m.open(msg)
 	case canvasSavedMsg:
@@ -103,6 +121,8 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.status = msg.Err.Error()
 	case leafMsg:
 		return m, m.leafMsg(msg)
+	case closeWidgetMsg:
+		return m, m.closeWidget(msg.leaf)
 	default:
 		return m, m.broadcast(msg)
 	}
@@ -224,6 +244,9 @@ func (m *Model) action(a keymap.Action, count int) tea.Cmd {
 		// esc never quits. The status message is already cleared by
 		// the key; overlays will close here.
 	}
+	if m.canvas != nil {
+		return m.canvasAction(a)
+	}
 	return nil
 }
 
@@ -256,10 +279,15 @@ func (m *Model) canvasArea() layout.Rect {
 	return layout.Rect{W: m.width, H: max(0, m.height-1)}
 }
 
-// tiling lays the open canvas out in its area. Drawing and mouse
-// hit-testing both use it.
+// tiling lays the open canvas out in its area: the whole tree, or only
+// the focused widget while it is zoomed. Drawing and mouse hit-testing
+// both use it.
 func (m *Model) tiling() layout.Tiling {
-	return layout.Tile(m.canvas.root, m.canvasArea(), m.chrome.gutter())
+	c := m.canvas
+	if c.zoomed && c.focus != 0 {
+		return layout.Tiling{Leaves: map[layout.LeafID]layout.Rect{c.focus: m.canvasArea()}}
+	}
+	return layout.Tile(c.root, m.canvasArea(), m.chrome.gutter())
 }
 
 // canvasLayers draws the open canvas in area.
@@ -274,11 +302,14 @@ func (m *Model) canvasLayers(area layout.Rect) []*lipgloss.Layer {
 	var layers []*lipgloss.Layer
 	tiling := m.tiling()
 	for _, id := range layout.Leaves(c.root) {
-		r := tiling.Leaves[id]
+		r, shown := tiling.Leaves[id]
+		if !shown {
+			continue
+		}
 		w := c.leaves[id].widget
 		focused := id == c.focus
 		b := m.chrome.body(r)
-		s := m.chrome.widget(r, w.Title(), w.View(b.W, b.H, focused), focused)
+		s := m.chrome.widget(r, w.Title(), w.View(b.W, b.H, focused), frame{focused: focused, zoomed: c.zoomed})
 		layers = append(layers, lipgloss.NewLayer(s).X(r.X).Y(r.Y))
 	}
 	for _, d := range tiling.Dividers {

@@ -1,0 +1,181 @@
+package todotest
+
+import (
+	"context"
+	"reflect"
+	"testing"
+	"time"
+
+	"github.com/dsrosen6/todomux/internal/todo"
+)
+
+// eventTimeout is how long the suite waits for an event that should come.
+const eventTimeout = 5 * time.Second
+
+// overflowWrites is how many changes the overflow test makes without
+// reading events: more than any subscriber buffer should hold.
+const overflowWrites = 500
+
+func testEvents(t *testing.T, newService func(t *testing.T) todo.Service) {
+	t.Run("EachMutation", func(t *testing.T) {
+		svc := newService(t)
+		ctx := t.Context()
+		events := svc.Subscribe(ctx)
+
+		c := mustCreateCollection(t, svc, "Groceries")
+		wantEvent(t, events, todo.Event{Kind: todo.CollectionCreated, CollectionID: c.ID})
+
+		milk := mustCreateTask(t, svc, c.ID, "Milk")
+		wantEvent(t, events, todo.Event{Kind: todo.TaskCreated, CollectionID: c.ID, TaskIDs: []todo.TaskID{milk.ID}})
+
+		if _, err := svc.UpdateTask(ctx, milk.ID, todo.TaskPatch{Done: new(true)}); err != nil {
+			t.Fatalf("UpdateTask: %v", err)
+		}
+		wantEvent(t, events, todo.Event{Kind: todo.TaskUpdated, CollectionID: c.ID, TaskIDs: []todo.TaskID{milk.ID}})
+
+		v := mustSaveView(t, svc, todo.View{Name: "Groceries", Type: todo.ViewChecklist, Sources: []todo.CollectionID{c.ID}})
+		wantEvent(t, events, todo.Event{Kind: todo.ViewCreated, ViewID: v.ID})
+		v.Name = "Shopping"
+		mustSaveView(t, svc, v)
+		wantEvent(t, events, todo.Event{Kind: todo.ViewUpdated, ViewID: v.ID})
+
+		canvas := mustSaveCanvas(t, svc, todo.Canvas{Name: "Main", Root: todo.WidgetNode{}})
+		wantEvent(t, events, todo.Event{Kind: todo.CanvasCreated, CanvasID: canvas.ID})
+		canvas.Root = todo.WidgetNode{ViewID: v.ID}
+		mustSaveCanvas(t, svc, canvas)
+		wantEvent(t, events, todo.Event{Kind: todo.CanvasUpdated, CanvasID: canvas.ID})
+
+		if err := svc.DeleteTask(ctx, milk.ID); err != nil {
+			t.Fatalf("DeleteTask: %v", err)
+		}
+		wantEvent(t, events, todo.Event{Kind: todo.TaskDeleted, CollectionID: c.ID, TaskIDs: []todo.TaskID{milk.ID}})
+	})
+
+	t.Run("NoneForFailedChanges", func(t *testing.T) {
+		svc := newService(t)
+		ctx := t.Context()
+		c := mustCreateCollection(t, svc, "Groceries")
+		events := svc.Subscribe(ctx)
+
+		// Each of these fails, so the next event is the one after them.
+		failures := []func() error{
+			func() error { _, err := svc.CreateCollection(ctx, "groceries"); return err },
+			func() error { _, err := svc.CreateTask(ctx, todo.Task{CollectionID: c.ID, Title: " "}); return err },
+			func() error { _, err := svc.UpdateTask(ctx, 999, todo.TaskPatch{Done: new(true)}); return err },
+			func() error { return svc.DeleteTask(ctx, 999) },
+			func() error {
+				_, err := svc.SaveView(ctx, todo.View{Name: "Bad", Type: todo.ViewChecklist})
+				return err
+			},
+			func() error {
+				_, err := svc.SaveCanvas(ctx, todo.Canvas{Name: "Bad", Root: todo.WidgetNode{ViewID: 999}})
+				return err
+			},
+		}
+		for i, fail := range failures {
+			if err := fail(); err == nil {
+				t.Fatalf("failing change %d succeeded", i)
+			}
+		}
+
+		work := mustCreateCollection(t, svc, "Work")
+		wantEvent(t, events, todo.Event{Kind: todo.CollectionCreated, CollectionID: work.ID})
+	})
+
+	t.Run("EverySubscriber", func(t *testing.T) {
+		svc := newService(t)
+		a, b := svc.Subscribe(t.Context()), svc.Subscribe(t.Context())
+		c := mustCreateCollection(t, svc, "Groceries")
+		want := todo.Event{Kind: todo.CollectionCreated, CollectionID: c.ID}
+		wantEvent(t, a, want)
+		wantEvent(t, b, want)
+	})
+
+	t.Run("ResyncOnOverflow", func(t *testing.T) {
+		svc := newService(t)
+		ctx := t.Context()
+		c := mustCreateCollection(t, svc, "Groceries")
+		milk := mustCreateTask(t, svc, c.ID, "Milk")
+		events := svc.Subscribe(ctx)
+
+		// Nobody reads while the subscriber falls behind; the writes
+		// must still finish.
+		for i := range overflowWrites {
+			if _, err := svc.UpdateTask(ctx, milk.ID, todo.TaskPatch{Done: new(i%2 == 0)}); err != nil {
+				t.Fatalf("UpdateTask %d: %v", i, err)
+			}
+		}
+
+		// The missed events collapse into a Resync, so fewer than one
+		// event per write arrives.
+		received := 0
+		for {
+			e := nextEvent(t, events)
+			received++
+			if e.Kind == todo.Resync {
+				break
+			}
+			if received >= overflowWrites {
+				t.Fatalf("received %d events and no Resync", received)
+			}
+		}
+
+		// Once caught up, events flow again.
+		drain(events)
+		work := mustCreateCollection(t, svc, "Work")
+		wantEvent(t, events, todo.Event{Kind: todo.CollectionCreated, CollectionID: work.ID})
+	})
+
+	t.Run("ClosedOnCancel", func(t *testing.T) {
+		svc := newService(t)
+		ctx, cancel := context.WithCancel(t.Context())
+		events := svc.Subscribe(ctx)
+		cancel()
+		deadline := time.After(eventTimeout)
+		for {
+			select {
+			case _, ok := <-events:
+				if !ok {
+					return
+				}
+			case <-deadline:
+				t.Fatal("the event channel was not closed after its context was cancelled")
+			}
+		}
+	})
+}
+
+// nextEvent waits for the next event.
+func nextEvent(t *testing.T, events <-chan todo.Event) todo.Event {
+	t.Helper()
+	select {
+	case e, ok := <-events:
+		if !ok {
+			t.Fatal("the event channel closed")
+		}
+		return e
+	case <-time.After(eventTimeout):
+		t.Fatal("no event arrived")
+	}
+	panic("unreachable")
+}
+
+// wantEvent fails the test unless the next event is want.
+func wantEvent(t *testing.T, events <-chan todo.Event, want todo.Event) {
+	t.Helper()
+	if got := nextEvent(t, events); !reflect.DeepEqual(got, want) {
+		t.Errorf("event = %+v, want %+v", got, want)
+	}
+}
+
+// drain discards the events already waiting, pausing briefly so that ones
+// in flight arrive first.
+func drain(events <-chan todo.Event) {
+	for {
+		select {
+		case <-events:
+		case <-time.After(100 * time.Millisecond):
+			return
+		}
+	}
+}

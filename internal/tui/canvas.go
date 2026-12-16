@@ -24,6 +24,9 @@ type canvas struct {
 	root   layout.Node // nil for a canvas with no widgets
 	leaves map[layout.LeafID]*leaf
 	focus  layout.LeafID // 0 when the canvas has no widgets
+	// zoomed shows only the focused widget, filling the canvas. It is not
+	// saved.
+	zoomed bool
 }
 
 // leaf is one widget on the canvas: what is saved, and what is shown.

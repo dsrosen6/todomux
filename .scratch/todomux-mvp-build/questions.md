@@ -38,3 +38,10 @@ Recorded during the autonomous MVP build. Each entry gives the ticket, the quest
 - **First collection plus view?** → Two Service calls (CreateCollection, then SaveView), not atomic. If the view name is taken, the view becomes `<name> 2`, `<name> 3` and so on.
 - **Text input?** → A small in-repo `textfield` package instead of bubbles `textinput`. → A deterministic field with no blinking cursor keeps golden snapshots stable, and it avoids another dependency.
 - **`? help` hint while typing?** → Hidden while a text field is open, because `?` is typed text there.
+
+## 05 Checklist editing
+
+- **"a adds below the cursor" when tasks have no manual order?** → The draft row appears below the cursor while typing. After saving, the task moves to its creation-order spot (the end) and the cursor follows it. → Typing happens where the spec says, without faking a manual order.
+- **Which collection gets a new task in a multi-source view?** → The collection of the task above; otherwise the first source. Ticket 13 may refine this.
+- **Keys during a y/n confirm?** → Only yes, no, cancel and quit act; other keys are ignored. → Safer than the prototype, where any key cancelled.
+- **Saving an existing task with a blank title?** → The field stays open, and `esc` cancels.

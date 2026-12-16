@@ -46,12 +46,16 @@ func (s *Service) SaveView(ctx context.Context, v todo.View) (todo.View, error) 
 		}
 	}
 
+	kind := todo.ViewUpdated
 	if v.ID == 0 {
-		return s.store.CreateView(ctx, v)
-	}
-	if err := s.store.UpdateView(ctx, v); err != nil {
+		kind = todo.ViewCreated
+		if v, err = s.store.CreateView(ctx, v); err != nil {
+			return todo.View{}, err
+		}
+	} else if err := s.store.UpdateView(ctx, v); err != nil {
 		return todo.View{}, err
 	}
+	s.events.publish(todo.Event{Kind: kind, ViewID: v.ID})
 	return v, nil
 }
 

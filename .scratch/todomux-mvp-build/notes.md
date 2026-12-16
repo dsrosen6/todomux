@@ -39,3 +39,10 @@ Kept up to date by the coordinator after each merge. Read this before coding.
 - **Service additions:** `SaveView`, `GetView`, `ListViews`, `QueryView(ctx, id, QueryOptions) (ViewResult{View, Tasks})`, `SaveCanvas`, `GetCanvas`, `ListCanvases`. Types `ViewID`, `CanvasID`, `ViewType`, `Dir` (`LeftRight`/`TopBottom`), `Node` (sealed: `Split`, `WidgetNode`). SaveX with ID 0 creates; otherwise it replaces, and a missing ID is ErrNotFound. Pure compute: `local.computeView(v, tasks, now, weekStart)`, currently a pass-through.
 - **Storage:** the view `definition` JSON currently holds `{"sources":[...]}`; extend it for filter, sorts, Number settings and column entries. The canvas `layout` is JSON. `ListTasks` ignores `tasks.data` for now (ticket 10 must decode it).
 - **Gotchas:** use `encoding/json` v1 (v2 needs GOEXPERIMENT). Rendering style inside an outer lipgloss Render breaks backgrounds, so render segments separately. The first canvas opens; the state file and `--canvas` are ticket 07.
+
+## From ticket 05
+- **Confirms:** widgets return `widget.Confirm(prompt, yesCmd)`; root code calls `m.ask(prompt, yes)`. While a confirm is open the stack is `[Confirm, Global]`, and it's shown in the status bar as `prompt + " y/n"`. A typed-name confirm (collection delete) would need a new overlay.
+- **Mouse:** `internal/tui/mouse.go`. Left click → `m.tiling()` → `LeafAt` → focus → `Widget.Click(x, y)` with body-relative coordinates. `Click(x, y int) tea.Cmd` is now part of the `Widget` interface. Ticket 06 adds the wheel, divider drag and zoom here (zoom must change `tiling()`).
+- **Checklist:** reloads after each change (`savedMsg` → `env.Query`), and the cursor follows its task by ID when a `ResultMsg` arrives. No cross-widget sync yet.
+- **Service additions:** `UpdateTask(ctx, id, TaskPatch)` and `DeleteTask`. The Store's `UpdateTask` doesn't write `data` yet (ticket 10).
+- **Test helpers:** `h.click(x, y)`; with one widget at 80×24, body row 0 is screen row 1. `checklist_test.go` has `arrangeChecklist` (a title starting with `"x "` makes a done task), `h.wantTasks` and `h.wantCursor`. The harness calls `View()` after every `Update`.

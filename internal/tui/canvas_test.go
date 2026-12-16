@@ -1,0 +1,432 @@
+package tui_test
+
+import (
+	"reflect"
+	"strings"
+	"testing"
+
+	tea "charm.land/bubbletea/v2"
+
+	"github.com/dsrosen6/todomux/internal/local/localtest"
+	"github.com/dsrosen6/todomux/internal/todo"
+)
+
+// threeViews are three single-task Checklist views, A, B and C, each over
+// its own collection, holding the tasks "Task A", "Task B" and "Task C".
+type threeViews struct {
+	a, b, c todo.View
+}
+
+func arrangeThreeViews(t *testing.T, svc todo.Service) threeViews {
+	t.Helper()
+	var vs [3]todo.View
+	for i, name := range []string{"A", "B", "C"} {
+		c := mustCreateCollection(t, svc, name)
+		if _, err := svc.CreateTask(t.Context(), todo.Task{CollectionID: c.ID, Title: "Task " + name}); err != nil {
+			t.Fatal(err)
+		}
+		vs[i] = mustSaveView(t, svc, todo.View{Name: name, Type: todo.ViewChecklist, Sources: []todo.CollectionID{c.ID}})
+	}
+	return threeViews{vs[0], vs[1], vs[2]}
+}
+
+// threeWidgets is A on the left, with B above C on the right.
+func (v threeViews) threeWidgets() todo.Node {
+	return todo.Split{Dir: todo.LeftRight, Ratio: 0.5, A: todo.WidgetNode{ViewID: v.a.ID},
+		B: todo.Split{Dir: todo.TopBottom, Ratio: 0.5, A: todo.WidgetNode{ViewID: v.b.ID}, B: todo.WidgetNode{ViewID: v.c.ID}}}
+}
+
+// startThree starts the app on the three-widget canvas, with A focused.
+func startThree(t *testing.T, w, h int) (*harness, threeViews) {
+	t.Helper()
+	svc := localtest.New(t)
+	v := arrangeThreeViews(t, svc)
+	mustSaveCanvas(t, svc, todo.Canvas{Name: "Main", Root: v.threeWidgets()})
+	return start(t, svc, w, h), v
+}
+
+// wantFocus fails the test unless the focused widget's cursor is on the
+// task named title. It asks to delete the task, reads the question, and
+// answers no.
+func (h *harness) wantFocus(title string) {
+	h.t.Helper()
+	h.press("d")
+	h.wantScreen(`Delete task "` + title + `"?`)
+	h.press("n")
+}
+
+// root returns the saved layout of the first canvas.
+func (h *harness) root() todo.Node {
+	h.t.Helper()
+	return mustListCanvases(h.t, h.svc)[0].Root
+}
+
+func TestGoldenThreeWidgets(t *testing.T) {
+	// A is focused; B and C show their unfocused cursor markers.
+	golden(t, "three-widgets", func(t *testing.T, svc todo.Service) {
+		v := arrangeThreeViews(t, svc)
+		mustSaveCanvas(t, svc, todo.Canvas{Name: "Main", Root: v.threeWidgets()})
+	}, nil)
+}
+
+func TestGoldenZoom(t *testing.T) {
+	golden(t, "zoom", func(t *testing.T, svc todo.Service) {
+		v := arrangeThreeViews(t, svc)
+		mustSaveCanvas(t, svc, todo.Canvas{Name: "Main", Root: v.threeWidgets()})
+	}, func(h *harness) {
+		h.press("tab", "ctrl+w", "z")
+	})
+}
+
+func TestSameViewInTwoWidgetsStaysInSync(t *testing.T) {
+	test(t, func(t *testing.T) {
+		svc := localtest.New(t)
+		c := mustCreateCollection(t, svc, "Groceries")
+		if _, err := svc.CreateTask(t.Context(), todo.Task{CollectionID: c.ID, Title: "Milk"}); err != nil {
+			t.Fatal(err)
+		}
+		v := mustSaveView(t, svc, todo.View{Name: "Groceries", Type: todo.ViewChecklist, Sources: []todo.CollectionID{c.ID}})
+		mustSaveCanvas(t, svc, todo.Canvas{Name: "Main", Root: todo.Split{
+			Dir: todo.LeftRight, Ratio: 0.5, A: todo.WidgetNode{ViewID: v.ID}, B: todo.WidgetNode{ViewID: v.ID},
+		}})
+		h := start(t, svc, 80, 24)
+		h.wantScreen(" [ ] Milk", "›[ ] Milk")
+
+		// Toggling in the focused (left) widget updates the right one.
+		h.press("space")
+		h.wantScreen(" [x] Milk", "›[x] Milk")
+		h.noScreen("[ ] Milk")
+
+		// A change from outside the TUI shows in both.
+		if _, err := svc.CreateTask(t.Context(), todo.Task{CollectionID: c.ID, Title: "Eggs"}); err != nil {
+			t.Fatal(err)
+		}
+		h.settle()
+		for _, want := range []string{"Checklist · 2 tasks", "[ ] Eggs"} {
+			if got := strings.Count(h.screen(), want); got != 2 {
+				t.Errorf("%q shows in %d widgets, want 2:\n%s", want, got, h.screen())
+			}
+		}
+	})
+}
+
+func TestUnrelatedChangeLeavesWidgetAlone(t *testing.T) {
+	test(t, func(t *testing.T) {
+		h, v := startThree(t, 80, 24)
+		// A change in B's collection doesn't touch A: A keeps a title it
+		// is editing.
+		h.press("e")
+		h.typeText(" edited")
+		if _, err := h.svc.CreateTask(t.Context(), todo.Task{CollectionID: v.b.Sources[0], Title: "Task B2"}); err != nil {
+			t.Fatal(err)
+		}
+		h.settle()
+		h.wantScreen("Task A edited", "Task B2")
+	})
+}
+
+func TestSplit(t *testing.T) {
+	test(t, func(t *testing.T) {
+		svc := localtest.New(t)
+		v := arrangeThreeViews(t, svc)
+		mustSaveCanvas(t, svc, todo.Canvas{Name: "Main", Root: todo.WidgetNode{ViewID: v.a.ID}})
+		h := start(t, svc, 120, 40)
+
+		// Splitting right adds a focused empty widget, saved at once.
+		h.press("ctrl+w", "|")
+		want := todo.Node(todo.Split{Dir: todo.LeftRight, Ratio: 0.5, A: todo.WidgetNode{ViewID: v.a.ID}, B: todo.WidgetNode{}})
+		if got := h.root(); !reflect.DeepEqual(got, want) {
+			t.Fatalf("after split right, root = %+v, want %+v", got, want)
+		}
+		h.wantScreen("Empty widget", "Choose a view", "+ New view…", "+ New collection…")
+
+		// enter assigns the view under the cursor to the new widget.
+		h.press("down", "enter")
+		want = todo.Split{Dir: todo.LeftRight, Ratio: 0.5, A: todo.WidgetNode{ViewID: v.a.ID}, B: todo.WidgetNode{ViewID: v.b.ID}}
+		if got := h.root(); !reflect.DeepEqual(got, want) {
+			t.Fatalf("after assigning, root = %+v, want %+v", got, want)
+		}
+
+		// Splitting below nests a split; esc leaves the new widget empty.
+		h.press("ctrl+w", "-", "esc")
+		want = todo.Split{Dir: todo.LeftRight, Ratio: 0.5, A: todo.WidgetNode{ViewID: v.a.ID},
+			B: todo.Split{Dir: todo.TopBottom, Ratio: 0.5, A: todo.WidgetNode{ViewID: v.b.ID}, B: todo.WidgetNode{}}}
+		if got := h.root(); !reflect.DeepEqual(got, want) {
+			t.Fatalf("after split below, root = %+v, want %+v", got, want)
+		}
+		h.wantScreen("Empty widget")
+
+		// The empty widget survives a restart.
+		restarted := start(t, svc, 120, 40)
+		restarted.wantScreen("Empty widget", " A ", " B ")
+	})
+}
+
+func TestFocusDirections(t *testing.T) {
+	test(t, func(t *testing.T) {
+		h, _ := startThree(t, 80, 24)
+		h.wantFocus("Task A")
+		h.press("ctrl+w", "right")
+		h.wantFocus("Task B") // the top of the two on the right
+		h.press("ctrl+w", "down")
+		h.wantFocus("Task C")
+		h.press("ctrl+w", "down") // nothing below: focus stays
+		h.wantFocus("Task C")
+		h.press("ctrl+w", "left")
+		h.wantFocus("Task A")
+		h.press("ctrl+w", "up")
+		h.wantFocus("Task A")
+	})
+}
+
+func TestFocusCycle(t *testing.T) {
+	test(t, func(t *testing.T) {
+		h, _ := startThree(t, 80, 24)
+		for _, want := range []string{"Task B", "Task C", "Task A"} {
+			h.press("tab")
+			h.wantFocus(want)
+		}
+		h.press("shift+tab")
+		h.wantFocus("Task C")
+	})
+}
+
+func TestClickFocuses(t *testing.T) {
+	test(t, func(t *testing.T) {
+		h, _ := startThree(t, 80, 24)
+		h.click(60, 18) // inside C
+		h.wantFocus("Task C")
+	})
+}
+
+func TestResizeKeys(t *testing.T) {
+	test(t, func(t *testing.T) {
+		h, v := startThree(t, 80, 24)
+		ratios := func() (outer, inner float64) {
+			s := h.root().(todo.Split)
+			return s.Ratio, s.B.(todo.Split).Ratio
+		}
+
+		// From A, left-right resizes move the outer divider by 5%.
+		h.press("ctrl+w", "shift+right", "ctrl+w", "shift+right")
+		if outer, inner := ratios(); outer != 0.6 || inner != 0.5 {
+			t.Errorf("after two resizes right, ratios = %v, %v; want 0.6, 0.5", outer, inner)
+		}
+		// A has no top-bottom split above it.
+		h.press("ctrl+w", "shift+down")
+		if outer, inner := ratios(); outer != 0.6 || inner != 0.5 {
+			t.Errorf("after resize down from A, ratios = %v, %v; want unchanged", outer, inner)
+		}
+		// From B, up-down resizes move the inner divider.
+		h.press("tab", "ctrl+w", "shift+up")
+		if outer, inner := ratios(); outer != 0.6 || inner != 0.45 {
+			t.Errorf("after resize up from B, ratios = %v, %v; want 0.6, 0.45", outer, inner)
+		}
+		// Resizing doesn't change what the widgets show.
+		if got := h.root().(todo.Split).A; !reflect.DeepEqual(got, todo.WidgetNode{ViewID: v.a.ID}) {
+			t.Errorf("after resizing, A is %+v", got)
+		}
+	})
+}
+
+func TestDragDivider(t *testing.T) {
+	test(t, func(t *testing.T) {
+		h, _ := startThree(t, 80, 24)
+		// The canvas is 80 × 23; the outer divider is column 40 of 79
+		// usable columns.
+		h.click(40, 5)
+		h.send(tea.MouseMotionMsg{X: 50, Y: 5, Button: tea.MouseLeft})
+		h.send(tea.MouseMotionMsg{X: 60, Y: 7, Button: tea.MouseLeft})
+		h.send(tea.MouseReleaseMsg{X: 60, Y: 7, Button: tea.MouseLeft})
+
+		if got, want := h.root().(todo.Split).Ratio, 60.0/79; got != want {
+			t.Errorf("after the drag the ratio is %v, want %v", got, want)
+		}
+		if line := screenLine(h.screen(), 5); len([]rune(line)) <= 60 || []rune(line)[60] != '│' {
+			t.Errorf("the divider isn't at column 60:\n%s", h.screen())
+		}
+		// Grabbing the divider didn't move focus.
+		h.wantFocus("Task A")
+	})
+}
+
+func TestWheelScrollsWidgetUnderMouse(t *testing.T) {
+	test(t, func(t *testing.T) {
+		svc := localtest.New(t)
+		v := arrangeThreeViews(t, svc)
+		if _, err := svc.CreateTask(t.Context(), todo.Task{CollectionID: v.c.Sources[0], Title: "Task C2"}); err != nil {
+			t.Fatal(err)
+		}
+		mustSaveCanvas(t, svc, todo.Canvas{Name: "Main", Root: v.threeWidgets()})
+		h := start(t, svc, 80, 24)
+
+		h.send(tea.MouseWheelMsg{X: 60, Y: 18, Button: tea.MouseWheelDown})
+		h.wantFocus("Task A") // the wheel doesn't focus
+		h.press("ctrl+w", "right", "ctrl+w", "down")
+		h.wantFocus("Task C2")
+		h.send(tea.MouseWheelMsg{X: 60, Y: 18, Button: tea.MouseWheelUp})
+		h.wantFocus("Task C")
+	})
+}
+
+func TestZoom(t *testing.T) {
+	test(t, func(t *testing.T) {
+		h, _ := startThree(t, 80, 24)
+		h.press("ctrl+w", "z")
+		h.wantScreen(" A ", "ZOOM")
+		h.noScreen(" B ", " C ", "│")
+
+		// The zoomed widget fills the canvas for the mouse too.
+		h.click(70, 18)
+		h.wantFocus("Task A")
+
+		h.press("ctrl+w", "z")
+		h.wantScreen(" A ", " B ", " C ", "│")
+		h.noScreen("ZOOM")
+
+		// Moving focus ends a zoom.
+		h.press("ctrl+w", "z", "tab")
+		h.noScreen("ZOOM")
+		h.wantFocus("Task B")
+	})
+}
+
+func TestCloseWidget(t *testing.T) {
+	test(t, func(t *testing.T) {
+		h, v := startThree(t, 80, 24)
+		h.press("tab", "ctrl+w", "x")
+		h.wantScreen(`Close widget "B" (the view is kept)? y/n`)
+		h.press("n")
+		if _, ok := h.root().(todo.Split).B.(todo.Split); !ok {
+			t.Fatal("answering no closed the widget")
+		}
+
+		h.press("ctrl+w", "x", "y")
+		want := todo.Node(todo.Split{Dir: todo.LeftRight, Ratio: 0.5, A: todo.WidgetNode{ViewID: v.a.ID}, B: todo.WidgetNode{ViewID: v.c.ID}})
+		if got := h.root(); !reflect.DeepEqual(got, want) {
+			t.Fatalf("after closing B, root = %+v, want %+v", got, want)
+		}
+		if n := len(mustListViews(t, h.svc)); n != 3 {
+			t.Errorf("after closing a widget %d views exist, want 3", n)
+		}
+		// C took B's place and has focus.
+		h.wantFocus("Task C")
+
+		// Closing the rest leaves an empty canvas.
+		h.press("ctrl+w", "x", "y", "ctrl+w", "x", "y")
+		if got := h.root(); got != nil {
+			t.Fatalf("after closing every widget, root = %+v, want nil", got)
+		}
+		h.wantScreen("Empty canvas", "ctrl+w | to add a widget")
+
+		// ...and splitting there adds a widget again.
+		h.press("ctrl+w", "|")
+		if got := h.root(); !reflect.DeepEqual(got, todo.Node(todo.WidgetNode{})) {
+			t.Fatalf("after splitting an empty canvas, root = %+v, want one empty widget", got)
+		}
+		h.wantScreen("Empty widget")
+	})
+}
+
+func TestCloseEmptyWidget(t *testing.T) {
+	test(t, func(t *testing.T) {
+		h := start(t, localtest.New(t), 80, 24)
+		h.press("ctrl+w", "x")
+		h.wantScreen("Close the empty widget? y/n")
+	})
+}
+
+func TestNewView(t *testing.T) {
+	test(t, func(t *testing.T) {
+		svc := localtest.New(t)
+		home := mustCreateCollection(t, svc, "Home")
+		work := mustCreateCollection(t, svc, "Work")
+		h := start(t, svc, 80, 24)
+
+		h.wantScreen("No views yet", "› + New view…", "+ New collection…")
+		h.press("enter")
+		h.wantScreen("New view: choose a type", "› Checklist", "Table", "Number")
+
+		// esc goes back a step at a time.
+		h.press("esc")
+		h.wantScreen("› + New view…")
+		h.press("enter", "down", "enter")
+		h.wantScreen("New Table view: choose collections", "› [ ] Home", "[ ] Work")
+		h.press("esc")
+		h.wantScreen("› Table")
+		h.press("enter")
+
+		h.press("space", "down", "space")
+		h.wantScreen("[x] Home", "› [x] Work")
+		h.press("enter")
+
+		views := mustListViews(t, svc)
+		want := todo.View{Name: "Home & Work Table", Type: todo.ViewTable, Sources: []todo.CollectionID{home.ID, work.ID}}
+		if len(views) != 1 {
+			t.Fatalf("views = %+v, want one", views)
+		}
+		want.ID = views[0].ID
+		if !reflect.DeepEqual(views[0], want) {
+			t.Errorf("new view = %+v, want %+v", views[0], want)
+		}
+		if got := h.root(); !reflect.DeepEqual(got, todo.Node(todo.WidgetNode{ViewID: want.ID})) {
+			t.Errorf("root = %+v, want the widget showing the new view", got)
+		}
+		h.wantScreen(" Home & Work Table", "Table views aren't supported yet")
+	})
+}
+
+func TestNewViewWithoutChoosingUsesCursor(t *testing.T) {
+	test(t, func(t *testing.T) {
+		svc := localtest.New(t)
+		mustCreateCollection(t, svc, "Home")
+		work := mustCreateCollection(t, svc, "Work")
+		mustSaveView(t, svc, todo.View{Name: "Work", Type: todo.ViewChecklist, Sources: []todo.CollectionID{work.ID}})
+		h := start(t, svc, 80, 24)
+
+		// A Checklist of Work: named Work, which is taken.
+		h.press("down", "enter", "enter", "down", "enter")
+		views := mustListViews(t, svc)
+		if len(views) != 2 || views[1].Name != "Work 2" || !reflect.DeepEqual(views[1].Sources, []todo.CollectionID{work.ID}) {
+			t.Fatalf("views = %+v, want a new view Work 2 of Work", views)
+		}
+		h.wantScreen(" Work 2", "Checklist · 0 tasks")
+	})
+}
+
+func TestEmptyWidgetListsNewViews(t *testing.T) {
+	test(t, func(t *testing.T) {
+		svc := localtest.New(t)
+		h := start(t, svc, 80, 24)
+		h.wantScreen("No views yet")
+
+		// A collection and view made elsewhere show up in the menu.
+		c := mustCreateCollection(t, svc, "Home")
+		mustSaveView(t, svc, todo.View{Name: "Chores", Type: todo.ViewChecklist, Sources: []todo.CollectionID{c.ID}})
+		h.settle()
+		h.wantScreen("Choose a view", "› Chores", "+ New view…")
+	})
+}
+
+// screenLine returns row y of a plain screen.
+func screenLine(screen string, y int) string {
+	lines := strings.Split(screen, "\n")
+	if y >= len(lines) {
+		return ""
+	}
+	return lines[y]
+}
+
+func TestNarrowTitleBar(t *testing.T) {
+	test(t, func(t *testing.T) {
+		h, _ := startThree(t, 24, 12)
+		// No room for the type and count beside the name.
+		h.wantScreen(" A ", "│ B")
+		h.noScreen("Checklist")
+
+		// Zoomed, the flag outlasts the detail.
+		h.press("ctrl+w", "z")
+		h.wantScreen(" A ", "ZOOM")
+		h.noScreen("Checklist")
+	})
+}

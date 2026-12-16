@@ -22,6 +22,7 @@ func Run(t *testing.T, newService func(t *testing.T) todo.Service) {
 	t.Run("Views", func(t *testing.T) { testViews(t, newService) })
 	t.Run("QueryView", func(t *testing.T) { testQueryView(t, newService) })
 	t.Run("Canvases", func(t *testing.T) { testCanvases(t, newService) })
+	t.Run("Events", func(t *testing.T) { testEvents(t, newService) })
 }
 
 func testCollections(t *testing.T, newService func(t *testing.T) todo.Service) {

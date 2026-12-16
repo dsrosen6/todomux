@@ -6,7 +6,7 @@ Spec: [todomux MVP](../../todomux-mvp/spec.md)
 
 **Blocked by:** 05
 
-**Status:** ready-for-agent
+**Status:** in-progress
 
 - [ ] `todotest`: column CRUD, name rules, value round-trip for Text/Number/Checkbox, column delete removes values
 - [ ] Model tests for cell navigation, editing, toggling and the `m` menu

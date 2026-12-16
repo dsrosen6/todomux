@@ -1,0 +1,60 @@
+package todo
+
+import "slices"
+
+// EventKind says what kind of change an [Event] reports. Its string form
+// is stable, so that it can cross a process boundary.
+type EventKind string
+
+const (
+	// CollectionCreated: a collection was created. CollectionID is set.
+	CollectionCreated EventKind = "collection.created"
+
+	// TaskCreated, TaskUpdated and TaskDeleted: tasks changed.
+	// CollectionID is the collection they are in, and TaskIDs lists them.
+	TaskCreated EventKind = "task.created"
+	TaskUpdated EventKind = "task.updated"
+	TaskDeleted EventKind = "task.deleted"
+
+	// ViewCreated and ViewUpdated: a view was saved. ViewID is set.
+	ViewCreated EventKind = "view.created"
+	ViewUpdated EventKind = "view.updated"
+
+	// CanvasCreated and CanvasUpdated: a canvas was saved. CanvasID is
+	// set.
+	CanvasCreated EventKind = "canvas.created"
+	CanvasUpdated EventKind = "canvas.updated"
+
+	// Resync means "anything may have changed": re-read everything shown.
+	// It replaces events a subscriber fell too far behind to receive, and
+	// reports changes the service can't describe, such as another
+	// process's writes. No IDs are set.
+	Resync EventKind = "resync"
+)
+
+// An Event reports that something changed. Events are invalidations: they
+// say what changed, never the new data, and a client re-reads what it
+// shows (see [Service.Subscribe]). Only the IDs the kind describes are
+// set.
+type Event struct {
+	Kind         EventKind
+	CollectionID CollectionID
+	TaskIDs      []TaskID
+	ViewID       ViewID
+	CanvasID     CanvasID
+}
+
+// Affects reports whether e may change what v shows: it is a Resync, or
+// it touches v itself or one of v's source collections. A client showing
+// v re-runs its query when it does.
+func (e Event) Affects(v View) bool {
+	switch {
+	case e.Kind == Resync:
+		return true
+	case e.ViewID != 0 && e.ViewID == v.ID:
+		return true
+	case e.CollectionID != 0 && slices.Contains(v.Sources, e.CollectionID):
+		return true
+	}
+	return false
+}

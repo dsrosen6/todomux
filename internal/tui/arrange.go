@@ -1,0 +1,165 @@
+package tui
+
+import (
+	"fmt"
+
+	tea "charm.land/bubbletea/v2"
+
+	"github.com/dsrosen6/todomux/internal/todo"
+	"github.com/dsrosen6/todomux/internal/tui/emptywidget"
+	"github.com/dsrosen6/todomux/internal/tui/keymap"
+	"github.com/dsrosen6/todomux/internal/tui/layout"
+)
+
+// resizeStep is how far one resize key moves a divider, as a share of
+// its split's area.
+const resizeStep = 0.05
+
+// closeWidgetMsg closes the widget at leaf: the answer to its confirm.
+type closeWidgetMsg struct {
+	leaf layout.LeafID
+}
+
+// canvasAction carries out an action on the open canvas's layout and
+// focus. Actions it doesn't know do nothing.
+func (m *Model) canvasAction(a keymap.Action) tea.Cmd {
+	switch a {
+	case keymap.SplitRight:
+		return m.split(todo.LeftRight)
+	case keymap.SplitBelow:
+		return m.split(todo.TopBottom)
+	case keymap.FocusNext:
+		m.cycleFocus(1)
+	case keymap.FocusPrev:
+		m.cycleFocus(-1)
+	case keymap.FocusLeft:
+		m.focusSide(layout.Left)
+	case keymap.FocusRight:
+		m.focusSide(layout.Right)
+	case keymap.FocusUp:
+		m.focusSide(layout.Up)
+	case keymap.FocusDown:
+		m.focusSide(layout.Down)
+	case keymap.ResizeLeft:
+		return m.resize(layout.Left)
+	case keymap.ResizeRight:
+		return m.resize(layout.Right)
+	case keymap.ResizeUp:
+		return m.resize(layout.Up)
+	case keymap.ResizeDown:
+		return m.resize(layout.Down)
+	case keymap.Zoom:
+		if m.canvas.focus != 0 {
+			m.canvas.zoomed = !m.canvas.zoomed
+		}
+	case keymap.CloseWidget:
+		m.askClose()
+	}
+	return nil
+}
+
+// split splits the focused widget in dir, placing a new empty widget
+// right of or below it and focusing that. On a canvas with no widgets it
+// adds the first one. The canvas is saved.
+func (m *Model) split(dir todo.Dir) tea.Cmd {
+	c := m.canvas
+	m.lastLeaf++
+	id := m.lastLeaf
+	if c.root == nil {
+		c.root = layout.Leaf{ID: id}
+	} else {
+		c.root, _ = layout.SplitLeaf(c.root, c.focus, dir, id)
+	}
+	l := &leaf{widget: emptywidget.New(m.env)}
+	c.leaves[id] = l
+	c.focus, c.zoomed = id, false
+	return tea.Batch(m.toLeaf(id, l.widget.Init()), m.saveCanvas())
+}
+
+// askClose asks before closing the focused widget.
+func (m *Model) askClose() {
+	id, w := m.focused()
+	if w == nil {
+		return
+	}
+	prompt := "Close the empty widget?"
+	if m.canvas.leaves[id].node.ViewID != 0 {
+		prompt = fmt.Sprintf("Close widget %q (the view is kept)?", w.Title().Name)
+	}
+	m.ask(prompt, func() tea.Msg { return closeWidgetMsg{leaf: id} })
+}
+
+// closeWidget removes the widget at id from the canvas, keeping its view,
+// and saves the canvas. Focus goes to the widget that takes its place.
+func (m *Model) closeWidget(id layout.LeafID) tea.Cmd {
+	c := m.canvas
+	if c == nil {
+		return nil
+	}
+	if _, ok := c.leaves[id]; !ok {
+		return nil
+	}
+	was := m.tiling().Leaves[id]
+	root, ok := layout.Remove(c.root, id)
+	if !ok {
+		return nil
+	}
+	c.root, c.zoomed = root, false
+	delete(c.leaves, id)
+	if c.focus == id {
+		c.focus = 0
+		if root != nil {
+			c.focus = layout.Leaves(root)[0]
+			if at, ok := m.tiling().LeafAt(was.X, was.Y); ok {
+				c.focus = at
+			}
+		}
+	}
+	return m.saveCanvas()
+}
+
+// cycleFocus moves focus by step through the widgets in tab order,
+// wrapping around. It ends a zoom.
+func (m *Model) cycleFocus(step int) {
+	c := m.canvas
+	ids := layout.Leaves(c.root)
+	if len(ids) == 0 {
+		return
+	}
+	i := 0
+	for j, id := range ids {
+		if id == c.focus {
+			i = j
+		}
+	}
+	c.focus, c.zoomed = ids[(i+step+len(ids))%len(ids)], false
+}
+
+// focusSide moves focus to the nearest widget on side of the focused one.
+// It ends a zoom.
+func (m *Model) focusSide(side layout.Side) {
+	c := m.canvas
+	if c.focus == 0 {
+		return
+	}
+	c.zoomed = false
+	if id, ok := m.tiling().Neighbor(c.focus, side); ok {
+		c.focus = id
+	}
+}
+
+// resize moves the divider of the nearest split around the focused widget
+// that divides along side, and saves the canvas. It does nothing while
+// zoomed, where no divider shows.
+func (m *Model) resize(side layout.Side) tea.Cmd {
+	c := m.canvas
+	if c.focus == 0 || c.zoomed {
+		return nil
+	}
+	root, ok := layout.Resize(c.root, c.focus, side, resizeStep)
+	if !ok {
+		return nil
+	}
+	c.root = root
+	return m.saveCanvas()
+}

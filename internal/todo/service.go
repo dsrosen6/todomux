@@ -48,4 +48,11 @@ type Service interface {
 	GetCanvas(ctx context.Context, id CanvasID) (Canvas, error)
 	// ListCanvases returns every canvas in creation order.
 	ListCanvases(ctx context.Context) ([]Canvas, error)
+
+	// Subscribe returns a channel of [Event]s reporting every change made
+	// after it returns, by any client. Each subscriber has its own buffer:
+	// one that falls behind never blocks writers, and instead receives a
+	// single [Resync] in place of the events it missed. The channel is
+	// closed once ctx is cancelled.
+	Subscribe(ctx context.Context) <-chan Event
 }

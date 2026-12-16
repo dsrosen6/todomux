@@ -173,7 +173,7 @@ func TestAssignExistingView(t *testing.T) {
 		chores := mustSaveView(t, svc, todo.View{Name: "Chores", Type: todo.ViewChecklist, Sources: []todo.CollectionID{home.ID}})
 		h := start(t, svc, 80, 24)
 
-		h.wantScreen("Choose a view", "› Home", "Chores", "+ New collection…")
+		h.wantScreen("Choose a view", "› Home", "Chores", "+ New view…", "+ New collection…")
 		h.press("down", "enter")
 		if root := mustListCanvases(t, svc)[0].Root; !reflect.DeepEqual(root, todo.WidgetNode{ViewID: chores.ID}) {
 			t.Errorf("canvas root = %+v, want a widget showing Chores", root)
@@ -221,7 +221,8 @@ func TestDuplicateCollectionName(t *testing.T) {
 		svc := localtest.New(t)
 		mustCreateCollection(t, svc, "Groceries")
 		h := start(t, svc, 120, 24)
-		h.press("enter")
+		h.wantScreen("› + New view…", "+ New collection…")
+		h.press("down", "enter")
 		h.typeText("groceries")
 		h.press("enter")
 
@@ -241,7 +242,7 @@ func TestViewNameTakenGetsSuffix(t *testing.T) {
 		home := mustCreateCollection(t, svc, "Home")
 		mustSaveView(t, svc, todo.View{Name: "Work", Type: todo.ViewChecklist, Sources: []todo.CollectionID{home.ID}})
 		h := start(t, svc, 80, 24)
-		h.press("down", "enter")
+		h.press("end", "enter")
 		h.typeText("Work")
 		h.press("enter")
 

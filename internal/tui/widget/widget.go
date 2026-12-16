@@ -61,7 +61,9 @@ type Widget interface {
 	Click(x, y int) tea.Cmd
 
 	// Update receives every other message for the widget: the results of
-	// its own commands and, later, service events.
+	// its own commands, and every [todo.Event] from the service. A widget
+	// re-reads what it shows when an event affects it ([todo.Event.Affects]
+	// for a view).
 	Update(msg tea.Msg) tea.Cmd
 
 	// Title describes the widget's title bar.

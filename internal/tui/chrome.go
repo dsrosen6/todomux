@@ -21,13 +21,20 @@ type chrome interface {
 	// body returns the part of a widget's rectangle its content fills.
 	body(r layout.Rect) layout.Rect
 	// widget draws a whole widget in r around its rendered body.
-	widget(r layout.Rect, t widget.Title, body string, focused bool) string
+	widget(r layout.Rect, t widget.Title, body string, f frame) string
 	// divider draws a split's divider.
 	divider(d layout.Divider) string
 	// dividerAt returns the divider under the cell (x, y).
 	dividerAt(t layout.Tiling, x, y int) (layout.Divider, bool)
 	// statusBar draws the bottom line.
 	statusBar(width int, s status) string
+}
+
+// frame is the canvas's state of one widget, which its chrome shows.
+type frame struct {
+	focused bool
+	// zoomed is set when the widget fills the canvas.
+	zoomed bool
 }
 
 // status is what the status bar shows.
@@ -69,33 +76,45 @@ func (tmuxChrome) body(r layout.Rect) layout.Rect {
 	return layout.Rect{X: r.X, Y: r.Y + 1, W: r.W, H: r.H - 1}
 }
 
-func (c tmuxChrome) widget(r layout.Rect, t widget.Title, body string, focused bool) string {
+func (c tmuxChrome) widget(r layout.Rect, t widget.Title, body string, f frame) string {
 	if r.W <= 0 || r.H <= 0 {
 		return ""
 	}
 	style := titleStyle
-	if focused {
+	if f.focused {
 		style = focusedTitleStyle
 	}
-	bar := style.Render(titleBar(t, r.W))
+	bar := style.Render(titleBar(t, f.zoomed, r.W))
 	if r.H == 1 {
 		return bar
 	}
 	return bar + "\n" + body
 }
 
-// titleBar lays out a title bar: the name on the left and the detail on
-// the right, dropping the detail first when there isn't room for both.
-func titleBar(t widget.Title, width int) string {
+// zoomFlag marks a zoomed widget's title bar.
+const zoomFlag = "ZOOM"
+
+// titleBar lays out a title bar: the name on the left; the detail and,
+// when zoomed, the zoom flag on the right. When there isn't room for
+// everything the detail goes first, then the flag, so that the name stays
+// readable.
+func titleBar(t widget.Title, zoomed bool, width int) string {
 	left := " " + t.Name
-	right := ""
+	var parts []string
 	if t.Detail != "" {
-		right = t.Detail + " "
+		parts = append(parts, t.Detail)
 	}
-	if ansi.StringWidth(left)+1+ansi.StringWidth(right) > width {
-		right = ""
+	if zoomed {
+		parts = append(parts, zoomFlag)
 	}
-	return widget.Fit(left, width-ansi.StringWidth(right)) + right
+	for len(parts) > 0 {
+		right := strings.Join(parts, " · ") + " "
+		if ansi.StringWidth(left)+1+ansi.StringWidth(right) <= width {
+			return widget.Fit(left, width-ansi.StringWidth(right)) + right
+		}
+		parts = parts[1:]
+	}
+	return widget.Fit(left, width)
 }
 
 func (tmuxChrome) divider(d layout.Divider) string {

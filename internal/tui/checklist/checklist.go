@@ -277,6 +277,10 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 		if msg.Result.View.ID == m.view.ID {
 			m.load(msg.Result)
 		}
+	case todo.Event:
+		if msg.Affects(m.view) {
+			return m.env.Query(m.view.ID)
+		}
 	case savedMsg:
 		// Reload whatever happened: on failure, this undoes the change
 		// already shown.

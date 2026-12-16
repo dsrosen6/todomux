@@ -43,12 +43,16 @@ func (s *Service) SaveCanvas(ctx context.Context, c todo.Canvas) (todo.Canvas, e
 		}
 	}
 
+	kind := todo.CanvasUpdated
 	if c.ID == 0 {
-		return s.store.CreateCanvas(ctx, c)
-	}
-	if err := s.store.UpdateCanvas(ctx, c); err != nil {
+		kind = todo.CanvasCreated
+		if c, err = s.store.CreateCanvas(ctx, c); err != nil {
+			return todo.Canvas{}, err
+		}
+	} else if err := s.store.UpdateCanvas(ctx, c); err != nil {
 		return todo.Canvas{}, err
 	}
+	s.events.publish(todo.Event{Kind: kind, CanvasID: c.ID})
 	return c, nil
 }
 

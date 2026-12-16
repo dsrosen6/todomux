@@ -46,8 +46,11 @@ type Service struct {
 	now   func() time.Time
 
 	// mu serialises writes, so that a check-then-write such as the
-	// unique-name rule can't race within one process.
+	// unique-name rule can't race within one process. Events are published
+	// under it too, so they arrive in the order the writes happened.
 	mu sync.Mutex
+
+	events broker
 }
 
 var _ todo.Service = (*Service)(nil)
@@ -89,7 +92,12 @@ func (s *Service) CreateCollection(ctx context.Context, name string) (todo.Colle
 			return todo.Collection{}, fmt.Errorf("collection %q already exists: %w", c.Name, todo.ErrConflict)
 		}
 	}
-	return s.store.CreateCollection(ctx, name)
+	c, err := s.store.CreateCollection(ctx, name)
+	if err != nil {
+		return todo.Collection{}, err
+	}
+	s.events.publish(todo.Event{Kind: todo.CollectionCreated, CollectionID: c.ID})
+	return c, nil
 }
 
 // ListCollections implements [todo.Service].
@@ -111,7 +119,12 @@ func (s *Service) CreateTask(ctx context.Context, t todo.Task) (todo.Task, error
 
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.store.CreateTask(ctx, t, s.now())
+	t, err := s.store.CreateTask(ctx, t, s.now())
+	if err != nil {
+		return todo.Task{}, err
+	}
+	s.events.publish(taskEvent(todo.TaskCreated, t))
+	return t, nil
 }
 
 // UpdateTask implements [todo.Service].
@@ -147,6 +160,7 @@ func (s *Service) UpdateTask(ctx context.Context, id todo.TaskID, p todo.TaskPat
 	if err := s.store.UpdateTask(ctx, t, s.now()); err != nil {
 		return todo.Task{}, err
 	}
+	s.events.publish(taskEvent(todo.TaskUpdated, t))
 	return t, nil
 }
 
@@ -154,7 +168,20 @@ func (s *Service) UpdateTask(ctx context.Context, id todo.TaskID, p todo.TaskPat
 func (s *Service) DeleteTask(ctx context.Context, id todo.TaskID) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.store.DeleteTask(ctx, id)
+	t, err := s.store.GetTask(ctx, id)
+	if err != nil {
+		return err
+	}
+	if err := s.store.DeleteTask(ctx, id); err != nil {
+		return err
+	}
+	s.events.publish(taskEvent(todo.TaskDeleted, t))
+	return nil
+}
+
+// taskEvent returns an event of the given kind about t.
+func taskEvent(kind todo.EventKind, t todo.Task) todo.Event {
+	return todo.Event{Kind: kind, CollectionID: t.CollectionID, TaskIDs: []todo.TaskID{t.ID}}
 }
 
 // cleanName trims a user-supplied name and rejects an empty one. what names
