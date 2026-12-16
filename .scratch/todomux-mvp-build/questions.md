@@ -226,3 +226,11 @@ Decided with Danny in conversation (the five calls below approved by Danny on 20
 - **No `g`/`gg` prefix overlap** (03): ok.
 - **Parked for the Done redesign** (Danny wants only Title required, Done optional and renamable, both Title and Done renamable, and a Status type): hiding Done (12), checkbox sort (17), Checklist behaviour without Done.
 
+### Polish 05 Canvas sync
+
+- **Telling own saves apart?** → Compare the saved canvas with what's on screen instead of tagging saves; costs one extra canvas read after each save or Resync.
+- **A change from elsewhere during a divider drag?** → Ignored; the drag's save on release wins and the other window follows. Otherwise last save wins.
+- **Focus when the focused widget is gone?** → The widget now in its position, else the first.
+- **Open canvas deleted elsewhere?** → Moves to the next canvas; footer says `canvas "X" was deleted elsewhere` until the next key.
+- **Known gaps (pre-existing):** events between reading the canvas at launch and opening it are missed; two processes starting on a fresh database can both try to create Main, and the second fails.
+

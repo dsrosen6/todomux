@@ -57,7 +57,12 @@ func (m *Model) View(width, height int, focused bool) string {
 	for i, r := range rows {
 		tasks[i] = r.task
 	}
-	p := place(naturalWidths(m.columns, tasks), pinned(m.columns), width, m.scroll, m.col)
+	ws := naturalWidths(m.columns, tasks)
+	if pv := m.datePreview(); pv != "" {
+		// Room for the text, the caret, a space and the preview.
+		ws[m.edit.col] = max(ws[m.edit.col], ansi.StringWidth(m.edit.field.Value())+2+ansi.StringWidth(pv))
+	}
+	p := place(ws, pinned(m.columns), width, m.scroll, m.col)
 	m.scroll, m.spans = p.first, p.spans
 
 	lines := []string{m.header(p)}
@@ -123,6 +128,10 @@ func (m *Model) line(r row, p placement, cursor, focused bool) string {
 	}
 	return m.cells(p, lead, func(i int, c column) string {
 		if m.editingCell(r, i) {
+			if pv := m.datePreview(); pv != "" && p.widths[i] > ansi.StringWidth(pv)+1 {
+				w := p.widths[i] - ansi.StringWidth(pv) - 1
+				return m.edit.field.View(w) + " " + widget.Faint.Render(pv)
+			}
 			return m.edit.field.View(p.widths[i])
 		}
 		style := lipgloss.NewStyle()
@@ -182,6 +191,36 @@ func (m *Model) editingCell(r row, i int) bool {
 		return r.draft
 	}
 	return !r.draft && r.task.ID == e.task
+}
+
+// datePreview returns the date that the Date cell being edited would
+// store, as the user's date format shows it, such as "12/18/2026" for
+// "fri", to draw faintly beside the field. It is "" when no Date cell is
+// being edited, or its text is blank, doesn't parse, or already reads as
+// the preview would.
+func (m *Model) datePreview() string {
+	e := m.edit
+	if e == nil || e.col >= len(m.columns) {
+		return ""
+	}
+	c := m.columns[e.col]
+	if c.kind != customColumn || c.custom.Type != todo.TypeDate {
+		return ""
+	}
+	t, ok := m.editing()
+	if !ok {
+		return ""
+	}
+	mem, _ := c.member(t)
+	v, err := m.parseDate(c, mem, e.field.Value())
+	if err != nil || v == nil {
+		return ""
+	}
+	shown := c.dates.Show(v.(todo.Date))
+	if strings.EqualFold(strings.TrimSpace(e.field.Value()), shown) {
+		return ""
+	}
+	return shown
 }
 
 // align fits s to width cells, truncating with … and padding on the right,

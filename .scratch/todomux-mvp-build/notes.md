@@ -155,3 +155,8 @@ Kept up to date by the coordinator after each merge. Read this before coding.
 - Page: `internal/tui/collsettings` (`New(env, collectionID)`, `ForView(env, viewID)`, `Icon(ColumnType)`). Opened by `Model.openCollectionSettings` (`views.go`) or by sending `widget.CollectionSettingsMsg{Collection}` from an overlay.
 - Keymap: context `CollectionForm`; actions `collection.settings` (`C`), `column.change-type` (`t`), `column.options` (`o`). A new context needs entries in `keymap/context.go` `contexts` and `help.go` `contextTitles`.
 
+## From polish ticket 05 (canvas sync)
+
+- `internal/tui/canvassync.go`. Any new local layout change must go through `saveCanvas` or bump `canvas.edits`, or a re-read may overwrite it before it saves.
+- Shared helpers: `canvasesLeft(env)` (canvases.go), `loadViews(env, root)` (canvas.go).
+

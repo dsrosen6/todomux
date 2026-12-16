@@ -515,7 +515,7 @@ func (m *Model) save(next bool) tea.Cmd {
 		return nil
 	}
 	c := m.columns[e.col]
-	p, err := cellPatch(c, t, e.field.Value())
+	p, err := m.cellPatch(c, t, e.field.Value())
 	if err != nil {
 		return widget.ErrorCmd(err)
 	}
@@ -553,14 +553,14 @@ func (m *Model) save(next bool) tea.Cmd {
 }
 
 // cellPatch is the change that typing s into column c's cell makes to t.
-func cellPatch(c column, t todo.Task, s string) (todo.TaskPatch, error) {
+func (m *Model) cellPatch(c column, t todo.Task, s string) (todo.TaskPatch, error) {
 	if c.kind == titleColumn {
 		return todo.TaskPatch{Title: new(strings.TrimSpace(s))}, nil
 	}
 	mem, _ := c.member(t)
 	v, err := parse(c.custom.Type, s)
 	if c.custom.Type == todo.TypeDate {
-		v, err = parseDate(c, mem, s)
+		v, err = m.parseDate(c, mem, s)
 	}
 	if err != nil {
 		return todo.TaskPatch{}, err

@@ -11,7 +11,7 @@ Context: [README](../README.md). Decided by Danny on 2026-12-16: two terminals o
 
 **Blocked by:** None (can start immediately)
 
-**Status:** in-progress
+**Status:** done
 
 - [ ] Two TUIs on one database: a split, resize, close or view change in one appears in the other
 - [ ] A process doesn't reload from its own saves and keeps its focus

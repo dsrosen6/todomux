@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/dsrosen6/todomux/internal/todo"
 	"github.com/dsrosen6/todomux/internal/tui/datefmt"
@@ -278,9 +279,10 @@ func parse(t todo.ColumnType, s string) (todo.Value, error) {
 }
 
 // parseDate reads text typed into a Date cell of column c, whose member
-// in the task's collection is mem. Blank text is an empty value (nil).
-func parseDate(c column, mem todo.Column, s string) (todo.Value, error) {
-	d, err := c.dates.Parse(s)
+// in the task's collection is mem. Words such as "fri" are resolved now,
+// to a fixed date. Blank text is an empty value (nil).
+func (m *Model) parseDate(c column, mem todo.Column, s string) (todo.Value, error) {
+	d, err := c.dates.ParseAt(s, time.Now(), m.env.QueryOptions.WeekStart)
 	switch {
 	case err != nil:
 		return nil, err

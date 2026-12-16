@@ -4,6 +4,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/dsrosen6/todomux/internal/local/localtest"
 	"github.com/dsrosen6/todomux/internal/todo"
@@ -179,7 +180,7 @@ func TestTableDateEntry(t *testing.T) {
 		h.press("enter", "ctrl+w")
 		h.typeText("someday")
 		h.press("enter")
-		h.wantScreen(`"someday" isn't a date like 12/15/2026 or 2026-12-15`)
+		h.wantScreen(`"someday" isn't a date like 12/15/2026, tomorrow, fri or dec 20`)
 		h.wantScreen("Taxes" + strings.Repeat(" ", 22) + "someday") // still typing
 		// A time in a date-only column is refused too.
 		h.press("ctrl+w", "ctrl+w")
@@ -206,6 +207,70 @@ func TestTableDateEntry(t *testing.T) {
 		h.press("enter", "ctrl+w", "enter")
 		rows[2].at = ""
 		h.wantWork(v, rows...)
+	})
+}
+
+func TestTableDateWords(t *testing.T) {
+	test(t, func(t *testing.T) {
+		us := datefmt.Format{Order: datefmt.US, Clock: datefmt.H12}
+		h, v := workApp(t, us, work...)
+		rows := []workRow{work[0], work[1], work[2]}
+		// Expected days come from the bubble's clock in the local time
+		// zone, as the table resolves them.
+		now := time.Now()
+		y, m, d := now.Date()
+		day := func(n int) todo.Date { return todo.NewDate(y, m, d+n) }
+		fri := (int(time.Friday) - int(now.Weekday()) + 7) % 7
+
+		// A word shows the date it means beside the field, and saves it.
+		h.press("down", "down", "right", "right", "enter")
+		h.typeText("Tomorrow")
+		h.wantScreen("Tomorrow  " + us.Show(day(1)))
+		h.press("enter")
+		rows[2].due = day(1).String()
+		h.wantWork(v, rows...)
+		h.wantScreen("Taxes" + strings.Repeat(" ", 22) + us.Show(day(1)))
+
+		// A date typed as shown needs no preview; nor does one that
+		// doesn't parse.
+		h.press("enter")
+		h.noScreen(us.Show(day(1)) + " " + us.Show(day(1)))
+		h.press("ctrl+w")
+		h.typeText("fri")
+		h.wantScreen("fri  " + us.Show(day(fri)))
+		h.typeText("x")
+		h.noScreen(us.Show(day(fri)))
+		h.press("backspace", "enter")
+		rows[2].due = day(fri).String()
+		h.wantWork(v, rows...)
+
+		// A time in a date-only column is refused, with no preview.
+		h.press("enter", "ctrl+w")
+		h.typeText("fri 9am")
+		h.noScreen(us.Show(day(fri)) + " ")
+		h.press("enter")
+		h.wantScreen("Due has no time of day")
+		h.press("esc")
+		h.wantWork(v, rows...)
+
+		// A timed column takes one.
+		h.press("right", "enter")
+		h.typeText("next fri at 2:30 pm")
+		at := todo.NewDateTime(y, m, d+fri+7, 14, 30)
+		h.wantScreen("next fri at 2:30 pm  " + us.Show(at))
+		h.press("enter")
+		rows[2].at = at.String()
+		h.wantWork(v, rows...)
+		h.wantScreen(us.Show(at))
+
+		// A new task's draft takes words too.
+		h.press("a")
+		h.typeText("Bills")
+		h.press("tab")
+		h.typeText("in 2 weeks")
+		h.wantScreen("in 2 weeks  " + us.Show(day(14)))
+		h.press("enter")
+		h.wantWork(v, append(rows, workRow{title: "Bills", due: day(14).String()})...)
 	})
 }
 

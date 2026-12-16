@@ -101,6 +101,38 @@ func (f Format) Parse(s string) (todo.Date, error) {
 	return todo.NewDateTime(day.Year(), day.Month(), day.Day(), clock.Hour(), clock.Minute()), nil
 }
 
+// ParseAt is [Format.Parse] that also reads words naming a day, as
+// [todo.ParseDay] does ("tomorrow", "fri", "in 3 days", "dec 20"),
+// resolved at now with weeks starting on weekStart, each optionally
+// followed by a time ("fri 2pm", "tomorrow at 14:30"). The result is a
+// fixed date. Blank text is the zero Date.
+func (f Format) ParseAt(s string, now time.Time, weekStart time.Weekday) (todo.Date, error) {
+	s = strings.TrimSpace(s)
+	if d, err := f.Parse(s); err == nil {
+		return d, nil
+	}
+	if d, ok := todo.ParseDay(s, now, weekStart); ok {
+		return d, nil
+	}
+	// A time at the end: one word ("2pm", "14:30") or two ("2:30 pm").
+	words := strings.Fields(s)
+	for n := 1; n <= 2 && n < len(words); n++ {
+		clock, ok := parseTime(strings.Join(words[len(words)-n:], ""))
+		if !ok {
+			continue
+		}
+		rest := words[:len(words)-n]
+		if len(rest) > 1 && strings.EqualFold(rest[len(rest)-1], "at") {
+			rest = rest[:len(rest)-1]
+		}
+		if d, ok := todo.ParseDay(strings.Join(rest, " "), now, weekStart); ok {
+			y, m, day := d.Time.Date()
+			return todo.NewDateTime(y, m, day, clock.Hour(), clock.Minute()), nil
+		}
+	}
+	return todo.Date{}, fmt.Errorf("%q isn't a date like %s, tomorrow, fri or dec 20", s, f.Example(false))
+}
+
 func (f Format) parseDate(s string) (time.Time, bool) {
 	layouts := []string{"2006-01-02"}
 	switch f.Order {

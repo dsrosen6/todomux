@@ -93,3 +93,59 @@ func TestParseRejects(t *testing.T) {
 		}
 	}
 }
+
+func TestParseAt(t *testing.T) {
+	wed := time.Date(2026, time.December, 16, 10, 0, 0, 0, time.UTC) // a Wednesday
+	us := datefmt.Format{Order: datefmt.US}
+	tests := []struct {
+		f    datefmt.Format
+		in   string
+		want todo.Date
+	}{
+		{datefmt.Format{}, "", todo.Date{}},
+		{datefmt.Format{}, "2026-12-05", todo.NewDate(2026, time.December, 5)},
+		{us, "12/5/2026 2pm", todo.NewDateTime(2026, time.December, 5, 14, 0)},
+		{datefmt.Format{}, "tomorrow", todo.NewDate(2026, time.December, 17)},
+		{datefmt.Format{}, "  FRI ", todo.NewDate(2026, time.December, 18)},
+		{datefmt.Format{}, "next week", todo.NewDate(2026, time.December, 21)},
+		{datefmt.Format{}, "fri 2pm", todo.NewDateTime(2026, time.December, 18, 14, 0)},
+		{datefmt.Format{}, "fri 2:30 PM", todo.NewDateTime(2026, time.December, 18, 14, 30)},
+		{datefmt.Format{}, "tomorrow at 14:30", todo.NewDateTime(2026, time.December, 17, 14, 30)},
+		{datefmt.Format{}, "in 3 days 9am", todo.NewDateTime(2026, time.December, 19, 9, 0)},
+		{datefmt.Format{}, "dec 20 2027 2:30pm", todo.NewDateTime(2027, time.December, 20, 14, 30)},
+		{datefmt.Format{}, "next fri at 2 pm", todo.NewDateTime(2026, time.December, 25, 14, 0)},
+		{datefmt.Format{}, "today 00:00", todo.NewDateTime(2026, time.December, 16, 0, 0)},
+	}
+	for _, tt := range tests {
+		got, err := tt.f.ParseAt(tt.in, wed, time.Monday)
+		if err != nil || !reflect.DeepEqual(got, tt.want) {
+			t.Errorf("%+v.ParseAt(%q) = %v, %v; want %v", tt.f, tt.in, got, err, tt.want)
+		}
+	}
+}
+
+func TestParseAtRejects(t *testing.T) {
+	wed := time.Date(2026, time.December, 16, 10, 0, 0, 0, time.UTC)
+	us := datefmt.Format{Order: datefmt.US}
+	tests := []struct {
+		f       datefmt.Format
+		in, err string
+	}{
+		{us, "someday", `"someday" isn't a date like 12/15/2026, tomorrow, fri or dec 20`},
+		{datefmt.Format{}, " someday ", `"someday" isn't a date like 2026-12-15, tomorrow, fri or dec 20`},
+		{datefmt.Format{}, "2pm", ""},
+		{datefmt.Format{}, "at 2pm", ""},
+		{datefmt.Format{}, "fri at", ""},
+		{datefmt.Format{}, "fri 25:00", ""},
+		{datefmt.Format{}, "fri noon", ""},
+		{datefmt.Format{}, "past 7 days", ""},
+	}
+	for _, tt := range tests {
+		got, err := tt.f.ParseAt(tt.in, wed, time.Monday)
+		if err == nil {
+			t.Errorf("ParseAt(%q) = %v, want an error", tt.in, got)
+		} else if tt.err != "" && err.Error() != tt.err {
+			t.Errorf("ParseAt(%q) error = %q, want %q", tt.in, err, tt.err)
+		}
+	}
+}
