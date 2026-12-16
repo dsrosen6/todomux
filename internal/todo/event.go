@@ -42,6 +42,12 @@ const (
 	// reports changes the service can't describe, such as another
 	// process's writes. No IDs are set.
 	Resync EventKind = "resync"
+
+	// DayChanged: the local date changed, at midnight or on waking from
+	// sleep, so views with a relative date (see
+	// [Filter.UsesRelativeDate]) may show different tasks. No IDs are
+	// set.
+	DayChanged EventKind = "day.changed"
 )
 
 // An Event reports that something changed. Events are invalidations: they
@@ -56,13 +62,16 @@ type Event struct {
 	CanvasID     CanvasID
 }
 
-// Affects reports whether e may change what v shows: it is a Resync, or
-// it touches v itself or one of v's source collections. A client showing
-// v re-runs its query when it does.
+// Affects reports whether e may change what v shows: it is a Resync, it
+// touches v itself or one of v's source collections, or it is a
+// DayChanged and v's filter uses a relative date. A client showing v
+// re-runs its query when it does.
 func (e Event) Affects(v View) bool {
 	switch {
 	case e.Kind == Resync:
 		return true
+	case e.Kind == DayChanged:
+		return v.Filter.UsesRelativeDate()
 	case e.ViewID != 0 && e.ViewID == v.ID:
 		return true
 	case e.CollectionID != 0 && slices.Contains(v.Sources, e.CollectionID):

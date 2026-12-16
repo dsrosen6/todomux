@@ -5,6 +5,7 @@ import (
 	"reflect"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/dsrosen6/todomux/internal/todo"
 )
@@ -22,6 +23,10 @@ func testFilters(t *testing.T, newService func(t *testing.T) todo.Service) {
 			{Column: est.ID, Op: todo.OpGe, Number: 2.5},
 			{Column: due.ID, Op: todo.OpOnOrBefore, Date: todo.DateOperand{Day: todo.NewDate(2026, 12, 15)}},
 			{Column: pri.ID, Op: todo.OpNoneOf, Labels: []string{"Low", "Gone"}},
+			{Column: due.ID, Op: todo.OpIs, Date: todo.DateOperand{Relative: todo.RelDay}},
+			{Column: due.ID, Op: todo.OpAfter, Date: todo.DateOperand{Relative: todo.RelDay, Offset: -3}},
+			{Column: due.ID, Op: todo.OpWithin, Date: todo.DateOperand{Relative: todo.RelWeek, Offset: -1}},
+			{Column: due.ID, Op: todo.OpWithin, Date: todo.DateOperand{Relative: todo.RelNextDays, Offset: 7}},
 		}}
 		v := mustSaveView(t, svc, todo.View{Name: "Home", Type: todo.ViewChecklist, Sources: []todo.CollectionID{home.ID}, Filter: f})
 		if !reflect.DeepEqual(v.Filter, f) {
@@ -65,6 +70,47 @@ func testFilters(t *testing.T, newService func(t *testing.T) todo.Service) {
 		}
 	})
 
+	// Relative dates are worked out from the local wall-clock date at
+	// query time, so this needs a service reading the real clock.
+	t.Run("RelativeDate", func(t *testing.T) {
+		svc := newService(t)
+		home := mustCreateCollection(t, svc, "Home")
+		due := mustAddColumn(t, svc, home.ID, "Due", todo.TypeDate)
+		day := func(offset int) todo.Date {
+			y, m, d := time.Now().Date()
+			return todo.NewDate(y, m, d+offset)
+		}
+		today := day(0)
+		for _, task := range []struct {
+			title string
+			due   todo.Date
+		}{{"Yesterday", day(-1)}, {"Today", today}, {"Tomorrow", day(1)}, {"Next month", day(40)}} {
+			mustCreateTaskWith(t, svc, todo.Task{CollectionID: home.ID, Title: task.title, Values: map[todo.ColumnID]todo.Value{due.ID: task.due}})
+		}
+		cond := func(op todo.Operator, d todo.DateOperand) todo.Filter {
+			return todo.Filter{Conditions: []todo.Condition{{Column: due.ID, Op: op, Date: d}}}
+		}
+		for _, tt := range []struct {
+			name   string
+			filter todo.Filter
+			want   []string
+		}{
+			{"today", cond(todo.OpIs, todo.DateOperand{Relative: todo.RelDay}), []string{"Today"}},
+			{"before tomorrow", cond(todo.OpBefore, todo.DateOperand{Relative: todo.RelDay, Offset: 1}), []string{"Yesterday", "Today"}},
+			{"next 2 days", cond(todo.OpWithin, todo.DateOperand{Relative: todo.RelNextDays, Offset: 2}), []string{"Today", "Tomorrow"}},
+			{"past 2 days", cond(todo.OpWithin, todo.DateOperand{Relative: todo.RelPastDays, Offset: 2}), []string{"Yesterday", "Today"}},
+		} {
+			v := mustSaveView(t, svc, todo.View{Name: tt.name, Type: todo.ViewChecklist, Sources: []todo.CollectionID{home.ID}, Filter: tt.filter})
+			got := titles(mustQueryTasks(t, svc, v.ID))
+			if day(0) != today {
+				t.Skip("the date changed during the test")
+			}
+			if !slices.Equal(got, tt.want) {
+				t.Errorf("%s: tasks = %v, want %v", tt.name, got, tt.want)
+			}
+		}
+	})
+
 	t.Run("QueryHides", func(t *testing.T) {
 		svc := newService(t)
 		home := mustCreateCollection(t, svc, "Home")
@@ -85,15 +131,17 @@ func testFilters(t *testing.T, newService func(t *testing.T) todo.Service) {
 		due := mustAddColumn(t, svc, home.ID, "Due", todo.TypeDate)
 		tag := mustAddColumnWith(t, svc, todo.Column{CollectionID: home.ID, Name: "Tag", Type: todo.TypeSelect, Options: labels("a")})
 		for name, c := range map[string]todo.Condition{
-			"text operator on a number":  {Column: est.ID, Op: todo.OpContains, Text: "1"},
-			"is empty on Done":           {Column: todo.DoneColumnID, Op: todo.OpEmpty},
-			"date with no day":           {Column: due.ID, Op: todo.OpIs},
-			"date with a time":           {Column: due.ID, Op: todo.OpIs, Date: todo.DateOperand{Day: todo.NewDateTime(2026, 12, 15, 9, 30)}},
-			"select with no labels":      {Column: tag.ID, Op: todo.OpAnyOf},
-			"has all of on a Select":     {Column: tag.ID, Op: todo.OpAllOf, Labels: []string{"a"}},
-			"unknown operator":           {Column: 999, Op: "near"},
-			"bad condition in a group":   {Group: &todo.Filter{Conditions: []todo.Condition{{Column: est.ID, Op: todo.OpChecked}}}},
-			"within with no range types": {Column: due.ID, Op: todo.OpWithin, Date: todo.DateOperand{Day: todo.NewDate(2026, 12, 15)}},
+			"text operator on a number": {Column: est.ID, Op: todo.OpContains, Text: "1"},
+			"is empty on Done":          {Column: todo.DoneColumnID, Op: todo.OpEmpty},
+			"date with no day":          {Column: due.ID, Op: todo.OpIs},
+			"date with a time":          {Column: due.ID, Op: todo.OpIs, Date: todo.DateOperand{Day: todo.NewDateTime(2026, 12, 15, 9, 30)}},
+			"select with no labels":     {Column: tag.ID, Op: todo.OpAnyOf},
+			"has all of on a Select":    {Column: tag.ID, Op: todo.OpAllOf, Labels: []string{"a"}},
+			"unknown operator":          {Column: 999, Op: "near"},
+			"bad condition in a group":  {Group: &todo.Filter{Conditions: []todo.Condition{{Column: est.ID, Op: todo.OpChecked}}}},
+			"within a fixed day":        {Column: due.ID, Op: todo.OpWithin, Date: todo.DateOperand{Day: todo.NewDate(2026, 12, 15)}},
+			"is a range":                {Column: due.ID, Op: todo.OpIs, Date: todo.DateOperand{Relative: todo.RelWeek}},
+			"unknown relative date":     {Column: due.ID, Op: todo.OpIs, Date: todo.DateOperand{Relative: "someday"}},
 		} {
 			v := todo.View{Name: "X", Type: todo.ViewChecklist, Sources: []todo.CollectionID{home.ID}, Filter: todo.Filter{Conditions: []todo.Condition{c}}}
 			if _, err := svc.SaveView(t.Context(), v); !errors.Is(err, todo.ErrInvalid) {

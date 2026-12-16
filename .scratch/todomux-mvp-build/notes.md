@@ -115,3 +115,9 @@ Kept up to date by the coordinator after each merge. Read this before coding.
 - Cascades in `local/filterrefs.go` (`unrefColumn`, `rewriteFilter`): move to another member of the aligned column, else drop. Ticket 18: reuse for sorts, column entries, Number column, and `DeleteCollection`.
 - Ticket 16: extend `todo.DateOperand`, add `Range(now, weekStart)`, enable `OpWithin` in `Operators(TypeDate)` and `Condition.check`, JSON fields in `conditionDefinition`, editor's `typeOperand` step.
 - View settings: `viewsettings/filter.go`; a `draft` replaces the form while open. Adding a section shifts key-press counts in other tests.
+
+## From ticket 13
+- Service: `AddAlignedColumn(ctx, c, collections)`, `UpdateColumns(ctx, cols)`, `DeleteColumns(ctx, ids)` (one `InTx` each); `UpdateColumn`/`DeleteColumn` delegate. Filter relabel/unref run per member.
+- Ticket 18: `DeleteColumns` still has the yagni for sorts, column entries and `Number.Column`: repoint to a surviving member or drop when the last goes. Keep the `-3` entry.
+- Collection column: `todo.CollectionColumnID = -3`, not in `ViewResult.Columns`; `ViewResult.Layout()` adds it; `ViewResult.Collection *CollectionPlace` (nil when single-source); `ViewResult.Sources []Collection`. `local.arrange(cols, entries, collection) (cols, *CollectionPlace)`.
+- Table `m.all = r.Layout()`; kind `collectionColumn`. View settings `m.layout` (Columns section) vs `m.columns` (custom only).

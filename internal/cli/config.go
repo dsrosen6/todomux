@@ -9,6 +9,7 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
@@ -27,6 +28,9 @@ const keyDelimiter = "::"
 type Config struct {
 	// DB is the database file. It is the only setting the service owns.
 	DB string `mapstructure:"db"`
+	// WeekStart is the first day of the week for relative dates such as
+	// "this week": monday or sunday. See [Config.Weekday].
+	WeekStart string `mapstructure:"week_start"`
 	// DateFormat is how dates are shown and typed: iso, us or eu.
 	DateFormat string `mapstructure:"date_format"`
 	// TimeFormat is how times of day are shown and typed: 24h or 12h.
@@ -41,6 +45,14 @@ type Config struct {
 
 	// Bindings is the active keymap: the preset with Keys applied.
 	Bindings keymap.Keymap `mapstructure:"-"`
+}
+
+// Weekday returns WeekStart as a [time.Weekday].
+func (c Config) Weekday() time.Weekday {
+	if c.WeekStart == "sunday" {
+		return time.Sunday
+	}
+	return time.Monday
 }
 
 // Paths are the files todomux reads and writes.
@@ -68,6 +80,7 @@ type setting struct {
 
 var settings = []setting{
 	{key: "db", flag: "db", want: "a file path", valid: isNonEmptyString},
+	oneOf("week_start", "monday", "sunday"),
 	oneOf("keymap", keymap.Presets()...),
 	{key: "keys", def: map[string]any{}, noEnv: true, want: `an object mapping action names to lists of keys, e.g. {"task.add": ["a", "n"]}`, valid: isKeyLists},
 	oneOf("date_format", "iso", "us", "eu"),

@@ -121,6 +121,9 @@ func (m *Model) operand(c todo.Condition, t todo.ColumnType) string {
 	case todo.TypeNumber:
 		return strconv.FormatFloat(c.Number, 'f', -1, 64)
 	case todo.TypeDate:
+		if c.Date.Relative != "" {
+			return c.Date.String()
+		}
 		return m.env.Dates.Show(c.Date.Day)
 	case todo.TypeSelect, todo.TypeMultiSelect:
 		return strings.Join(c.Labels, ", ")
@@ -279,7 +282,10 @@ func (m *Model) chooseOperator(op todo.Operator, t todo.ColumnType) tea.Cmd {
 	// Editing a condition on the same column starts from its operand.
 	if d.index >= 0 && d.index < len(m.view.Filter.Conditions) {
 		orig := m.view.Filter.Conditions[d.index]
-		if m.sameColumn(orig.Column, d.cond.Column) && orig.Op.TakesOperand() {
+		// A date range ("this week") only suits "is within", and a
+		// single day only the other date operators.
+		fits := t != todo.TypeDate || (orig.Op == todo.OpWithin) == (op == todo.OpWithin)
+		if m.sameColumn(orig.Column, d.cond.Column) && orig.Op.TakesOperand() && fits {
 			d.typed = m.operand(orig, t)
 			if t == todo.TypeText {
 				d.typed = orig.Text // unquoted
@@ -298,9 +304,6 @@ func (m *Model) openOperand() {
 func (m *Model) operandRows() []row {
 	t := m.draftType()
 	r := row{label: "Value", value: m.draft.typed, hints: []keymap.Action{keymap.Select}}
-	if t == todo.TypeDate {
-		r.value += widget.Faint.Render("  e.g. " + m.env.Dates.Example(false))
-	}
 	r.act = func(a keymap.Action) (tea.Cmd, bool) {
 		if a != keymap.Select {
 			return nil, false
@@ -308,7 +311,18 @@ func (m *Model) operandRows() []row {
 		m.openOperand()
 		return nil, true
 	}
-	return []row{r}
+	rows := []row{r}
+	if t == todo.TypeDate {
+		// Shown below the field, so it stays in view while typing.
+		examples := []string{"e.g. " + m.env.Dates.Example(false) + ", today, 3 days ago", "or tomorrow, yesterday, 2 days from now"}
+		if m.draft.cond.Op == todo.OpWithin {
+			examples = []string{"e.g. this week, last month, past 7 days", "or next week, this month, next 30 days"}
+		}
+		for _, e := range examples {
+			rows = append(rows, row{value: widget.Faint.Render(e)})
+		}
+	}
+	return rows
 }
 
 // typedOperand reads the typed operand by the column's type and saves the
@@ -330,14 +344,38 @@ func (m *Model) typedOperand(text string) tea.Cmd {
 		}
 		d.cond.Number = n
 	case todo.TypeDate:
-		day, err := m.env.Dates.Parse(strings.TrimSpace(text))
+		date, err := m.dateOperand(text, d.cond.Op == todo.OpWithin)
 		if err != nil {
 			return widget.ErrorCmd(err)
 		}
-		d.cond.Date = todo.DateOperand{Day: day.DateOnly()}
+		d.cond.Date = date
 	}
 	m.edit = nil
 	return m.commitFilter()
+}
+
+// dateOperand reads a typed Date operand: a relative date in words, such
+// as "today" or "this week", or else a fixed date in the configured
+// format. within says the operator is "is within", which takes a range
+// and only a range.
+func (m *Model) dateOperand(text string, within bool) (todo.DateOperand, error) {
+	if rel, ok := todo.ParseRelative(text); ok {
+		switch {
+		case within && !rel.IsRange():
+			return todo.DateOperand{}, fmt.Errorf("%q is one day: is within takes a range such as this week or past 7 days", rel)
+		case !within && rel.IsRange():
+			return todo.DateOperand{}, fmt.Errorf("%q is a range: only is within takes one", rel)
+		}
+		return rel, nil
+	}
+	if within {
+		return todo.DateOperand{}, fmt.Errorf("%q isn't a range: try this, last or next week or month, or past or next N days", text)
+	}
+	day, err := m.env.Dates.Parse(strings.TrimSpace(text))
+	if err != nil {
+		return todo.DateOperand{}, err
+	}
+	return todo.DateOperand{Day: day.DateOnly()}, nil
 }
 
 // labelChoices are the option labels of every member of the draft's

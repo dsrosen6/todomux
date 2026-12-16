@@ -38,5 +38,6 @@ func runTUI(ctx context.Context, svc todo.Service, opts cli.TUIOptions) error {
 			Order: datefmt.Order(opts.Config.DateFormat),
 			Clock: datefmt.Clock(opts.Config.TimeFormat),
 		}),
-		tui.WithNumberStyle(widget.NumberStyle(opts.Config.NumberStyle)))
+		tui.WithNumberStyle(widget.NumberStyle(opts.Config.NumberStyle)),
+		tui.WithQueryOptions(todo.QueryOptions{WeekStart: opts.Config.Weekday()}))
 }

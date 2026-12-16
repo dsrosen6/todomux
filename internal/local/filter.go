@@ -3,20 +3,30 @@ package local
 import (
 	"slices"
 	"strings"
+	"time"
 	"unicode"
 
 	"github.com/dsrosen6/todomux/internal/todo"
 )
 
+// matcher tests tasks against a view's filter.
+type matcher struct {
+	// columns are the view's aligned columns.
+	columns []todo.ViewColumn
+	// now and weekStart resolve relative dates.
+	now       time.Time
+	weekStart time.Weekday
+}
+
 // filterTasks returns the tasks f lets through, in their order, and how
-// many it hid. columns are the view's aligned columns.
-func filterTasks(f todo.Filter, columns []todo.ViewColumn, tasks []todo.Task) (kept []todo.Task, hidden int) {
+// many it hid.
+func (m matcher) filterTasks(f todo.Filter, tasks []todo.Task) (kept []todo.Task, hidden int) {
 	if f.IsZero() {
 		return tasks, 0
 	}
 	kept = make([]todo.Task, 0, len(tasks))
 	for _, t := range tasks {
-		if matchFilter(f, columns, t) {
+		if m.matchFilter(f, t) {
 			kept = append(kept, t)
 		}
 	}
@@ -25,13 +35,13 @@ func filterTasks(f todo.Filter, columns []todo.ViewColumn, tasks []todo.Task) (k
 
 // matchFilter reports whether t meets f. A group with no conditions
 // matches every task, whatever its join.
-func matchFilter(f todo.Filter, columns []todo.ViewColumn, t todo.Task) bool {
+func (m matcher) matchFilter(f todo.Filter, t todo.Task) bool {
 	if len(f.Conditions) == 0 {
 		return true
 	}
 	or := f.Join == todo.Or
 	for _, c := range f.Conditions {
-		if matchCondition(c, columns, t) == or {
+		if m.matchCondition(c, t) == or {
 			return or
 		}
 	}
@@ -41,11 +51,11 @@ func matchFilter(f todo.Filter, columns []todo.ViewColumn, t todo.Task) bool {
 // matchCondition reports whether t meets c. A column the view doesn't
 // have, or that t's collection has no member of, matches nothing: not
 // even "is empty" or a negative operator.
-func matchCondition(c todo.Condition, columns []todo.ViewColumn, t todo.Task) bool {
+func (m matcher) matchCondition(c todo.Condition, t todo.Task) bool {
 	if c.Group != nil {
-		return matchFilter(*c.Group, columns, t)
+		return m.matchFilter(*c.Group, t)
 	}
-	col, ok := todo.FindColumn(columns, c.Column)
+	col, ok := todo.FindColumn(m.columns, c.Column)
 	if !ok {
 		return false
 	}
@@ -83,7 +93,7 @@ func matchCondition(c todo.Condition, columns []todo.ViewColumn, t todo.Task) bo
 		checked := v != nil
 		return checked == (c.Op == todo.OpChecked)
 	case todo.TypeDate:
-		return matchDate(c, v)
+		return m.matchDate(c, v)
 	case todo.TypeSelect, todo.TypeMultiSelect:
 		return matchLabels(c, labelsOf(member, v))
 	}
@@ -131,24 +141,27 @@ func matchNumber(c todo.Condition, v todo.Value) bool {
 }
 
 // matchDate tests a Date value (nil when empty) by day: a time of day is
-// ignored, so 14:30 on the 15th "is" the 15th and isn't before it.
-func matchDate(c todo.Condition, v todo.Value) bool {
+// ignored, so 14:30 on the 15th "is" the 15th and isn't before it. A
+// relative operand is worked out from the matcher's now and week start.
+func (m matcher) matchDate(c todo.Condition, v todo.Value) bool {
 	d, have := v.(todo.Date)
 	if !have {
 		return false
 	}
-	day, ref := d.DateOnly().Time, c.Date.Day.DateOnly().Time
+	first, last := c.Date.Range(m.now, m.weekStart)
+	day := d.DateOnly().Time
+	from, to := first.Time, last.Time
 	switch c.Op {
-	case todo.OpIs:
-		return day.Equal(ref)
+	case todo.OpIs, todo.OpWithin:
+		return !day.Before(from) && !day.After(to)
 	case todo.OpBefore:
-		return day.Before(ref)
+		return day.Before(from)
 	case todo.OpAfter:
-		return day.After(ref)
+		return day.After(to)
 	case todo.OpOnOrBefore:
-		return !day.After(ref)
+		return !day.After(to)
 	case todo.OpOnOrAfter:
-		return !day.Before(ref)
+		return !day.Before(from)
 	}
 	return false
 }

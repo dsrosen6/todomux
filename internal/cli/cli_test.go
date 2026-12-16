@@ -9,6 +9,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/dsrosen6/todomux/internal/cli"
 	"github.com/dsrosen6/todomux/internal/local"
@@ -399,6 +400,17 @@ func TestStrictConfigValidation(t *testing.T) {
 			want:    []string{"environment variable TODOMUX_TIME_FORMAT", `key "time_format"`, "want one of 24h, 12h"},
 		},
 		{
+			name:    "bad week_start",
+			content: `{"week_start": "Monday"}`,
+			want:    []string{"config file ", `key "week_start"`, `got "Monday"`, "want one of monday, sunday"},
+		},
+		{
+			name:    "bad week_start env value",
+			content: `{}`,
+			env:     map[string]string{"TODOMUX_WEEK_START": "saturday"},
+			want:    []string{"environment variable TODOMUX_WEEK_START", `key "week_start"`, "want one of monday, sunday"},
+		},
+		{
 			name:    "bad number_style",
 			content: `{"number_style": "huge"}`,
 			want:    []string{"config file ", `key "number_style"`, `got "huge"`, "want one of big, plain"},
@@ -524,6 +536,35 @@ func TestNumberStyle(t *testing.T) {
 			wantSuccess(t, h.run())
 			if got := h.tuiOpts.Config.NumberStyle; got != tt.want {
 				t.Errorf("the TUI got number_style %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestWeekStart(t *testing.T) {
+	tests := []struct {
+		name    string
+		content string
+		env     string
+		want    string
+		day     time.Weekday
+	}{
+		{"Default", `{}`, "", "monday", time.Monday},
+		{"File", `{"week_start": "sunday"}`, "", "sunday", time.Sunday},
+		{"EnvBeatsFile", `{"week_start": "sunday"}`, "monday", "monday", time.Monday},
+		{"Env", `{}`, "sunday", "sunday", time.Sunday},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			h := newHarness(t)
+			h.writeConfig(filepath.Join(h.home, ".config", "todomux", "config.json"), tt.content)
+			if tt.env != "" {
+				h.env["TODOMUX_WEEK_START"] = tt.env
+			}
+			wantSuccess(t, h.run())
+			cfg := h.tuiOpts.Config
+			if cfg.WeekStart != tt.want || cfg.Weekday() != tt.day {
+				t.Errorf("the TUI got week_start %q (%s), want %q (%s)", cfg.WeekStart, cfg.Weekday(), tt.want, tt.day)
 			}
 		})
 	}

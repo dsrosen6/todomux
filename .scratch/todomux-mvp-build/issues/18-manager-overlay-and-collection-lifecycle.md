@@ -6,7 +6,7 @@ Spec: [todomux MVP](../../todomux-mvp/spec.md)
 
 **Blocked by:** 13, 15, 17
 
-**Status:** ready-for-agent
+**Status:** in-progress
 
 - [ ] `todotest`: the full `DeleteCollection` cascade; column-reference cleanup after column delete and after collection delete; collection rename rules
 - [ ] Model tests: manager navigation, rename, assign, delete confirms (typed-name confirm for a collection with tasks)

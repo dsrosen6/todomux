@@ -3,7 +3,6 @@ package local_test
 import (
 	"path/filepath"
 	"testing"
-	"time"
 
 	"github.com/dsrosen6/todomux/internal/local"
 	"github.com/dsrosen6/todomux/internal/sqlite"
@@ -18,8 +17,9 @@ func TestService(t *testing.T) {
 			t.Fatalf("sqlite.Open: %v", err)
 		}
 		t.Cleanup(func() { store.Close() })
-		now := time.Date(2026, 12, 15, 9, 0, 0, 0, time.UTC)
-		svc := local.New(store, local.WithClock(func() time.Time { return now }))
+		// The real clock: the contract says relative dates in filters
+		// follow the local wall clock. Pure compute tests fix the time.
+		svc := local.New(store)
 		t.Cleanup(svc.Close)
 		return svc
 	})

@@ -130,3 +130,12 @@ Recorded during the autonomous MVP build. Each entry gives the ticket, the quest
 - **Nested groups?** → Supported in storage and compute; the UI builds flat AND/OR filters only.
 - **Filtered empty state?** → "No tasks match this view's filter", without the add hint.
 - **Option deleted?** → Removed from conditions; a condition left with no labels is dropped. Renames follow.
+
+## 13 Multi-collection views and aligned columns
+
+- **Which collection gets a new task in a multi-source view?** → The collection of the task above, else the first source. The Collection column is read-only (no moving tasks between collections in the MVP).
+- **Adding a column in a multi-source view?** → Asks "All sources" or one source.
+- **Rename/delete of an aligned column?** → Applies to every member, all or nothing, after a confirm naming the collections.
+- **Option edits on aligned columns?** → Spread by label; other members are reordered to match the edited one.
+- **Same name, different type?** → Two separate columns with the same header, no marker.
+- **Checklist in a multi-source view?** → A faint " · Collection" after each title, dropped when narrow.

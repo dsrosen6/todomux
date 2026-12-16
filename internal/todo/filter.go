@@ -30,6 +30,18 @@ const (
 // IsZero reports whether f has no conditions, so it hides nothing.
 func (f Filter) IsZero() bool { return len(f.Conditions) == 0 }
 
+// UsesRelativeDate reports whether any condition of f, nested groups
+// included, compares with a relative date, so that what f lets through
+// changes from one day to the next.
+func (f Filter) UsesRelativeDate() bool {
+	return slices.ContainsFunc(f.Conditions, func(c Condition) bool {
+		if c.Group != nil {
+			return c.Group.UsesRelativeDate()
+		}
+		return c.Op.TakesOperand() && c.Date.Relative != ""
+	})
+}
+
 // A Condition tests one column of a task with an operator. When Group is
 // set the condition is a nested group instead, and its other fields are
 // unused.
@@ -57,20 +69,6 @@ type Condition struct {
 	// Group, when set, makes the condition a nested group.
 	Group *Filter
 }
-
-// A DateOperand is the day a Date condition compares with. Comparisons
-// are by day, ignoring any time of day.
-//
-// yagni: only fixed days for now. Relative dates (today, this week, past
-// N days) join as more fields here, alongside Day, with a Range method
-// working them out from the query's time and week start.
-type DateOperand struct {
-	// Day is a fixed date with no time of day.
-	Day Date
-}
-
-// IsZero reports whether d gives no date.
-func (d DateOperand) IsZero() bool { return d.Day.IsZero() }
 
 // Operator is a condition's test. Which operators a column takes depends
 // on its type; see [Operators].
@@ -104,9 +102,9 @@ const (
 	OpAfter      Operator = "after"
 	OpOnOrBefore Operator = "on_or_before"
 	OpOnOrAfter  Operator = "on_or_after"
-	// OpWithin tests a date against a range such as "this week". Ranges
-	// are relative dates, which aren't supported yet, so no condition
-	// may use it.
+	// OpWithin tests a date against a range such as "this week": its
+	// operand is a relative range (see [DateOperand.IsRange]). The other
+	// date operators take a single day, fixed or relative.
 	OpWithin Operator = "within"
 
 	// Select ("is any of", "is none of") and Multi-select ("has any of",
@@ -118,8 +116,6 @@ const (
 
 // Operators returns the operators a column of type t takes, in the order
 // to offer them.
-//
-// yagni: OpWithin is left out until relative-date ranges exist.
 func Operators(t ColumnType) []Operator {
 	switch t {
 	case TypeText:
@@ -129,7 +125,7 @@ func Operators(t ColumnType) []Operator {
 	case TypeCheckbox:
 		return []Operator{OpChecked, OpUnchecked}
 	case TypeDate:
-		return []Operator{OpIs, OpBefore, OpAfter, OpOnOrBefore, OpOnOrAfter, OpEmpty, OpNotEmpty}
+		return []Operator{OpIs, OpBefore, OpAfter, OpOnOrBefore, OpOnOrAfter, OpWithin, OpEmpty, OpNotEmpty}
 	case TypeSelect:
 		return []Operator{OpAnyOf, OpNoneOf, OpEmpty, OpNotEmpty}
 	case TypeMultiSelect:
@@ -226,7 +222,7 @@ func (f Filter) Check(columns []ViewColumn) error {
 	return nil
 }
 
-// allOperators is every operator any type takes, OpWithin aside.
+// allOperators is every operator any type takes.
 var allOperators = slices.Concat(
 	Operators(TypeText), Operators(TypeNumber), Operators(TypeCheckbox),
 	Operators(TypeDate), Operators(TypeSelect), Operators(TypeMultiSelect))
@@ -250,11 +246,8 @@ func (c Condition) check(columns []ViewColumn) error {
 	}
 	switch col.Type {
 	case TypeDate:
-		if c.Date.IsZero() {
-			return fmt.Errorf("filter on %q has no date: %w", col.Name, ErrInvalid)
-		}
-		if c.Date.Day.HasTime {
-			return fmt.Errorf("filter on %q compares by day, not time: %w", col.Name, ErrInvalid)
+		if err := c.Date.check(c.Op == OpWithin); err != nil {
+			return fmt.Errorf("filter on %q: %w", col.Name, err)
 		}
 	case TypeSelect, TypeMultiSelect:
 		if len(c.Labels) == 0 {

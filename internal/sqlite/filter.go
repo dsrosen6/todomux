@@ -26,19 +26,25 @@ type conditionDefinition struct {
 	Op     todo.Operator `json:"op,omitempty"`
 	Text   string        `json:"text,omitempty"`
 	Number float64       `json:"number,omitzero"`
-	// Date is a fixed day, "2026-12-15". Relative dates (ticket 16) add
-	// their own fields beside it.
-	Date   string            `json:"date,omitempty"`
-	Labels []string          `json:"labels,omitempty"`
-	Group  *filterDefinition `json:"group,omitempty"`
+	// Date is a fixed day, "2026-12-15". A relative date is Relative
+	// and Offset instead, {"relative":"today","offset":0}; Offset is
+	// written whenever Relative is, zero included.
+	Date     string            `json:"date,omitempty"`
+	Relative todo.Relative     `json:"relative,omitempty"`
+	Offset   *int              `json:"offset,omitempty"`
+	Labels   []string          `json:"labels,omitempty"`
+	Group    *filterDefinition `json:"group,omitempty"`
 }
 
 func encodeFilter(f todo.Filter) filterDefinition {
 	def := filterDefinition{Join: f.Join}
 	for _, c := range f.Conditions {
 		cd := conditionDefinition{Column: c.Column, Op: c.Op, Text: c.Text, Number: c.Number, Labels: c.Labels}
-		if !c.Date.IsZero() {
+		if !c.Date.Day.IsZero() {
 			cd.Date = c.Date.Day.String()
+		}
+		if c.Date.Relative != "" {
+			cd.Relative, cd.Offset = c.Date.Relative, new(c.Date.Offset)
 		}
 		if c.Group != nil {
 			cd.Group = new(encodeFilter(*c.Group))
@@ -58,6 +64,12 @@ func decodeFilter(def filterDefinition) (todo.Filter, error) {
 				return todo.Filter{}, fmt.Errorf("filter: %w", err)
 			}
 			c.Date.Day = d
+		}
+		if cd.Relative != "" {
+			c.Date.Relative = cd.Relative
+			if cd.Offset != nil {
+				c.Date.Offset = *cd.Offset
+			}
 		}
 		if cd.Group != nil {
 			g, err := decodeFilter(*cd.Group)

@@ -2,6 +2,7 @@ package sqlite
 
 import (
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/dsrosen6/todomux/internal/sqlite/sqlcgen"
@@ -39,5 +40,30 @@ func TestDecodeNestedFilter(t *testing.T) {
 	again, err := decodeView(sqlcgen.View{ID: 1, Name: "V", Type: "table", Definition: enc})
 	if err != nil || !reflect.DeepEqual(again.Filter, want) {
 		t.Errorf("re-decoded filter = %+v, %v; want %+v", again.Filter, err, want)
+	}
+}
+
+// TestRelativeDateFormat documents how relative dates are stored: as
+// relative, with the offset written even when it is zero.
+func TestRelativeDateFormat(t *testing.T) {
+	v := todo.View{ID: 1, Name: "V", Type: todo.ViewTable, Filter: todo.Filter{Conditions: []todo.Condition{
+		{Column: 7, Op: todo.OpIs, Date: todo.DateOperand{Relative: todo.RelDay}},
+		{Column: 7, Op: todo.OpWithin, Date: todo.DateOperand{Relative: todo.RelPastDays, Offset: 7}},
+	}}}
+	enc, err := encodeView(v)
+	if err != nil {
+		t.Fatalf("encodeView: %v", err)
+	}
+	for _, want := range []string{
+		`{"column":7,"op":"is","relative":"today","offset":0}`,
+		`{"column":7,"op":"within","relative":"past_days","offset":7}`,
+	} {
+		if !strings.Contains(enc, want) {
+			t.Errorf("definition %s\ndoesn't contain %s", enc, want)
+		}
+	}
+	got, err := decodeView(sqlcgen.View{ID: 1, Name: "V", Type: "table", Definition: enc})
+	if err != nil || !reflect.DeepEqual(got.Filter, v.Filter) {
+		t.Errorf("decoded filter = %+v, %v; want %+v", got.Filter, err, v.Filter)
 	}
 }

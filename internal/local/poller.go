@@ -18,10 +18,12 @@ func WithPollInterval(d time.Duration) Option {
 	return func(s *Service) { s.poller.interval = d }
 }
 
-// poller reports other processes' writes. While the service has at least
-// one subscriber, one goroutine polls the store's [Store.DataVersion] and
-// publishes a Resync when it changes. With no subscribers nothing runs, so
-// a one-shot command such as `todomux add` starts no goroutine.
+// poller reports other processes' writes and the change of day. While the
+// service has at least one subscriber, one goroutine polls the store's
+// [Store.DataVersion] and publishes a Resync when it changes, and
+// publishes a DayChanged at each local midnight. With no subscribers
+// nothing runs, so a one-shot command such as `todomux add` starts no
+// goroutine.
 type poller struct {
 	interval time.Duration
 
@@ -69,24 +71,47 @@ func (s *Service) watch(ctx context.Context) {
 }
 
 // poll publishes a Resync each time the store's data version moves away
-// from last, checking every interval until ctx is cancelled.
+// from last, checking every interval, and a DayChanged each time the
+// local date changes, until ctx is cancelled.
+//
+// The date is checked at each local midnight and on every poll too: a
+// timer doesn't count time the computer spends asleep, so after waking
+// the first poll notices a missed midnight.
 func (s *Service) poll(ctx context.Context, interval time.Duration, last int64) {
 	tick := time.NewTicker(interval)
 	defer tick.Stop()
+	now := s.now()
+	day := todo.DateOf(now, false)
+	midnight := time.NewTimer(untilMidnight(now))
+	defer midnight.Stop()
 	for {
 		select {
 		case <-ctx.Done():
 			return
+		case <-midnight.C:
 		case <-tick.C:
-		}
-		v, err := s.store.DataVersion(ctx)
-		if err != nil || v == last {
 			// An error (a busy or closing database) is retried next tick.
-			continue
+			if v, err := s.store.DataVersion(ctx); err == nil && v != last {
+				last = v
+				s.events.publish(todo.Event{Kind: todo.Resync})
+			}
 		}
-		last = v
-		s.events.publish(todo.Event{Kind: todo.Resync})
+		now := s.now()
+		if today := todo.DateOf(now, false); !today.Time.Equal(day.Time) {
+			day = today
+			s.events.publish(todo.Event{Kind: todo.DayChanged})
+		}
+		midnight.Reset(untilMidnight(now))
 	}
+}
+
+// untilMidnight returns how long after now the next local midnight (in
+// now's location) comes. It is at least a second, so that a clock that
+// stands still just before midnight can't make the timer spin.
+func untilMidnight(now time.Time) time.Duration {
+	y, m, d := now.Date()
+	next := time.Date(y, m, d+1, 0, 0, 0, 0, now.Location())
+	return max(next.Sub(now), time.Second)
 }
 
 // Close stops watching for other processes' writes and waits until the
