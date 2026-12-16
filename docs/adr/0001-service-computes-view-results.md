@@ -6,5 +6,3 @@ A View's results (filtering, sorting, and the Number aggregate) are computed beh
 
 - Don't move filtering, sorting, or aggregation into `internal/tui`, even when it looks like a quick win for one widget.
 - Live updates re-run `QueryView` rather than patching results on the client (see [0002](0002-invalidation-events.md)).
-
-Decided in [Go package layout and service interface](../../.scratch/todomux-mvp/issues/03-package-layout-service-interface.md).

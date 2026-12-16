@@ -9,5 +9,3 @@ Each subscriber has a buffered channel. When one falls behind, its pending event
 - Don't add task payloads to events to "save a query"; that splits view logic across the seam.
 - Every client must handle `Resync`.
 - Per-collection or per-view subscription scoping can be added later as an optimisation without changing event meaning.
-
-Decided in [Go package layout and service interface](../../.scratch/todomux-mvp/issues/03-package-layout-service-interface.md).

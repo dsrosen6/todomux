@@ -1,0 +1,236 @@
+# Coding standards
+
+The judgement calls todomux's code is held to, and the few pointers that save real time. Read this
+before the first change in a session, alongside `GLOSSARY.md` and the ADRs in `docs/adr/` for the
+area you touch. A rule a test already enforces is named here only to say which test; anything an
+agent can find with grep is left to the code's doc comments. History is in `git log`.
+
+**Where a lesson goes.** A test first, a doc comment beside the code second, a rule here only when
+it is a judgement call no check can make and no one file can explain. A change that breaks a rule
+here updates the rule in the same commit, or doesn't break it.
+
+## Repo and dependencies
+
+- **No new dependency without Danny's approval.** Allowed: Charm (`charm.land/*`,
+  `github.com/charmbracelet/*`), cobra, viper, sqlc (a tool, not a module), goose and the SQLite
+  driver (`modernc.org/sqlite`, pure Go, no cgo). Turned down so far: bubbles components,
+  bubblezone, bubble-table, teatest, testify, go-cmp, clock libraries, staticcheck via the `tool`
+  directive. Don't import `pflag` directly (it would become a direct dependency); pass
+  `*cobra.Command`.
+- **Package boundaries are fixed** and `deps_test.go` enforces them: `internal/todo` imports no
+  other todomux package, `internal/tui` imports only `todo` (never `local` or `sqlite`), and only
+  `internal/cli` imports cobra or viper. `internal/tui/keymap` and `internal/tui/layout` stay
+  stdlib-only.
+- **An interface belongs to its consumer.** `local.Store` is defined in `local`; `sqlite` imports
+  `local` only because `InTx`'s signature names it. Don't move it into a package of its own.
+- **Later seams stay open, not built:** Postgres is a second `local.Store` adapter with its own
+  goose migration set; server mode is an `httpclient` package implementing `todo.Service`, with the
+  server wrapping `local`. Don't add code for either until it is the task.
+- **No version tags until Danny says so**; the first is 0.1.0, and `--version` reports `dev` until
+  then.
+- **Before a commit, `go vet ./...` and `go test -race ./...` pass.** There is no CI to catch it.
+
+## Domain and service contract
+
+- **`todo.Service`'s doc comments are the contract.** A behaviour change updates the comment and
+  the contract suite (`internal/todo/todotest`) in the same commit. `todotest.Run` runs on the real
+  clock and `todotest.RunClocked` on a settable one (timestamps); any `todo.Service`
+  implementation must pass both, and a new method gets contract tests there.
+- **The rules live in `local`, not the Store,** so every adapter behaves the same. Errors wrap
+  `todo.ErrNotFound`, `ErrInvalid` or `ErrConflict` (each maps to an HTTP status in server mode).
+- **Names are unique ignoring case and trimmed spaces** (collections, views, and a collection's
+  columns including its built-in names). `local` checks with `strings.EqualFold` under
+  `Service.mu`; the schema's `UNIQUE COLLATE NOCASE` is a backstop mapped to `ErrConflict`.
+- **The service reads time only from its clock** (`local.WithClock`); timestamps are stored as RFC
+  3339 UTC text. "Now" for relative dates is the service's local wall clock.
+- **Client settings stay with the client.** `db` is the only service setting; `week_start` travels
+  with each query in `todo.QueryOptions`, so server mode needs no settings API. (The service's own
+  `WithWeekStart` is only for resolving collection defaults when a task is created.)
+- **A cascade is one `InTx` and leaves no dangling reference.** Deleting or retyping a column goes
+  through `local.unref` and `todo.View.DropRefs`, which clean filter conditions, sorts, column
+  entries, the Number column and the check. A new view field that names a column must be added to
+  `DropRefs`, or it silently points at nothing.
+- **Only a real task edit bumps Updated.** A cascade that rewrites task values (a column deleted,
+  retyped, an option removed, time of day turned off) writes with the Store's `SetValues` or
+  `ClearValues`, never `UpdateTask`, which stamps `updated_at`.
+
+## Built-in columns
+
+- **Title (-2), Created (-4) and Updated (-5) are the built-ins; -1 and -3 are never reused**
+  ([ADR 0005](docs/adr/0005-only-title-is-built-in.md),
+  [ADR 0006](docs/adr/0006-created-and-updated-are-built-in.md)). Column IDs ≤ 0 are reserved. Test
+  with `todo.IsBuiltIn` / `todo.IsStamp` and reach them through `Collection.BuiltIns`, `BuiltIn`,
+  `Created`, `Updated`, `Stamps` (`internal/todo/stamps.go`); never compare against literals.
+- **Built-ins are renamed through `Service.RenameBuiltIn`** (Store `RenameBuiltIns`), never deleted
+  or retyped. Their names live on the collection.
+- **Created and Updated are read-only Date-with-time values**, to the minute, with no defaults;
+  filters and sorts treat them as timed dates, no "Done when" check fits them, and a Table hides
+  them until a column entry shows them.
+- **Read any column's value with `ViewColumn.Value(t)`**: it answers for Title, Created and Updated
+  too, and filter and sort code rely on it. A loop over `ViewResult.Columns` meaning "custom
+  columns" must skip `todo.IsStamp`.
+- **User-facing names follow `GLOSSARY.md`; Go identifiers may keep older names.** The check is
+  "Done when" on screen and `todo.Check` / `task.toggle-check` in code.
+
+## Storage and migrations
+
+- **The database has one open connection.** Inside `Store.InTx` use only the transaction's Store:
+  a call on the outer Store waits forever. WAL and `busy_timeout` let a CLI `add` write beside an
+  open TUI.
+- **The Store is plain CRUD plus "load one collection's tasks"**
+  ([ADR 0003](docs/adr/0003-view-logic-in-go-not-sql.md)). No filter or sort parameters.
+- **sqlc output (`internal/sqlite/sqlcgen`) is generated, never hand-edited**: run `sqlc generate`
+  from the repo root. sqlc's SQLite engine silently drops some params, leaving `@name` in the SQL
+  to bind NULL: in `ORDER BY`, on the left of `IN`, and in `->> @p IN (…)`. It also can't alias
+  `json_each`, and types numeric params as strings unless `CAST(@x AS REAL)`. Check generated SQL
+  for a leftover `@`. Queries sqlc can't generate (PRAGMAs such as `data_version`) are hand-written.
+- **Custom values are one JSON object per task, keyed by column ID**; an empty value is an absent
+  key, never `""` or `[]`. A view's settings live in its `definition` JSON and a canvas's layout
+  in JSON, so a new view field needs no migration.
+- **Migrations are goose SQL files in `internal/sqlite/migrations`, which are also sqlc's schema.**
+  Until the first release, add small incremental migrations (dev databases rely on them), each
+  with a `TestMigrate…` test, and don't build long-term upgrade paths for pre-release data. Danny
+  squashes them into one `00001` at the first release; from then on a shipped migration is never
+  edited.
+- **`sqlite.Open` is the data-safety gate**: it refuses a database newer than the binary, and
+  before upgrading one that has data writes `<db>.bak-v<old>` with `VACUUM INTO`, keeping only the
+  latest. Restoring that file is the rollback. A test needing another schema uses
+  `sqlite.OpenWithMigrations` (`export_test.go`); close a Store before reopening its file.
+
+## Events and sync
+
+- **Events are invalidations** ([ADR 0002](docs/adr/0002-invalidation-events.md)). Every mutation
+  publishes after it succeeds, while holding `Service.mu`, so events arrive in write order. A
+  cascade publishes one event per affected thing, or a `Resync`. Kinds are stable strings; a new
+  kind is covered in `todotest/events.go`.
+- **Every widget and overlay showing service data handles `case todo.Event:`** and asks
+  `Event.Affects` whether to re-query. Another process's deletions arrive only as `Resync`, so
+  "my view is gone" is checked after a `Resync` too.
+- **The `data_version` poller runs only while the service has subscribers**, so one-shot commands
+  never start a goroutine. Call `(*local.Service).Close()` before closing the Store.
+- **Every local layout change goes through `Model.saveCanvas`** (or bumps `canvas.edits`), or the
+  canvas re-read after a save or `Resync` overwrites it. Wait with `m.whenSaved` before reading or
+  deleting a canvas.
+
+## TUI structure
+
+- **A view type is a `widget.Widget`** wired in `Model.viewWidget`. `Contexts()` leaves out Canvas
+  and Global and puts `keymap.Editing` first while a text field is open; keys Editing leaves
+  unbound go to `Text`.
+- **Input precedence is confirm > help > overlay > widget > root.** A resolved action goes to the
+  focused widget's `Action` first; the root handles what it declines.
+- **Widgets and overlays ask the root for things with `widget` messages** (`ErrorMsg`, `Confirm`,
+  `AssignViewMsg`, `Close`, `CollectionSettingsMsg`), never by reaching into it. Their commands
+  never use `tea.Sequence`: results are wrapped to route back, and only plain messages and
+  `tea.BatchMsg` survive.
+- **A command that blocks must return when its ctx is cancelled**, or the synctest bubble in TUI
+  tests deadlocks.
+- **An overlay implements `overlay` and opens with `m.openOverlay`**; an unhandled Cancel closes it,
+  and the mouse is ignored while it is open. A new keymap context needs entries in
+  `keymap/context.go` (`contexts`) and `help.go` (`contextTitles`).
+- **Client settings are copied into `widget.Env` when widgets are built** (dates, number style,
+  query options), so a Settings change rebuilds every widget (`settings.go`). A new client setting
+  joins that path.
+- **Text entry uses `internal/tui/textfield`**, not bubbles: no blinking cursor keeps goldens
+  stable. Status columns are edited through the shared `statusedit.Editor`.
+
+## Rendering and chrome
+
+- **Every colour and style comes from `widget/render.go`.** One fixed palette, not the terminal's
+  theme; never a literal colour elsewhere.
+- **Highlight rows with `widget.Highlight`, and style segments separately**: styling inside an
+  outer lipgloss `Render` cuts backgrounds short. On 16-colour terminals `Highlight` falls back to
+  reverse video.
+- **Chrome drawing and hit-testing sit behind the `chrome` interface** (`roundedChrome`), and
+  `internal/tui/layout` is pure geometry, so a new chrome style never touches layout.
+
+## Keymap
+
+- **Every operation is a named action**; keys, mouse clicks and help resolve to actions, never to
+  code directly.
+- **Key names on screen come from the active keymap** (`Env.KeyFor`, `Keymap.KeysFor`,
+  `Keymap.Effective`), never hard-coded, so remapped keys show correctly in hints, empty states and
+  help.
+- **No function keys in default bindings** (macOS takes F1 to F12), and every default works without
+  the Kitty keyboard protocol and inside tmux. `standard_test.go` enforces both; users may still
+  remap to such keys.
+- **No binding may be a prefix of another in the same context** (`g` and `gg`), so nothing
+  resolves on a timeout. The `ctrl+w` prefix waits indefinitely; other sequences time out after
+  1s. Printable keys are never actions in the Editing context.
+
+## Tests and goldens
+
+- **Test through the highest seam with real collaborators**: real SQLite files in `t.TempDir()`
+  (never `:memory:`), the real `local` service under the TUI and CLI (`localtest.New`/`Open`), no
+  fake Store or Service. Assert on what a caller sees, never on private fields or call counts.
+- **Stdlib only**: `reflect.DeepEqual` and small in-repo helpers, table-driven cases.
+- **Time is fixed, not read**: `WithClock` for the service, `testing/synctest` for timers and the
+  poller. TUI tests run in a bubble (`test(t, fn)`, fake time from 2000-01-01 UTC). To see another
+  service's write, `synctest.Sleep(time.Second)` then `h.settle()`; a test sleeping hours uses
+  `local.WithPollInterval(1000*time.Hour)`.
+- **Goldens are plain text at 80×24 and 120×40** (`golden(...)` does both; `tuitest.Golden` with
+  `-update` rewrites them). Read every golden diff before accepting it.
+- **CLI tests run `NewRootCmd` in-process** through `newHarness(t)` in `internal/cli/cli_test.go`,
+  with a fake TUI runner.
+
+## CLI and config
+
+- **A setting is an entry in `settings` in `internal/cli/config.go`** plus a `Config` field; use the
+  `oneOf` and `boolean` helpers. A client setting the Settings menu changes live is also mapped in
+  `main.go`'s `clientOptions`.
+- **Precedence is flag > env > file > default.** Env vars (`TODOMUX_` prefix) are read through the
+  injected `LookupEnv`, never viper's `AutomaticEnv`, so tests stay hermetic and `config show` can
+  name each value's source. Non-scalar keys (`keys`) are `noEnv`. viper's key delimiter is `::`
+  because action names contain dots.
+- **Config is strict**: an unknown key or bad value stops startup naming the file, key and allowed
+  values. A missing file is fine; the file is read only at startup.
+- **There is one write path to the config file**: `writeback.go` sets one key and writes atomically.
+  Never viper's `WriteConfig` (it bakes defaults, env and flags into the file), and no `config set`
+  command.
+- **Commands are built by factories, call only `todo.Service`, and print through the command's
+  writers**; errors print once to stderr and exit 1.
+- **`serve`, `server`/`--server` and `show` are reserved** for server mode and printing a view.
+
+## Behaviour decisions
+
+Product rules Danny chose or approved. Change one only with his say-so.
+
+- **Nothing asks before quitting.** Everything saves as it happens: `q` and `ctrl+c` quit at once,
+  and `esc` cancels or closes but never quits.
+- **Destructive actions confirm instead of offering undo**, stating consequences with counts.
+  Deleting a collection that has tasks needs its name typed. During a y/n confirm only yes, no,
+  cancel and quit act.
+- **First launch makes an `Inbox` collection, an `Inbox` Checklist view and a `Main` canvas showing
+  it**, with no sample tasks. If collections exist but no canvas does, `Main` opens with an empty
+  widget. There is always at least one canvas.
+- **View settings save on every change**, with no Save button, so every widget showing the view
+  follows live. Duplicate view switches the widget it was opened from to the copy.
+- **A Settings change is written before it applies, and rebuilds every widget** (cursors reset).
+  Other running processes pick it up only on restart.
+- **Zoom is never saved**; focus moves, splits and closes end it, and resize does nothing while
+  zoomed. The mouse wheel scrolls the widget under the pointer without focusing it.
+- **The last canvas is remembered by name in the state file**, not by ID and not in the database;
+  a broken state file is ignored.
+- **Two windows on one canvas stay in step**; the last save wins, except that a divider drag in
+  progress ignores changes from elsewhere until it is released.
+- **Filters**: text and labels match ignoring case without trimming; negative operators ("is not",
+  "has none of") match empty values; a relative range such as "past 7 days" includes today, and
+  ranges work only with "is within". Storage and compute support nested groups; the UI builds flat
+  AND/OR filters.
+- **Sorts**: empty values go last in both directions, the final tie-break is creation order, and a
+  Checkbox sorts unchecked first. Sorting from the Table's `m` menu makes that column the first key
+  and keeps the rest as tie-breakers.
+- **Changing a column's type never converts values**: it clears them and drops filters and sorts
+  on the column, after a warning.
+- **Column order belongs to each view**, not the collection; the collection settings page lists
+  columns in creation order.
+- **Collection defaults are applied by the service**, so every client (Checklist, Table,
+  `todomux add`) gets them. Relative date defaults are date-only.
+- **Status labels are unique across the whole column.** Filters name statuses by label; checks by
+  ID, so a rename or move keeps them.
+- **Date words are English**: a bare weekday is the next one, today included, and "next fri" is 7
+  days after "fri". A time typed into a date-only column is rejected, not cut.
+- **Numbers show at most 2 decimals with trailing zeros trimmed and no thousands separators**;
+  a Number view's prefix and suffix are kept exactly as typed.
+- **`todomux add` takes exactly one title argument**; `-c` is optional only when exactly one
+  collection exists. No custom values from the CLI.

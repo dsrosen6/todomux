@@ -1,3 +1,7 @@
+## Coding standards
+
+Read `CODING_STANDARDS.md` before the first change in a session: the conventions the code is held to, and product behaviour not to change without Danny's say-so.
+
 ## Agent skills
 
 ### Issue tracker
@@ -14,9 +18,9 @@ Single-context: one `GLOSSARY.md` and `docs/adr/` at the repo root. See `docs/ag
 
 ### Commits
 
-- **Commit messages are one-line [Conventional Commits](https://www.conventionalcommits.org) with a scope** (`feat(table): …`), no body but the trailer lines, **and say what changed**, never the process that produced it: no ticket numbers, "polish round", "start ticket", "mark done", "review fixes" or "record answers". A reader who has never seen `.scratch/` must learn something from every subject.
+- **Commit messages are one-line [Conventional Commits](https://www.conventionalcommits.org) with a scope** (`feat(table): …`), no body but the trailer lines, **and say what changed**, never the process that produced it: no ticket numbers, "polish round", "start ticket", "mark done", "review fixes" or "record answers". A reader who has never seen the issue tracker must learn something from every subject.
 - Types: `feat`, `fix`, `docs`, `style`, `refactor`, `perf`, `test`, `build`, `ci`, `chore`, `revert`; `!` for a breaking change. The scope names the area (`tui`, `table`, `checklist`, `sqlite`, `local`, `todo`, `cli`, `keymap`, `repo`, …).
-- **Bookkeeping rides with the work.** Ticket status lines, `questions.md` and `notes.md` updates go in the commit of the change they describe, never in a commit of their own.
+- **Docs ride with the work.** `GLOSSARY.md`, ADR and `CODING_STANDARDS.md` updates go in the commit of the change they describe, never in a commit of their own.
 - Merge commits say what the merged branch changed (`Merge: one collection per view`), not which ticket it was.
 - `.githooks/commit-msg` enforces the subject format, the scope and the no-body rule.
 

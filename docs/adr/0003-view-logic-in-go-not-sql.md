@@ -7,5 +7,3 @@ The Store loads every task in a view's collection with one fixed query. `interna
 - Store adapters do only plain CRUD plus "load tasks for these collections". Don't add filter or sort parameters to the Store "for speed" without measuring first.
 - If a collection ever grows too large, filters can move into the Store behind the same interface, without changing `todo.Service`.
 - Custom values are stored as one JSON object per task, keyed by column ID, because the database never needs to query inside them.
-
-Decided in [Storage model for custom columns](../../.scratch/todomux-mvp/issues/04-custom-column-storage.md).
