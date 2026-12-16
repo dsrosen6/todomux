@@ -1,6 +1,7 @@
 // Package checklist is the Checklist view type: a view's tasks as rows
-// with a Done box and a title, which the user adds, edits, ticks off and
-// deletes in place.
+// with a title, which the user adds, edits and deletes in place. When the
+// view has a check (see [todo.Check]), each row has a box beside its
+// title showing the check, which the user ticks off.
 package checklist
 
 import (
@@ -24,21 +25,23 @@ var (
 	editingContexts = []keymap.Context{keymap.Editing, keymap.Checklist, keymap.List, keymap.Widget}
 )
 
-// Row layout: a one-cell margin (the unfocused cursor marker), the Done box,
-// a space, then the title.
+// Row layout: a one-cell margin (the unfocused cursor marker), the box
+// and a space when the view has a check, then the title.
 const (
-	boxStart   = 1
-	boxEnd     = 4 // exclusive
-	titleStart = 5
+	boxStart = 1
+	boxEnd   = 4 // exclusive
 )
 
 // Model is a Checklist widget. It implements [widget.Widget].
 type Model struct {
-	env    widget.Env
-	view   todo.View
-	tasks  []todo.Task
-	hidden int // tasks the view's filter hid
-	loaded bool
+	env  widget.Env
+	view todo.View
+	// columns are the view's columns, as its last result gave them: the
+	// check is one of them.
+	columns []todo.ViewColumn
+	tasks   []todo.Task
+	hidden  int // tasks the view's filter hid
+	loaded  bool
 
 	cursor int // index into tasks
 	// follow, when set, is the task the cursor moves to when the next
@@ -123,7 +126,7 @@ func (m *Model) Action(a keymap.Action, count int) (tea.Cmd, bool) {
 		if t, ok := m.current(); ok && t.ID != 0 {
 			m.edit = &editor{field: textfield.New(t.Title), task: t.ID}
 		}
-	case keymap.ToggleDone:
+	case keymap.ToggleCheck:
 		return m.toggle(), true
 	case keymap.DeleteTask:
 		t, ok := m.current()
@@ -216,17 +219,42 @@ func (m *Model) create(title string, at int) tea.Cmd {
 	}
 }
 
-// toggle flips the Done state of the task under the cursor.
+// checks is what the view's check needs to read and toggle tasks: the
+// view and its columns.
+func (m *Model) checks() todo.ViewResult {
+	return todo.ViewResult{View: m.view, Columns: m.columns}
+}
+
+// boxed reports whether rows have a box: whether the view has a check.
+func (m *Model) boxed() bool {
+	_, ok := m.checks().CheckColumn()
+	return ok
+}
+
+// titleStart is the column where titles start.
+func (m *Model) titleStart() int {
+	if m.boxed() {
+		return boxEnd + 1
+	}
+	return boxStart
+}
+
+// toggle flips the check of the task under the cursor. With no check,
+// it says how to choose one.
 func (m *Model) toggle() tea.Cmd {
 	t, ok := m.current()
 	if !ok || t.ID == 0 {
 		return nil
 	}
-	done := !t.Done
-	m.tasks[m.cursor].Done = done
+	p, ok := m.checks().ToggleCheck(t)
+	if !ok {
+		key := m.env.KeyFor(keymap.ViewSettings, widget.Stack(m))
+		return widget.ErrorCmd(fmt.Errorf("nothing to check: choose \"Check with\" in View settings (%s)", key))
+	}
+	m.tasks[m.cursor] = t.Apply(p)
 	env := m.env
 	return func() tea.Msg {
-		_, err := env.Service.UpdateTask(env.Ctx, t.ID, todo.TaskPatch{Done: &done})
+		_, err := env.Service.UpdateTask(env.Ctx, t.ID, p)
 		return savedMsg{err: err}
 	}
 }
@@ -253,7 +281,7 @@ func (m *Model) Text(msg tea.KeyPressMsg) tea.Cmd {
 }
 
 // Click implements [widget.Widget]. Clicking a row moves the cursor to it;
-// clicking its Done box also toggles it. Clicks are ignored while a title
+// clicking its box also toggles it. Clicks are ignored while a title
 // is being edited.
 func (m *Model) Click(x, y int) tea.Cmd {
 	if m.edit != nil || !m.loaded {
@@ -264,8 +292,8 @@ func (m *Model) Click(x, y int) tea.Cmd {
 		return nil
 	}
 	m.cursor = i
-	if x >= boxStart && x < boxEnd {
-		cmd, _ := m.Action(keymap.ToggleDone, 0)
+	if x >= boxStart && x < boxEnd && m.boxed() {
+		cmd, _ := m.Action(keymap.ToggleCheck, 0)
 		return cmd
 	}
 	return nil
@@ -307,7 +335,7 @@ func (m *Model) load(r todo.ViewResult) {
 		want = t.ID
 	}
 	m.follow = 0
-	m.view, m.tasks, m.hidden, m.loaded = r.View, r.Tasks, r.Hidden, true
+	m.view, m.columns, m.tasks, m.hidden, m.loaded = r.View, r.Columns, r.Tasks, r.Hidden, true
 	if i := m.index(want); want != 0 && i >= 0 {
 		m.cursor = i
 	} else {
@@ -343,8 +371,12 @@ func (m *Model) adding() bool {
 }
 
 // HintLabel implements [widget.HintLabeler]: while adding, saving opens
-// the next task and cancelling stops adding.
+// the next task and cancelling stops adding. Toggling names the column
+// checked with, as in "toggle Done".
 func (m *Model) HintLabel(a keymap.Action) string {
+	if c, ok := m.checks().CheckColumn(); ok && a == keymap.ToggleCheck {
+		return "toggle " + c.Name
+	}
 	return widget.AddingHint(a, m.adding())
 }
 
@@ -353,8 +385,10 @@ func (m *Model) Hints() []keymap.Action {
 	switch {
 	case m.edit != nil:
 		return []keymap.Action{keymap.SaveEdit, keymap.CancelEdit}
+	case len(m.tasks) > 0 && m.boxed():
+		return []keymap.Action{keymap.ToggleCheck, keymap.AddTask, keymap.DeleteTask}
 	case len(m.tasks) > 0:
-		return []keymap.Action{keymap.ToggleDone, keymap.AddTask, keymap.DeleteTask}
+		return []keymap.Action{keymap.AddTask, keymap.DeleteTask}
 	}
 	return []keymap.Action{keymap.AddTask}
 }
@@ -413,24 +447,33 @@ func (m *Model) View(width, height int, focused bool) string {
 // line renders one row. The cursor row is highlighted in a focused widget
 // and marked with a faint › otherwise; a row being edited shows the field.
 func (m *Model) line(r row, cursor, focused bool, width int) string {
-	box := "[ ]"
-	if r.task.Done {
-		box = "[x]"
+	checked := m.checks().Checked(r.task)
+	box := ""
+	if m.boxed() {
+		box = "[ ] "
+		if checked {
+			box = "[x] "
+		}
 	}
+	start := m.titleStart()
 	if r.draft || (m.edit != nil && m.edit.task == r.task.ID) {
-		return " " + box + " " + m.edit.field.View(width-titleStart)
+		return " " + box + m.edit.field.View(width-start)
 	}
 
 	margin, boxStyle, titleStyle := " ", lipgloss.NewStyle(), lipgloss.NewStyle()
 	if cursor && !focused {
 		margin = widget.Faint.Render("›")
 	}
-	if r.task.Done {
+	if checked {
 		boxStyle, titleStyle = lipgloss.NewStyle().Foreground(widget.ColorDone), widget.Done
 	}
-	room := max(0, width-titleStart)
+	room := max(0, width-start)
 	title := ansi.Truncate(r.task.Title, room, "…")
-	line := margin + boxStyle.Render(box) + " " + titleStyle.Render(title)
+	line := margin
+	if box != "" {
+		line += boxStyle.Render(strings.TrimSuffix(box, " ")) + " "
+	}
+	line += titleStyle.Render(title)
 	if cursor && focused {
 		return widget.Highlight(line, width)
 	}

@@ -56,10 +56,10 @@ const (
 
 // Task actions in Checklist and Table views.
 const (
-	AddTask    Action = "task.add"
-	DeleteTask Action = "task.delete"
-	ToggleDone Action = "task.toggle-done"
-	EditTask   Action = "task.edit"
+	AddTask     Action = "task.add"
+	DeleteTask  Action = "task.delete"
+	ToggleCheck Action = "task.toggle-check"
+	EditTask    Action = "task.edit"
 )
 
 // Table actions.
@@ -143,7 +143,7 @@ var actions = []struct {
 
 	{AddTask, "add task"},
 	{DeleteTask, "delete task"},
-	{ToggleDone, "toggle done"},
+	{ToggleCheck, "toggle check"},
 	{EditTask, "edit title"},
 
 	{CellLeft, "left"},

@@ -6,11 +6,11 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-// Horizontal scrolling. The pinned columns (Done, when shown, then Title)
-// always show on the left. The rest scroll one whole column at a time so
-// that the cursor's column is on screen, with ‹N and +N› markers in the
-// header counting the columns off-screen on each side. A column is never
-// left out for want of space unless scrolling past it.
+// Horizontal scrolling. Title, the pinned column, always shows on the
+// left. The rest scroll one whole column at a time so that the cursor's
+// column is on screen, with ‹N and +N› markers in the header counting the
+// columns off-screen on each side. A column is never left out for want of
+// space unless scrolling past it.
 
 // placement is where a table's columns go across a body.
 type placement struct {

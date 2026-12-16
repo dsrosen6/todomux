@@ -11,23 +11,15 @@ import (
 )
 
 // columnRows is the Columns section of a Table view: every column with a
-// box ticked when it is shown. Done can be hidden; Title is always shown
-// and is listed only for completeness; custom columns can also be
+// box ticked when it is shown. Title is always shown, first, and is
+// listed only for completeness; custom columns can be hidden and
 // reordered. It is the only place to bring back a hidden column, since a
 // Table's cursor can't reach one.
 func (m *Model) columnRows() []row {
 	if m.view.Type != todo.ViewTable {
 		return nil
 	}
-	toggle := []keymap.Action{keymap.ToggleItem}
-	done := row{label: "Columns", value: box(!m.view.Hidden(todo.DoneColumnID)) + todo.DoneColumn, hints: toggle}
-	done.act = func(a keymap.Action) (tea.Cmd, bool) {
-		if a != keymap.Select && a != keymap.ToggleItem {
-			return nil, false
-		}
-		return m.save(m.view.WithHidden(todo.DoneColumnID, !m.view.Hidden(todo.DoneColumnID))), true
-	}
-	rows := []row{done, {value: widget.Faint.Render(box(true) + todo.TitleColumn)}}
+	rows := []row{{label: "Columns", value: widget.Faint.Render(box(true) + m.title().Name)}}
 
 	hints := []keymap.Action{keymap.ToggleItem, keymap.MoveItemUp, keymap.MoveItemDown}
 	for i, c := range m.columns {

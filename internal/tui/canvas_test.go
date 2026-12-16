@@ -404,7 +404,8 @@ func TestNewView(t *testing.T) {
 		h.press("enter")
 
 		views := mustListViews(t, svc)
-		want := todo.View{Name: "Work Table", Type: todo.ViewTable, Collection: work.ID}
+		want := todo.View{Name: "Work Table", Type: todo.ViewTable, Collection: work.ID,
+			Check: todo.Check{Column: doneColumn(t, svc, work.ID).ID}}
 		if len(views) != 1 {
 			t.Fatalf("views = %+v, want one", views)
 		}
@@ -415,7 +416,7 @@ func TestNewView(t *testing.T) {
 		if got := h.root(); !reflect.DeepEqual(got, todo.Node(todo.WidgetNode{ViewID: want.ID})) {
 			t.Errorf("root = %+v, want the widget showing the new view", got)
 		}
-		h.wantScreen(" Work Table", "Done Title", "No tasks yet")
+		h.wantScreen(" Work Table", "Title", "Done", "No tasks yet")
 	})
 }
 

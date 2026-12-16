@@ -223,6 +223,8 @@ func TestViewSettingsCollectionWarns(t *testing.T) {
 		want := v
 		want.Collection = s.work.ID
 		want.Sorts = []todo.Sort{{Column: todo.TitleColumnID}}
+		// The check moves to Work's Done.
+		want.Check = todo.Check{Column: doneColumn(t, svc, s.work.ID).ID}
 		if got := h.view(v.ID); !reflect.DeepEqual(got, want) {
 			t.Errorf("after confirming, view = %+v, want %+v", got, want)
 		}

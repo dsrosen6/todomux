@@ -28,11 +28,15 @@ type tableRow struct {
 func arrangeTable(t *testing.T, svc todo.Service, rows ...tableRow) todo.View {
 	t.Helper()
 	c := mustCreateCollection(t, svc, "Groceries")
+	done := doneColumn(t, svc, c.ID)
 	store := mustAddColumn(t, svc, c.ID, "Store", todo.TypeText)
 	qty := mustAddColumn(t, svc, c.ID, "Qty", todo.TypeNumber)
 	urgent := mustAddColumn(t, svc, c.ID, "Urgent", todo.TypeCheckbox)
 	for _, r := range rows {
-		task := todo.Task{CollectionID: c.ID, Title: r.title, Done: r.done, Values: map[todo.ColumnID]todo.Value{}}
+		task := todo.Task{CollectionID: c.ID, Title: r.title, Values: map[todo.ColumnID]todo.Value{}}
+		if r.done {
+			task.Values[done.ID] = todo.Checkbox(true)
+		}
 		if r.store != "" {
 			task.Values[store.ID] = todo.Text(r.store)
 		}
@@ -71,7 +75,8 @@ func tableApp(t *testing.T, rows ...tableRow) (*harness, todo.View) {
 }
 
 // wantRows checks the view's tasks, each written as its cells joined by
-// "|": Done, Title, then every custom column, such as "[ ]|Milk|Aldi|2|[ ]".
+// "|": Title, then every custom column (Done first), such as
+// "Milk|[ ]|Aldi|2|[ ]".
 func (h *harness) wantRows(v todo.View, want ...string) {
 	h.t.Helper()
 	r, err := h.svc.QueryView(h.t.Context(), v.ID, todo.QueryOptions{})
@@ -80,7 +85,7 @@ func (h *harness) wantRows(v todo.View, want ...string) {
 	}
 	got := []string{}
 	for _, task := range r.Tasks {
-		cells := []string{box(task.Done), task.Title}
+		cells := []string{task.Title}
 		for _, c := range r.Columns {
 			val, ok := c.Value(task)
 			switch val := val.(type) {
@@ -131,10 +136,10 @@ func TestTableShowsColumnsAndValues(t *testing.T) {
 		h, _ := tableApp(t, groceries...)
 		h.wantScreen(
 			"Groceries", "table ▾", "3 tasks",
-			"Done Title", "Store", "Qty Urgent",
-			"[ ]  Milk", "Aldi", "   2 [ ]",
-			"[x]  Eggs", "  12 [x]",
-			"Bakery on Main Street", " 0.5 [ ]",
+			"Title", "Done Store", "Qty Urgent",
+			"Milk", "[ ]  Aldi", "   2 [ ]",
+			"Eggs", "[x]", "  12 [x]",
+			"[ ]  Bakery on Main Street 0.5 [ ]",
 		)
 	})
 }
@@ -142,9 +147,9 @@ func TestTableShowsColumnsAndValues(t *testing.T) {
 func TestTableCellCursor(t *testing.T) {
 	test(t, func(t *testing.T) {
 		h, _ := tableApp(t, groceries...)
-		h.wantCell("Milk", "Done")
-		h.press("right")
 		h.wantCell("Milk", "Title")
+		h.press("right")
+		h.wantCell("Milk", "Done")
 		h.press("right", "right", "down")
 		h.wantCell("Eggs", "Qty")
 		// The cursor stops at the edges.
@@ -153,9 +158,9 @@ func TestTableCellCursor(t *testing.T) {
 		h.press("left", "up", "k")
 		h.wantCell("Milk", "Qty")
 		h.press("left", "left", "left", "left", "left")
-		h.wantCell("Milk", "Done")
+		h.wantCell("Milk", "Title")
 		h.press("end")
-		h.wantCell("Bread", "Done")
+		h.wantCell("Bread", "Title")
 	})
 }
 
@@ -167,18 +172,18 @@ func TestTableEditText(t *testing.T) {
 		h.press("ctrl+w")
 		h.typeText("Lidl")
 		h.press("enter")
-		h.wantRows(v, "[ ]|Milk|Lidl|2|[ ]", "[x]|Eggs||12|[x]", "[ ]|Bread|Bakery on Main Street|0.5|[ ]")
+		h.wantRows(v, "Milk|[ ]|Lidl|2|[ ]", "Eggs|[x]||12|[x]", "Bread|[ ]|Bakery on Main Street|0.5|[ ]")
 
 		// Emptying a cell clears it; e edits too.
 		h.press("e", "ctrl+w")
 		h.press("enter")
-		h.wantRows(v, "[ ]|Milk||2|[ ]", "[x]|Eggs||12|[x]", "[ ]|Bread|Bakery on Main Street|0.5|[ ]")
+		h.wantRows(v, "Milk|[ ]||2|[ ]", "Eggs|[x]||12|[x]", "Bread|[ ]|Bakery on Main Street|0.5|[ ]")
 
 		// esc cancels.
 		h.press("down", "e")
 		h.typeText("Shop")
 		h.press("esc")
-		h.wantRows(v, "[ ]|Milk||2|[ ]", "[x]|Eggs||12|[x]", "[ ]|Bread|Bakery on Main Street|0.5|[ ]")
+		h.wantRows(v, "Milk|[ ]||2|[ ]", "Eggs|[x]||12|[x]", "Bread|[ ]|Bakery on Main Street|0.5|[ ]")
 		h.wantCell("Eggs", "Store")
 	})
 }
@@ -186,16 +191,16 @@ func TestTableEditText(t *testing.T) {
 func TestTableEditTitle(t *testing.T) {
 	test(t, func(t *testing.T) {
 		h, v := tableApp(t, groceries[:1]...)
-		h.press("right", "e", "ctrl+w")
+		h.press("e", "ctrl+w")
 		h.typeText("Oat milk")
 		h.press("enter")
-		h.wantRows(v, "[ ]|Oat milk|Aldi|2|[ ]")
+		h.wantRows(v, "Oat milk|[ ]|Aldi|2|[ ]")
 
 		// A title can't be emptied: the field stays open.
 		h.press("e", "ctrl+w", "ctrl+w", "enter")
 		h.wantScreen("enter save")
 		h.press("esc")
-		h.wantRows(v, "[ ]|Oat milk|Aldi|2|[ ]")
+		h.wantRows(v, "Oat milk|[ ]|Aldi|2|[ ]")
 	})
 }
 
@@ -205,7 +210,7 @@ func TestTableEditNumber(t *testing.T) {
 		h.press("right", "right", "right", "enter", "backspace")
 		h.typeText("1.5e3")
 		h.press("enter")
-		h.wantRows(v, "[ ]|Milk|Aldi|1500|[ ]")
+		h.wantRows(v, "Milk|[ ]|Aldi|1500|[ ]")
 		h.wantScreen("1500 [ ]")
 
 		// Text that isn't a number is refused, and the field stays open.
@@ -216,22 +221,22 @@ func TestTableEditNumber(t *testing.T) {
 		h.press("ctrl+w")
 		h.typeText("-3")
 		h.press("enter")
-		h.wantRows(v, "[ ]|Milk|Aldi|-3|[ ]")
+		h.wantRows(v, "Milk|[ ]|Aldi|-3|[ ]")
 
 		// Emptying it clears it.
 		h.press("enter", "ctrl+w", "backspace", "enter")
-		h.wantRows(v, "[ ]|Milk|Aldi||[ ]")
+		h.wantRows(v, "Milk|[ ]|Aldi||[ ]")
 	})
 }
 
 func TestTableTabSavesAndMovesRight(t *testing.T) {
 	test(t, func(t *testing.T) {
 		h, v := tableApp(t, groceries[:1]...)
-		h.press("right", "enter", "ctrl+w")
+		h.press("enter", "ctrl+w")
 		h.typeText("Oat milk")
 		h.press("tab")
 		// Saved, and now typing in Store.
-		h.wantRows(v, "[ ]|Oat milk|Aldi|2|[ ]")
+		h.wantRows(v, "Oat milk|[ ]|Aldi|2|[ ]")
 		h.press("ctrl+w")
 		h.typeText("Lidl")
 		h.press("tab", "backspace")
@@ -239,7 +244,7 @@ func TestTableTabSavesAndMovesRight(t *testing.T) {
 		// tab skips the checkbox; with no typed cell left, it saves and
 		// stops.
 		h.press("tab")
-		h.wantRows(v, "[ ]|Oat milk|Lidl|4|[ ]")
+		h.wantRows(v, "Oat milk|[ ]|Lidl|4|[ ]")
 		h.noScreen("enter save")
 		h.wantCell("Oat milk", "Qty")
 	})
@@ -250,18 +255,19 @@ func TestTableToggle(t *testing.T) {
 		h, v := tableApp(t, groceries[:2]...)
 		// space on a Checkbox cell toggles it.
 		h.press("right", "right", "right", "right", "space")
-		h.wantRows(v, "[ ]|Milk|Aldi|2|[x]", "[x]|Eggs||12|[x]")
+		h.wantRows(v, "Milk|[ ]|Aldi|2|[x]", "Eggs|[x]||12|[x]")
 		h.press("down", "space")
-		h.wantRows(v, "[ ]|Milk|Aldi|2|[x]", "[x]|Eggs||12|[ ]")
+		h.wantRows(v, "Milk|[ ]|Aldi|2|[x]", "Eggs|[x]||12|[ ]")
 		// enter on a checkbox toggles it too.
 		h.press("enter")
-		h.wantRows(v, "[ ]|Milk|Aldi|2|[x]", "[x]|Eggs||12|[x]")
+		h.wantRows(v, "Milk|[ ]|Aldi|2|[x]", "Eggs|[x]||12|[x]")
 
-		// On any other cell space toggles Done, as in a Checklist.
+		// On any other cell space toggles the view's check, Done, as in
+		// a Checklist.
 		h.press("left", "space")
-		h.wantRows(v, "[ ]|Milk|Aldi|2|[x]", "[ ]|Eggs||12|[x]")
-		h.press("home", "left", "left", "left", "enter")
-		h.wantRows(v, "[x]|Milk|Aldi|2|[x]", "[ ]|Eggs||12|[x]")
+		h.wantRows(v, "Milk|[ ]|Aldi|2|[x]", "Eggs|[ ]||12|[x]")
+		h.press("home", "left", "left", "enter")
+		h.wantRows(v, "Milk|[x]|Aldi|2|[x]", "Eggs|[ ]||12|[x]")
 	})
 }
 
@@ -277,30 +283,30 @@ func TestTableAdd(t *testing.T) {
 		h.press("tab")
 		h.typeText("1")
 		h.wantScreen("Butter", "Lidl")
-		h.wantRows(v, "[ ]|Milk|Aldi|2|[ ]", "[x]|Eggs||12|[x]")
+		h.wantRows(v, "Milk|[ ]|Aldi|2|[ ]", "Eggs|[x]||12|[x]")
 		h.press("enter")
-		h.wantRows(v, "[ ]|Milk|Aldi|2|[ ]", "[x]|Eggs||12|[x]", "[ ]|Butter|Lidl|1|[ ]")
+		h.wantRows(v, "Milk|[ ]|Aldi|2|[ ]", "Eggs|[x]||12|[x]", "Butter|[ ]|Lidl|1|[ ]")
 
 		// The next task's draft opens below it, typing the title; tab
 		// past the last typed cell creates it too.
 		h.wantScreen("enter save & next · tab next cell · esc stop adding")
 		h.typeText("Jam")
 		h.press("tab", "tab", "tab")
-		h.wantRows(v, "[ ]|Milk|Aldi|2|[ ]", "[x]|Eggs||12|[x]", "[ ]|Butter|Lidl|1|[ ]", "[ ]|Jam|||[ ]")
+		h.wantRows(v, "Milk|[ ]|Aldi|2|[ ]", "Eggs|[x]||12|[x]", "Butter|[ ]|Lidl|1|[ ]", "Jam|[ ]|||[ ]")
 
 		// esc stops adding, and the cursor is on the last task added.
 		h.wantScreen("esc stop adding")
 		h.press("esc")
 		h.noScreen("esc stop adding")
 		h.wantCell("Jam", "Title")
-		h.wantRows(v, "[ ]|Milk|Aldi|2|[ ]", "[x]|Eggs||12|[x]", "[ ]|Butter|Lidl|1|[ ]", "[ ]|Jam|||[ ]")
+		h.wantRows(v, "Milk|[ ]|Aldi|2|[ ]", "Eggs|[x]||12|[x]", "Butter|[ ]|Lidl|1|[ ]", "Jam|[ ]|||[ ]")
 	})
 }
 
 func TestTableAddDiscards(t *testing.T) {
 	test(t, func(t *testing.T) {
 		h, v := tableApp(t)
-		h.wantScreen("Done Title", "No tasks yet · a to add")
+		h.wantScreen("Title", "Done Store", "No tasks yet · a to add")
 
 		// An empty title discards the draft, whatever else was typed.
 		h.press("a", "tab")
@@ -323,7 +329,7 @@ func TestTableAddDiscards(t *testing.T) {
 		h.press("enter")
 		h.wantScreen(`"x" isn't a number`)
 		h.press("backspace", "enter")
-		h.wantRows(v, "[ ]|Butter|||[ ]")
+		h.wantRows(v, "Butter|[ ]|||[ ]")
 		h.wantScreen("esc stop adding") // the next draft
 		h.press("esc")
 		h.noScreen("esc stop adding")
@@ -336,9 +342,9 @@ func TestTableDelete(t *testing.T) {
 		h.press("down", "d")
 		h.wantConfirm(`Delete task "Eggs"?`)
 		h.press("n")
-		h.wantRows(v, "[ ]|Milk|Aldi|2|[ ]", "[x]|Eggs||12|[x]", "[ ]|Bread|Bakery on Main Street|0.5|[ ]")
+		h.wantRows(v, "Milk|[ ]|Aldi|2|[ ]", "Eggs|[x]||12|[x]", "Bread|[ ]|Bakery on Main Street|0.5|[ ]")
 		h.press("delete", "y")
-		h.wantRows(v, "[ ]|Milk|Aldi|2|[ ]", "[ ]|Bread|Bakery on Main Street|0.5|[ ]")
+		h.wantRows(v, "Milk|[ ]|Aldi|2|[ ]", "Bread|[ ]|Bakery on Main Street|0.5|[ ]")
 		h.wantCursor("Bread")
 	})
 }
@@ -356,13 +362,13 @@ func TestTableColumnMenuAdd(t *testing.T) {
 		h.press("down", "enter")
 		h.noScreen("Add column")
 		h.wantScreen("Aisle")
-		h.wantRows(v, "[ ]|Milk|Aldi|2|[ ]|")
+		h.wantRows(v, "Milk|[ ]|Aldi|2|[ ]|")
 		// The cursor moves to the new column, ready to fill in.
 		h.wantCell("Milk", "Aisle")
 		h.press("enter")
 		h.typeText("7")
 		h.press("enter")
-		h.wantRows(v, "[ ]|Milk|Aldi|2|[ ]|7")
+		h.wantRows(v, "Milk|[ ]|Aldi|2|[ ]|7")
 	})
 }
 
@@ -376,12 +382,12 @@ func TestTableColumnMenuAddRejectsName(t *testing.T) {
 		h.press("enter", "enter")
 		h.wantScreen(`column "Qty" already exists`, "New column name")
 		h.press("backspace", "backspace", "backspace")
-		h.typeText("Done")
+		h.typeText("Title")
 		h.press("enter", "enter")
-		h.wantScreen(`"Done" is a built-in column`, "New column name")
+		h.wantScreen(`column "Title" already exists`, "New column name")
 		h.press("esc")
 		h.noScreen("New column name")
-		h.wantRows(v, "[ ]|Milk|Aldi|2|[ ]")
+		h.wantRows(v, "Milk|[ ]|Aldi|2|[ ]")
 
 		// A blank name does nothing.
 		h.press("m", "enter", "space", "enter")
@@ -399,7 +405,7 @@ func TestTableColumnMenuRename(t *testing.T) {
 		h.press("enter")
 		h.wantScreen("Shop")
 		h.noScreen("Store")
-		h.wantRows(v, "[ ]|Milk|Aldi|2|[ ]")
+		h.wantRows(v, "Milk|[ ]|Aldi|2|[ ]")
 		h.wantCell("Milk", "Shop")
 
 		// A taken name is refused and the field stays open.
@@ -416,10 +422,10 @@ func TestTableColumnMenuDelete(t *testing.T) {
 		h.press("right", "right", "m", "down", "down", "enter")
 		h.wantConfirm(`Delete column "Store"? 2 tasks lose their value.`)
 		h.press("n")
-		h.wantRows(v, "[ ]|Milk|Aldi|2|[ ]", "[x]|Eggs||12|[x]", "[ ]|Bread|Bakery on Main Street|0.5|[ ]")
+		h.wantRows(v, "Milk|[ ]|Aldi|2|[ ]", "Eggs|[x]||12|[x]", "Bread|[ ]|Bakery on Main Street|0.5|[ ]")
 		h.press("m", "down", "down", "enter", "y")
 		h.noScreen("Store", "Aldi")
-		h.wantRows(v, "[ ]|Milk|2|[ ]", "[x]|Eggs|12|[x]", "[ ]|Bread|0.5|[ ]")
+		h.wantRows(v, "Milk|[ ]|2|[ ]", "Eggs|[x]|12|[x]", "Bread|[ ]|0.5|[ ]")
 		// The cursor keeps its place, now on the next column.
 		h.wantCell("Milk", "Qty")
 	})
@@ -428,16 +434,24 @@ func TestTableColumnMenuDelete(t *testing.T) {
 func TestTableColumnMenuOnBuiltins(t *testing.T) {
 	test(t, func(t *testing.T) {
 		h, _ := tableApp(t, groceries[:1]...)
-		// Title can't be renamed, deleted, moved or hidden: the cursor
-		// can't reach those items, and skips from Add column to Sort
+		// Title can't be deleted, moved or hidden: the cursor can't
+		// reach those items, and skips from Rename column to Sort
 		// ascending.
-		h.press("right", "m", "down", "up", "enter")
+		h.press("m", "down", "down", "up", "up", "enter")
 		h.wantScreen("New column name")
 		h.press("esc")
-		// Done can be hidden, the last item.
-		h.press("left", "m", "end", "enter")
-		h.noScreen("Done", "[ ]  Milk")
-		h.wantCell("Milk", "Title")
+		// It can be renamed: the collection's name for it changes.
+		h.press("m", "down", "enter")
+		h.wantScreen(`Rename "Title"`)
+		h.press("ctrl+w")
+		h.typeText("Item")
+		h.press("enter")
+		h.wantScreen("Item", "Done Store")
+		h.wantCell("Milk", "Item")
+		// Done is an ordinary column: it can be hidden, the last item.
+		h.press("right", "m", "end", "enter")
+		h.noScreen("Done")
+		h.wantCell("Milk", "Store")
 	})
 }
 
@@ -447,18 +461,19 @@ func TestTableClick(t *testing.T) {
 		// The top border is screen row 0, the header row 1 and the tasks
 		// start at row 2. The body starts at column 2.
 		s := strings.Split(h.screen(), "\n")
+		done := ansi.StringWidth(s[1][:strings.Index(s[1], "Done")])
 		qty := ansi.StringWidth(s[1][:strings.Index(s[1], "Qty")])
 		urgent := ansi.StringWidth(s[1][:strings.Index(s[1], "Urgent")])
 
 		h.click(qty+1, 3)
 		h.wantCell("Eggs", "Qty")
-		h.wantRows(v, "[ ]|Milk|Aldi|2|[ ]", "[x]|Eggs||12|[x]")
+		h.wantRows(v, "Milk|[ ]|Aldi|2|[ ]", "Eggs|[x]||12|[x]")
 
 		// Clicking a checkbox toggles it.
 		h.click(urgent, 2)
-		h.wantRows(v, "[ ]|Milk|Aldi|2|[x]", "[x]|Eggs||12|[x]")
-		h.click(4, 3)
-		h.wantRows(v, "[ ]|Milk|Aldi|2|[x]", "[ ]|Eggs||12|[x]")
+		h.wantRows(v, "Milk|[ ]|Aldi|2|[x]", "Eggs|[x]||12|[x]")
+		h.click(done+1, 3)
+		h.wantRows(v, "Milk|[ ]|Aldi|2|[x]", "Eggs|[ ]||12|[x]")
 
 		// The header and the gaps between columns do nothing.
 		h.click(qty, 1)

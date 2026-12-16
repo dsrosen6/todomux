@@ -29,8 +29,7 @@ func (m *Model) neighbour(c column, step int) int {
 	return -1
 }
 
-// allIndex returns the index of column c in m.all, or -1 for Done and
-// Title.
+// allIndex returns the index of column c in m.all, or -1 for Title.
 func (m *Model) allIndex(c column) int {
 	if c.kind != customColumn {
 		return -1
@@ -47,35 +46,30 @@ func (m *Model) movable(c column) (left, right bool) {
 // arrange carries out menu item it (move left, move right or hide) on
 // column c by saving the view's new column entries.
 func (m *Model) arrange(c column, it item) tea.Cmd {
-	v := m.view
-	switch {
-	case c.kind == doneColumn && it == hideItem:
-		v = v.WithHidden(todo.DoneColumnID, true)
-	case c.kind == doneColumn || c.kind == titleColumn:
+	if c.kind == titleColumn {
 		return nil
-	default:
-		cols := slices.Clone(m.all)
-		i := m.allIndex(c)
-		switch it {
-		case hideItem:
-			cols[i].Hidden = true
-		case leftItem, rightItem:
-			step := 1
-			if it == leftItem {
-				step = -1
-			}
-			j := m.neighbour(c, step)
-			if j < 0 {
-				return nil
-			}
-			// Taking the column out shifts a right neighbour left, so
-			// inserting at j puts it after that neighbour, or before a
-			// left one.
-			moved := cols[i]
-			cols = slices.Insert(slices.Delete(cols, i, i+1), j, moved)
-		}
-		v = v.Arrange(cols)
 	}
+	cols := slices.Clone(m.all)
+	i := m.allIndex(c)
+	switch it {
+	case hideItem:
+		cols[i].Hidden = true
+	case leftItem, rightItem:
+		step := 1
+		if it == leftItem {
+			step = -1
+		}
+		j := m.neighbour(c, step)
+		if j < 0 {
+			return nil
+		}
+		// Taking the column out shifts a right neighbour left, so
+		// inserting at j puts it after that neighbour, or before a left
+		// one.
+		moved := cols[i]
+		cols = slices.Insert(slices.Delete(cols, i, i+1), j, moved)
+	}
+	v := m.view.Arrange(cols)
 	env := m.env
 	return func() tea.Msg {
 		_, err := env.Service.SaveView(env.Ctx, v)

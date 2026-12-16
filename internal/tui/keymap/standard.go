@@ -42,7 +42,7 @@ var standardBindings = []struct {
 	{CollectionForm, DeleteItem, []string{"d"}},
 
 	// Checklist.
-	{Checklist, ToggleDone, []string{"space"}},
+	{Checklist, ToggleCheck, []string{"space"}},
 	{Checklist, EditTask, []string{"enter", "e"}},
 	{Checklist, AddTask, []string{"a"}},
 	{Checklist, DeleteTask, []string{"d", "delete"}},

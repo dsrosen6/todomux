@@ -6,8 +6,11 @@ import "context"
 // with todomux data. Implementations are safe for concurrent use, and their
 // errors wrap [ErrNotFound], [ErrInvalid] or [ErrConflict] where one applies.
 type Service interface {
-	// CreateCollection creates an empty collection. The name is trimmed,
-	// must not be empty, and must be unique ignoring case.
+	// CreateCollection creates a collection with no tasks. The name is
+	// trimmed, must not be empty, and must be unique ignoring case. Its
+	// Title column is named [TitleColumn], and it starts with one custom
+	// column: a Checkbox named [DoneColumn], an ordinary column the user
+	// may rename or delete.
 	CreateCollection(ctx context.Context, name string) (Collection, error)
 	// ListCollections returns every collection, with its task count, in
 	// creation order.
@@ -17,6 +20,12 @@ type Service interface {
 	// collection may change the case of its own name. Views keep their
 	// names. A missing collection is [ErrNotFound].
 	RenameCollection(ctx context.Context, id CollectionID, name string) (Collection, error)
+	// RenameTitle renames the collection's Title column and returns the
+	// collection as it now is. The name is trimmed, must not be empty,
+	// and must not be the name of one of the collection's custom columns
+	// ignoring case ([ErrConflict]). A missing collection is
+	// [ErrNotFound].
+	RenameTitle(ctx context.Context, id CollectionID, name string) (Collection, error)
 	// DeleteCollection deletes the collection with the given ID and, in
 	// one transaction, everything that depends on it: its tasks and
 	// columns, and its views, with every widget showing them on every
@@ -29,8 +38,8 @@ type Service interface {
 	ListColumns(ctx context.Context, id CollectionID) ([]Column, error)
 	// AddColumn adds a custom column to c.CollectionID, after its other
 	// columns, and returns it with its assigned ID. c.ID is ignored. The
-	// name is trimmed, must not be empty or a reserved name ([TitleColumn],
-	// [DoneColumn]), and must be unique in the collection ignoring case
+	// name is trimmed, must not be empty, and must be unique in the
+	// collection, its Title column's name included, ignoring case
 	// ([ErrConflict]). HasTime is only for Date columns and Options only for
 	// Select and Multi-select ([ErrInvalid] otherwise). Option labels are
 	// trimmed, must not be empty and must be unique in the column ignoring
@@ -52,9 +61,9 @@ type Service interface {
 	UpdateColumn(ctx context.Context, c Column) (Column, error)
 	// DeleteColumn deletes the column with the given ID and, in the same
 	// transaction, its value from every task and every view's filter
-	// conditions, sorts, column entries and Number column that refer to
-	// it (the Number column becomes 0). A missing column is
-	// [ErrNotFound].
+	// conditions, sorts, column entries, Number column and check that
+	// refer to it (the Number column becomes 0, the check none). A missing
+	// column is [ErrNotFound].
 	DeleteColumn(ctx context.Context, id ColumnID) error
 	// ChangeColumnType gives the column with c.ID the type c.Type, with
 	// c's type-specific settings (HasTime, Options) under AddColumn's
@@ -62,8 +71,9 @@ type Service interface {
 	// returns the column as it now is. The column keeps its ID, name and
 	// collection; c.Name and c.CollectionID are ignored. Values are not
 	// converted: in the same transaction the column's value is cleared
-	// from every task, and every view's filter conditions, sorts and
-	// Number column that refer to it go, as [Service.DeleteColumn] does.
+	// from every task, and every view's filter conditions, sorts, Number
+	// column and check that refer to it go, as [Service.DeleteColumn]
+	// does.
 	// Column entries keep it where it was in each view. The column's own
 	// type is [ErrInvalid] (UpdateColumn changes its settings). A missing
 	// column is [ErrNotFound].
@@ -93,10 +103,12 @@ type Service interface {
 	// it replaces the view with that ID. The name is trimmed, must not be
 	// empty, and must be unique ignoring case. The type must be valid and
 	// the Number aggregate valid or empty. Filter conditions, sorts,
-	// column entries and the Number column that refer to a column not in
-	// the view's collection are dropped (see [View.DropRefs]), so a view
-	// may change its collection. A missing view or collection is
-	// [ErrNotFound].
+	// column entries, the Number column and the check that refer to a
+	// column not in the view's collection are dropped (see
+	// [View.DropRefs]), so a view may change its collection; a check of
+	// any column but a Checkbox is [ErrInvalid]. A new view (ID 0) with
+	// no check gets its collection's [DefaultCheck]. A missing view or
+	// collection is [ErrNotFound].
 	SaveView(ctx context.Context, v View) (View, error)
 	// GetView returns the view with the given ID.
 	GetView(ctx context.Context, id ViewID) (View, error)

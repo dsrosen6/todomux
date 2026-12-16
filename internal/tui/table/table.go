@@ -1,5 +1,5 @@
 // Package table is the Table view type: a view's tasks as rows and its
-// columns (Done, Title and the custom columns) as columns, with a cell
+// columns (Title and the custom columns) as columns, with a cell
 // cursor. The user edits cells in place, adds and deletes tasks, and adds,
 // renames and deletes columns from the column menu.
 package table
@@ -29,8 +29,7 @@ type Model struct {
 	env  widget.Env
 	view todo.View
 	// all are the view's custom columns, hidden ones included, as the
-	// service ordered them; columns are those shown, Done and Title
-	// included.
+	// service ordered them; columns are those shown, Title included.
 	all     []todo.ViewColumn
 	columns []column
 	tasks   []todo.Task
@@ -161,9 +160,16 @@ func (m *Model) index(id todo.TaskID) int {
 	return slices.IndexFunc(m.tasks, func(t todo.Task) bool { return t.ID == id })
 }
 
-// toggle flips the custom Checkbox cell under the cursor. On any other
-// cell it flips the task's Done state, as space does in a Checklist,
-// wherever the Done column sits and even when the view hides it.
+// checks is what the view's check needs to read and toggle tasks: the
+// view and its columns.
+func (m *Model) checks() todo.ViewResult {
+	return todo.ViewResult{View: m.view, Columns: m.all}
+}
+
+// toggle flips the Checkbox cell under the cursor. On any other cell it
+// flips the view's check, as space does in a Checklist, wherever its
+// column sits and even when the view hides it; with no check it does
+// nothing.
 func (m *Model) toggle() tea.Cmd {
 	t, ok := m.current()
 	if !ok {
@@ -172,59 +178,29 @@ func (m *Model) toggle() tea.Cmd {
 	if c := m.columns[m.col]; c.toggled() {
 		return m.flip(c, t)
 	}
-	return m.flip(column{kind: doneColumn}, t)
+	if p, ok := m.checks().ToggleCheck(t); ok {
+		return m.patch(t.ID, p)
+	}
+	return nil
 }
 
-// flip toggles column c's checkbox in task t.
+// flip toggles Checkbox column c's box in task t.
 func (m *Model) flip(c column, t todo.Task) tea.Cmd {
-	var p todo.TaskPatch
-	if c.kind == doneColumn {
-		p.Done = new(!t.Done)
-	} else {
-		id := c.custom.ID
-		if _, checked := t.Values[id]; checked {
-			p.Clear = []todo.ColumnID{id}
-		} else {
-			p.Set = map[todo.ColumnID]todo.Value{id: todo.Checkbox(true)}
-		}
-	}
-	return m.patch(t.ID, p)
+	_, checked := t.Values[c.custom.ID]
+	return m.patch(t.ID, todo.CheckPatch(c.custom.ID, !checked))
 }
 
 // patch applies p to the task with the given ID: at once on screen, then
 // through the service.
 func (m *Model) patch(id todo.TaskID, p todo.TaskPatch) tea.Cmd {
 	if i := m.index(id); i >= 0 {
-		m.tasks[i] = applyPatch(m.tasks[i], p)
+		m.tasks[i] = m.tasks[i].Apply(p)
 	}
 	env := m.env
 	return func() tea.Msg {
 		_, err := env.Service.UpdateTask(env.Ctx, id, p)
 		return savedMsg{err: err}
 	}
-}
-
-// applyPatch returns t with p applied, as the service will store it.
-func applyPatch(t todo.Task, p todo.TaskPatch) todo.Task {
-	if p.Title != nil {
-		t.Title = *p.Title
-	}
-	if p.Done != nil {
-		t.Done = *p.Done
-	}
-	if len(p.Set) > 0 || len(p.Clear) > 0 {
-		values := make(map[todo.ColumnID]todo.Value, len(t.Values)+len(p.Set))
-		for id, v := range t.Values {
-			if !slices.Contains(p.Clear, id) {
-				values[id] = v
-			}
-		}
-		for id, v := range p.Set {
-			values[id] = v
-		}
-		t.Values = values
-	}
-	return t
 }
 
 // delete returns a command deleting the task with the given ID.
@@ -514,10 +490,10 @@ func (m *Model) save(next bool) tea.Cmd {
 
 	var cmd tea.Cmd
 	if e.draft != nil {
-		e.draft.task = applyPatch(t, p)
+		e.draft.task = t.Apply(p)
 	} else if changed(t, p) {
 		cmd = m.patch(t.ID, p)
-		t = applyPatch(t, p)
+		t = t.Apply(p)
 	}
 
 	if next {

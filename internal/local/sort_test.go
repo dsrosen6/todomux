@@ -17,12 +17,19 @@ func TestComputeSorts(t *testing.T) {
 		due   = todo.Column{ID: 4, CollectionID: home, Name: "Due", Type: todo.TypeDate, HasTime: true}
 		prio  = todo.Column{ID: 5, CollectionID: home, Name: "Prio", Type: todo.TypeSelect, Options: []todo.Option{{ID: 1, Label: "Low"}, {ID: 2, Label: "High"}}}
 		tags  = todo.Column{ID: 6, CollectionID: home, Name: "Tags", Type: todo.TypeMultiSelect, Options: []todo.Option{{ID: 1, Label: "a"}}}
+		done  = todo.Column{ID: 7, CollectionID: home, Name: "Done", Type: todo.TypeCheckbox}
 	)
-	columns := []todo.Column{notes, est, flag, due, prio, tags}
+	columns := []todo.Column{notes, est, flag, due, prio, tags, done}
 
 	type vals = map[todo.ColumnID]todo.Value
-	task := func(id todo.TaskID, coll todo.CollectionID, title string, done bool, values vals) todo.Task {
-		return todo.Task{ID: id, CollectionID: coll, Title: title, Done: done, Values: values}
+	task := func(id todo.TaskID, coll todo.CollectionID, title string, checked bool, values vals) todo.Task {
+		if checked {
+			if values == nil {
+				values = vals{}
+			}
+			values[done.ID] = todo.Checkbox(true)
+		}
+		return todo.Task{ID: id, CollectionID: coll, Title: title, Values: values}
 	}
 	asc := func(id todo.ColumnID) todo.Sort { return todo.Sort{Column: id} }
 	desc := func(id todo.ColumnID) todo.Sort { return todo.Sort{Column: id, Desc: true} }
@@ -49,7 +56,7 @@ func TestComputeSorts(t *testing.T) {
 			[]todo.TaskID{3, 1, 2, 4}, // ties stay in creation order when descending too
 		},
 		{
-			"DoneUncheckedFirst", []todo.Sort{asc(todo.DoneColumnID)},
+			"DoneUncheckedFirst", []todo.Sort{asc(done.ID)},
 			[]todo.Task{task(1, home, "x", true, nil), task(2, home, "y", false, nil), task(3, home, "z", true, nil)},
 			[]todo.TaskID{2, 1, 3},
 		},
@@ -137,7 +144,7 @@ func TestComputeSorts(t *testing.T) {
 			[]todo.TaskID{3, 2, 1},
 		},
 		{
-			"MultiKeyTies", []todo.Sort{asc(todo.DoneColumnID), desc(est.ID), asc(todo.TitleColumnID)},
+			"MultiKeyTies", []todo.Sort{asc(done.ID), desc(est.ID), asc(todo.TitleColumnID)},
 			[]todo.Task{
 				task(1, home, "b", false, vals{est.ID: todo.Number(1)}),
 				task(2, home, "a", true, vals{est.ID: todo.Number(5)}),

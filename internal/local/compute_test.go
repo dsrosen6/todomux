@@ -36,10 +36,10 @@ func TestArrange(t *testing.T) {
 			[]todo.ViewColumn{vc(true, c), vc(false, a), vc(false, b)},
 		},
 		{
-			// Entries for Done and for columns that don't exist are
-			// ignored.
+			// Entries for columns that don't exist (such as the old
+			// built-in Done's, -1) are ignored.
 			"IgnoresOthers",
-			[]todo.ColumnEntry{{Column: todo.DoneColumnID, Hidden: true}, {Column: 99}, {Column: 2}},
+			[]todo.ColumnEntry{{Column: -1, Hidden: true}, {Column: 99}, {Column: 2}},
 			[]todo.ViewColumn{vc(false, b), vc(false, a), vc(false, c)},
 		},
 	}

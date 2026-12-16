@@ -8,7 +8,6 @@
 │                                                          ││                                                          │
 │                                                          ││                                                          │
 │                                                          ││                                                          │
-│                                                          ││                                                          │
 │                           ╭─ View settings ──────────────────────────────────────────────╮                           │
 │                           │ › Show as     ● Checklist  Table  Number                     │                           │
 │                           │                                                              │                           │
@@ -20,12 +19,13 @@
 │                           │                                                              │                           │
 │                           │   Sort        + Add sort…                                    │                           │
 │                           │                                                              │                           │
+│                           │   Check with  Done                                           │                           │
+│                           │                                                              │                           │
 │                           │               Shown in 2 widgets on 1 canvas                 │                           │
 │                           │                                                              │                           │
 │                           │               Duplicate view                                 │                           │
 │                           │               Delete view…                                   │                           │
 │                           ╰──────────────────────────────────────────────────────────────╯                           │
-│                                                          ││                                                          │
 │                                                          ││                                                          │
 │                                                          ││                                                          │
 │                                                          ││                                                          │

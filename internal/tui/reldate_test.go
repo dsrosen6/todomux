@@ -26,9 +26,9 @@ func filterWork(t *testing.T, svc todo.Service, v todo.View, op todo.Operator, d
 	if err != nil {
 		t.Fatal(err)
 	}
-	due, ok := todo.FindColumn(r.Columns, r.Columns[0].ID)
+	due, ok := todo.FindColumn(r.Columns, r.Columns[1].ID)
 	if !ok || due.Name != "Due" {
-		t.Fatalf("Work's first column is %q, want Due", due.Name)
+		t.Fatalf("Work's second column is %q, want Due", due.Name)
 	}
 	v.Filter = todo.Filter{Conditions: []todo.Condition{{Column: due.ID, Op: op, Date: d}}}
 	mustSaveView(t, svc, v)

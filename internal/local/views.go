@@ -32,12 +32,8 @@ func (s *Service) SaveView(ctx context.Context, v todo.View) (todo.View, error) 
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	collections, err := s.store.ListCollections(ctx)
-	if err != nil {
-		return todo.View{}, err
-	}
-	if !slices.ContainsFunc(collections, func(c todo.Collection) bool { return c.ID == v.Collection }) {
-		return todo.View{}, fmt.Errorf("view collection %d: %w", v.Collection, todo.ErrNotFound)
+	if _, err := collection(ctx, s.store, v.Collection); err != nil {
+		return todo.View{}, fmt.Errorf("view collection: %w", err)
 	}
 	columns, err := s.store.ListColumns(ctx, v.Collection)
 	if err != nil {
@@ -49,7 +45,13 @@ func (s *Service) SaveView(ctx context.Context, v todo.View) (todo.View, error) 
 	if err := v.Filter.Check(arrange(columns, nil)); err != nil {
 		return todo.View{}, err
 	}
+	if err := checkCheck(v, columns); err != nil {
+		return todo.View{}, err
+	}
 	v, _ = v.DropRefs(todo.Strays(columns))
+	if v.ID == 0 && v.Check.IsZero() {
+		v.Check = todo.DefaultCheck(columns)
+	}
 	views, err := s.store.ListViews(ctx)
 	if err != nil {
 		return todo.View{}, err
@@ -84,6 +86,17 @@ func checkSorts(v todo.View, columns []todo.Column) error {
 		if i >= 0 && !columns[i].Type.Sortable() {
 			return fmt.Errorf("view %q can't sort by %s column %q: %w", v.Name, columns[i].Type, columns[i].Name, todo.ErrInvalid)
 		}
+	}
+	return nil
+}
+
+// checkCheck rejects a check of a column of v's collection (given as
+// columns) that isn't a Checkbox column. A check of a column the
+// collection doesn't have is left for DropRefs to drop.
+func checkCheck(v todo.View, columns []todo.Column) error {
+	i := slices.IndexFunc(columns, func(c todo.Column) bool { return c.ID == v.Check.Column })
+	if v.Check.Column != 0 && i >= 0 && columns[i].Type != todo.TypeCheckbox {
+		return fmt.Errorf("view %q can't check with %s column %q: %w", v.Name, columns[i].Type, columns[i].Name, todo.ErrInvalid)
 	}
 	return nil
 }
@@ -208,7 +221,7 @@ func cleanEntries(entries []todo.ColumnEntry) ([]todo.ColumnEntry, error) {
 	for _, e := range entries {
 		switch {
 		// Title (TitleColumnID) has no entry: it can't be hidden or moved.
-		case e.Column <= 0 && e.Column != todo.DoneColumnID:
+		case e.Column <= 0:
 			return nil, fmt.Errorf("column entry for column %d: %w", e.Column, todo.ErrInvalid)
 		case e.Width != 0:
 			return nil, fmt.Errorf("column entry for column %d: width %d: %w", e.Column, e.Width, todo.ErrInvalid)

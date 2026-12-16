@@ -19,17 +19,19 @@ type (
 type Collection struct {
 	ID   CollectionID
 	Name string
+	// TitleName is what the collection calls its Title column, the one
+	// built-in column every collection has. It starts as [TitleColumn].
+	TitleName string
 	// TaskCount is the number of tasks in the collection when it was read.
 	TaskCount int
 }
 
-// A Task is one row in a collection. Every task has a Title and a Done
-// state, plus values for its collection's custom columns.
+// A Task is one row in a collection. Every task has a Title, plus values
+// for its collection's custom columns.
 type Task struct {
 	ID           TaskID
 	CollectionID CollectionID
 	Title        string
-	Done         bool
 	// Values holds the task's custom column values. A missing key means the
 	// value is empty.
 	Values map[ColumnID]Value
@@ -39,9 +41,70 @@ type Task struct {
 // unchanged.
 type TaskPatch struct {
 	Title *string
-	Done  *bool
 	// Set gives custom columns new values.
 	Set map[ColumnID]Value
 	// Clear empties custom columns.
 	Clear []ColumnID
+}
+
+// Apply returns t with p applied, as a service stores it when p is
+// valid: Clear first, then Set. An empty value in Set (such as an
+// unchecked Checkbox) clears the column, since empty values are never
+// stored.
+func (t Task) Apply(p TaskPatch) Task {
+	if p.Title != nil {
+		t.Title = *p.Title
+	}
+	if len(p.Set) == 0 && len(p.Clear) == 0 {
+		return t
+	}
+	values := make(map[ColumnID]Value, len(t.Values)+len(p.Set))
+	for id, v := range t.Values {
+		values[id] = v
+	}
+	for _, id := range p.Clear {
+		delete(values, id)
+	}
+	for id, v := range p.Set {
+		if IsEmpty(v) {
+			delete(values, id)
+		} else {
+			values[id] = v
+		}
+	}
+	if len(values) == 0 {
+		values = nil
+	}
+	t.Values = values
+	return t
+}
+
+// CheckPatch returns the patch that checks (or unchecks) the Checkbox
+// column with the given ID.
+func CheckPatch(id ColumnID, checked bool) TaskPatch {
+	if checked {
+		return TaskPatch{Set: map[ColumnID]Value{id: Checkbox(true)}}
+	}
+	return TaskPatch{Clear: []ColumnID{id}}
+}
+
+// IsEmpty reports whether v is an empty value: nil, an empty Text, an
+// unchecked Checkbox, a zero Date or Select, or an empty MultiSelect.
+// Empty values are stored as no value at all.
+func IsEmpty(v Value) bool {
+	switch v := v.(type) {
+	case nil:
+		return true
+	case Text:
+		return v == ""
+	case Checkbox:
+		return !bool(v)
+	case Date:
+		return v.IsZero()
+	case Select:
+		return v == 0
+	case MultiSelect:
+		return len(v) == 0
+	}
+	return false
 }

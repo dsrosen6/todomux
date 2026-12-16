@@ -75,8 +75,8 @@ func (f Filter) UsesRelativeDate() bool {
 // set the condition is a nested group instead, and its other fields are
 // unused.
 type Condition struct {
-	// Column is the column tested: [TitleColumnID], [DoneColumnID], or a
-	// custom column of the view's collection (see [FindColumn]). The
+	// Column is the column tested: [TitleColumnID] or a custom column of
+	// the view's collection (see [FindColumn]). The
 	// operators it takes follow that column's type.
 	Column ColumnID
 	Op     Operator

@@ -38,7 +38,7 @@ func TestResolver(t *testing.T) {
 		steps []step
 	}{
 		// Single keys through the context stack.
-		{"checklist space toggles done", checklistStack, []step{{key: "space", want: resolved(ToggleDone)}}},
+		{"checklist space toggles done", checklistStack, []step{{key: "space", want: resolved(ToggleCheck)}}},
 		{"checklist enter edits title, shadowing list select", checklistStack, []step{{key: "enter", want: resolved(EditTask)}}},
 		{"checklist e edits title", checklistStack, []step{{key: "e", want: resolved(EditTask)}}},
 		{"checklist j moves down", checklistStack, []step{{key: "j", want: resolved(CursorDown)}}},
@@ -90,7 +90,7 @@ func TestResolver(t *testing.T) {
 		{"unbound key after prefix is swallowed", checklistStack, []step{
 			{key: "ctrl+w", want: pending()},
 			{key: "space", want: discarded()},
-			{key: "space", want: resolved(ToggleDone)},
+			{key: "space", want: resolved(ToggleCheck)},
 		}},
 		{"prefix works from the empty widget", emptyStack, []step{
 			{key: "ctrl+w", want: pending()},

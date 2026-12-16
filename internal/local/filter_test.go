@@ -18,6 +18,7 @@ const (
 	home = todo.CollectionID(1)
 
 	homeNotes, homeEst, homeFlag, homeDue, homePri, homeTags = todo.ColumnID(10), todo.ColumnID(11), todo.ColumnID(12), todo.ColumnID(13), todo.ColumnID(14), todo.ColumnID(15)
+	homeDone                                                 = todo.ColumnID(16)
 )
 
 func newFilterFixture() filterFixture {
@@ -29,7 +30,13 @@ func newFilterFixture() filterFixture {
 		return c
 	}
 	task := func(id todo.TaskID, coll todo.CollectionID, title string, done bool, vals map[todo.ColumnID]todo.Value) todo.Task {
-		return todo.Task{ID: id, CollectionID: coll, Title: title, Done: done, Values: vals}
+		if done {
+			if vals == nil {
+				vals = map[todo.ColumnID]todo.Value{}
+			}
+			vals[homeDone] = todo.Checkbox(true)
+		}
+		return todo.Task{ID: id, CollectionID: coll, Title: title, Values: vals}
 	}
 	return filterFixture{
 		columns: []todo.Column{
@@ -39,6 +46,7 @@ func newFilterFixture() filterFixture {
 			col(homeDue, home, "Due", todo.TypeDate),
 			col(homePri, home, "Pri", todo.TypeSelect, "High", "Low"),
 			col(homeTags, home, "Tags", todo.TypeMultiSelect, "a", "b", "c"),
+			col(homeDone, home, "Done", todo.TypeCheckbox),
 		},
 		tasks: []todo.Task{
 			task(1, home, "Buy Milk", false, map[todo.ColumnID]todo.Value{
@@ -111,11 +119,11 @@ func TestFilterOperators(t *testing.T) {
 		{"NumberEmpty", op(homeEst, todo.OpEmpty), []todo.TaskID{2, 4, 5}},
 		{"NumberNotEmpty", op(homeEst, todo.OpNotEmpty), []todo.TaskID{1, 3}},
 
-		// Checkbox, and Done.
+		// Checkbox.
 		{"CheckboxChecked", op(homeFlag, todo.OpChecked), []todo.TaskID{1}},
 		{"CheckboxUnchecked", op(homeFlag, todo.OpUnchecked), []todo.TaskID{2, 3, 4, 5}},
-		{"DoneChecked", op(todo.DoneColumnID, todo.OpChecked), []todo.TaskID{2, 5}},
-		{"DoneUnchecked", op(todo.DoneColumnID, todo.OpUnchecked), []todo.TaskID{1, 3, 4}},
+		{"DoneChecked", op(homeDone, todo.OpChecked), []todo.TaskID{2, 5}},
+		{"DoneUnchecked", op(homeDone, todo.OpUnchecked), []todo.TaskID{1, 3, 4}},
 
 		// Date, by day: 14:30 on the 15th is the 15th.
 		{"DateIs", date(todo.OpIs, 15), []todo.TaskID{1}},
@@ -169,7 +177,7 @@ func TestFilterOperators(t *testing.T) {
 }
 
 func TestFilterJoins(t *testing.T) {
-	notDone := todo.Condition{Column: todo.DoneColumnID, Op: todo.OpUnchecked}
+	notDone := todo.Condition{Column: homeDone, Op: todo.OpUnchecked}
 	milk := todo.Condition{Column: homeNotes, Op: todo.OpContains, Text: "milk"}
 	estSmall := todo.Condition{Column: homeEst, Op: todo.OpLt, Number: 4}
 	tests := []struct {
@@ -185,7 +193,7 @@ func TestFilterJoins(t *testing.T) {
 			// done OR (milk AND est < 4): a nested group.
 			"NestedGroup",
 			todo.Filter{Join: todo.Or, Conditions: []todo.Condition{
-				{Column: todo.DoneColumnID, Op: todo.OpChecked},
+				{Column: homeDone, Op: todo.OpChecked},
 				{Group: &todo.Filter{Conditions: []todo.Condition{milk, {Column: homeEst, Op: todo.OpGt, Number: 4}}}},
 			}},
 			[]todo.TaskID{2, 3, 5},
@@ -215,7 +223,7 @@ func TestFilterCheck(t *testing.T) {
 	}{
 		{"TextOp", todo.Condition{Column: todo.TitleColumnID, Op: todo.OpContains, Text: "x"}, true},
 		{"NumberOpOnText", todo.Condition{Column: todo.TitleColumnID, Op: todo.OpLt}, false},
-		{"EmptyOnCheckbox", todo.Condition{Column: todo.DoneColumnID, Op: todo.OpEmpty}, false},
+		{"EmptyOnCheckbox", todo.Condition{Column: homeDone, Op: todo.OpEmpty}, false},
 		{"Date", todo.Condition{Column: homeDue, Op: todo.OpBefore, Date: day}, true},
 		{"DateMissing", todo.Condition{Column: homeDue, Op: todo.OpBefore}, false},
 		{"DateWithTime", todo.Condition{Column: homeDue, Op: todo.OpIs, Date: todo.DateOperand{Day: todo.NewDateTime(2026, 12, 15, 9, 0)}}, false},

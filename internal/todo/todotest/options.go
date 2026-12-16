@@ -169,7 +169,7 @@ func testOptions(t *testing.T, newService func(t *testing.T) todo.Service) {
 	setup := func(t *testing.T) (svc todo.Service, c todo.Collection, v todo.View, prio, tags todo.Column) {
 		t.Helper()
 		svc = newService(t)
-		c = mustCreateCollection(t, svc, "Work")
+		c = mustCreateBare(t, svc, "Work")
 		prio = mustAddColumnWith(t, svc, todo.Column{CollectionID: c.ID, Name: "Priority", Type: todo.TypeSelect, Options: labels("Low", "Med", "High")})
 		tags = mustAddColumnWith(t, svc, todo.Column{CollectionID: c.ID, Name: "Tags", Type: todo.TypeMultiSelect, Options: labels("home", "work", "urgent")})
 		v = mustSaveView(t, svc, todo.View{Name: "Work", Type: todo.ViewTable, Collection: c.ID})

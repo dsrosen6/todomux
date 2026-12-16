@@ -10,15 +10,14 @@ import (
 )
 
 const createTask = `-- name: CreateTask :one
-INSERT INTO tasks (collection_id, title, done, data, created_at, updated_at)
-VALUES (?1, ?2, ?3, ?4, ?5, ?5)
+INSERT INTO tasks (collection_id, title, data, created_at, updated_at)
+VALUES (?1, ?2, ?3, ?4, ?4)
 RETURNING id
 `
 
 type CreateTaskParams struct {
 	CollectionID int64
 	Title        string
-	Done         int64
 	Data         string
 	CreatedAt    string
 }
@@ -27,7 +26,6 @@ func (q *Queries) CreateTask(ctx context.Context, arg CreateTaskParams) (int64, 
 	row := q.db.QueryRowContext(ctx, createTask,
 		arg.CollectionID,
 		arg.Title,
-		arg.Done,
 		arg.Data,
 		arg.CreatedAt,
 	)
@@ -49,14 +47,13 @@ func (q *Queries) DeleteTask(ctx context.Context, id int64) (int64, error) {
 }
 
 const getTask = `-- name: GetTask :one
-SELECT id, collection_id, title, done, data FROM tasks WHERE id = ?1
+SELECT id, collection_id, title, data FROM tasks WHERE id = ?1
 `
 
 type GetTaskRow struct {
 	ID           int64
 	CollectionID int64
 	Title        string
-	Done         int64
 	Data         string
 }
 
@@ -67,14 +64,13 @@ func (q *Queries) GetTask(ctx context.Context, id int64) (GetTaskRow, error) {
 		&i.ID,
 		&i.CollectionID,
 		&i.Title,
-		&i.Done,
 		&i.Data,
 	)
 	return i, err
 }
 
 const listTasks = `-- name: ListTasks :many
-SELECT id, collection_id, title, done, data
+SELECT id, collection_id, title, data
 FROM tasks
 WHERE collection_id = ?1
 ORDER BY id
@@ -84,7 +80,6 @@ type ListTasksRow struct {
 	ID           int64
 	CollectionID int64
 	Title        string
-	Done         int64
 	Data         string
 }
 
@@ -101,7 +96,6 @@ func (q *Queries) ListTasks(ctx context.Context, collectionID int64) ([]ListTask
 			&i.ID,
 			&i.CollectionID,
 			&i.Title,
-			&i.Done,
 			&i.Data,
 		); err != nil {
 			return nil, err
@@ -118,13 +112,12 @@ func (q *Queries) ListTasks(ctx context.Context, collectionID int64) ([]ListTask
 }
 
 const updateTask = `-- name: UpdateTask :execrows
-UPDATE tasks SET title = ?1, done = ?2, data = ?3, updated_at = ?4
-WHERE id = ?5
+UPDATE tasks SET title = ?1, data = ?2, updated_at = ?3
+WHERE id = ?4
 `
 
 type UpdateTaskParams struct {
 	Title     string
-	Done      int64
 	Data      string
 	UpdatedAt string
 	ID        int64
@@ -133,7 +126,6 @@ type UpdateTaskParams struct {
 func (q *Queries) UpdateTask(ctx context.Context, arg UpdateTaskParams) (int64, error) {
 	result, err := q.db.ExecContext(ctx, updateTask,
 		arg.Title,
-		arg.Done,
 		arg.Data,
 		arg.UpdatedAt,
 		arg.ID,

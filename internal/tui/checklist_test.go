@@ -25,10 +25,11 @@ func checklistApp(t *testing.T, titles ...string) (*harness, todo.View) {
 func arrangeChecklist(t *testing.T, svc todo.Service, titles ...string) todo.View {
 	t.Helper()
 	c := mustCreateCollection(t, svc, "Groceries")
+	done := doneColumn(t, svc, c.ID)
 	for _, title := range titles {
 		task := todo.Task{CollectionID: c.ID, Title: title}
 		if rest, ok := strings.CutPrefix(title, "x "); ok {
-			task.Title, task.Done = rest, true
+			task.Title, task.Values = rest, checked(done)
 		}
 		if _, err := svc.CreateTask(t.Context(), task); err != nil {
 			t.Fatal(err)
@@ -39,7 +40,8 @@ func arrangeChecklist(t *testing.T, svc todo.Service, titles ...string) todo.Vie
 	return v
 }
 
-// tasks returns the view's tasks as "title" or "x title" for a done task.
+// tasks returns the view's tasks as "title", or "x title" for a task its
+// check marks done.
 func tasks(t *testing.T, svc todo.Service, v todo.View) []string {
 	t.Helper()
 	r, err := svc.QueryView(t.Context(), v.ID, todo.QueryOptions{})
@@ -48,7 +50,7 @@ func tasks(t *testing.T, svc todo.Service, v todo.View) []string {
 	}
 	out := []string{}
 	for _, task := range r.Tasks {
-		if task.Done {
+		if r.Checked(task) {
 			out = append(out, "x "+task.Title)
 		} else {
 			out = append(out, task.Title)
@@ -95,7 +97,7 @@ func TestChecklistAdd(t *testing.T) {
 		// esc stops adding, discarding the empty row.
 		h.press("esc")
 		h.noScreen("Bread and jam\n [ ]")
-		h.wantScreen("space toggle done")
+		h.wantScreen("space toggle Done")
 		h.wantCursor("Bread and jam")
 	})
 }
@@ -118,7 +120,7 @@ func TestChecklistAddContinues(t *testing.T) {
 		// enter on the empty row stops adding.
 		h.press("enter")
 		h.wantTasks(v, "Milk", "Eggs", "Bread", "Jam", "Tea")
-		h.wantScreen("space toggle done")
+		h.wantScreen("space toggle Done")
 		h.wantCursor("Tea")
 
 		// A half-typed task is discarded by esc.
@@ -154,7 +156,7 @@ func TestChecklistAddDiscardsEmpty(t *testing.T) {
 				h, v := checklistApp(t, "Milk")
 				h.press(keys...)
 				h.wantTasks(v, "Milk")
-				h.wantScreen("checklist ▾", "1 task", "space toggle done")
+				h.wantScreen("checklist ▾", "1 task", "space toggle Done")
 				h.noScreen("[ ] Mi\n", "enter save")
 			})
 		})
@@ -243,7 +245,7 @@ func TestChecklistDelete(t *testing.T) {
 				h, v := checklistApp(t, "Milk", "Eggs", "Bread")
 				h.press("down", key)
 				h.wantConfirm(`Delete task "Eggs"?`)
-				h.noScreen("space toggle done")
+				h.noScreen("space toggle Done")
 
 				// Keys that don't answer leave the question open.
 				h.press("j", "space", "a")

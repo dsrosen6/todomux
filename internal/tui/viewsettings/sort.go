@@ -15,7 +15,7 @@ import (
 var pickContexts = []keymap.Context{keymap.Picker, keymap.List}
 
 // picker is a list to choose one entry from, shown in place of the form
-// while open: a new sort's column, or the view's collection.
+// while open: a new sort's column, the view's collection, or its check.
 type picker struct {
 	title   string
 	choices []string
@@ -81,7 +81,7 @@ func direction(desc bool) string {
 // sortName is the name of the column a sort uses, or a faint note when
 // the view's collection no longer has it.
 func (m *Model) sortName(id todo.ColumnID) string {
-	if c, ok := todo.FindColumn(m.columns, id); ok {
+	if c, ok := m.findColumn(id); ok {
 		return c.Name
 	}
 	return widget.Faint.Render("missing column")
@@ -101,8 +101,8 @@ func (m *Model) moveSort(i, j int) tea.Cmd {
 	return m.save(v)
 }
 
-// openSortPicker lists the columns a new sort can use: Title, Done, then
-// the view's sortable columns, leaving out those already sorted by. The
+// openSortPicker lists the columns a new sort can use: Title, then the
+// view's sortable columns, leaving out those already sorted by. The
 // new sort goes in at position at of the view's sorts, and the cursor then
 // lands on form row row.
 func (m *Model) openSortPicker(at, row int) tea.Cmd {
@@ -111,10 +111,8 @@ func (m *Model) openSortPicker(at, row int) tea.Cmd {
 	}
 	var ids []todo.ColumnID
 	var names []string
-	for _, id := range []todo.ColumnID{todo.TitleColumnID, todo.DoneColumnID} {
-		if c, _ := todo.FindColumn(nil, id); !taken(id) {
-			ids, names = append(ids, id), append(names, c.Name)
-		}
+	if title := m.title(); !taken(title.ID) {
+		ids, names = append(ids, title.ID), append(names, title.Name)
 	}
 	for _, c := range m.columns {
 		if c.Type.Sortable() && !taken(c.ID) {

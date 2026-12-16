@@ -9,12 +9,16 @@ A user-created set of tasks sharing one schema of columns.
 _Avoid_: Database, list, board, table
 
 **Task**:
-One row in a collection. Every task has a Title and a Done state, plus a value for each of its collection's custom columns.
+One row in a collection. Every task has a Title, plus a value for each of its collection's custom columns. Whether it is done is whatever its view's check column says.
 _Avoid_: Item, row, record, entry
 
 **Column**:
-A typed field defined on a collection. Title and Done are built-in columns present on every collection; all others are custom.
+A typed field defined on a collection. Title is the only built-in column, present on every collection; a collection can rename it but not delete or retype it. All others are custom.
 _Avoid_: Property, field, attribute
+
+**Done**:
+The Checkbox column every new collection starts with. It is an ordinary custom column: it can be renamed, hidden or deleted.
+_Avoid_: Completed, status (until the Status type exists)
 
 **Relation**:
 A column whose values point at tasks in another collection.
@@ -38,6 +42,10 @@ _Avoid_: Dynamic date, smart date
 How a view renders its tasks: Checklist, Table, or Number.
 _Avoid_: Layout, mode, display
 
+**Check column**:
+The Checkbox column a Checklist or Table view checks tasks with, chosen under "Check with" in View settings, or none. Its boxes show in a Checklist, space toggles it, and a checked task is styled as done.
+_Avoid_: Done column (Done is only the default)
+
 **Widget**:
 A region on a canvas that shows one view.
 _Avoid_: Pane, module, tile, window
@@ -53,7 +61,7 @@ _Avoid_: Workspace, dashboard, screen, layout
 ## Input
 
 **Action**:
-A named operation the user can trigger, such as splitting a widget or toggling a task's Done state. Keys, mouse clicks and help all refer to actions by name.
+A named operation the user can trigger, such as splitting a widget or toggling a task's check. Keys, mouse clicks and help all refer to actions by name.
 _Avoid_: Command, shortcut, handler
 
 **Binding**:

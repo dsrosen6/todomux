@@ -12,7 +12,7 @@ func testChangeColumnType(t *testing.T, newService func(t *testing.T) todo.Servi
 	setup := func(t *testing.T) (svc todo.Service, c todo.Collection, store, qty todo.Column, v todo.View) {
 		t.Helper()
 		svc = newService(t)
-		c = mustCreateCollection(t, svc, "Groceries")
+		c = mustCreateBare(t, svc, "Groceries")
 		store = mustAddColumn(t, svc, c.ID, "Store", todo.TypeText)
 		qty = mustAddColumn(t, svc, c.ID, "Qty", todo.TypeNumber)
 		v = mustSaveView(t, svc, todo.View{Name: "Groceries", Type: todo.ViewTable, Collection: c.ID})
@@ -109,7 +109,7 @@ func testChangeColumnType(t *testing.T, newService func(t *testing.T) todo.Servi
 			{Column: store.ID, Op: todo.OpContains, Text: "a"},
 		}}
 		v.Sorts = []todo.Sort{{Column: qty.ID, Desc: true}, {Column: todo.TitleColumnID}}
-		v.Columns = []todo.ColumnEntry{{Column: qty.ID, Hidden: true}, {Column: todo.DoneColumnID}, {Column: store.ID}}
+		v.Columns = []todo.ColumnEntry{{Column: qty.ID, Hidden: true}, {Column: store.ID}}
 		v = mustSaveView(t, svc, v)
 		n := mustSaveView(t, svc, todo.View{Name: "Total", Type: todo.ViewNumber, Collection: c.ID,
 			Number: todo.NumberSettings{Aggregate: todo.AggSum, Column: qty.ID}})

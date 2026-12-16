@@ -22,6 +22,8 @@ type Store interface {
 	CreateCollection(ctx context.Context, name string) (todo.Collection, error)
 	ListCollections(ctx context.Context) ([]todo.Collection, error)
 	RenameCollection(ctx context.Context, id todo.CollectionID, name string) error
+	// RenameTitle renames a collection's Title column.
+	RenameTitle(ctx context.Context, id todo.CollectionID, name string) error
 	// DeleteCollection deletes a collection with its columns and tasks.
 	DeleteCollection(ctx context.Context, id todo.CollectionID) error
 	// CreateColumn adds c after its collection's other columns.
@@ -126,7 +128,14 @@ func (s *Service) CreateCollection(ctx context.Context, name string) (todo.Colle
 			return todo.Collection{}, fmt.Errorf("collection %q already exists: %w", c.Name, todo.ErrConflict)
 		}
 	}
-	c, err := s.store.CreateCollection(ctx, name)
+	var c todo.Collection
+	err = s.store.InTx(ctx, func(tx Store) error {
+		if c, err = tx.CreateCollection(ctx, name); err != nil {
+			return err
+		}
+		_, err := tx.CreateColumn(ctx, todo.Column{CollectionID: c.ID, Name: todo.DoneColumn, Type: todo.TypeCheckbox})
+		return err
+	})
 	if err != nil {
 		return todo.Collection{}, err
 	}
@@ -209,9 +218,6 @@ func (s *Service) UpdateTask(ctx context.Context, id todo.TaskID, p todo.TaskPat
 	}
 	if p.Title != nil {
 		t.Title = title
-	}
-	if p.Done != nil {
-		t.Done = *p.Done
 	}
 	if err := s.store.UpdateTask(ctx, t, s.now()); err != nil {
 		return todo.Task{}, err

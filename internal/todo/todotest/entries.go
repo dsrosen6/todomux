@@ -15,9 +15,10 @@ func testColumnEntries(t *testing.T, newService func(t *testing.T) todo.Service)
 		notes := mustAddColumn(t, svc, home.ID, "Notes", todo.TypeText)
 		est := mustAddColumn(t, svc, home.ID, "Est", todo.TypeNumber)
 		owner := mustAddColumn(t, svc, home.ID, "Owner", todo.TypeText)
+		doneCol := mustDone(t, svc, home.ID)
 
 		entries := []todo.ColumnEntry{
-			{Column: todo.DoneColumnID, Hidden: true},
+			{Column: doneCol.ID, Hidden: true},
 			{Column: est.ID, Hidden: true},
 			{Column: notes.ID},
 			{Column: notes.ID, Hidden: true}, // a repeat: dropped
@@ -38,6 +39,7 @@ func testColumnEntries(t *testing.T, newService func(t *testing.T) todo.Service)
 		// Hidden columns are still in the result.
 		r := mustQuery(t, svc, v.ID)
 		want := []todo.ViewColumn{
+			{Column: doneCol, Hidden: true},
 			{Column: est, Hidden: true},
 			{Column: notes},
 			{Column: owner},
@@ -45,7 +47,7 @@ func testColumnEntries(t *testing.T, newService func(t *testing.T) todo.Service)
 		if !reflect.DeepEqual(r.Columns, want) {
 			t.Errorf("QueryView columns = %+v, want %+v", r.Columns, want)
 		}
-		if !r.View.Hidden(todo.DoneColumnID) {
+		if !r.View.Hidden(doneCol.ID) {
 			t.Error("Done not hidden in the result's view")
 		}
 
@@ -54,8 +56,8 @@ func testColumnEntries(t *testing.T, newService func(t *testing.T) todo.Service)
 		if _, err := svc.UpdateColumn(t.Context(), notes); err != nil {
 			t.Fatal(err)
 		}
-		if got := mustQuery(t, svc, v.ID).Columns; got[1].Name != "Remarks" {
-			t.Errorf("after rename, columns = %+v, want Remarks second", got)
+		if got := mustQuery(t, svc, v.ID).Columns; got[2].Name != "Remarks" {
+			t.Errorf("after rename, columns = %+v, want Remarks third", got)
 		}
 
 		dup, err := svc.DuplicateView(t.Context(), v.ID)
@@ -76,7 +78,8 @@ func testColumnEntries(t *testing.T, newService func(t *testing.T) todo.Service)
 		}{
 			{"ZeroID", todo.ColumnEntry{}},
 			{"UnknownVirtualID", todo.ColumnEntry{Column: -99}},
-			{"Width", todo.ColumnEntry{Column: todo.DoneColumnID, Width: 12}},
+			{"OldDoneID", todo.ColumnEntry{Column: -1}},
+			{"Width", todo.ColumnEntry{Column: mustDone(t, svc, home.ID).ID, Width: 12}},
 		}
 		for _, tt := range tests {
 			v := todo.View{Name: "X", Type: todo.ViewTable, Collection: home.ID, Columns: []todo.ColumnEntry{tt.entry}}

@@ -41,6 +41,54 @@ func (s *Service) RenameCollection(ctx context.Context, id todo.CollectionID, na
 	return c, nil
 }
 
+// RenameTitle implements [todo.Service].
+func (s *Service) RenameTitle(ctx context.Context, id todo.CollectionID, name string) (todo.Collection, error) {
+	name, err := cleanName("title column", name)
+	if err != nil {
+		return todo.Collection{}, err
+	}
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	c, err := collection(ctx, s.store, id)
+	if err != nil {
+		return todo.Collection{}, err
+	}
+	cols, err := s.store.ListColumns(ctx, id)
+	if err != nil {
+		return todo.Collection{}, err
+	}
+	for _, other := range cols {
+		if strings.EqualFold(other.Name, name) {
+			return todo.Collection{}, fmt.Errorf("column %q already exists: %w", other.Name, todo.ErrConflict)
+		}
+	}
+	if name == c.TitleName {
+		return c, nil
+	}
+	if err := s.store.RenameTitle(ctx, id, name); err != nil {
+		return todo.Collection{}, err
+	}
+	c.TitleName = name
+	s.events.publish(todo.Event{Kind: todo.CollectionUpdated, CollectionID: id})
+	return c, nil
+}
+
+// collection returns the collection with the given ID, or an error
+// wrapping [todo.ErrNotFound].
+func collection(ctx context.Context, store Store, id todo.CollectionID) (todo.Collection, error) {
+	collections, err := store.ListCollections(ctx)
+	if err != nil {
+		return todo.Collection{}, err
+	}
+	i := slices.IndexFunc(collections, func(c todo.Collection) bool { return c.ID == id })
+	if i < 0 {
+		return todo.Collection{}, fmt.Errorf("collection %d: %w", id, todo.ErrNotFound)
+	}
+	return collections[i], nil
+}
+
 // DeleteCollection implements [todo.Service].
 func (s *Service) DeleteCollection(ctx context.Context, id todo.CollectionID) error {
 	s.mu.Lock()

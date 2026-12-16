@@ -59,15 +59,12 @@ func (m matcher) matchCondition(c todo.Condition, t todo.Task) bool {
 		return false
 	}
 	var v todo.Value
-	switch c.Column {
-	case todo.TitleColumnID:
+	if c.Column == todo.TitleColumnID {
 		v = todo.Text(t.Title)
-	case todo.DoneColumnID:
-		v = todo.Checkbox(t.Done)
-	default:
+	} else {
 		v = t.Values[col.ID]
 	}
-	if v != nil && isEmpty(v) {
+	if todo.IsEmpty(v) {
 		v = nil
 	}
 

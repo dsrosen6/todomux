@@ -5,8 +5,8 @@ import (
 	"time"
 )
 
-// ColumnType is the type of a custom column. Title and Done are built-in
-// columns on every collection and have no ColumnType.
+// ColumnType is the type of a custom column. Title, the one built-in
+// column every collection has, has no ColumnType: it holds text.
 type ColumnType string
 
 const (
@@ -76,8 +76,10 @@ func (t ColumnType) String() string {
 	return string(t)
 }
 
-// Reserved column names: the built-in columns every collection has. No
-// custom column may use them, ignoring case.
+// Default column names. A new collection's Title column is named
+// TitleColumn, and the collection starts with one custom Checkbox column
+// named DoneColumn. Both can be renamed; DoneColumn is an ordinary column
+// and can be deleted too.
 const (
 	TitleColumn = "Title"
 	DoneColumn  = "Done"

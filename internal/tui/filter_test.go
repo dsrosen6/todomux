@@ -138,7 +138,7 @@ func TestGoldenFilteredEmpty(t *testing.T) {
 func TestFilteredEmptyTable(t *testing.T) {
 	test(t, func(t *testing.T) {
 		h, v := workApp(t, datefmt.Format{Order: datefmt.ISO, Clock: datefmt.H24}, work...)
-		v.Filter = todo.Filter{Conditions: []todo.Condition{{Column: todo.DoneColumnID, Op: todo.OpChecked}}}
+		v.Filter = todo.Filter{Conditions: []todo.Condition{{Column: doneColumn(t, h.svc, v.Collection).ID, Op: todo.OpChecked}}}
 		mustSaveView(t, h.svc, v)
 		h.settle()
 		h.wantScreen("No tasks match this view's filter")
@@ -168,9 +168,9 @@ func TestGoldenViewSettingsFilter(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		due, pri := r.Columns[0].ID, r.Columns[2].ID
+		done, due, pri := r.Columns[0].ID, r.Columns[1].ID, r.Columns[3].ID
 		v.Filter = todo.Filter{Join: todo.Or, Conditions: []todo.Condition{
-			{Column: todo.DoneColumnID, Op: todo.OpUnchecked},
+			{Column: done, Op: todo.OpUnchecked},
 			{Column: due, Op: todo.OpBefore, Date: todo.DateOperand{Day: todo.NewDate(2026, 12, 15)}},
 			{Column: pri, Op: todo.OpNoneOf, Labels: []string{"Low", "Med"}},
 		}}

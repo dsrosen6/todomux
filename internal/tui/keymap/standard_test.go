@@ -134,7 +134,7 @@ func TestStandardMatchesSpec(t *testing.T) {
 		{checklistStack, CursorBottom, []string{"end"}},
 		{checklistStack, CursorPageUp, []string{"pgup"}},
 		{checklistStack, CursorPageDown, []string{"pgdown"}},
-		{checklistStack, ToggleDone, []string{"space"}},
+		{checklistStack, ToggleCheck, []string{"space"}},
 		{checklistStack, EditTask, []string{"enter", "e"}},
 		{checklistStack, AddTask, []string{"a"}},
 		{checklistStack, DeleteTask, []string{"d", "delete"}},

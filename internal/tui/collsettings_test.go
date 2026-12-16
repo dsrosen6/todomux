@@ -11,16 +11,16 @@ import (
 	"github.com/dsrosen6/todomux/internal/tui/keymap"
 )
 
-// stocked is a Groceries collection with a Text column Store and a
-// Number column Qty, and one task, Milk (Store "Aldi", Qty 2). It is
+// stocked is a Groceries collection with its Checkbox column Done, a
+// Text column Store and a Number column Qty, and one task, Milk (Store "Aldi", Qty 2). It is
 // shown by the checklist Groceries and the tables Shopping and
 // Everything. Main shows Groceries beside Everything; the
 // canvas Work shows Everything; Shopping is on no canvas.
 type stocked struct {
-	groceries, work todo.Collection
-	store, qty      todo.Column
-	milk            todo.Task
-	view            todo.View
+	groceries, work  todo.Collection
+	done, store, qty todo.Column
+	milk             todo.Task
+	view             todo.View
 }
 
 func arrangeStocked(t *testing.T, svc todo.Service) stocked {
@@ -28,6 +28,7 @@ func arrangeStocked(t *testing.T, svc todo.Service) stocked {
 	var s stocked
 	s.groceries = mustCreateCollection(t, svc, "Groceries")
 	s.work = mustCreateCollection(t, svc, "Work")
+	s.done = doneColumn(t, svc, s.groceries.ID)
 	s.store = mustAddColumn(t, svc, s.groceries.ID, "Store", todo.TypeText)
 	s.qty = mustAddColumn(t, svc, s.groceries.ID, "Qty", todo.TypeNumber)
 	milk, err := svc.CreateTask(t.Context(), todo.Task{CollectionID: s.groceries.ID, Title: "Milk", Values: map[todo.ColumnID]todo.Value{
@@ -87,7 +88,7 @@ func TestCollectionSettingsShowsCollection(t *testing.T) {
 	test(t, func(t *testing.T) {
 		h, _ := startStocked(t)
 		h.wantPage("Groceries", "› Name Groceries "+
-			"COLUMNS Aa Title built-in ☑ Done built-in Aa Store Text # Qty Number + Add column "+
+			"COLUMNS Aa Title built-in ☑ Done Checkbox Aa Store Text # Qty Number + Add column "+
 			"SHOWN IN Groceries · checklist Main Shopping · table not on a canvas Everything · table Main, Work "+
 			"──────────────────────────────────────────────────────────── "+
 			"enter rename · esc close")
@@ -101,18 +102,44 @@ func TestCollectionSettingsShowsCollection(t *testing.T) {
 	})
 }
 
-func TestCollectionSettingsBuiltinsReadOnly(t *testing.T) {
+func TestCollectionSettingsTitleOnlyRenames(t *testing.T) {
 	test(t, func(t *testing.T) {
 		h, s := startStocked(t)
-		// The cursor skips Title and Done: down from Name is Store.
+		// Down from Name is Title, which can only be renamed.
+		h.press("down")
+		if got := h.modal("Groceries · collection settings"); !strings.Contains(got, "› Aa Title built-in") || !strings.Contains(got, "enter rename · esc close") {
+			t.Errorf("on Title, page reads %q", got)
+		}
+		h.press("t", "d")
+		h.noScreen("Confirm", "Multi-select")
+		if got := h.columns(s.groceries.ID); !reflect.DeepEqual(got, []todo.Column{s.done, s.store, s.qty}) {
+			t.Errorf("columns = %+v, want them unchanged", got)
+		}
+
+		h.press("enter", "ctrl+w")
+		h.typeText("Item")
+		h.press("enter")
+		h.wantScreen("Aa  Item")
+		if got := mustListCollections(t, h.svc)[0].TitleName; got != "Item" {
+			t.Errorf("TitleName = %q, want Item", got)
+		}
+		// Taken names are refused, and the field stays open.
+		h.press("enter", "ctrl+w")
+		h.typeText("store")
+		h.press("enter")
+		h.wantScreen("already exists")
+		h.press("esc")
+
+		// Done is an ordinary column: it has a type and can be deleted.
 		h.press("down")
 		if got := h.modal("Groceries · collection settings"); !strings.Contains(got, "enter rename · t type · d delete · esc close") {
-			t.Errorf("on Store, hints read %q", got)
+			t.Errorf("on Done, hints read %q", got)
 		}
-		h.press("up", "t", "d")
-		h.noScreen("Confirm", "Multi-select")
+		h.press("d")
+		h.wantConfirm(`Delete column "Done"? Its values go from every task in Groceries.`)
+		h.press("y")
 		if got := h.columns(s.groceries.ID); !reflect.DeepEqual(got, []todo.Column{s.store, s.qty}) {
-			t.Errorf("columns = %+v, want them unchanged", got)
+			t.Errorf("columns = %+v, want Store and Qty", got)
 		}
 	})
 }
@@ -137,12 +164,12 @@ func TestCollectionSettingsRenameCollection(t *testing.T) {
 func TestCollectionSettingsRenameColumn(t *testing.T) {
 	test(t, func(t *testing.T) {
 		h, s := startStocked(t)
-		h.press("down", "enter", "ctrl+w")
+		h.press("down", "down", "down", "enter", "ctrl+w")
 		h.typeText("Shop")
 		h.press("enter")
 		want := s.store
 		want.Name = "Shop"
-		if got := h.columns(s.groceries.ID); !reflect.DeepEqual(got, []todo.Column{want, s.qty}) {
+		if got := h.columns(s.groceries.ID); !reflect.DeepEqual(got, []todo.Column{s.done, want, s.qty}) {
 			t.Errorf("columns = %+v", got)
 		}
 		h.wantScreen("Aa  Shop")
@@ -161,7 +188,7 @@ func TestCollectionSettingsAddColumn(t *testing.T) {
 		h.wantScreen("Date only", "Date and time")
 		h.press("down", "enter")
 		cols := h.columns(s.groceries.ID)
-		if len(cols) != 3 || cols[2].Name != "Due" || cols[2].Type != todo.TypeDate || !cols[2].HasTime {
+		if len(cols) != 4 || cols[3].Name != "Due" || cols[3].Type != todo.TypeDate || !cols[3].HasTime {
 			t.Fatalf("columns = %+v, want a Date column Due with a time", cols)
 		}
 		h.wantScreen("◷   Due", "Date · with time")
@@ -188,13 +215,13 @@ func TestCollectionSettingsAddSelectColumn(t *testing.T) {
 		h.press("shift+up", "esc")
 		h.noScreen("+ New option…")
 		cols := h.columns(s.groceries.ID)
-		if len(cols) != 3 {
-			t.Fatalf("columns = %+v, want 3", cols)
+		if len(cols) != 4 {
+			t.Fatalf("columns = %+v, want 4", cols)
 		}
-		want := todo.Column{ID: cols[2].ID, CollectionID: s.groceries.ID, Name: "Aisle", Type: todo.TypeSelect,
+		want := todo.Column{ID: cols[3].ID, CollectionID: s.groceries.ID, Name: "Aisle", Type: todo.TypeSelect,
 			Options: []todo.Option{{ID: 2, Label: "Bakery"}, {ID: 1, Label: "Dairy"}}}
-		if !reflect.DeepEqual(cols[2], want) {
-			t.Errorf("new column = %+v, want %+v", cols[2], want)
+		if !reflect.DeepEqual(cols[3], want) {
+			t.Errorf("new column = %+v, want %+v", cols[3], want)
 		}
 		h.wantScreen("▾   Aisle", "Select · 2 options")
 
@@ -202,7 +229,7 @@ func TestCollectionSettingsAddSelectColumn(t *testing.T) {
 		h.press("o", "d")
 		h.wantConfirm(`Delete option "Bakery"?`)
 		h.press("y")
-		if got := h.columns(s.groceries.ID)[2].Options; !reflect.DeepEqual(got, []todo.Option{{ID: 1, Label: "Dairy"}}) {
+		if got := h.columns(s.groceries.ID)[3].Options; !reflect.DeepEqual(got, []todo.Option{{ID: 1, Label: "Dairy"}}) {
 			t.Errorf("options = %+v, want Dairy", got)
 		}
 	})
@@ -212,16 +239,16 @@ func TestCollectionSettingsChangeType(t *testing.T) {
 	test(t, func(t *testing.T) {
 		h, s := startStocked(t)
 		// Qty: Number to Text, after a warning.
-		h.press("down", "down", "t", "up", "enter")
+		h.press("down", "down", "down", "down", "t", "up", "enter")
 		h.wantConfirm(`Change "Qty" from Number to Text? Its values go from every task, and filters and sorts on it are removed.`)
 		h.press("n")
-		if got := h.columns(s.groceries.ID)[1].Type; got != todo.TypeNumber {
+		if got := h.columns(s.groceries.ID)[2].Type; got != todo.TypeNumber {
 			t.Fatalf("after no, Qty is %s", got)
 		}
 		h.press("t", "up", "enter", "y")
 		want := s.qty
 		want.Type = todo.TypeText
-		if got := h.columns(s.groceries.ID); !reflect.DeepEqual(got, []todo.Column{s.store, want}) {
+		if got := h.columns(s.groceries.ID); !reflect.DeepEqual(got, []todo.Column{s.done, s.store, want}) {
 			t.Errorf("columns = %+v", got)
 		}
 		r := h.query(s.view)
@@ -239,10 +266,10 @@ func TestCollectionSettingsChangeType(t *testing.T) {
 func TestCollectionSettingsDeleteColumn(t *testing.T) {
 	test(t, func(t *testing.T) {
 		h, s := startStocked(t)
-		h.press("down", "d")
+		h.press("down", "down", "down", "d")
 		h.wantConfirm(`Delete column "Store"? Its values go from every task in Groceries.`)
 		h.press("y")
-		if got := h.columns(s.groceries.ID); !reflect.DeepEqual(got, []todo.Column{s.qty}) {
+		if got := h.columns(s.groceries.ID); !reflect.DeepEqual(got, []todo.Column{s.done, s.qty}) {
 			t.Errorf("columns = %+v, want Qty only", got)
 		}
 		h.wantScreen("Groceries · collection settings")
@@ -264,7 +291,7 @@ func TestCollectionSettingsOfFocusedView(t *testing.T) {
 		h.wantScreen("Office · table")
 		h.press("C")
 		h.wantPage("Work", "› Name Work "+
-			"COLUMNS Aa Title built-in ☑ Done built-in + Add column "+
+			"COLUMNS Aa Title built-in ☑ Done Checkbox + Add column "+
 			"SHOWN IN Office · table Office "+
 			"──────────────────────────────────────────────────────────── "+
 			"enter rename · esc close")

@@ -27,9 +27,11 @@ func testViews(t *testing.T, newService func(t *testing.T) todo.Service) {
 		if v.ID == 0 {
 			t.Error("SaveView returned ID 0")
 		}
-		want := todo.View{ID: v.ID, Name: "Everything", Type: todo.ViewTable, Collection: work.ID}
+		// A new view checks tasks off with its collection's Done column.
+		want := todo.View{ID: v.ID, Name: "Everything", Type: todo.ViewTable, Collection: work.ID,
+			Check: todo.Check{Column: mustDone(t, svc, work.ID).ID}}
 		if !reflect.DeepEqual(v, want) {
-			t.Errorf("SaveView = %+v, want %+v (trimmed name)", v, want)
+			t.Errorf("SaveView = %+v, want %+v (trimmed name, Done check)", v, want)
 		}
 		got, err := svc.GetView(t.Context(), v.ID)
 		if err != nil {
@@ -54,6 +56,7 @@ func testViews(t *testing.T, newService func(t *testing.T) todo.Service) {
 		v.Name = "Everything"
 		v.Type = todo.ViewTable
 		v.Collection = work.ID
+		v.Check = todo.Check{Column: mustDone(t, svc, work.ID).ID}
 		got, err := svc.SaveView(t.Context(), v)
 		if err != nil {
 			t.Fatalf("SaveView (update): %v", err)
@@ -78,18 +81,20 @@ func testViews(t *testing.T, newService func(t *testing.T) todo.Service) {
 		work := mustCreateCollection(t, svc, "Work")
 		homeEst := mustAddColumn(t, svc, home.ID, "Est", todo.TypeNumber)
 		workEst := mustAddColumn(t, svc, work.ID, "Est", todo.TypeNumber)
+		homeDone := mustDone(t, svc, home.ID)
 		v := mustSaveView(t, svc, todo.View{
 			Name: "Home", Type: todo.ViewNumber, Collection: home.ID,
 			Filter: todo.Filter{Conditions: []todo.Condition{
 				{Column: homeEst.ID, Op: todo.OpGe, Number: 1},
 				{Column: todo.TitleColumnID, Op: todo.OpContains, Text: "a"},
 			}},
-			Sorts:   []todo.Sort{{Column: homeEst.ID}, {Column: todo.DoneColumnID}},
-			Columns: []todo.ColumnEntry{{Column: homeEst.ID, Hidden: true}, {Column: todo.DoneColumnID, Hidden: true}},
+			Sorts:   []todo.Sort{{Column: homeEst.ID}, {Column: todo.TitleColumnID}},
+			Columns: []todo.ColumnEntry{{Column: homeEst.ID, Hidden: true}, {Column: homeDone.ID, Hidden: true}},
 			Number:  todo.NumberSettings{Aggregate: todo.AggSum, Column: homeEst.ID},
 		})
 
-		// Moving the view to Work keeps only what refers to Title and Done.
+		// Moving the view to Work keeps only what refers to Title: Home's
+		// Done is not Work's, so the check goes too.
 		v.Collection = work.ID
 		got, err := svc.SaveView(t.Context(), v)
 		if err != nil {
@@ -97,9 +102,10 @@ func testViews(t *testing.T, newService func(t *testing.T) todo.Service) {
 		}
 		want := v
 		want.Filter = todo.Filter{Conditions: v.Filter.Conditions[1:]}
-		want.Sorts = []todo.Sort{{Column: todo.DoneColumnID}}
-		want.Columns = []todo.ColumnEntry{{Column: todo.DoneColumnID, Hidden: true}}
+		want.Sorts = []todo.Sort{{Column: todo.TitleColumnID}}
+		want.Columns = nil
 		want.Number.Column = 0
+		want.Check = todo.Check{}
 		if !reflect.DeepEqual(got, want) {
 			t.Errorf("SaveView = %+v,\nwant %+v", got, want)
 		}
@@ -205,7 +211,7 @@ func testDuplicateView(t *testing.T, newService func(t *testing.T) todo.Service)
 			if err != nil {
 				t.Fatalf("DuplicateView: %v", err)
 			}
-			want := todo.View{ID: dup.ID, Name: name, Type: v.Type, Collection: v.Collection}
+			want := todo.View{ID: dup.ID, Name: name, Type: v.Type, Collection: v.Collection, Check: v.Check}
 			if dup.ID == v.ID || !reflect.DeepEqual(dup, want) {
 				t.Errorf("DuplicateView = %+v, want a new view %+v", dup, want)
 			}
@@ -335,6 +341,7 @@ func testQueryView(t *testing.T, newService func(t *testing.T) todo.Service) {
 		want := todo.ViewResult{
 			View:       v,
 			Collection: home,
+			Columns:    []todo.ViewColumn{{Column: mustDone(t, svc, home.ID)}},
 			Tasks:      []todo.Task{milk, eggs},
 		}
 		if !reflect.DeepEqual(got, want) {

@@ -85,7 +85,7 @@ func TestNaturalWidths(t *testing.T) {
 		tasks []todo.Task
 		want  int
 	}{
-		{"Done", column{kind: doneColumn}, nil, 4},
+		{"Done", custom(todo.TypeCheckbox, "Done"), nil, 4},
 		{"Title", column{kind: titleColumn}, nil, minTitle},
 		{"TextFitsHeader", short, shortTasks, 5},
 		// Measured over every task, capped at 30.

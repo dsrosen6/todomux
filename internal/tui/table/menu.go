@@ -164,17 +164,15 @@ func (mu *menu) hints() []keymap.Action {
 }
 
 // enabled reports whether entry i of the choosing stage can be chosen:
-// Done and Title can't be renamed, deleted or moved, and Title can't be
-// hidden. A column at the edge can't move past it. Every column sorts.
+// Title can be renamed but not deleted, moved or hidden. A column at the
+// edge can't move past it. Every column sorts.
 func (mu *menu) enabled(i int) bool {
 	switch mu.items()[i] {
 	case leftItem:
 		return mu.left
 	case rightItem:
 		return mu.right
-	case hideItem:
-		return mu.col.kind != titleColumn
-	case renameItem, deleteItem:
+	case hideItem, deleteItem:
 		return !mu.col.builtin()
 	}
 	return true
@@ -360,10 +358,18 @@ func (m *Model) addColumn(name string, t todo.ColumnType) tea.Cmd {
 	}
 }
 
-// renameColumn renames column c.
+// renameColumn renames column c: for Title, the collection's name for
+// it.
 func (m *Model) renameColumn(c column, name string) tea.Cmd {
 	env, col := m.env, c.custom.Column
 	col.Name = name
+	if c.kind == titleColumn {
+		id := m.view.Collection
+		return func() tea.Msg {
+			_, err := env.Service.RenameTitle(env.Ctx, id, name)
+			return columnSavedMsg{err: err}
+		}
+	}
 	return func() tea.Msg {
 		_, err := env.Service.UpdateColumn(env.Ctx, col)
 		return columnSavedMsg{err: err}

@@ -12,31 +12,28 @@ import (
 	"github.com/dsrosen6/todomux/internal/tui/datefmt"
 )
 
-// column is one column as the table shows it: the built-in Done or Title,
-// or one of the view's custom columns.
+// column is one column as the table shows it: the built-in Title, or one
+// of the view's custom columns.
 type column struct {
-	kind   kind
-	custom todo.ViewColumn // a custom column
-	dates  datefmt.Format  // how a Date column shows its values
+	kind kind
+	// custom is the column: a custom column, or for Title a Text column
+	// with [todo.TitleColumnID] and the collection's name for it.
+	custom todo.ViewColumn
+	dates  datefmt.Format // how a Date column shows its values
 }
 
 type kind int
 
 const (
-	doneColumn kind = iota
-	titleColumn
+	titleColumn kind = iota
 	customColumn
 )
 
-// columnsOf lists the columns a view result shows: Done unless the view
-// hides it, Title, then the custom columns that aren't hidden, in the
-// order the service gave them. Done and Title are pinned: see [place].
+// columnsOf lists the columns a view result shows: Title, then the custom
+// columns that aren't hidden, in the order the service gave them. Title
+// is pinned: see [place].
 func columnsOf(r todo.ViewResult, dates datefmt.Format) []column {
-	var cols []column
-	if !r.View.Hidden(todo.DoneColumnID) {
-		cols = append(cols, column{kind: doneColumn})
-	}
-	cols = append(cols, column{kind: titleColumn})
+	cols := []column{{kind: titleColumn, custom: todo.ViewColumn{Column: r.Collection.Title()}}}
 	for _, vc := range r.Columns {
 		if !vc.Hidden {
 			cols = append(cols, column{kind: customColumn, custom: vc, dates: dates})
@@ -45,8 +42,8 @@ func columnsOf(r todo.ViewResult, dates datefmt.Format) []column {
 	return cols
 }
 
-// pinned returns how many of cols are pinned on the left: Done, when
-// shown, and Title. Title is the last of them.
+// pinned returns how many of cols are pinned on the left: just Title,
+// the last of them.
 func pinned(cols []column) int {
 	return slices.IndexFunc(cols, func(c column) bool { return c.kind == titleColumn }) + 1
 }
@@ -62,27 +59,10 @@ func (c column) key() key {
 	return key{kind: c.kind, id: c.custom.ID}
 }
 
-func (c column) name() string {
-	switch c.kind {
-	case doneColumn:
-		return todo.DoneColumn
-	case titleColumn:
-		return todo.TitleColumn
-	}
-	return c.custom.Name
-}
+func (c column) name() string { return c.custom.Name }
 
-// typ is the type of the column's values: Done is a Checkbox and Title is
-// Text.
-func (c column) typ() todo.ColumnType {
-	switch c.kind {
-	case doneColumn:
-		return todo.TypeCheckbox
-	case titleColumn:
-		return todo.TypeText
-	}
-	return c.custom.Type
-}
+// typ is the type of the column's values: Title's is Text.
+func (c column) typ() todo.ColumnType { return c.custom.Type }
 
 // sortable reports whether the view can sort by the column: not by a
 // Multi-select column.
@@ -90,31 +70,20 @@ func (c column) sortable() bool {
 	return c.typ().Sortable()
 }
 
-// sortID is the ID a view's sorts name the column by: a built-in's
-// reserved ID, or a custom column's own.
-func (c column) sortID() todo.ColumnID {
-	switch c.kind {
-	case doneColumn:
-		return todo.DoneColumnID
-	case titleColumn:
-		return todo.TitleColumnID
-	}
-	return c.custom.ID
-}
+// sortID is the ID a view's sorts name the column by: Title's reserved
+// ID, or a custom column's own.
+func (c column) sortID() todo.ColumnID { return c.custom.ID }
 
-// builtin reports whether the column is Done or Title, which can't be
-// renamed or deleted.
-func (c column) builtin() bool { return c.kind != customColumn }
+// builtin reports whether the column is Title, which can't be deleted,
+// retyped, moved or hidden.
+func (c column) builtin() bool { return c.kind == titleColumn }
 
 // rightAligned reports whether the column's cells hug the right edge.
 func (c column) rightAligned() bool { return c.typ() == todo.TypeNumber }
 
 // text returns a task's cell as text, "" when empty.
 func (c column) text(t todo.Task) string {
-	switch c.kind {
-	case doneColumn:
-		return box(t.Done)
-	case titleColumn:
+	if c.kind == titleColumn {
 		return t.Title
 	}
 	mem := c.custom.Column
@@ -152,10 +121,7 @@ func label(c todo.Column, id todo.OptionID) string {
 // typed reports whether the column's cells are edited by typing text, as
 // opposed to toggled (Checkbox) or picked (Select).
 func (c column) typed() bool {
-	switch c.kind {
-	case doneColumn:
-		return false
-	case titleColumn:
+	if c.kind == titleColumn {
 		return true
 	}
 	switch c.custom.Type {
@@ -173,7 +139,7 @@ func (c column) picked() bool {
 
 // toggled reports whether the column's cells are checkboxes to toggle.
 func (c column) toggled() bool {
-	return c.kind == doneColumn || (c.kind == customColumn && c.custom.Type == todo.TypeCheckbox)
+	return c.kind == customColumn && c.custom.Type == todo.TypeCheckbox
 }
 
 func box(checked bool) string {

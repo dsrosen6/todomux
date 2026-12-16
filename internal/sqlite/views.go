@@ -18,6 +18,12 @@ type viewDefinition struct {
 	Columns    []columnEntry     `json:"columns,omitempty"`
 	Number     numberDefinition  `json:"number,omitzero"`
 	Filter     filterDefinition  `json:"filter,omitzero"`
+	Check      checkDefinition   `json:"check,omitzero"`
+}
+
+// checkDefinition is a view's [todo.Check].
+type checkDefinition struct {
+	Column todo.ColumnID `json:"column,omitzero"`
 }
 
 // sortDefinition is one of a view's [todo.Sort] keys.
@@ -113,7 +119,7 @@ func (s *Store) DeleteView(ctx context.Context, id todo.ViewID) error {
 }
 
 func encodeView(v todo.View) (string, error) {
-	def := viewDefinition{Collection: v.Collection, Number: numberDefinition(v.Number), Filter: encodeFilter(v.Filter)}
+	def := viewDefinition{Collection: v.Collection, Number: numberDefinition(v.Number), Filter: encodeFilter(v.Filter), Check: checkDefinition(v.Check)}
 	for _, s := range v.Sorts {
 		def.Sorts = append(def.Sorts, sortDefinition(s))
 	}
@@ -143,6 +149,7 @@ func decodeView(r sqlcgen.View) (todo.View, error) {
 		Collection: def.Collection,
 		Number:     todo.NumberSettings(def.Number),
 		Filter:     filter,
+		Check:      todo.Check(def.Check),
 	}
 	for _, s := range def.Sorts {
 		v.Sorts = append(v.Sorts, todo.Sort(s))

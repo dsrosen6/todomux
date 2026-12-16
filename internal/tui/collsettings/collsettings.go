@@ -3,7 +3,8 @@
 // the view's collection) or with `enter` on a collection in the manager.
 //
 // The page renames the collection; lists its columns in creation order,
-// Title and Done as read-only built-ins; adds custom columns (name, then
+// after Title, the one built-in column, which can only be renamed; adds
+// custom columns (name, then
 // type, then a Date's time of day or a Select's options); renames,
 // retypes and deletes them, warning before values are lost; edits a
 // Select or Multi-select column's options; and lists the views that show
@@ -111,20 +112,24 @@ type itemKind int
 
 const (
 	nameItem itemKind = iota
+	titleItem
 	columnItem
 	addItem
 )
 
-// item is a selectable row: the Name row, a custom column, or "+ Add
-// column". The built-in columns are shown but can't be selected.
+// item is a selectable row: the Name row, the Title column, a custom
+// column, or "+ Add column".
 type item struct {
 	kind itemKind
 	col  todo.Column
 }
 
+// columnsStart is the index in items of the first custom column.
+const columnsStart = 2
+
 // items lists the selectable rows in order.
 func (m *Model) items() []item {
-	out := []item{{kind: nameItem}}
+	out := []item{{kind: nameItem}, {kind: titleItem, col: m.collection.Title()}}
 	for _, c := range m.columns {
 		out = append(out, item{kind: columnItem, col: c})
 	}
@@ -307,6 +312,8 @@ func (m *Model) Action(a keymap.Action, count int) (tea.Cmd, bool) {
 		switch it.kind {
 		case nameItem:
 			m.edit = &editor{field: textfield.New(m.collection.Name), on: target{kind: nameItem}, done: m.renameCollection}
+		case titleItem:
+			m.edit = &editor{field: textfield.New(it.col.Name), on: target{kind: titleItem, col: it.col.ID}, done: m.renameTitle}
 		case columnItem:
 			m.edit = &editor{field: textfield.New(it.col.Name), on: target{kind: columnItem, col: it.col.ID}, done: m.renameColumn(it.col)}
 		case addItem:
@@ -384,6 +391,24 @@ func (m *Model) renameCollection(text string) tea.Cmd {
 	env, id := m.env, m.id
 	return func() tea.Msg {
 		_, err := env.Service.RenameCollection(env.Ctx, id, name)
+		return doneMsg{err: err}
+	}
+}
+
+// renameTitle saves a new name for the collection's Title column. A
+// blank name keeps the field open; an unchanged one just closes it.
+func (m *Model) renameTitle(text string) tea.Cmd {
+	name := strings.TrimSpace(text)
+	if name == "" {
+		return nil
+	}
+	if name == m.collection.Title().Name {
+		m.edit = nil
+		return nil
+	}
+	env, id := m.env, m.id
+	return func() tea.Msg {
+		_, err := env.Service.RenameTitle(env.Ctx, id, name)
 		return doneMsg{err: err}
 	}
 }
@@ -685,12 +710,12 @@ func (m *Model) show(msg loadedMsg) {
 	switch {
 	case m.follow != 0:
 		if _, i, ok := find(m.follow); ok {
-			m.cursor = i + 1
+			m.cursor = i + columnsStart
 		}
 		m.follow = 0
 	case on.kind == columnItem:
 		if _, i, ok := find(on.col.ID); ok {
-			m.cursor = i + 1
+			m.cursor = i + columnsStart
 		}
 	case on.kind == addItem:
 		m.cursor = len(m.items()) - 1
@@ -742,7 +767,7 @@ func (m *Model) hints() []hint {
 		return []hint{{keymap.Cancel, "close"}}
 	}
 	switch it := m.selected(); it.kind {
-	case nameItem:
+	case nameItem, titleItem:
 		return []hint{{keymap.Select, "rename"}, {keymap.Cancel, "close"}}
 	case columnItem:
 		out := []hint{{keymap.Select, "rename"}, {keymap.ChangeType, "type"}}
@@ -869,9 +894,13 @@ func (m *Model) page(width int) ([]string, int) {
 	column := func(t todo.ColumnType, name, detail string) string {
 		return widget.Accent.Render(pad(Icon(t), 4)) + pad(widget.Fit(name, nameW), nameW+2) + detail
 	}
-	lines = append(lines,
-		"  "+column(todo.TypeText, todo.TitleColumn, widget.Fainter.Render("built-in")),
-		"  "+column(todo.TypeCheckbox, todo.DoneColumn, widget.Fainter.Render("built-in")))
+	title := m.collection.Title()
+	if f, ok := field(target{kind: titleItem, col: title.ID}, width-6); ok {
+		cursorLine = len(lines)
+		lines = append(lines, "› "+widget.Accent.Render(pad(Icon(title.Type), 4))+f)
+	} else {
+		row(item{kind: titleItem, col: title}, column(title.Type, title.Name, widget.Fainter.Render("built-in")))
+	}
 	for _, c := range m.columns {
 		it := item{kind: columnItem, col: c}
 		if f, ok := field(target{kind: columnItem, col: c.ID}, width-6); ok {

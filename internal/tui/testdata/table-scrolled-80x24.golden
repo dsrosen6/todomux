@@ -1,7 +1,7 @@
 ╭─ Wide · table ▾ ─────────────────────────────────────────────────── 2 tasks ─╮
-│  Done Title                           ‹2 Col C           Col D           +2› │
-│  [ ]  First                              C value here... D value here...     │
-│  [ ]  Second                             C value here... D value here...     │
+│  Title                ‹1 Col B           Col C           Col D           +2› │
+│  First                   B value here... C value here... D value here...     │
+│  Second                  B value here... C value here... D value here...     │
 │                                                                              │
 │                                                                              │
 │                                                                              │

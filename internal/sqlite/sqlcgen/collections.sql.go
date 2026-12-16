@@ -11,13 +11,13 @@ import (
 
 const createCollection = `-- name: CreateCollection :one
 INSERT INTO collections (name) VALUES (?1)
-RETURNING id, name
+RETURNING id, name, title_name
 `
 
 func (q *Queries) CreateCollection(ctx context.Context, name string) (Collection, error) {
 	row := q.db.QueryRowContext(ctx, createCollection, name)
 	var i Collection
-	err := row.Scan(&i.ID, &i.Name)
+	err := row.Scan(&i.ID, &i.Name, &i.TitleName)
 	return i, err
 }
 
@@ -34,7 +34,7 @@ func (q *Queries) DeleteCollection(ctx context.Context, id int64) (int64, error)
 }
 
 const listCollections = `-- name: ListCollections :many
-SELECT c.id, c.name, count(t.id) AS task_count
+SELECT c.id, c.name, c.title_name, count(t.id) AS task_count
 FROM collections c
 LEFT JOIN tasks t ON t.collection_id = c.id
 GROUP BY c.id
@@ -44,6 +44,7 @@ ORDER BY c.id
 type ListCollectionsRow struct {
 	ID        int64
 	Name      string
+	TitleName string
 	TaskCount int64
 }
 
@@ -56,7 +57,12 @@ func (q *Queries) ListCollections(ctx context.Context) ([]ListCollectionsRow, er
 	var items []ListCollectionsRow
 	for rows.Next() {
 		var i ListCollectionsRow
-		if err := rows.Scan(&i.ID, &i.Name, &i.TaskCount); err != nil {
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.TitleName,
+			&i.TaskCount,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -81,6 +87,23 @@ type RenameCollectionParams struct {
 
 func (q *Queries) RenameCollection(ctx context.Context, arg RenameCollectionParams) (int64, error) {
 	result, err := q.db.ExecContext(ctx, renameCollection, arg.Name, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const renameTitle = `-- name: RenameTitle :execrows
+UPDATE collections SET title_name = ?1 WHERE id = ?2
+`
+
+type RenameTitleParams struct {
+	TitleName string
+	ID        int64
+}
+
+func (q *Queries) RenameTitle(ctx context.Context, arg RenameTitleParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, renameTitle, arg.TitleName, arg.ID)
 	if err != nil {
 		return 0, err
 	}

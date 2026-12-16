@@ -119,13 +119,14 @@ func (m *Model) header(p placement) string {
 
 // line renders one row. In a focused widget the cursor cell is marked (the
 // caller highlights the row); otherwise the cursor row is marked with a
-// faint ›. Done rows are faint,
-// with the title struck through. A cell being edited shows the field.
+// faint ›. Rows the view's check marks
+// done are faint, with the title struck through. A cell being edited shows the field.
 func (m *Model) line(r row, p placement, cursor, focused bool) string {
 	lead := " "
 	if cursor && !focused {
 		lead = widget.Faint.Render("›")
 	}
+	checked := m.checks().Checked(r.task)
 	return m.cells(p, lead, func(i int, c column) string {
 		if m.editingCell(r, i) {
 			if pv := m.datePreview(); pv != "" && p.widths[i] > ansi.StringWidth(pv)+1 {
@@ -135,7 +136,7 @@ func (m *Model) line(r row, p placement, cursor, focused bool) string {
 			return m.edit.field.View(p.widths[i])
 		}
 		style := lipgloss.NewStyle()
-		if r.task.Done {
+		if checked {
 			style = widget.Faint
 			if c.kind == titleColumn {
 				style = widget.Done

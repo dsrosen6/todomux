@@ -47,19 +47,51 @@ func TestOpenCreatesFileAndReopens(t *testing.T) {
 	}
 }
 
-// migrationSet returns the embedded init migration followed by n extra
-// test-only migrations, versions 2 through n+1, to simulate upgrades.
+// migrationSet returns the embedded migrations, versions 1 through
+// latest, followed by n extra test-only migrations, versions latest+1
+// through latest+n, to simulate upgrades.
 func migrationSet(t *testing.T, n int) fstest.MapFS {
 	t.Helper()
-	init, err := os.ReadFile(filepath.Join("migrations", "00001_init.sql"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	fsys := fstest.MapFS{"00001_init.sql": {Data: init}}
-	for v := 2; v <= n+1; v++ {
+	fsys := realMigrations(t, latest(t))
+	for v := latest(t) + 1; v <= latest(t)+n; v++ {
 		fsys[fmt.Sprintf("%05d_extra.sql", v)] = &fstest.MapFile{
 			Data: fmt.Appendf(nil, "-- +goose Up\nCREATE TABLE extra%d (id INTEGER PRIMARY KEY);\n", v),
 		}
+	}
+	return fsys
+}
+
+// latest is the newest embedded migration's version.
+func latest(t *testing.T) int {
+	t.Helper()
+	entries, err := os.ReadDir("migrations")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return len(entries)
+}
+
+// realMigrations returns the embedded migrations up to version n.
+func realMigrations(t *testing.T, n int) fstest.MapFS {
+	t.Helper()
+	names, err := filepath.Glob(filepath.Join("migrations", "*.sql"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	fsys := fstest.MapFS{}
+	for _, name := range names {
+		var v int
+		if _, err := fmt.Sscanf(filepath.Base(name), "%05d_", &v); err != nil {
+			t.Fatalf("migration %s: %v", name, err)
+		}
+		if v > n {
+			continue
+		}
+		data, err := os.ReadFile(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		fsys[filepath.Base(name)] = &fstest.MapFile{Data: data}
 	}
 	return fsys
 }
@@ -143,14 +175,16 @@ func TestOpenBacksUpBeforeMigrating(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	v := latest(t)
+	bakName := func(v int) string { return fmt.Sprintf("todomux.db.bak-v%d", v) }
 	openWith(t, path, migrationSet(t, 1)).Close()
-	if got, want := backups(t, dir), []string{"todomux.db.bak-v1"}; !slices.Equal(got, want) {
-		t.Fatalf("after upgrade to v2, backups = %v, want %v", got, want)
+	if got, want := backups(t, dir), []string{bakName(v)}; !slices.Equal(got, want) {
+		t.Fatalf("after upgrade to v%d, backups = %v, want %v", v+1, got, want)
 	}
 
-	// The backup is the v1 database with its data: the current binary opens
-	// it without migrating.
-	bak := openWith(t, filepath.Join(dir, "todomux.db.bak-v1"), migrationSet(t, 0))
+	// The backup is the database before the upgrade, with its data: the
+	// current binary opens it without migrating.
+	bak := openWith(t, filepath.Join(dir, bakName(v)), migrationSet(t, 0))
 	cs, err := bak.ListCollections(t.Context())
 	if err != nil {
 		t.Fatalf("ListCollections on backup: %v", err)
@@ -162,14 +196,14 @@ func TestOpenBacksUpBeforeMigrating(t *testing.T) {
 
 	// Only the latest backup is kept.
 	openWith(t, path, migrationSet(t, 2)).Close()
-	if got, want := backups(t, dir), []string{"todomux.db.bak-v2"}; !slices.Equal(got, want) {
-		t.Errorf("after upgrade to v3, backups = %v, want %v", got, want)
+	if got, want := backups(t, dir), []string{bakName(v + 1)}; !slices.Equal(got, want) {
+		t.Errorf("after upgrade to v%d, backups = %v, want %v", v+2, got, want)
 	}
 
 	// Opening an up-to-date database takes no backup.
 	openWith(t, path, migrationSet(t, 2)).Close()
-	if got, want := backups(t, dir), []string{"todomux.db.bak-v2"}; !slices.Equal(got, want) {
-		t.Errorf("after reopening at v3, backups = %v, want %v", got, want)
+	if got, want := backups(t, dir), []string{bakName(v + 1)}; !slices.Equal(got, want) {
+		t.Errorf("after reopening at v%d, backups = %v, want %v", v+2, got, want)
 	}
 }
 
@@ -177,12 +211,8 @@ func TestOpenRefusesNewerDatabase(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "todomux.db")
 	// One version past the embedded migrations.
-	entries, err := os.ReadDir("migrations")
-	if err != nil {
-		t.Fatal(err)
-	}
-	latest := len(entries)
-	openWith(t, path, migrationSet(t, latest)).Close()
+	latest := latest(t)
+	openWith(t, path, migrationSet(t, 1)).Close()
 
 	s, err := sqlite.Open(t.Context(), path)
 	if err == nil {
@@ -246,7 +276,7 @@ func TestDataVersionSeesOnlyOtherConnections(t *testing.T) {
 // columns of the others.
 func TestMigrateSingleCollectionViews(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "todomux.db")
-	openWith(t, path, migrationSet(t, 0)).Close()
+	openWith(t, path, realMigrations(t, 1)).Close()
 
 	db, err := sql.Open("sqlite", path)
 	if err != nil {
@@ -272,28 +302,135 @@ func TestMigrateSingleCollectionViews(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	// Up to this migration only: later ones change the views again.
+	s := openWith(t, path, realMigrations(t, 2))
+	views, err := s.ListViews(t.Context())
+	if err != nil {
+		t.Fatalf("ListViews: %v", err)
+	}
+	const oldDone = -1 // the built-in Done's ID before migration 3
+	want := []todo.View{
+		{
+			ID: 1, Name: "Both", Type: todo.ViewNumber, Collection: 1,
+			Sorts:   []todo.Sort{{Column: todo.TitleColumnID}, {Column: 10}},
+			Columns: []todo.ColumnEntry{{Column: oldDone, Hidden: true}, {Column: 11}},
+			Number:  todo.NumberSettings{Aggregate: todo.AggSum, Title: "Hours"},
+			Filter: todo.Filter{Join: todo.Or, Conditions: []todo.Condition{
+				{Column: oldDone, Op: todo.OpUnchecked},
+				{Column: 11, Op: todo.OpEmpty},
+				{Group: &todo.Filter{Conditions: []todo.Condition{{Column: todo.TitleColumnID, Op: todo.OpEmpty}}}},
+			}},
+		},
+		{ID: 2, Name: "Work", Type: todo.ViewChecklist, Collection: 2},
+	}
+	if !reflect.DeepEqual(views, want) {
+		t.Errorf("views after migrating =\n %+v\nwant\n %+v", views, want)
+	}
+}
+
+// TestMigrateOptionalDone checks migration 3: the built-in Done becomes a
+// Checkbox column named Done in every collection, holding the done flags,
+// and views refer to it wherever they referred to Done (-1), including
+// inside nested filter groups, and check tasks off with it.
+func TestMigrateOptionalDone(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "todomux.db")
+	openWith(t, path, realMigrations(t, 2)).Close()
+
+	db, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = db.Exec(`
+		INSERT INTO collections (id, name) VALUES (1, 'Home'), (2, 'Work'), (3, 'Empty');
+		INSERT INTO columns (id, collection_id, name, type, position) VALUES
+			(10, 1, 'Est', 'number', 1), (11, 1, 'Flag', 'checkbox', 2), (20, 2, 'Notes', 'text', 1);
+		INSERT INTO tasks (id, collection_id, title, done, data, created_at, updated_at) VALUES
+			(1, 1, 'Milk', 1, '{"10":3}', 't', 't'),
+			(2, 1, 'Eggs', 0, '{"11":true}', 't', 't'),
+			(3, 2, 'Report', 1, '{}', 't', 't');
+		INSERT INTO views (id, name, type, definition) VALUES
+			(1, 'Home', 'table', '{"collection": 1,
+				"sorts": [{"column": -1, "desc": true}, {"column": -10}, {"column": 10}],
+				"columns": [{"column": 10}, {"column": -1, "hidden": true}, {"column": 11}],
+				"filter": {"join": "or", "conditions": [
+					{"column": -1, "op": "unchecked"},
+					{"group": {"conditions": [{"column": -1, "op": "checked"}, {"column": 10, "op": "gt", "number": -1}]}}]}}'),
+			(2, 'Work', 'checklist', '{"collection":2,"columns":[{"column":20}]}'),
+			(3, 'Empty', 'number', '{"collection":3}');`)
+	db.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+
 	s, err := sqlite.Open(t.Context(), path)
 	if err != nil {
 		t.Fatalf("Open: %v", err)
 	}
 	defer s.Close()
+
+	collections, err := s.ListCollections(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	done := map[todo.CollectionID]todo.ColumnID{}
+	for _, c := range collections {
+		if c.TitleName != todo.TitleColumn {
+			t.Errorf("collection %q TitleName = %q, want %q", c.Name, c.TitleName, todo.TitleColumn)
+		}
+		cols, err := s.ListColumns(t.Context(), c.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		// Done comes first, as the built-in Done was drawn first.
+		if len(cols) == 0 || cols[0].Name != "Done" || cols[0].Type != todo.TypeCheckbox {
+			t.Fatalf("collection %q columns = %+v, want Done first", c.Name, cols)
+		}
+		done[c.ID] = cols[0].ID
+	}
+	homeDone, workDone, emptyDone := done[1], done[2], done[3]
+
+	checked := func(id todo.ColumnID) map[todo.ColumnID]todo.Value {
+		return map[todo.ColumnID]todo.Value{id: todo.Checkbox(true)}
+	}
+	home, err := s.ListTasks(t.Context(), 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantHome := []todo.Task{
+		{ID: 1, CollectionID: 1, Title: "Milk", Values: map[todo.ColumnID]todo.Value{10: todo.Number(3), homeDone: todo.Checkbox(true)}},
+		{ID: 2, CollectionID: 1, Title: "Eggs", Values: checked(11)},
+	}
+	if !reflect.DeepEqual(home, wantHome) {
+		t.Errorf("Home tasks = %+v, want %+v", home, wantHome)
+	}
+	if work, err := s.ListTasks(t.Context(), 2); err != nil || !reflect.DeepEqual(work, []todo.Task{{ID: 3, CollectionID: 2, Title: "Report", Values: checked(workDone)}}) {
+		t.Errorf("Work tasks = %+v, %v", work, err)
+	}
+
 	views, err := s.ListViews(t.Context())
 	if err != nil {
 		t.Fatalf("ListViews: %v", err)
 	}
 	want := []todo.View{
 		{
-			ID: 1, Name: "Both", Type: todo.ViewNumber, Collection: 1,
-			Sorts:   []todo.Sort{{Column: todo.TitleColumnID}, {Column: 10}},
-			Columns: []todo.ColumnEntry{{Column: todo.DoneColumnID, Hidden: true}, {Column: 11}},
-			Number:  todo.NumberSettings{Aggregate: todo.AggSum, Title: "Hours"},
+			ID: 1, Name: "Home", Type: todo.ViewTable, Collection: 1,
+			Sorts:   []todo.Sort{{Column: homeDone, Desc: true}, {Column: -10}, {Column: 10}},
+			Columns: []todo.ColumnEntry{{Column: homeDone, Hidden: true}, {Column: 10}, {Column: 11}},
 			Filter: todo.Filter{Join: todo.Or, Conditions: []todo.Condition{
-				{Column: todo.DoneColumnID, Op: todo.OpUnchecked},
-				{Column: 11, Op: todo.OpEmpty},
-				{Group: &todo.Filter{Conditions: []todo.Condition{{Column: todo.TitleColumnID, Op: todo.OpEmpty}}}},
+				{Column: homeDone, Op: todo.OpUnchecked},
+				{Group: &todo.Filter{Conditions: []todo.Condition{
+					{Column: homeDone, Op: todo.OpChecked},
+					{Column: 10, Op: todo.OpGt, Number: -1},
+				}}},
 			}},
+			Check: todo.Check{Column: homeDone},
 		},
-		{ID: 2, Name: "Work", Type: todo.ViewChecklist, Collection: 2},
+		{
+			ID: 2, Name: "Work", Type: todo.ViewChecklist, Collection: 2,
+			Columns: []todo.ColumnEntry{{Column: workDone}, {Column: 20}},
+			Check:   todo.Check{Column: workDone},
+		},
+		{ID: 3, Name: "Empty", Type: todo.ViewNumber, Collection: 3, Check: todo.Check{Column: emptyDone}},
 	}
 	if !reflect.DeepEqual(views, want) {
 		t.Errorf("views after migrating =\n %+v\nwant\n %+v", views, want)

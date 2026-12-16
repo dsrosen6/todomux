@@ -5,10 +5,8 @@ import "slices"
 // A ColumnEntry is one column's place in a view: the order of a view's
 // entries is the order of its columns, and Hidden hides one from a Table.
 // Entries are keyed by column ID, so renaming a column keeps its place.
-// Done's entry uses [DoneColumnID]; Title has none, since it can't be
-// hidden or moved ([TitleColumnID] is not a valid entry). Done is always
-// first when shown, whatever its place in the list; only its Hidden flag
-// counts.
+// Only custom columns have entries: Title is always shown, first
+// ([TitleColumnID] is not a valid entry).
 type ColumnEntry struct {
 	Column ColumnID
 	Hidden bool
@@ -18,7 +16,7 @@ type ColumnEntry struct {
 }
 
 // Hidden reports whether v's column entries hide the column with the
-// given ID, such as [DoneColumnID].
+// given ID.
 func (v View) Hidden(id ColumnID) bool {
 	i := slices.IndexFunc(v.Columns, func(e ColumnEntry) bool { return e.Column == id })
 	return i >= 0 && v.Columns[i].Hidden
@@ -40,8 +38,8 @@ func (v View) WithHidden(id ColumnID, hidden bool) View {
 // Arrange returns v with its column entries rewritten so that its custom
 // columns come in the order of cols, hidden as each one's Hidden flag
 // says. cols is typically a [ViewResult]'s Columns, reordered or with
-// flags changed. Entries naming none of cols, such as Done's, are kept,
-// after the others. Widths are kept.
+// flags changed. Entries naming none of cols are kept, after the others.
+// Widths are kept.
 func (v View) Arrange(cols []ViewColumn) View {
 	old := v.Columns
 	width := func(id ColumnID) int {
@@ -63,10 +61,10 @@ func (v View) Arrange(cols []ViewColumn) View {
 	return v
 }
 
-// DropRefs returns v without the filter conditions, sorts, column entries
-// and Number column that refer to a column for which drop reports true
-// (the Number column becomes 0), and how many references went. Filter
-// groups stay, even when emptied.
+// DropRefs returns v without the filter conditions, sorts, column
+// entries, Number column and check that refer to a column for which drop
+// reports true (the Number column becomes 0 and the check none), and how
+// many references went. Filter groups stay, even when emptied.
 func (v View) DropRefs(drop func(ColumnID) bool) (View, int) {
 	n := 0
 	v.Filter, _ = v.Filter.Rewrite(func(c Condition) (Condition, bool) {
@@ -100,15 +98,18 @@ func (v View) DropRefs(drop func(ColumnID) bool) (View, int) {
 	if v.Number.Column != 0 && !keep(v.Number.Column) {
 		v.Number.Column = 0
 	}
+	if v.Check.Column != 0 && !keep(v.Check.Column) {
+		v.Check = Check{}
+	}
 	return v, n
 }
 
 // Strays returns a predicate for [View.DropRefs] that is true for any
-// column but Title, Done and the given ones: the references a view of the
+// column but Title and the given ones: the references a view of the
 // collection with these columns can't have.
 func Strays(cols []Column) func(ColumnID) bool {
 	return func(id ColumnID) bool {
-		if id == TitleColumnID || id == DoneColumnID {
+		if id == TitleColumnID {
 			return false
 		}
 		return !slices.ContainsFunc(cols, func(c Column) bool { return c.ID == id })

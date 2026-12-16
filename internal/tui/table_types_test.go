@@ -92,7 +92,7 @@ func (h *harness) wantWork(v todo.View, want ...workRow) {
 	for _, task := range r.Tasks {
 		row := workRow{title: task.Title}
 		cells := []*string{&row.due, &row.at, &row.priority, &row.tags}
-		for i, c := range r.Columns {
+		for i, c := range r.Columns[1:] { // after Done
 			val, ok := c.Value(task)
 			if !ok {
 				continue
@@ -149,8 +149,8 @@ func TestTableShowsDatesAndOptions(t *testing.T) {
 	test(t, func(t *testing.T) {
 		h, _ := workApp(t, datefmt.Format{}, work...)
 		h.wantScreen("Due", "At", "Priority", "Tags",
-			"Report"+strings.Repeat(" ", 15)+"2026-12-15 2026-12-15 14:30 High     work, urgent",
-			"Dishes"+strings.Repeat(" ", 26)+"2026-03-05       Low      home")
+			"Report"+strings.Repeat(" ", 15)+"[ ]  2026-12-15 2026-12-15 14:30 High     work, urgent",
+			"Dishes"+strings.Repeat(" ", 15)+"[ ]"+strings.Repeat(" ", 13)+"2026-03-05       Low      home")
 	})
 }
 
@@ -180,7 +180,7 @@ func TestTableDateEntry(t *testing.T) {
 		h.typeText("someday")
 		h.press("enter")
 		h.wantScreen(`"someday" isn't a date like 12/15/2026, tomorrow, fri or dec 20`)
-		h.wantScreen("Taxes" + strings.Repeat(" ", 22) + "someday") // still typing
+		h.wantScreen("Taxes" + strings.Repeat(" ", 22) + "[ ]  " + "someday") // still typing
 		// A time in a date-only column is refused too.
 		h.press("ctrl+w", "ctrl+w")
 		h.typeText("1/2/2027 9am")
@@ -228,7 +228,7 @@ func TestTableDateWords(t *testing.T) {
 		h.press("enter")
 		rows[2].due = day(1).String()
 		h.wantWork(v, rows...)
-		h.wantScreen("Taxes" + strings.Repeat(" ", 22) + us.Show(day(1)))
+		h.wantScreen("Taxes" + strings.Repeat(" ", 22) + "[ ]  " + us.Show(day(1)))
 
 		// A date typed as shown needs no preview; nor does one that
 		// doesn't parse.
@@ -446,7 +446,7 @@ func TestTableAddDateAndOptionColumns(t *testing.T) {
 			t.Fatal(err)
 		}
 		var got []string
-		for _, c := range r.Columns[4:] {
+		for _, c := range r.Columns[5:] { // after Done, Due, At, Priority and Tags
 			got = append(got, c.Name+":"+string(c.Type))
 		}
 		if want := []string{"New Date:date", "New Select:select", "New Multi-select:multi_select"}; !reflect.DeepEqual(got, want) {

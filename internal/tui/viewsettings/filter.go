@@ -99,7 +99,7 @@ func (m *Model) describe(c todo.Condition) string {
 	if c.Group != nil {
 		return fmt.Sprintf("(group of %d)", len(c.Group.Conditions))
 	}
-	col, ok := todo.FindColumn(m.columns, c.Column)
+	col, ok := m.findColumn(c.Column)
 	if !ok {
 		return widget.Faint.Render("(column not in this view) " + string(c.Op))
 	}
@@ -161,10 +161,10 @@ func (m *Model) startFilter(i int) tea.Cmd {
 	return nil
 }
 
-// columnChoices are the columns a condition can test: Title, Done, then
-// the view's columns.
+// columnChoices are the columns a condition can test: Title, then the
+// view's columns.
 func (m *Model) columnChoices() []todo.ColumnID {
-	out := []todo.ColumnID{todo.TitleColumnID, todo.DoneColumnID}
+	out := []todo.ColumnID{todo.TitleColumnID}
 	for _, c := range m.columns {
 		out = append(out, c.ID)
 	}
@@ -173,7 +173,7 @@ func (m *Model) columnChoices() []todo.ColumnID {
 
 // draftType is the type of the draft's column.
 func (m *Model) draftType() todo.ColumnType {
-	col, _ := todo.FindColumn(m.columns, m.draft.cond.Column)
+	col, _ := m.findColumn(m.draft.cond.Column)
 	return col.Type
 }
 
@@ -187,7 +187,7 @@ func (m *Model) draftSections() [][]row {
 	}
 	sofar := ""
 	if d.step > pickColumn {
-		col, _ := todo.FindColumn(m.columns, d.cond.Column)
+		col, _ := m.findColumn(d.cond.Column)
 		sofar = col.Name
 		if d.step > pickOperator {
 			sofar += " " + d.cond.Op.Label(col.Type)
@@ -211,7 +211,7 @@ func (m *Model) draftSections() [][]row {
 func (m *Model) filterColumnRows() []row {
 	var rows []row
 	for _, id := range m.columnChoices() {
-		col, _ := todo.FindColumn(m.columns, id)
+		col, _ := m.findColumn(id)
 		r := row{value: col.Name + widget.Faint.Render(" · "+col.Type.String()), hints: []keymap.Action{keymap.Select}}
 		r.act = func(a keymap.Action) (tea.Cmd, bool) {
 			if a != keymap.Select {
@@ -377,7 +377,7 @@ func (m *Model) labelChoices() []string {
 			out = append(out, l)
 		}
 	}
-	col, _ := todo.FindColumn(m.columns, m.draft.cond.Column)
+	col, _ := m.findColumn(m.draft.cond.Column)
 	for _, o := range col.Options {
 		add(o.Label)
 	}

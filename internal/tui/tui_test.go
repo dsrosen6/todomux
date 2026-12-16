@@ -82,7 +82,8 @@ func TestGoldenEmptyChecklist(t *testing.T) {
 func TestGoldenChecklist(t *testing.T) {
 	golden(t, "checklist", func(t *testing.T, svc todo.Service) {
 		c := mustCreateCollection(t, svc, "Groceries")
-		for _, task := range []todo.Task{{Title: "Milk"}, {Title: "Eggs", Done: true}, {Title: "Bread"}} {
+		done := doneColumn(t, svc, c.ID)
+		for _, task := range []todo.Task{{Title: "Milk"}, {Title: "Eggs", Values: checked(done)}, {Title: "Bread"}} {
 			task.CollectionID = c.ID
 			if _, err := svc.CreateTask(t.Context(), task); err != nil {
 				t.Fatal(err)
@@ -118,7 +119,8 @@ func TestFirstRunOpensInbox(t *testing.T) {
 			t.Fatalf("after first run, collections = %+v, want only Inbox", collections)
 		}
 		views := mustListViews(t, svc)
-		want := todo.View{ID: views[0].ID, Name: "Inbox", Type: todo.ViewChecklist, Collection: collections[0].ID}
+		want := todo.View{ID: views[0].ID, Name: "Inbox", Type: todo.ViewChecklist, Collection: collections[0].ID,
+			Check: todo.Check{Column: doneColumn(t, svc, collections[0].ID).ID}}
 		if len(views) != 1 || !reflect.DeepEqual(views[0], want) {
 			t.Fatalf("after first run, views = %+v, want only %+v", views, want)
 		}
@@ -178,7 +180,8 @@ func TestNewCollectionFromEmptyWidget(t *testing.T) {
 			t.Fatalf("collections = %+v, want only Groceries", collections)
 		}
 		views := mustListViews(t, svc)
-		want := todo.View{ID: views[0].ID, Name: "Groceries Table", Type: todo.ViewTable, Collection: collections[0].ID}
+		want := todo.View{ID: views[0].ID, Name: "Groceries Table", Type: todo.ViewTable, Collection: collections[0].ID,
+			Check: todo.Check{Column: doneColumn(t, svc, collections[0].ID).ID}}
 		if len(views) != 1 || !reflect.DeepEqual(views[0], want) {
 			t.Fatalf("views = %+v, want only %+v", views, want)
 		}
@@ -382,6 +385,27 @@ func mustCreateCollection(t *testing.T, svc todo.Service, name string) todo.Coll
 		t.Fatal(err)
 	}
 	return c
+}
+
+// doneColumn returns the Done column a new collection starts with.
+func doneColumn(t *testing.T, svc todo.Service, id todo.CollectionID) todo.Column {
+	t.Helper()
+	cols, err := svc.ListColumns(t.Context(), id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range cols {
+		if c.Name == todo.DoneColumn {
+			return c
+		}
+	}
+	t.Fatalf("collection %d has no Done column", id)
+	return todo.Column{}
+}
+
+// checked returns the values of a task checked in column c.
+func checked(c todo.Column) map[todo.ColumnID]todo.Value {
+	return map[todo.ColumnID]todo.Value{c.ID: todo.Checkbox(true)}
 }
 
 func mustSaveView(t *testing.T, svc todo.Service, v todo.View) todo.View {

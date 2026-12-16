@@ -11,8 +11,9 @@ type Canvas struct {
 }
 
 type Collection struct {
-	ID   int64
-	Name string
+	ID        int64
+	Name      string
+	TitleName string
 }
 
 type Column struct {
@@ -28,7 +29,6 @@ type Task struct {
 	ID           int64
 	CollectionID int64
 	Title        string
-	Done         int64
 	Data         string
 	CreatedAt    string
 	UpdatedAt    string

@@ -1,8 +1,8 @@
 ╭─ Work · table ▾ ─────────────────────────────────────────────────── 3 tasks ─╮
-│  Done Title                Due        At               Priority Tags         │
-│  [ ]  ╭─ View settings ──────────────────────────────────────────────╮urgent │
-│  [ ]  │   Show as     Checklist  ● Table  Number                     │       │
-│  [ ]  │                                                              │       │
+│  Title                Done Due        At               Priority Tags         │
+│  Repor╭─ View settings ──────────────────────────────────────────────╮urgent │
+│  Dishe│   Show as     Checklist  ● Table  Number                     │       │
+│  Taxes│                                                              │       │
 │       │   Name        Work                                           │       │
 │       │                                                              │       │
 │       │   Collection  Work                                           │       │
@@ -15,9 +15,9 @@
 │       │                                                              │       │
 │       │   Sort        + Add sort…                                    │       │
 │       │                                                              │       │
-│       │   Columns     [x] Done                                       │       │
-│       │               [x] Title                                      │       │
-│       │               [x] Due                                        │       │
+│       │   Check with  Done                                           │       │
+│       │                                                              │       │
+│       │   Columns     [x] Title                                      │       │
 │       ╰──────────────────────────────────────────────────────────────╯       │
 │                                                                              │
 ╰──────────────────────────────────────────────────────────────────────────────╯

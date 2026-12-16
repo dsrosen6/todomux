@@ -76,7 +76,7 @@ func TestFooterHints(t *testing.T) {
 		{
 			name:    "checklist",
 			arrange: func(t *testing.T, svc todo.Service) { arrangeChecklist(t, svc, "Milk") },
-			want:    "space toggle done · a add task · d delete task · ? help",
+			want:    "space toggle Done · a add task · d delete task · ? help",
 		},
 		{
 			name:    "empty checklist",
@@ -146,7 +146,7 @@ func TestHelpOpensAndCloses(t *testing.T) {
 			test(t, func(t *testing.T) {
 				h, v := checklistApp(t, "Milk")
 				h.press("?")
-				h.wantScreen("─ Help ", "Checklist", "toggle done", "Rows")
+				h.wantScreen("─ Help ", "Checklist", "toggle check", "Rows")
 				h.noScreen("Table", "edit cell")
 
 				// Keys don't reach the widget while help is open.
@@ -213,7 +213,7 @@ func TestRemapChangesBindingHintsAndHelp(t *testing.T) {
 		h.typeText("Milk")
 		h.press("enter", "esc")
 		h.wantTasks(v, "Milk")
-		h.wantFooter("space toggle done · n add task · d delete task · h help")
+		h.wantFooter("space toggle Done · n add task · d delete task · h help")
 
 		// Help opens with the new key and lists the new keys.
 		h.press("?")

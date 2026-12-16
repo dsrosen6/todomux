@@ -10,12 +10,12 @@ import (
 )
 
 func testColumns(t *testing.T, newService func(t *testing.T) todo.Service) {
-	// setup returns a service holding the empty collection Groceries and a
-	// Table view of it.
+	// setup returns a service holding the empty collection Groceries,
+	// without its Done column, and a Table view of it.
 	setup := func(t *testing.T) (todo.Service, todo.Collection, todo.View) {
 		t.Helper()
 		svc := newService(t)
-		c := mustCreateCollection(t, svc, "Groceries")
+		c := mustCreateBare(t, svc, "Groceries")
 		v := mustSaveView(t, svc, todo.View{Name: "Groceries", Type: todo.ViewTable, Collection: c.ID})
 		return svc, c, v
 	}
@@ -54,9 +54,11 @@ func testColumns(t *testing.T, newService func(t *testing.T) todo.Service) {
 	})
 
 	t.Run("ListColumns", func(t *testing.T) {
-		svc, c, _ := setup(t)
-		if cols, err := svc.ListColumns(t.Context(), c.ID); err != nil || len(cols) != 0 {
-			t.Errorf("ListColumns of a new collection = %+v, %v; want none", cols, err)
+		svc := newService(t)
+		c := mustCreateCollection(t, svc, "Groceries")
+		cols, err := svc.ListColumns(t.Context(), c.ID)
+		if err != nil || len(cols) != 1 || cols[0].Name != todo.DoneColumn || cols[0].Type != todo.TypeCheckbox {
+			t.Errorf("ListColumns of a new collection = %+v, %v; want a Checkbox named Done", cols, err)
 		}
 		if _, err := svc.ListColumns(t.Context(), 999); !errors.Is(err, todo.ErrNotFound) {
 			t.Errorf("ListColumns(999) error = %v, want ErrNotFound", err)
@@ -70,8 +72,7 @@ func testColumns(t *testing.T, newService func(t *testing.T) todo.Service) {
 			want error
 		}{
 			{"EmptyName", todo.Column{Name: "  ", Type: todo.TypeText}, todo.ErrInvalid},
-			{"Title", todo.Column{Name: "title", Type: todo.TypeText}, todo.ErrInvalid},
-			{"Done", todo.Column{Name: " DONE ", Type: todo.TypeCheckbox}, todo.ErrInvalid},
+			{"Title", todo.Column{Name: "title", Type: todo.TypeText}, todo.ErrConflict},
 			{"DuplicateName", todo.Column{Name: " store", Type: todo.TypeNumber}, todo.ErrConflict},
 			{"UnknownType", todo.Column{Name: "Price", Type: "money"}, todo.ErrInvalid},
 			{"NoType", todo.Column{Name: "Price"}, todo.ErrInvalid},
@@ -143,7 +144,7 @@ func testColumns(t *testing.T, newService func(t *testing.T) todo.Service) {
 			want   error
 		}{
 			{"EmptyName", func(c *todo.Column) { c.Name = "" }, todo.ErrInvalid},
-			{"Reserved", func(c *todo.Column) { c.Name = "done" }, todo.ErrInvalid},
+			{"TitleName", func(c *todo.Column) { c.Name = "title" }, todo.ErrConflict},
 			{"TakenName", func(c *todo.Column) { c.Name = "qty" }, todo.ErrConflict},
 			{"TypeChange", func(c *todo.Column) { c.Type = todo.TypeNumber }, todo.ErrInvalid},
 			{"Missing", func(c *todo.Column) { c.ID = 999 }, todo.ErrNotFound},
@@ -307,11 +308,11 @@ func testValues(t *testing.T, newService func(t *testing.T) todo.Service) {
 		milk := mustCreateTaskWith(t, svc, todo.Task{CollectionID: c.ID, Title: "Milk", Values: map[todo.ColumnID]todo.Value{
 			text.ID: todo.Text("Aldi"), num.ID: todo.Number(3), box.ID: todo.Checkbox(true),
 		}})
-		got, err := svc.UpdateTask(t.Context(), milk.ID, todo.TaskPatch{Clear: []todo.ColumnID{text.ID, box.ID}, Done: new(true)})
+		got, err := svc.UpdateTask(t.Context(), milk.ID, todo.TaskPatch{Clear: []todo.ColumnID{text.ID, box.ID}, Title: new("Oat milk")})
 		if err != nil {
 			t.Fatalf("UpdateTask: %v", err)
 		}
-		milk.Done = true
+		milk.Title = "Oat milk"
 		milk.Values = map[todo.ColumnID]todo.Value{num.ID: todo.Number(3)}
 		if !reflect.DeepEqual(got, milk) {
 			t.Errorf("UpdateTask = %+v, want %+v", got, milk)
@@ -340,12 +341,12 @@ func testValues(t *testing.T, newService func(t *testing.T) todo.Service) {
 			t.Errorf("UpdateTask values = %v, want %v", got.Values, want)
 		}
 		// A title-only patch keeps the values too.
-		got, err = svc.UpdateTask(t.Context(), milk.ID, todo.TaskPatch{Done: new(true)})
+		got, err = svc.UpdateTask(t.Context(), milk.ID, todo.TaskPatch{Title: new("Milk")})
 		if err != nil {
 			t.Fatalf("UpdateTask: %v", err)
 		}
 		if len(got.Values) != 2 {
-			t.Errorf("after a Done-only patch, values = %v, want both kept", got.Values)
+			t.Errorf("after a title-only patch, values = %v, want both kept", got.Values)
 		}
 	})
 
@@ -427,4 +428,37 @@ func mustQuery(t *testing.T, svc todo.Service, id todo.ViewID) todo.ViewResult {
 		t.Fatalf("QueryView: %v", err)
 	}
 	return r
+}
+
+// mustDone returns the Checkbox column named Done that every new
+// collection starts with.
+func mustDone(t *testing.T, svc todo.Service, id todo.CollectionID) todo.Column {
+	t.Helper()
+	cols, err := svc.ListColumns(t.Context(), id)
+	if err != nil {
+		t.Fatalf("ListColumns: %v", err)
+	}
+	for _, c := range cols {
+		if c.Name == todo.DoneColumn && c.Type == todo.TypeCheckbox {
+			return c
+		}
+	}
+	t.Fatalf("collection %d has no Done column: %+v", id, cols)
+	return todo.Column{}
+}
+
+// done returns the values of a task checked in column c.
+func done(c todo.Column) map[todo.ColumnID]todo.Value {
+	return map[todo.ColumnID]todo.Value{c.ID: todo.Checkbox(true)}
+}
+
+// mustCreateBare creates a collection without the Done column it starts
+// with, for tests about other columns.
+func mustCreateBare(t *testing.T, svc todo.Service, name string) todo.Collection {
+	t.Helper()
+	c := mustCreateCollection(t, svc, name)
+	if err := svc.DeleteColumn(t.Context(), mustDone(t, svc, c.ID).ID); err != nil {
+		t.Fatalf("DeleteColumn(Done): %v", err)
+	}
+	return c
 }

@@ -83,11 +83,8 @@ func boolInt(b bool) int {
 // (see [todo.FindColumn]) from a task. ok is false when the view has no
 // such column, or it can't be sorted by.
 func keyFunc(columns []todo.ViewColumn, id todo.ColumnID) (of func(todo.Task) sortKey, ok bool) {
-	switch id {
-	case todo.TitleColumnID:
+	if id == todo.TitleColumnID {
 		return func(t todo.Task) sortKey { return sortKey{s: fold(t.Title), ok: true} }, true
-	case todo.DoneColumnID:
-		return func(t todo.Task) sortKey { return sortKey{n: float64(boolInt(t.Done)), ok: true} }, true
 	}
 	c, ok := todo.FindColumn(columns, id)
 	if !ok || !c.Type.Sortable() {

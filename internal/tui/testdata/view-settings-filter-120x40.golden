@@ -1,9 +1,8 @@
 ╭─ Work · table ▾ ─────────────────────────────────────────────────────────────────────────────────────────── 3 tasks ─╮
-│  Done Title                                                        Due        At               Priority Tags         │
-│  [ ]  Report                                                       2026-12-15 2026-12-15 14:30 High     work, urgent │
-│  [ ]  Dishes                                                                  2026-03-05       Low      home         │
-│  [ ]  Taxes                                                                                                          │
-│                                                                                                                      │
+│  Title                                                        Done Due        At               Priority Tags         │
+│  Report                                                       [ ]  2026-12-15 2026-12-15 14:30 High     work, urgent │
+│  Dishes                                                       [ ]             2026-03-05       Low      home         │
+│  Taxes                                                        [ ]                                                    │
 │                           ╭─ View settings ──────────────────────────────────────────────╮                           │
 │                           │   Show as     Checklist  ● Table  Number                     │                           │
 │                           │                                                              │                           │
@@ -19,8 +18,10 @@
 │                           │                                                              │                           │
 │                           │   Sort        + Add sort…                                    │                           │
 │                           │                                                              │                           │
-│                           │   Columns     [x] Done                                       │                           │
-│                           │               [x] Title                                      │                           │
+│                           │   Check with  Done                                           │                           │
+│                           │                                                              │                           │
+│                           │   Columns     [x] Title                                      │                           │
+│                           │               [x] Done                                       │                           │
 │                           │               [x] Due                                        │                           │
 │                           │               [x] At                                         │                           │
 │                           │               [x] Priority                                   │                           │
@@ -31,7 +32,6 @@
 │                           │               Duplicate view                                 │                           │
 │                           │               Delete view…                                   │                           │
 │                           ╰──────────────────────────────────────────────────────────────╯                           │
-│                                                                                                                      │
 │                                                                                                                      │
 │                                                                                                                      │
 │                                                                                                                      │

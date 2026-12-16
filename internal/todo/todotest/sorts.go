@@ -14,7 +14,7 @@ func testSorts(t *testing.T, newService func(t *testing.T) todo.Service) {
 		svc := newService(t)
 		home := mustCreateCollection(t, svc, "Home")
 		est := mustAddColumn(t, svc, home.ID, "Est", todo.TypeNumber)
-		sorts := []todo.Sort{{Column: todo.DoneColumnID}, {Column: est.ID, Desc: true}, {Column: todo.TitleColumnID}}
+		sorts := []todo.Sort{{Column: mustDone(t, svc, home.ID).ID}, {Column: est.ID, Desc: true}, {Column: todo.TitleColumnID}}
 		v := mustSaveView(t, svc, todo.View{Name: "Home", Type: todo.ViewTable, Collection: home.ID, Sorts: sorts})
 		got, err := svc.GetView(t.Context(), v.ID)
 		if err != nil {

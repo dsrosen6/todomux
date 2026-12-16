@@ -158,6 +158,7 @@ func (m *Model) sections() [][]row {
 		m.collection(),
 		m.filter(),
 		m.sorts(),
+		m.check(),
 		m.columnRows(),
 		m.number(),
 		m.usage(),
@@ -236,6 +237,21 @@ func (m *Model) collection() []row {
 	return []row{r}
 }
 
+// title is the view's Title column, named as its collection names it.
+func (m *Model) title() todo.Column {
+	c, _ := m.collectionOf(m.view.Collection)
+	return c.Title()
+}
+
+// findColumn returns the view's column with the given ID, Title included
+// (see [todo.FindColumn]).
+func (m *Model) findColumn(id todo.ColumnID) (todo.ViewColumn, bool) {
+	if id == todo.TitleColumnID {
+		return todo.ViewColumn{Column: m.title()}, true
+	}
+	return todo.FindColumn(m.columns, id)
+}
+
 func (m *Model) collectionOf(id todo.CollectionID) (todo.Collection, bool) {
 	i := slices.IndexFunc(m.collections, func(c todo.Collection) bool { return c.ID == id })
 	if i < 0 {
@@ -282,7 +298,14 @@ func (m *Model) retarget(c todo.Collection) tea.Cmd {
 			return widget.ErrorMsg{Err: err}
 		}
 		v.Collection = c.ID
+		checked := !v.Check.IsZero()
 		v, n := v.DropRefs(todo.Strays(cols))
+		// The check doesn't count as lost: the new collection's own
+		// Done, if it has one, takes its place.
+		v.Check = todo.DefaultCheck(cols)
+		if checked {
+			n--
+		}
 		return retargetMsg{view: v, to: c, dropped: n}
 	}
 }

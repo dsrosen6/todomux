@@ -19,7 +19,7 @@ func testFilters(t *testing.T, newService func(t *testing.T) todo.Service) {
 		pri := mustAddColumnWith(t, svc, todo.Column{CollectionID: home.ID, Name: "Pri", Type: todo.TypeSelect, Options: labels("High", "Low")})
 		f := todo.Filter{Join: todo.Or, Conditions: []todo.Condition{
 			{Column: todo.TitleColumnID, Op: todo.OpContains, Text: " Milk "},
-			{Column: todo.DoneColumnID, Op: todo.OpUnchecked},
+			{Column: mustDone(t, svc, home.ID).ID, Op: todo.OpUnchecked},
 			{Column: est.ID, Op: todo.OpGe, Number: 2.5},
 			{Column: due.ID, Op: todo.OpOnOrBefore, Date: todo.DateOperand{Day: todo.NewDate(2026, 12, 15)}},
 			{Column: pri.ID, Op: todo.OpNoneOf, Labels: []string{"Low", "Gone"}},
@@ -47,13 +47,14 @@ func testFilters(t *testing.T, newService func(t *testing.T) todo.Service) {
 		svc := newService(t)
 		home := mustCreateCollection(t, svc, "Home")
 		est := mustAddColumn(t, svc, home.ID, "Est", todo.TypeNumber)
+		doneCol := mustDone(t, svc, home.ID)
 		mustCreateTask(t, svc, home.ID, "Milk")
 		mustCreateTaskWith(t, svc, todo.Task{CollectionID: home.ID, Title: "Bread", Values: map[todo.ColumnID]todo.Value{est.ID: todo.Number(1)}})
-		mustCreateTaskWith(t, svc, todo.Task{CollectionID: home.ID, Title: "Eggs", Done: true, Values: map[todo.ColumnID]todo.Value{est.ID: todo.Number(5)}})
+		mustCreateTaskWith(t, svc, todo.Task{CollectionID: home.ID, Title: "Eggs", Values: map[todo.ColumnID]todo.Value{est.ID: todo.Number(5), doneCol.ID: todo.Checkbox(true)}})
 		f := todo.Filter{Join: todo.And, Conditions: []todo.Condition{
 			{Column: todo.TitleColumnID, Op: todo.OpNotEmpty},
 			{Group: &todo.Filter{Join: todo.Or, Conditions: []todo.Condition{
-				{Column: todo.DoneColumnID, Op: todo.OpChecked},
+				{Column: doneCol.ID, Op: todo.OpChecked},
 				{Column: est.ID, Op: todo.OpLt, Number: 2},
 			}}},
 		}}
@@ -132,7 +133,7 @@ func testFilters(t *testing.T, newService func(t *testing.T) todo.Service) {
 		tag := mustAddColumnWith(t, svc, todo.Column{CollectionID: home.ID, Name: "Tag", Type: todo.TypeSelect, Options: labels("a")})
 		for name, c := range map[string]todo.Condition{
 			"text operator on a number": {Column: est.ID, Op: todo.OpContains, Text: "1"},
-			"is empty on Done":          {Column: todo.DoneColumnID, Op: todo.OpEmpty},
+			"is empty on Done":          {Column: mustDone(t, svc, home.ID).ID, Op: todo.OpEmpty},
 			"date with no day":          {Column: due.ID, Op: todo.OpIs},
 			"date with a time":          {Column: due.ID, Op: todo.OpIs, Date: todo.DateOperand{Day: todo.NewDateTime(2026, 12, 15, 9, 30)}},
 			"select with no labels":     {Column: tag.ID, Op: todo.OpAnyOf},

@@ -1,8 +1,8 @@
 ╭─ Groceries · table ▾ ────────────────────────────────────────────────────────────────────────────────────── 3 tasks ─╮
-│  Done Title                                                                         Store                 Qty Urgent │
-│  [ ]  Milk                                                                          ╭────────────────────────╮[ ]    │
-│  [x]  Eggs                                                                          │ Store                  │[x]    │
-│  [ ]  Bread                                                                         │ Add column             │[ ]    │
+│  Title                                                                         Done Store                 Qty Urgent │
+│  Milk                                                                          [ ]  ╭────────────────────────╮[ ]    │
+│  Eggs                                                                          [x]  │ Store                  │[x]    │
+│  Bread                                                                         [ ]  │ Add column             │[ ]    │
 │                                                                                     │ Rename column          │       │
 │                                                                                     │ Delete column          │       │
 │                                                                                     │ Sort ascending         │       │

@@ -33,8 +33,8 @@ type View struct {
 	Name string
 	Type ViewType
 	// Collection is the collection whose tasks the view shows. Its
-	// filter, sorts, column entries and Number column refer only to
-	// that collection's columns (and to Title and Done).
+	// filter, sorts, column entries, Number column and check refer only
+	// to that collection's columns (and to Title).
 	Collection CollectionID
 	// Sorts order the view's tasks, first key first. With none, tasks
 	// keep creation order.
@@ -48,6 +48,9 @@ type View struct {
 	Number NumberSettings
 	// Filter decides which of the collection's tasks the view shows.
 	Filter Filter
+	// Check is what a Checklist's boxes show and toggle, and what space
+	// toggles in a Table. Other view types keep it, like Number.
+	Check Check
 }
 
 // Aggregate is how a Number view reduces its tasks to one number.
@@ -125,9 +128,8 @@ type ViewResult struct {
 	Collection Collection
 	// Columns are the collection's custom columns, in the order the
 	// view's column entries give. Hidden columns are listed too, flagged:
-	// they still work in filters and sorts. Title and Done are not
-	// listed: every view has them, and whether Done is hidden is
-	// [View.Hidden] of [DoneColumnID].
+	// they still work in filters and sorts. Title is not listed: every
+	// view shows it, first, named as Collection's TitleName says.
 	Columns []ViewColumn
 	// Tasks are the view's tasks after filtering and sorting. With no
 	// sorts they are in creation order.

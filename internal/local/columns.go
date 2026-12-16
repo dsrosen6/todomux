@@ -157,7 +157,7 @@ func (s *Service) migrateValues(ctx context.Context, tx Store, old, c todo.Colum
 			continue
 		}
 		t.Values = maps.Clone(t.Values)
-		if isEmpty(nv) {
+		if todo.IsEmpty(nv) {
 			delete(t.Values, c.ID)
 		} else {
 			t.Values[c.ID] = nv
@@ -204,8 +204,8 @@ func (s *Service) DeleteColumn(ctx context.Context, id todo.ColumnID) error {
 }
 
 // cleanColumn trims c's name and checks the rules that need no stored
-// data: the name isn't empty or reserved, type-specific settings are only
-// on the types that have them, and the options follow cleanOptions. old
+// data: the name isn't empty, type-specific settings are only on the
+// types that have them, and the options follow cleanOptions. old
 // are the column's options before the change, nil for a new column.
 func cleanColumn(c *todo.Column, old []todo.Option) error {
 	name, err := cleanName("column", c.Name)
@@ -213,11 +213,6 @@ func cleanColumn(c *todo.Column, old []todo.Option) error {
 		return err
 	}
 	c.Name = name
-	for _, reserved := range []string{todo.TitleColumn, todo.DoneColumn} {
-		if strings.EqualFold(name, reserved) {
-			return fmt.Errorf("%q is a built-in column: %w", reserved, todo.ErrInvalid)
-		}
-	}
 	if c.HasTime && c.Type != todo.TypeDate {
 		return fmt.Errorf("a %s column has no time: %w", c.Type, todo.ErrInvalid)
 	}
@@ -273,14 +268,19 @@ func cleanOptions(opts, old []todo.Option) ([]todo.Option, error) {
 	return out, nil
 }
 
-// checkColumnName rejects c's name if another column of its collection
-// already has it, ignoring case.
+// checkColumnName rejects c's name if another column of its collection,
+// Title included, already has it, ignoring case. A missing collection is
+// [todo.ErrNotFound].
 func checkColumnName(ctx context.Context, store Store, c todo.Column) error {
+	coll, err := collection(ctx, store, c.CollectionID)
+	if err != nil {
+		return err
+	}
 	cols, err := store.ListColumns(ctx, c.CollectionID)
 	if err != nil {
 		return err
 	}
-	for _, other := range cols {
+	for _, other := range append(cols, coll.Title()) {
 		if other.ID != c.ID && strings.EqualFold(other.Name, c.Name) {
 			return fmt.Errorf("column %q already exists: %w", other.Name, todo.ErrConflict)
 		}
@@ -314,7 +314,7 @@ func setValues(values map[todo.ColumnID]todo.Value, cols map[todo.ColumnID]todo.
 		if err != nil {
 			return err
 		}
-		if isEmpty(v) {
+		if todo.IsEmpty(v) {
 			delete(values, id)
 		} else {
 			values[id] = v
@@ -364,23 +364,6 @@ func cleanValue(c todo.Column, v todo.Value) (todo.Value, error) {
 		return ids, nil
 	}
 	return v, nil
-}
-
-// isEmpty reports whether v is an empty value, stored as no value at all.
-func isEmpty(v todo.Value) bool {
-	switch v := v.(type) {
-	case todo.Text:
-		return v == ""
-	case todo.Checkbox:
-		return !bool(v)
-	case todo.Date:
-		return v.IsZero()
-	case todo.Select:
-		return v == 0
-	case todo.MultiSelect:
-		return len(v) == 0
-	}
-	return false
 }
 
 // nilIfEmpty returns nil for an empty map, so a task with no values always

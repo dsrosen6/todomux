@@ -1,13 +1,13 @@
 ╭─ Groceries · checklist ▾ ─── 1 task ─╮╭─ Everything · table ▾ ────── 1 task ─╮
-│  [ ] Milk                            ││  Done Title                Store Qty │
+│  [ ] Milk                            ││  Title                Done Store Qty │
 │       ╭─ Groceries · collection settings ────────────────────────────╮i    2 │
 │       │                                                              │       │
 │       │   Name      Groceries                                        │       │
 │       │                                                              │       │
 │       │   COLUMNS                                                    │       │
-│       │   Aa  Title                   built-in                       │       │
-│       │   ☑   Done                    built-in                       │       │
-│       │ › Aa  Store                   Text                           │       │
+│       │ › Aa  Title                   built-in                       │       │
+│       │   ☑   Done                    Checkbox                       │       │
+│       │   Aa  Store                   Text                           │       │
 │       │   #   Qty                     Number                         │       │
 │       │   + Add column                                               │       │
 │       │                                                              │       │
@@ -17,7 +17,7 @@
 │       │   Everything · table            Main, Work                   │       │
 │       │                                                              │       │
 │       │ ──────────────────────────────────────────────────────────── │       │
-│       │ enter rename · t type · d delete · esc close                 │       │
+│       │ enter rename · esc close                                     │       │
 │       ╰──────────────────────────────────────────────────────────────╯       │
 │                                      ││                                      │
 ╰──────────────────────────────────────╯╰──────────────────────────────────────╯

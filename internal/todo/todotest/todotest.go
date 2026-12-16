@@ -19,6 +19,8 @@ func Run(t *testing.T, newService func(t *testing.T) todo.Service) {
 	t.Run("RenameCollection", func(t *testing.T) { testRenameCollection(t, newService) })
 	t.Run("DeleteCollection", func(t *testing.T) { testDeleteCollection(t, newService) })
 	t.Run("Columns", func(t *testing.T) { testColumns(t, newService) })
+	t.Run("TitleAndDone", func(t *testing.T) { testTitleAndDone(t, newService) })
+	t.Run("Check", func(t *testing.T) { testCheck(t, newService) })
 	t.Run("Tasks", func(t *testing.T) { testTasks(t, newService) })
 	t.Run("Values", func(t *testing.T) { testValues(t, newService) })
 	t.Run("Dates", func(t *testing.T) { testDates(t, newService) })
@@ -59,8 +61,8 @@ func testCollections(t *testing.T, newService func(t *testing.T) todo.Service) {
 		if c.ID == 0 {
 			t.Error("CreateCollection returned ID 0")
 		}
-		if c.Name != "Groceries" || c.TaskCount != 0 {
-			t.Errorf("CreateCollection = %+v, want Name %q and TaskCount 0", c, "Groceries")
+		if c.Name != "Groceries" || c.TitleName != todo.TitleColumn || c.TaskCount != 0 {
+			t.Errorf("CreateCollection = %+v, want Name %q, TitleName %q and TaskCount 0", c, "Groceries", todo.TitleColumn)
 		}
 	})
 
@@ -120,12 +122,13 @@ func testTasks(t *testing.T, newService func(t *testing.T) todo.Service) {
 	t.Run("CreateDone", func(t *testing.T) {
 		svc := newService(t)
 		c := mustCreateCollection(t, svc, "Groceries")
-		got, err := svc.CreateTask(t.Context(), todo.Task{CollectionID: c.ID, Title: "Buy milk", Done: true})
+		doneCol := mustDone(t, svc, c.ID)
+		got, err := svc.CreateTask(t.Context(), todo.Task{CollectionID: c.ID, Title: "Buy milk", Values: done(doneCol)})
 		if err != nil {
 			t.Fatalf("CreateTask: %v", err)
 		}
-		if !got.Done {
-			t.Errorf("CreateTask(Done: true) = %+v, want Done", got)
+		if !reflect.DeepEqual(got.Values, done(doneCol)) {
+			t.Errorf("CreateTask(Done checked) = %+v, want Done checked", got)
 		}
 	})
 
