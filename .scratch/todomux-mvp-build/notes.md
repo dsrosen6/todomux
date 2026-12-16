@@ -1,0 +1,19 @@
+# Conventions for ticket agents
+
+Kept up to date by the coordinator after each merge. Read this before coding.
+
+## Layout
+- `main.go` at the root. Packages: `internal/todo` (domain, `Service`, sentinels `ErrNotFound`/`ErrInvalid`/`ErrConflict`), `internal/todo/todotest` (contract suite `todotest.Run`), `internal/local` (`Service` impl over `local.Store`, `local.New(store, opts...)` with `WithClock`), `internal/sqlite` (`sqlite.Open(ctx, path)` → `*Store`; migrations in `internal/sqlite/migrations/00001_init.sql`, edited freely before 0.1.0; queries in `internal/sqlite/queries/*.sql`; generated code in `internal/sqlite/sqlcgen`; run `sqlc generate` from the repo root), `internal/cli`.
+- `deps_test.go` at the root enforces import rules (`todo` imports nothing internal; only `cli` imports cobra/viper; `tui` imports only `todo`).
+
+## Service and store
+- `local.Store` has no transaction support yet. Cascades need one (e.g. `Store.InTx(ctx, func(Store) error)`, using `sqlcgen.Queries.WithTx`). Whoever needs it first adds it.
+- Name uniqueness: `strings.EqualFold` under a mutex in `local`, plus `UNIQUE COLLATE NOCASE` in the schema as a backstop, mapped to `ErrConflict`.
+- Timestamps come from the `local` clock and are stored as RFC 3339 UTC text.
+- `todo.Date` is a placeholder (`{Time, HasTime}`); the Date-column ticket may change it.
+
+## CLI
+- `cli.Environment{Args, LookupEnv, Stdout, Stderr}`, `cli.TUIRunner func(ctx, todo.Service) error` (change its signature when the TUI needs more: canvas name, client settings), `cli.NewRootCmd(env, runTUI)`, `cli.Execute(ctx, env, runTUI) int`.
+- Config: adding a setting means an entry in the `settings` table in `internal/cli/config.go`, a `Config` field and a default. Each setting has a `valid(any) bool` check. Unknown keys are rejected.
+- Test harness: `newHarness(t)` in `internal/cli/cli_test.go` (`h.run`, `h.service`, `h.writeConfig`, `wantSuccess`/`wantFailure`).
+- Don't import `pflag` directly (it would become a direct dependency); pass `*cobra.Command`.

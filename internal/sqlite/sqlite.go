@@ -12,6 +12,8 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/pressly/goose/v3"
@@ -37,7 +39,17 @@ type Store struct {
 
 // Open opens the database at path, creating the file and its directories if
 // they are missing, and applies any pending migrations.
+//
+// A database written by a newer todomux (its schema version is above the
+// highest embedded migration) is refused. Before migrating a database that
+// already has a schema, Open writes a backup next to it named
+// "<path>.bak-v<old version>" and removes older backups. A new database, or
+// one at version 0, gets no backup.
 func Open(ctx context.Context, path string) (*Store, error) {
+	return open(ctx, path, migrations)
+}
+
+func open(ctx context.Context, path string, migrations fs.FS) (*Store, error) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return nil, fmt.Errorf("creating database directory: %w", err)
 	}
@@ -53,21 +65,94 @@ func Open(ctx context.Context, path string) (*Store, error) {
 	// connection keeps per-connection state (PRAGMA data_version) meaningful.
 	db.SetMaxOpenConns(1)
 
-	if err := migrate(ctx, db); err != nil {
+	// migrate's errors are returned as is: the refusal of a newer database
+	// is a complete message for the user.
+	if err := migrate(ctx, db, path, migrations); err != nil {
 		db.Close()
-		return nil, fmt.Errorf("migrating database %s: %w", path, err)
+		return nil, err
 	}
 	return &Store{db: db, q: sqlcgen.New(db)}, nil
 }
 
-func migrate(ctx context.Context, db *sql.DB) error {
+// migrate brings the database at path up to the newest migration in
+// migrations, refusing a database that is ahead and backing up one with a
+// schema before changing it.
+func migrate(ctx context.Context, db *sql.DB, path string, migrations fs.FS) error {
 	p, err := goose.NewProvider(goose.DialectSQLite3, db, migrations,
 		goose.WithDisableGlobalRegistry(true))
 	if err != nil {
-		return err
+		return fmt.Errorf("loading migrations: %w", err)
 	}
-	_, err = p.Up(ctx)
-	return err
+	current, err := dbVersion(ctx, db, p)
+	if err != nil {
+		return fmt.Errorf("reading schema version of %s: %w", path, err)
+	}
+	sources := p.ListSources()
+	latest := sources[len(sources)-1].Version
+	switch {
+	case current > latest:
+		return fmt.Errorf("database is schema v%d; this todomux knows up to v%d. Upgrade todomux.", current, latest)
+	case current == latest:
+		return nil
+	case current > 0:
+		if err := backup(ctx, db, path, current); err != nil {
+			return err
+		}
+	}
+	if _, err := p.Up(ctx); err != nil {
+		return fmt.Errorf("migrating database %s: %w", path, err)
+	}
+	return nil
+}
+
+// dbVersion returns the database's goose schema version, 0 for a database
+// goose has never touched.
+func dbVersion(ctx context.Context, db *sql.DB, p *goose.Provider) (int64, error) {
+	var n int
+	err := db.QueryRowContext(ctx,
+		`SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = 'goose_db_version'`).Scan(&n)
+	if err != nil || n == 0 {
+		return 0, err
+	}
+	return p.GetDBVersion(ctx)
+}
+
+// backupPrefix is the name, minus the version, of the backups of the
+// database at path.
+func backupPrefix(path string) string {
+	return path + ".bak-v"
+}
+
+// backup writes a copy of the database, at schema version, to
+// "<path>.bak-v<version>" and then removes every other backup of it, so
+// only the latest is kept.
+func backup(ctx context.Context, db *sql.DB, path string, version int64) error {
+	dst := backupPrefix(path) + strconv.FormatInt(version, 10)
+	// VACUUM INTO refuses to overwrite. A backup already at this version is
+	// from an earlier failed upgrade of the same, still intact, database.
+	if err := os.Remove(dst); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("removing stale backup: %w", err)
+	}
+	if _, err := db.ExecContext(ctx, "VACUUM INTO ?", dst); err != nil {
+		return fmt.Errorf("backing up to %s: %w", dst, err)
+	}
+
+	dir := filepath.Dir(path)
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return fmt.Errorf("listing old backups: %w", err)
+	}
+	prefix := filepath.Base(backupPrefix(path))
+	for _, e := range entries {
+		name := filepath.Join(dir, e.Name())
+		if !strings.HasPrefix(e.Name(), prefix) || name == dst {
+			continue
+		}
+		if err := os.Remove(name); err != nil {
+			return fmt.Errorf("removing old backup: %w", err)
+		}
+	}
+	return nil
 }
 
 // Close closes the database.

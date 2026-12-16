@@ -2,3 +2,12 @@
 
 Recorded during the autonomous MVP build. Each entry gives the ticket, the question, what was chosen, and why. Danny reviews at the end; anything here can be overruled.
 
+## 01 Walking skeleton
+
+- **Duplicate-name sentinel?** → Added `todo.ErrConflict` beside `ErrNotFound`/`ErrInvalid`. → Maps cleanly to HTTP 409 for server mode.
+- **Blank task titles?** → The service trims titles and rejects blank ones with `ErrInvalid`. → Protects the CLI. The TUI discards blank drafts without calling `CreateTask`.
+- **`CreateTask` signature?** → `CreateTask(ctx, todo.Task) (todo.Task, error)`. → Custom values can be added later without changing the signature.
+- **Default collection order?** → Creation order (by ID). → Matches task order; the spec is silent.
+- **Env injection and precedence?** → Viper's `AutomaticEnv` is not used. Config reads `TODOMUX_*` through an injected lookup, keeping flag > env > file > default. → Tests stay hermetic, and `config show` can report each value's source.
+- **SQLite connection settings?** → WAL, `busy_timeout=5000`, foreign keys on, one open connection. → A CLI `add` can run beside an open TUI, and `data_version` polling sees one stable connection.
+- **`add` arguments?** → Exactly one title argument, so a title with spaces must be quoted. → Follows the spec's `add <title>`.

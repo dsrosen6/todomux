@@ -16,7 +16,7 @@ Covers:
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [ ] `go build ./...`, `go vet ./...`, `go test -race ./...` pass; `sqlc diff` is clean
 - [ ] `todomux add` with one collection stores the task; with several it requires `-c` (matched ignoring case); with none it prints `no collections yet: run todomux to create one` to stderr and exits 1

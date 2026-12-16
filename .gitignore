@@ -12,3 +12,4 @@
 *.bak-v*
 
 .DS_Store
+.claude/worktrees/
