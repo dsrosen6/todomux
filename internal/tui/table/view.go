@@ -86,14 +86,25 @@ func (m *Model) View(width, height int, focused bool) string {
 	}
 	body := widget.Block(lines, width, height)
 
-	if m.menu == nil {
+	var box string
+	var col, by int
+	switch {
+	case m.menu != nil:
+		box, col, by = m.menu.view(), m.col, headerRows
+	case m.picker != nil:
+		// Below the cell being picked, or above it when there's no room.
+		box, col = m.picker.view(), m.picker.col
+		by = headerRows + cursor - m.offset + 1
+		if by+lipgloss.Height(box) > height {
+			by = max(0, by-1-lipgloss.Height(box))
+		}
+	default:
 		return body
 	}
-	box := m.menu.view()
-	bx := max(0, min(m.spans[m.col].start, width-lipgloss.Width(box)))
+	bx := max(0, min(m.spans[col].start, width-lipgloss.Width(box)))
 	return lipgloss.NewCompositor(
 		lipgloss.NewLayer(body),
-		lipgloss.NewLayer(box).X(bx).Y(headerRows),
+		lipgloss.NewLayer(box).X(bx).Y(by),
 	).Render()
 }
 

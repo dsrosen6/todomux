@@ -8,6 +8,7 @@ import (
 
 	"github.com/dsrosen6/todomux/internal/local/localtest"
 	"github.com/dsrosen6/todomux/internal/todo"
+	"github.com/dsrosen6/todomux/internal/tui"
 	"github.com/dsrosen6/todomux/internal/tui/tuitest"
 )
 
@@ -18,6 +19,12 @@ var sizes = []struct{ w, h int }{{80, 24}, {120, 40}}
 // prepares the service and act drives the app.
 func golden(t *testing.T, name string, arrange func(t *testing.T, svc todo.Service), act func(h *harness)) {
 	t.Helper()
+	goldenWith(t, name, nil, arrange, act)
+}
+
+// goldenWith is golden for an app started with opts.
+func goldenWith(t *testing.T, name string, opts []tui.Option, arrange func(t *testing.T, svc todo.Service), act func(h *harness)) {
+	t.Helper()
 	for _, size := range sizes {
 		t.Run(fmt.Sprintf("%dx%d", size.w, size.h), func(t *testing.T) {
 			test(t, func(t *testing.T) {
@@ -25,7 +32,7 @@ func golden(t *testing.T, name string, arrange func(t *testing.T, svc todo.Servi
 				if arrange != nil {
 					arrange(t, svc)
 				}
-				h := start(t, svc, size.w, size.h)
+				h := start(t, svc, size.w, size.h, opts...)
 				if act != nil {
 					act(h)
 				}

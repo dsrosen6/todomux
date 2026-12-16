@@ -11,6 +11,7 @@ import (
 	"github.com/dsrosen6/todomux/internal/cli"
 	"github.com/dsrosen6/todomux/internal/todo"
 	"github.com/dsrosen6/todomux/internal/tui"
+	"github.com/dsrosen6/todomux/internal/tui/datefmt"
 )
 
 func main() {
@@ -28,5 +29,11 @@ func main() {
 
 // runTUI runs the interactive app.
 func runTUI(ctx context.Context, svc todo.Service, opts cli.TUIOptions) error {
-	return tui.Run(ctx, svc, tui.WithCanvas(opts.Canvas), tui.WithCanvasOpened(opts.RememberCanvas))
+	return tui.Run(ctx, svc,
+		tui.WithCanvas(opts.Canvas),
+		tui.WithCanvasOpened(opts.RememberCanvas),
+		tui.WithDateFormat(datefmt.Format{
+			Order: datefmt.Order(opts.Config.DateFormat),
+			Clock: datefmt.Clock(opts.Config.TimeFormat),
+		}))
 }

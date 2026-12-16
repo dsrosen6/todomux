@@ -3,7 +3,10 @@ package local
 import (
 	"context"
 	"fmt"
+	"maps"
 	"math"
+	"reflect"
+	"slices"
 	"strings"
 
 	"github.com/dsrosen6/todomux/internal/todo"
@@ -14,15 +17,19 @@ func (s *Service) AddColumn(ctx context.Context, c todo.Column) (todo.Column, er
 	if !c.Type.Valid() {
 		return todo.Column{}, fmt.Errorf("column type %q: %w", c.Type, todo.ErrInvalid)
 	}
-	if err := cleanColumn(&c); err != nil {
+	c.ID = 0
+	c.Options = slices.Clone(c.Options)
+	for i := range c.Options {
+		c.Options[i].ID = 0
+	}
+	if err := cleanColumn(&c, nil); err != nil {
 		return todo.Column{}, err
 	}
-	c.ID = 0
 
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	if err := s.checkColumnName(ctx, c); err != nil {
+	if err := checkColumnName(ctx, s.store, c); err != nil {
 		return todo.Column{}, err
 	}
 	c, err := s.store.CreateColumn(ctx, c)
@@ -38,26 +45,99 @@ func (s *Service) UpdateColumn(ctx context.Context, c todo.Column) (todo.Column,
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	old, err := s.store.GetColumn(ctx, c.ID)
+	var changed []todo.Task
+	err := s.store.InTx(ctx, func(tx Store) error {
+		old, err := tx.GetColumn(ctx, c.ID)
+		if err != nil {
+			return err
+		}
+		if c.Type != old.Type {
+			return fmt.Errorf("column %q is %s: changing a column's type isn't supported; delete the column and add it again: %w",
+				old.Name, old.Type, todo.ErrInvalid)
+		}
+		c.CollectionID = old.CollectionID
+		if err := cleanColumn(&c, old.Options); err != nil {
+			return err
+		}
+		if err := checkColumnName(ctx, tx, c); err != nil {
+			return err
+		}
+		if err := tx.UpdateColumn(ctx, c); err != nil {
+			return err
+		}
+		changed, err = s.migrateValues(ctx, tx, old, c)
+		return err
+	})
 	if err != nil {
 		return todo.Column{}, err
 	}
-	if c.Type != old.Type {
-		return todo.Column{}, fmt.Errorf("column %q is %s: changing a column's type isn't supported; delete the column and add it again: %w",
-			old.Name, old.Type, todo.ErrInvalid)
-	}
-	c.CollectionID = old.CollectionID
-	if err := cleanColumn(&c); err != nil {
-		return todo.Column{}, err
-	}
-	if err := s.checkColumnName(ctx, c); err != nil {
-		return todo.Column{}, err
-	}
-	if err := s.store.UpdateColumn(ctx, c); err != nil {
-		return todo.Column{}, err
-	}
 	s.events.publish(todo.Event{Kind: todo.ColumnUpdated, CollectionID: c.CollectionID})
+	for _, t := range changed {
+		s.events.publish(taskEvent(todo.TaskUpdated, t))
+	}
 	return c, nil
+}
+
+// migrateValues brings the values of column old, now changed to c, in
+// line with it: deleted options leave every task's value, and turning
+// HasTime off cuts the time from every date. It returns the tasks it
+// changed.
+func (s *Service) migrateValues(ctx context.Context, tx Store, old, c todo.Column) ([]todo.Task, error) {
+	var deleted []todo.OptionID
+	for _, o := range old.Options {
+		if _, ok := c.Option(o.ID); !ok {
+			deleted = append(deleted, o.ID)
+		}
+	}
+	cutTime := old.HasTime && !c.HasTime
+	if len(deleted) == 0 && !cutTime {
+		return nil, nil
+	}
+
+	tasks, err := tx.ListTasks(ctx, []todo.CollectionID{c.CollectionID})
+	if err != nil {
+		return nil, err
+	}
+	now := s.now()
+	var changed []todo.Task
+	for _, t := range tasks {
+		v, ok := t.Values[c.ID]
+		if !ok {
+			continue
+		}
+		var nv todo.Value
+		switch v := v.(type) {
+		case todo.Date:
+			nv = v
+			if cutTime {
+				nv = v.DateOnly()
+			}
+		case todo.Select:
+			nv = v
+			if slices.Contains(deleted, todo.OptionID(v)) {
+				nv = todo.Select(0)
+			}
+		case todo.MultiSelect:
+			nv = slices.DeleteFunc(slices.Clone(v), func(id todo.OptionID) bool { return slices.Contains(deleted, id) })
+		default:
+			continue
+		}
+		if reflect.DeepEqual(nv, v) {
+			continue
+		}
+		t.Values = maps.Clone(t.Values)
+		if isEmpty(nv) {
+			delete(t.Values, c.ID)
+		} else {
+			t.Values[c.ID] = nv
+		}
+		t.Values = nilIfEmpty(t.Values)
+		if err := tx.UpdateTask(ctx, t, now); err != nil {
+			return nil, err
+		}
+		changed = append(changed, t)
+	}
+	return changed, nil
 }
 
 // DeleteColumn implements [todo.Service].
@@ -86,9 +166,10 @@ func (s *Service) DeleteColumn(ctx context.Context, id todo.ColumnID) error {
 }
 
 // cleanColumn trims c's name and checks the rules that need no stored
-// data: the name isn't empty or reserved, and type-specific settings are
-// only on the types that have them.
-func cleanColumn(c *todo.Column) error {
+// data: the name isn't empty or reserved, type-specific settings are only
+// on the types that have them, and the options follow cleanOptions. old
+// are the column's options before the change, nil for a new column.
+func cleanColumn(c *todo.Column, old []todo.Option) error {
 	name, err := cleanName("column", c.Name)
 	if err != nil {
 		return err
@@ -102,21 +183,62 @@ func cleanColumn(c *todo.Column) error {
 	if c.HasTime && c.Type != todo.TypeDate {
 		return fmt.Errorf("a %s column has no time: %w", c.Type, todo.ErrInvalid)
 	}
-	if len(c.Options) > 0 && c.Type != todo.TypeSelect && c.Type != todo.TypeMultiSelect {
+	if len(c.Options) > 0 && !hasOptions(c.Type) {
 		return fmt.Errorf("a %s column has no options: %w", c.Type, todo.ErrInvalid)
 	}
-	switch c.Type {
-	case todo.TypeDate, todo.TypeSelect, todo.TypeMultiSelect:
-		// yagni: their values and options arrive with ticket 11.
-		return fmt.Errorf("%s columns aren't supported yet: %w", c.Type, todo.ErrInvalid)
+	c.Options, err = cleanOptions(c.Options, old)
+	return err
+}
+
+func hasOptions(t todo.ColumnType) bool {
+	return t == todo.TypeSelect || t == todo.TypeMultiSelect
+}
+
+// cleanOptions returns opts with their labels trimmed and new options
+// (ID 0) given IDs after the highest in use. Labels must not be empty and
+// must be unique ignoring case; any other ID must be one of old's, once.
+//
+// yagni: deleting the highest option and adding another can reuse its ID.
+// Harmless, since the delete removed it from every task in the same
+// transaction and cross-collection matching is by label.
+func cleanOptions(opts, old []todo.Option) ([]todo.Option, error) {
+	if len(opts) == 0 {
+		return nil, nil
 	}
-	return nil
+	var next todo.OptionID = 1
+	for _, o := range slices.Concat(old, opts) {
+		next = max(next, o.ID+1)
+	}
+	out := make([]todo.Option, 0, len(opts))
+	for _, o := range opts {
+		o.Label = strings.TrimSpace(o.Label)
+		if o.Label == "" {
+			return nil, fmt.Errorf("option label is empty: %w", todo.ErrInvalid)
+		}
+		for _, prev := range out {
+			if strings.EqualFold(prev.Label, o.Label) {
+				return nil, fmt.Errorf("option %q is listed twice: %w", o.Label, todo.ErrInvalid)
+			}
+			if o.ID != 0 && prev.ID == o.ID {
+				return nil, fmt.Errorf("option %d is listed twice: %w", o.ID, todo.ErrInvalid)
+			}
+		}
+		switch {
+		case o.ID == 0:
+			o.ID = next
+			next++
+		case !slices.ContainsFunc(old, func(p todo.Option) bool { return p.ID == o.ID }):
+			return nil, fmt.Errorf("option %d is not one of the column's: %w", o.ID, todo.ErrInvalid)
+		}
+		out = append(out, o)
+	}
+	return out, nil
 }
 
 // checkColumnName rejects c's name if another column of its collection
 // already has it, ignoring case.
-func (s *Service) checkColumnName(ctx context.Context, c todo.Column) error {
-	cols, err := s.store.ListColumns(ctx, []todo.CollectionID{c.CollectionID})
+func checkColumnName(ctx context.Context, store Store, c todo.Column) error {
+	cols, err := store.ListColumns(ctx, []todo.CollectionID{c.CollectionID})
 	if err != nil {
 		return err
 	}
@@ -150,11 +272,9 @@ func setValues(values map[todo.ColumnID]todo.Value, cols map[todo.ColumnID]todo.
 		if !ok {
 			return fmt.Errorf("column %d not in the task's collection: %w", id, todo.ErrInvalid)
 		}
-		if v == nil || v.Type() != c.Type {
-			return fmt.Errorf("column %q holds %s values, not %T: %w", c.Name, c.Type, v, todo.ErrInvalid)
-		}
-		if n, ok := v.(todo.Number); ok && (math.IsNaN(float64(n)) || math.IsInf(float64(n), 0)) {
-			return fmt.Errorf("column %q: %v is not a number that can be stored: %w", c.Name, n, todo.ErrInvalid)
+		v, err := cleanValue(c, v)
+		if err != nil {
+			return err
 		}
 		if isEmpty(v) {
 			delete(values, id)
@@ -165,6 +285,49 @@ func setValues(values map[todo.ColumnID]todo.Value, cols map[todo.ColumnID]todo.
 	return nil
 }
 
+// cleanValue checks v against its column c and returns it in the form it
+// is stored in.
+func cleanValue(c todo.Column, v todo.Value) (todo.Value, error) {
+	if v == nil || v.Type() != c.Type {
+		return nil, fmt.Errorf("column %q holds %s values, not %T: %w", c.Name, c.Type, v, todo.ErrInvalid)
+	}
+	switch v := v.(type) {
+	case todo.Number:
+		if math.IsNaN(float64(v)) || math.IsInf(float64(v), 0) {
+			return nil, fmt.Errorf("column %q: %v is not a number that can be stored: %w", c.Name, v, todo.ErrInvalid)
+		}
+	case todo.Date:
+		if v.IsZero() {
+			return v, nil
+		}
+		if v.HasTime && !c.HasTime {
+			return nil, fmt.Errorf("column %q has no time of day: %w", c.Name, todo.ErrInvalid)
+		}
+		if y := v.Time.Year(); y < 1 || y > 9999 {
+			return nil, fmt.Errorf("column %q: year %d is out of range: %w", c.Name, y, todo.ErrInvalid)
+		}
+		return todo.DateOf(v.Time, v.HasTime), nil
+	case todo.Select:
+		if _, ok := c.Option(todo.OptionID(v)); v != 0 && !ok {
+			return nil, fmt.Errorf("column %q has no option %d: %w", c.Name, v, todo.ErrInvalid)
+		}
+	case todo.MultiSelect:
+		for _, id := range v {
+			if _, ok := c.Option(id); !ok {
+				return nil, fmt.Errorf("column %q has no option %d: %w", c.Name, id, todo.ErrInvalid)
+			}
+		}
+		var ids todo.MultiSelect
+		for _, o := range c.Options {
+			if slices.Contains(v, o.ID) {
+				ids = append(ids, o.ID)
+			}
+		}
+		return ids, nil
+	}
+	return v, nil
+}
+
 // isEmpty reports whether v is an empty value, stored as no value at all.
 func isEmpty(v todo.Value) bool {
 	switch v := v.(type) {
@@ -172,6 +335,10 @@ func isEmpty(v todo.Value) bool {
 		return v == ""
 	case todo.Checkbox:
 		return !bool(v)
+	case todo.Date:
+		return v.IsZero()
+	case todo.Select:
+		return v == 0
 	case todo.MultiSelect:
 		return len(v) == 0
 	}

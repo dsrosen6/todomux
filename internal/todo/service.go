@@ -18,13 +18,23 @@ type Service interface {
 	// name is trimmed, must not be empty or a reserved name ([TitleColumn],
 	// [DoneColumn]), and must be unique in the collection ignoring case
 	// ([ErrConflict]). HasTime is only for Date columns and Options only for
-	// Select and Multi-select. A missing collection is [ErrNotFound].
+	// Select and Multi-select ([ErrInvalid] otherwise). Option labels are
+	// trimmed, must not be empty and must be unique in the column ignoring
+	// case ([ErrInvalid]); the given option IDs are ignored and new ones
+	// assigned, starting at 1. A missing collection is [ErrNotFound].
 	AddColumn(ctx context.Context, c Column) (Column, error)
 	// UpdateColumn changes the column with c.ID to match c and returns it
-	// as it now is: renaming it touches no values. The name rules are
-	// AddColumn's. A changed type is [ErrInvalid] (delete the column and
-	// add it again); c.CollectionID is ignored. A missing column is
-	// [ErrNotFound].
+	// as it now is: renaming it touches no values. The name and option
+	// label rules are AddColumn's. A changed type is [ErrInvalid] (delete
+	// the column and add it again); c.CollectionID is ignored. A missing
+	// column is [ErrNotFound].
+	//
+	// c.Options is the whole new option list, in order: an option with ID
+	// 0 is new and gets an ID; one with the ID of an existing option
+	// renames or moves it; any other ID is [ErrInvalid]. An existing
+	// option left out is deleted, and in the same transaction removed from
+	// every task's value. Turning HasTime off cuts the time from every
+	// task's date in the column; turning it on leaves dates date-only.
 	UpdateColumn(ctx context.Context, c Column) (Column, error)
 	// DeleteColumn deletes the column with the given ID and, in the same
 	// transaction, its value from every task. A missing column is
@@ -35,7 +45,11 @@ type Service interface {
 	// assigned ID. t.ID is ignored. The title is trimmed and must not be
 	// empty. Each custom value must belong to a column of the collection
 	// and match its type ([ErrInvalid]); empty values (an empty Text, an
-	// unchecked Checkbox) are dropped, and a Number must be finite.
+	// unchecked Checkbox, a zero Date or Select, an empty MultiSelect) are
+	// dropped, and a Number must be finite. A Date has no time unless its
+	// column has HasTime, and is stored to the minute. A Select or
+	// MultiSelect must name options of its column; a MultiSelect is stored
+	// without duplicates, in the column's option order.
 	CreateTask(ctx context.Context, t Task) (Task, error)
 	// UpdateTask applies p to the task with the given ID and returns the
 	// task as it now is. Fields p leaves nil are unchanged. A new title is

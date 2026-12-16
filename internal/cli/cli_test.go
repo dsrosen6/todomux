@@ -3,6 +3,7 @@ package cli_test
 import (
 	"bytes"
 	"context"
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -339,6 +340,27 @@ func TestStrictConfigValidation(t *testing.T) {
 			want:    []string{"environment variable TODOMUX_DB", `key "db"`, "want a file path"},
 		},
 		{
+			name:    "bad date format",
+			content: `{"date_format": "ISO"}`,
+			want:    []string{"config file ", `key "date_format"`, "want one of iso, us, eu"},
+		},
+		{
+			name:    "bad date format type",
+			content: `{"date_format": 1}`,
+			want:    []string{"config file ", `key "date_format"`, "want one of iso, us, eu"},
+		},
+		{
+			name:    "bad time format",
+			content: `{"time_format": "am/pm"}`,
+			want:    []string{"config file ", `key "time_format"`, "want one of 24h, 12h"},
+		},
+		{
+			name:    "bad time format env",
+			content: `{}`,
+			env:     map[string]string{"TODOMUX_TIME_FORMAT": "12"},
+			want:    []string{"environment variable TODOMUX_TIME_FORMAT", `key "time_format"`, "want one of 24h, 12h"},
+		},
+		{
 			name:    "malformed JSON",
 			content: `{"db": `,
 			want:    []string{"config file "},
@@ -364,6 +386,37 @@ func TestStrictConfigValidation(t *testing.T) {
 			}
 			if h.tuiRan {
 				t.Error("the TUI ran despite an invalid config")
+			}
+		})
+	}
+}
+
+func TestDateAndTimeFormats(t *testing.T) {
+	tests := []struct {
+		name       string
+		content    string
+		env        map[string]string
+		date, time string
+	}{
+		{name: "defaults", content: `{}`, date: "iso", time: "24h"},
+		{name: "file", content: `{"date_format": "us", "time_format": "12h"}`, date: "us", time: "12h"},
+		{name: "eu", content: `{"date_format": "eu"}`, date: "eu", time: "24h"},
+		{
+			name:    "env over file",
+			content: `{"date_format": "us", "time_format": "12h"}`,
+			env:     map[string]string{"TODOMUX_DATE_FORMAT": "eu", "TODOMUX_TIME_FORMAT": "24h"},
+			date:    "eu", time: "24h",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			h := newHarness(t)
+			maps.Copy(h.env, tt.env)
+			h.writeConfig(filepath.Join(h.home, ".config", "todomux", "config.json"), tt.content)
+			wantSuccess(t, h.run())
+			if h.tuiOpts.Config.DateFormat != tt.date || h.tuiOpts.Config.TimeFormat != tt.time {
+				t.Errorf("the TUI got date_format %q and time_format %q, want %q and %q",
+					h.tuiOpts.Config.DateFormat, h.tuiOpts.Config.TimeFormat, tt.date, tt.time)
 			}
 		})
 	}

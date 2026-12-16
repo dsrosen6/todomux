@@ -75,3 +75,11 @@ Recorded during the autonomous MVP build. Each entry gives the ticket, the quest
 - **"Duplicate view" in the UI?** → The widget you opened it from switches to the copy, and the form edits the copy. Other widgets keep the original.
 - **Mouse while an overlay is open?** → Ignored.
 - **Delete confirm for a view no widget shows?** → Plain `Delete view "X"? y/n`.
+
+## 07 Multiple canvases
+
+- **What does the state file store?** → The last canvas's name (`{"last_canvas": "<name>"}`), not its ID. → Readable, and an ID could point at the wrong canvas after `--db` changes. A rename rewrites it.
+- **A broken or stale state file?** → Ignored; the first canvas opens.
+- **`ctrl+w c`?** → Asks for a name first. The new canvas holds one empty widget.
+- **Switching canvases?** → The canvas reloads from the service, focus goes to the first widget, and cursor positions are not kept.
+- **Deleting the open canvas?** → Opens the canvas that takes its place in the list, or the one before it if it was last.

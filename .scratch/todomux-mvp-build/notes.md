@@ -72,3 +72,9 @@ Kept up to date by the coordinator after each merge. Read this before coding.
 - **Adding a View settings section** (`internal/tui/viewsettings`): a method returning `[]row{label, value, act, hints}`, listed in `sections()`. `act(action)` receives Select, ToggleItem, DeleteItem, MoveItemUp/Down and AddItem. To change the view, copy `m.view`, edit it and return `m.save(v)`. Text input: `m.edit = &editor{field, done}`.
 - **Service additions:** `DuplicateView`, `DeleteView` (one transaction; empties widgets and clears their title overrides; publishes `view.deleted`, then `canvas.updated` per canvas). Helpers `todo.Usage(canvases, viewID)` and `todo.EmptyWidgets(node, viewID)`.
 - **Canvas follows views** (`internal/tui/views.go`): `followViews` handles `view.deleted`, `view.updated` and `resync`; `m.show(l, v)`, `m.empty(l)`. A view-type change rebuilds its widgets.
+
+## From ticket 07
+- `cli.TUIRunner` is `func(ctx, todo.Service, cli.TUIOptions) error`. Add client settings to `TUIOptions{Canvas, RememberCanvas, ...}`; `main.go` maps them to `tui.With...` options. `withService` passes `(svc, Paths)`.
+- State file: `readState(path)` and `updateState(path, func(*state))` (atomic) in `internal/cli/state.go`.
+- The canvas picker and name prompt are overlays in `internal/tui/canvaspicker.go`; requests are handled by `Model.canvasRequest` in `canvases.go`. `DeleteCanvas` publishes `canvas.deleted`.
+- `m.whenSaved(cmd)` waits for pending canvas saves; use it before reading or deleting a canvas. `m.canvas` can be nil briefly while a canvas is replaced. Test helper `h.wantTabs("0:Main* 1:Work")`.

@@ -1,6 +1,9 @@
 package todo
 
-import "time"
+import (
+	"fmt"
+	"time"
+)
 
 // ColumnType is the type of a custom column. Title and Done are built-in
 // columns on every collection and have no ColumnType.
@@ -27,10 +30,22 @@ type Column struct {
 	Options []Option
 }
 
-// An Option is one choice of a Select or Multi-select column.
+// An Option is one choice of a Select or Multi-select column. Option IDs
+// are assigned by the service and are unique within their column only;
+// across collections, options are matched by label.
 type Option struct {
 	ID    OptionID
 	Label string
+}
+
+// Option returns the column's option with the given ID.
+func (c Column) Option(id OptionID) (Option, bool) {
+	for _, o := range c.Options {
+		if o.ID == id {
+			return o, true
+		}
+	}
+	return Option{}, false
 }
 
 // Valid reports whether t is a known column type.
@@ -87,18 +102,80 @@ type Number float64
 // unchecked box is an empty value.
 type Checkbox bool
 
-// Date is a Date column value: a floating wall-clock date with no time zone.
-// Time carries the date (and the time of day when HasTime is set) in UTC by
-// convention.
+// Date is a Date column value: a floating wall-clock date, with an
+// optional time of day to the minute, in no time zone. 14:30 on a date is
+// 14:30 wherever the user is.
+//
+// Time holds the wall clock in UTC with seconds and below zero; without
+// HasTime its clock is midnight. Build values with [NewDate] and
+// [NewDateTime], which keep to that form. The zero Date is an empty value.
 type Date struct {
 	Time    time.Time
 	HasTime bool
 }
 
-// Select is a Select column value: the ID of the chosen option.
+// Storage forms of a Date, as ISO 8601 text with no zone.
+const (
+	dateLayout     = "2006-01-02"
+	dateTimeLayout = "2006-01-02T15:04"
+)
+
+// NewDate returns a date with no time of day. Out-of-range values
+// normalise as [time.Date] does.
+func NewDate(year int, month time.Month, day int) Date {
+	return Date{Time: time.Date(year, month, day, 0, 0, 0, 0, time.UTC)}
+}
+
+// NewDateTime returns a date with a time of day.
+func NewDateTime(year int, month time.Month, day, hour, minute int) Date {
+	return Date{Time: time.Date(year, month, day, hour, minute, 0, 0, time.UTC), HasTime: true}
+}
+
+// DateOf returns the wall clock of t as a Date, to the minute when
+// withTime is set and as a date only otherwise. t's location is ignored
+// beyond reading its clock.
+func DateOf(t time.Time, withTime bool) Date {
+	if !withTime {
+		return NewDate(t.Date())
+	}
+	return NewDateTime(t.Year(), t.Month(), t.Day(), t.Hour(), t.Minute())
+}
+
+// ParseDate reads a Date in its ISO form, "2026-12-15" or
+// "2026-12-15T14:30", as [Date.String] writes it.
+func ParseDate(s string) (Date, error) {
+	if t, err := time.Parse(dateLayout, s); err == nil {
+		return Date{Time: t}, nil
+	}
+	t, err := time.Parse(dateTimeLayout, s)
+	if err != nil {
+		return Date{}, fmt.Errorf("date %q: want YYYY-MM-DD or YYYY-MM-DDTHH:MM", s)
+	}
+	return Date{Time: t, HasTime: true}, nil
+}
+
+// String returns d in its ISO form, "2026-12-15" or "2026-12-15T14:30".
+// Values in that form sort as text in date order, a date-only value
+// before the timed values of its day.
+func (d Date) String() string {
+	if d.HasTime {
+		return d.Time.Format(dateTimeLayout)
+	}
+	return d.Time.Format(dateLayout)
+}
+
+// IsZero reports whether d is the empty Date.
+func (d Date) IsZero() bool { return d.Time.IsZero() }
+
+// DateOnly returns d without its time of day.
+func (d Date) DateOnly() Date { return DateOf(d.Time, false) }
+
+// Select is a Select column value: the ID of the chosen option. Option IDs
+// start at 1, so Select(0) is an empty value.
 type Select OptionID
 
-// MultiSelect is a Multi-select column value: the IDs of the chosen options.
+// MultiSelect is a Multi-select column value: the IDs of the chosen
+// options, in the column's option order. An empty list is an empty value.
 type MultiSelect []OptionID
 
 func (Text) Type() ColumnType        { return TypeText }

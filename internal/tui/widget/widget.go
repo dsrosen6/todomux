@@ -20,6 +20,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/dsrosen6/todomux/internal/todo"
+	"github.com/dsrosen6/todomux/internal/tui/datefmt"
 	"github.com/dsrosen6/todomux/internal/tui/keymap"
 )
 
@@ -33,6 +34,8 @@ type Env struct {
 	Keymap keymap.Keymap
 	// Query holds the client's settings sent with every QueryView.
 	QueryOptions todo.QueryOptions
+	// Dates is how dates are shown and typed.
+	Dates datefmt.Format
 }
 
 // A Widget is the content of one widget on a canvas. Widgets are used

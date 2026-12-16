@@ -50,13 +50,15 @@ type Model struct {
 	edit *editor
 	// menu is the open column menu, if any.
 	menu *menu
+	// picker is the open option picker, if any.
+	picker *picker
 }
 
 var _ widget.Widget = (*Model)(nil)
 
 // New returns a Table showing v. Its data loads in Init.
 func New(env widget.Env, v todo.View) *Model {
-	return &Model{env: env, view: v, columns: columnsOf(todo.ViewResult{})}
+	return &Model{env: env, view: v, columns: columnsOf(todo.ViewResult{}, env.Dates)}
 }
 
 // savedMsg reports the end of a change to the service. focus, when set, is
@@ -74,6 +76,8 @@ func (m *Model) Contexts() []keymap.Context {
 	switch {
 	case m.menu != nil:
 		return m.menu.contexts()
+	case m.picker != nil:
+		return m.picker.contexts()
 	case m.edit != nil:
 		return editingContexts
 	}
@@ -85,6 +89,8 @@ func (m *Model) Action(a keymap.Action, count int) (tea.Cmd, bool) {
 	switch {
 	case m.menu != nil:
 		return m.menuAction(a)
+	case m.picker != nil:
+		return m.pickerAction(a)
 	case m.edit != nil:
 		return m.editAction(a)
 	case !m.loaded:
@@ -121,7 +127,8 @@ func (m *Model) Action(a keymap.Action, count int) (tea.Cmd, bool) {
 		}
 		return widget.Confirm(fmt.Sprintf("Delete task %q?", t.Title), m.delete(t.ID)), true
 	case keymap.ColumnMenu:
-		m.menu = newMenu(m.columns[m.col])
+		t, ok := m.current()
+		m.menu = newMenu(m.columns[m.col], t, ok)
 	default:
 		return nil, false
 	}
@@ -225,6 +232,8 @@ func (m *Model) Text(msg tea.KeyPressMsg) tea.Cmd {
 	switch {
 	case m.menu != nil && m.menu.naming():
 		m.menu.field.Key(msg)
+	case m.picker != nil && m.picker.naming:
+		m.picker.field.Key(msg)
 	case m.edit != nil:
 		m.edit.field.Key(msg)
 	}
@@ -233,9 +242,9 @@ func (m *Model) Text(msg tea.KeyPressMsg) tea.Cmd {
 
 // Click implements [widget.Widget]. Clicking a cell moves the cursor to
 // it; clicking a checkbox also toggles it. Clicks are ignored while a cell
-// is being edited or the column menu is open.
+// is being edited or the column menu or a picker is open.
 func (m *Model) Click(x, y int) tea.Cmd {
-	if m.edit != nil || m.menu != nil || !m.loaded {
+	if m.edit != nil || m.menu != nil || m.picker != nil || !m.loaded {
 		return nil
 	}
 	i := m.offset + y - headerRows
@@ -274,10 +283,16 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 		return m.env.Query(m.view.ID)
 	case columnSavedMsg:
 		return m.columnSaved(msg)
+	case optionAddedMsg:
+		return m.optionAdded(msg)
+	case optionsSavedMsg:
+		return m.optionsSaved(msg)
 	case tea.PasteMsg:
 		switch {
 		case m.menu != nil && m.menu.naming():
 			m.menu.field.Paste(msg.Content)
+		case m.picker != nil && m.picker.naming:
+			m.picker.field.Paste(msg.Content)
 		case m.edit != nil:
 			m.edit.field.Paste(msg.Content)
 		}
@@ -300,7 +315,7 @@ func (m *Model) load(r todo.ViewResult) {
 		editCol = m.columns[m.edit.col].key()
 	}
 
-	m.view, m.tasks, m.columns, m.loaded = r.View, r.Tasks, columnsOf(r), true
+	m.view, m.tasks, m.columns, m.loaded = r.View, r.Tasks, columnsOf(r, m.env.Dates), true
 	if i := m.index(want); want != 0 && i >= 0 {
 		m.row = i
 	} else {
@@ -325,8 +340,11 @@ func (m *Model) load(r todo.ViewResult) {
 			m.edit.col = i
 		}
 	}
-	if m.menu != nil && m.columnIndex(m.menu.col.key()) < 0 {
-		m.menu = nil // the column has gone
+	if m.menu != nil {
+		m.reloadMenu()
+	}
+	if m.picker != nil {
+		m.reloadPicker()
 	}
 }
 
@@ -356,6 +374,8 @@ func (m *Model) Hints() []keymap.Action {
 	switch {
 	case m.menu != nil:
 		return m.menu.hints()
+	case m.picker != nil:
+		return m.picker.hints()
 	case m.edit != nil:
 		return []keymap.Action{keymap.SaveEdit, keymap.SaveEditNext, keymap.CancelEdit}
 	case len(m.tasks) > 0:
@@ -399,7 +419,8 @@ func (m *Model) add() {
 }
 
 // editCell starts editing the cell under the cursor: typing for Title,
-// Text and Number cells, toggling for checkboxes.
+// Text, Number and Date cells, toggling for checkboxes, and an option
+// picker for Select and Multi-select cells.
 func (m *Model) editCell() tea.Cmd {
 	t, ok := m.current()
 	if !ok {
@@ -411,6 +432,8 @@ func (m *Model) editCell() tea.Cmd {
 		return m.flip(c, t)
 	case c.typed(t):
 		m.edit = &editor{field: textfield.New(c.text(t)), col: m.col, task: t.ID}
+	case c.picked(t):
+		m.picker = newPicker(c, m.col, t)
 	}
 	return nil
 }
@@ -499,6 +522,9 @@ func cellPatch(c column, t todo.Task, s string) (todo.TaskPatch, error) {
 	}
 	mem, _ := c.member(t)
 	v, err := parse(c.custom.Type, s)
+	if c.custom.Type == todo.TypeDate {
+		v, err = parseDate(c, mem, s)
+	}
 	if err != nil {
 		return todo.TaskPatch{}, err
 	}

@@ -21,6 +21,10 @@ const envPrefix = "TODOMUX_"
 type Config struct {
 	// DB is the database file. It is the only setting the service owns.
 	DB string `mapstructure:"db"`
+	// DateFormat is how dates are shown and typed: iso, us or eu.
+	DateFormat string `mapstructure:"date_format"`
+	// TimeFormat is how times of day are shown and typed: 24h or 12h.
+	TimeFormat string `mapstructure:"time_format"`
 }
 
 // Paths are the files todomux reads and writes.
@@ -31,9 +35,11 @@ type Paths struct {
 }
 
 // A setting is one key the config accepts. Adding a key means adding an
-// entry here, a field to Config and a default in loadConfig.
+// entry here and a field to Config.
 type setting struct {
 	key string
+	// def is the default value; nil means loadConfig sets one itself.
+	def any
 	// flag is the command-line flag that sets the key, if any.
 	flag string
 	// want describes the allowed values, for error messages.
@@ -43,6 +49,22 @@ type setting struct {
 
 var settings = []setting{
 	{key: "db", flag: "db", want: "a file path", valid: isNonEmptyString},
+	oneOf("date_format", "iso", "us", "eu"),
+	oneOf("time_format", "24h", "12h"),
+}
+
+// oneOf is a setting whose value is one of the given strings, the first
+// being the default.
+func oneOf(key string, values ...string) setting {
+	return setting{
+		key:  key,
+		def:  values[0],
+		want: "one of " + strings.Join(values, ", "),
+		valid: func(v any) bool {
+			s, ok := v.(string)
+			return ok && slices.Contains(values, s)
+		},
+	}
 }
 
 func isNonEmptyString(v any) bool {
@@ -71,6 +93,11 @@ func loadConfig(env Environment, cmd *cobra.Command) (Config, Paths, error) {
 	// Every key needs a default so that a value set only by env or flag is
 	// still seen by Unmarshal.
 	v.SetDefault("db", paths.DB)
+	for _, s := range settings {
+		if s.def != nil {
+			v.SetDefault(s.key, s.def)
+		}
+	}
 
 	v.SetConfigFile(paths.Config)
 	v.SetConfigType("json")

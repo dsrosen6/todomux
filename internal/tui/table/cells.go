@@ -9,6 +9,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/dsrosen6/todomux/internal/todo"
+	"github.com/dsrosen6/todomux/internal/tui/datefmt"
 )
 
 // column is one column as the table shows it: the built-in Done or Title,
@@ -16,6 +17,7 @@ import (
 type column struct {
 	kind   kind
 	custom todo.ViewColumn // for a custom column
+	dates  datefmt.Format  // how a Date column shows its values
 }
 
 type kind int
@@ -30,10 +32,10 @@ const (
 // custom columns.
 //
 // yagni: hidden columns and the view's column order arrive with ticket 12.
-func columnsOf(r todo.ViewResult) []column {
+func columnsOf(r todo.ViewResult, dates datefmt.Format) []column {
 	cols := []column{{kind: doneColumn}, {kind: titleColumn}}
 	for _, vc := range r.Columns {
-		cols = append(cols, column{kind: customColumn, custom: vc})
+		cols = append(cols, column{kind: customColumn, custom: vc, dates: dates})
 	}
 	return cols
 }
@@ -111,7 +113,8 @@ func (c column) text(t todo.Task) string {
 	case titleColumn:
 		return t.Title
 	}
-	if _, ok := c.member(t); !ok {
+	mem, ok := c.member(t)
+	if !ok {
 		return ""
 	}
 	v, ok := c.custom.Value(t)
@@ -122,7 +125,27 @@ func (c column) text(t todo.Task) string {
 	if !ok {
 		return ""
 	}
+	switch v := v.(type) {
+	case todo.Date:
+		return c.dates.Show(v)
+	case todo.Select:
+		return label(mem, todo.OptionID(v))
+	case todo.MultiSelect:
+		labels := make([]string, len(v))
+		for i, id := range v {
+			labels[i] = label(mem, id)
+		}
+		return strings.Join(labels, ", ")
+	}
 	return format(v)
+}
+
+// label returns the label of option id of column c.
+func label(c todo.Column, id todo.OptionID) string {
+	if o, ok := c.Option(id); ok {
+		return o.Label
+	}
+	return "?"
 }
 
 // typed reports whether a task's cell is edited by typing text, as
@@ -138,11 +161,18 @@ func (c column) typed(t todo.Task) bool {
 		return false
 	}
 	switch c.custom.Type {
-	case todo.TypeText, todo.TypeNumber:
+	case todo.TypeText, todo.TypeNumber, todo.TypeDate:
 		return true
 	}
-	// yagni: Date entry and option pickers arrive with ticket 11.
 	return false
+}
+
+// picked reports whether a task's cell is edited with an option picker.
+func (c column) picked(t todo.Task) bool {
+	if _, ok := c.member(t); !ok {
+		return false
+	}
+	return c.custom.Type == todo.TypeSelect || c.custom.Type == todo.TypeMultiSelect
 }
 
 // toggled reports whether a task's cell is a checkbox it can toggle.
@@ -208,6 +238,9 @@ const (
 	minTitle  = 20
 	maxNumber = 12
 	maxText   = 30
+	maxSelect = 16
+	// maxDate fits the longest date, "2026-12-15 12:30 PM".
+	maxDate = 19
 )
 
 // widths returns the width of each column in a body width cells wide,
@@ -241,6 +274,10 @@ func customWidth(c column, tasks []todo.Task) int {
 	switch c.custom.Type {
 	case todo.TypeNumber:
 		limit = maxNumber
+	case todo.TypeSelect:
+		limit = maxSelect
+	case todo.TypeDate:
+		limit = maxDate
 	case todo.TypeCheckbox:
 		limit = max(boxWidth, min(ansi.StringWidth(c.name()), maxNumber))
 	}
@@ -249,4 +286,19 @@ func customWidth(c column, tasks []todo.Task) int {
 		w = max(w, ansi.StringWidth(c.text(t)))
 	}
 	return min(w, limit)
+}
+
+// parseDate reads text typed into a Date cell of column c, whose member
+// in the task's collection is mem. Blank text is an empty value (nil).
+func parseDate(c column, mem todo.Column, s string) (todo.Value, error) {
+	d, err := c.dates.Parse(s)
+	switch {
+	case err != nil:
+		return nil, err
+	case d.IsZero():
+		return nil, nil
+	case d.HasTime && !mem.HasTime:
+		return nil, fmt.Errorf("%s has no time of day: type a date only, like %s", c.name(), c.dates.Example(false))
+	}
+	return d, nil
 }

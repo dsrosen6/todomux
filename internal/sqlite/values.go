@@ -29,9 +29,22 @@ func encodeValues(values map[todo.ColumnID]todo.Value) (string, error) {
 				continue // unchecked is empty
 			}
 			enc = true
+		case todo.Date:
+			if v.IsZero() {
+				continue
+			}
+			enc = v.String()
+		case todo.Select:
+			if v == 0 {
+				continue
+			}
+			enc = int64(v)
+		case todo.MultiSelect:
+			if len(v) == 0 {
+				continue
+			}
+			enc = []todo.OptionID(v)
 		default:
-			// yagni: Date, Select and Multi-select encodings arrive with
-			// their columns.
 			return "", fmt.Errorf("storing a %s value: %w", v.Type(), errors.ErrUnsupported)
 		}
 		data[strconv.FormatInt(int64(id), 10)] = enc
@@ -88,6 +101,20 @@ func decodeValue(typ todo.ColumnType, msg json.RawMessage) (todo.Value, error) {
 		var b bool
 		err := json.Unmarshal(msg, &b)
 		return todo.Checkbox(b), err
+	case todo.TypeDate:
+		var s string
+		if err := json.Unmarshal(msg, &s); err != nil {
+			return nil, err
+		}
+		return todo.ParseDate(s)
+	case todo.TypeSelect:
+		var id todo.OptionID
+		err := json.Unmarshal(msg, &id)
+		return todo.Select(id), err
+	case todo.TypeMultiSelect:
+		var ids []todo.OptionID
+		err := json.Unmarshal(msg, &ids)
+		return todo.MultiSelect(ids), err
 	}
 	return nil, fmt.Errorf("reading a %s value: %w", typ, errors.ErrUnsupported)
 }

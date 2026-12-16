@@ -2,6 +2,7 @@ package table
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -15,17 +16,24 @@ import (
 
 // menu is the column menu: a small list drawn over the table at the
 // column under the cursor. Adding a column asks for its name and then its
-// type; renaming asks for the new name; deleting asks to confirm.
+// type; renaming asks for the new name; deleting asks to confirm. A Date
+// column can turn its time of day on and off, and a Select or Multi-select
+// column opens its option list, where options are added, renamed, moved
+// and deleted.
 //
 // It lives inside the widget rather than as a canvas overlay: everything
 // it does is about this table, and it closes before anything else happens.
 type menu struct {
-	col    column // the column the menu was opened on
+	col column // the column the menu was opened on
+	// member is the column whose options and time setting the menu edits:
+	// the aligned column's member in the cursor task's collection, or its
+	// first.
+	member todo.Column
 	stage  stage
 	cursor int
 	field  textfield.Field
-	// renaming is set while naming for a rename rather than an add.
-	renaming bool
+	// purpose is what the typed name is for, while naming.
+	purpose purpose
 	// name is the new column's name while its type is chosen.
 	name string
 	// busy is set while a change runs; the menu closes when it succeeds.
@@ -36,52 +44,115 @@ type stage int
 
 const (
 	choosing stage = iota // the menu's items
-	naming                // typing a column name
+	naming                // typing a column or option name
 	typing                // choosing a new column's type
+	options               // the column's options
 )
 
-// Menu items, in order.
+type purpose int
+
 const (
-	addItem = iota
+	newColumn purpose = iota
+	columnName
+	newOption
+	optionName
+)
+
+// item is an entry of the choosing stage.
+type item int
+
+const (
+	addItem item = iota
 	renameItem
+	optionsItem
+	timeItem
 	deleteItem
 )
 
-var itemLabels = []string{"Add column", "Rename column", "Delete column"}
+// items lists the menu's entries for its column.
+func (mu *menu) items() []item {
+	items := []item{addItem, renameItem}
+	switch {
+	case mu.col.builtin():
+	case hasOptions(mu.col.typ()):
+		items = append(items, optionsItem)
+	case mu.col.typ() == todo.TypeDate:
+		items = append(items, timeItem)
+	}
+	return append(items, deleteItem)
+}
+
+func (mu *menu) label(it item) string {
+	switch it {
+	case addItem:
+		return "Add column"
+	case renameItem:
+		return "Rename column"
+	case optionsItem:
+		return "Edit options…"
+	case timeItem:
+		if mu.member.HasTime {
+			return "Time of day: on"
+		}
+		return "Time of day: off"
+	}
+	return "Delete column"
+}
+
+func hasOptions(t todo.ColumnType) bool {
+	return t == todo.TypeSelect || t == todo.TypeMultiSelect
+}
 
 // columnTypes are the types offered for a new column.
-//
-// yagni: Date, Select and Multi-select arrive with ticket 11.
-var columnTypes = []todo.ColumnType{todo.TypeText, todo.TypeNumber, todo.TypeCheckbox}
+var columnTypes = []todo.ColumnType{
+	todo.TypeText, todo.TypeNumber, todo.TypeCheckbox, todo.TypeDate, todo.TypeSelect, todo.TypeMultiSelect,
+}
 
-// Keymap stacks for the menu, above Canvas and Global.
+// Keymap stacks for the menu, above Canvas and Global. The option list
+// borrows the View settings form's list keys (add, delete, move).
 var (
-	menuContexts   = []keymap.Context{keymap.Picker, keymap.List}
-	namingContexts = []keymap.Context{keymap.Editing, keymap.Picker, keymap.List}
+	menuContexts    = []keymap.Context{keymap.Picker, keymap.List}
+	namingContexts  = []keymap.Context{keymap.Editing, keymap.Picker, keymap.List}
+	optionsContexts = []keymap.Context{keymap.ViewForm, keymap.List}
 )
 
-func newMenu(c column) *menu { return &menu{col: c} }
+func newMenu(c column, t todo.Task, ok bool) *menu {
+	mu := &menu{col: c}
+	if !c.builtin() {
+		mu.member = c.custom.Members[0]
+		if mem, found := c.member(t); ok && found {
+			mu.member = mem
+		}
+	}
+	return mu
+}
 
 func (mu *menu) naming() bool { return mu.stage == naming }
 
 func (mu *menu) contexts() []keymap.Context {
-	if mu.naming() {
+	switch mu.stage {
+	case naming:
 		return namingContexts
+	case options:
+		return optionsContexts
 	}
 	return menuContexts
 }
 
 func (mu *menu) hints() []keymap.Action {
-	if mu.naming() {
+	switch mu.stage {
+	case naming:
 		return []keymap.Action{keymap.SaveEdit, keymap.CancelEdit}
+	case options:
+		return []keymap.Action{keymap.AddItem, keymap.Select, keymap.DeleteItem, keymap.MoveItemUp, keymap.Cancel}
 	}
 	return []keymap.Action{keymap.Select, keymap.Cancel}
 }
 
-// enabled reports whether item i of the choosing stage can be chosen:
+// enabled reports whether entry i of the choosing stage can be chosen:
 // Done and Title can't be renamed or deleted.
 func (mu *menu) enabled(i int) bool {
-	return i == addItem || !mu.col.builtin()
+	return mu.items()[i] == addItem || !mu.col.builtin()
 }
 
 // move puts the cursor on the first enabled entry after from in the
@@ -97,11 +168,17 @@ func (mu *menu) move(from, step int) {
 
 // size is the number of entries in the current list.
 func (mu *menu) size() int {
-	if mu.stage == typing {
+	switch mu.stage {
+	case typing:
 		return len(columnTypes)
+	case options:
+		return len(mu.member.Options) + 1 // and "+ New option…"
 	}
-	return len(itemLabels)
+	return len(mu.items())
 }
+
+// onNewOption reports whether the cursor is on "+ New option…".
+func (mu *menu) onNewOption() bool { return mu.cursor == len(mu.member.Options) }
 
 // columnSavedMsg reports the end of a change made from the column menu. id
 // is the column added, if any.
@@ -118,7 +195,11 @@ func (m *Model) menuAction(a keymap.Action) (tea.Cmd, bool) {
 		case keymap.SaveEdit, keymap.SaveEditNext:
 			return m.submitName(), true
 		case keymap.CancelEdit:
-			m.menu = nil
+			if mu.purpose == newOption || mu.purpose == optionName {
+				mu.stage = options
+			} else {
+				m.menu = nil
+			}
 		case keymap.DeleteWord:
 			mu.field.DeleteWord()
 		default:
@@ -137,6 +218,11 @@ func (m *Model) menuAction(a keymap.Action) (tea.Cmd, bool) {
 		mu.move(mu.size(), -1)
 	case keymap.Select, keymap.ToggleItem:
 		return m.choose(), true
+	case keymap.AddItem, keymap.DeleteItem, keymap.MoveItemUp, keymap.MoveItemDown:
+		if mu.stage != options {
+			return nil, false
+		}
+		return m.optionAction(a), true
 	case keymap.Cancel:
 		m.menu = nil
 	default:
@@ -151,18 +237,30 @@ func (m *Model) choose() tea.Cmd {
 	if mu.busy {
 		return nil
 	}
-	if mu.stage == typing {
+	switch mu.stage {
+	case typing:
 		mu.busy = true
 		return m.addColumn(mu.name, columnTypes[mu.cursor])
+	case options:
+		if mu.onNewOption() {
+			mu.stage, mu.purpose, mu.field = naming, newOption, textfield.Field{}
+		} else {
+			mu.stage, mu.purpose, mu.field = naming, optionName, textfield.New(mu.member.Options[mu.cursor].Label)
+		}
+		return nil
 	}
 	if !mu.enabled(mu.cursor) {
 		return nil
 	}
-	switch mu.cursor {
+	switch mu.items()[mu.cursor] {
 	case addItem:
-		mu.stage, mu.renaming, mu.field = naming, false, textfield.Field{}
+		mu.stage, mu.purpose, mu.field = naming, newColumn, textfield.Field{}
 	case renameItem:
-		mu.stage, mu.renaming, mu.field = naming, true, textfield.New(mu.col.name())
+		mu.stage, mu.purpose, mu.field = naming, columnName, textfield.New(mu.col.name())
+	case optionsItem:
+		mu.stage, mu.cursor = options, 0
+	case timeItem:
+		return m.toggleTime()
 	case deleteItem:
 		m.menu = nil
 		return widget.Confirm(m.deletePrompt(mu.col), m.deleteColumn(mu.col))
@@ -170,17 +268,30 @@ func (m *Model) choose() tea.Cmd {
 	return nil
 }
 
-// submitName takes the typed name: a rename is saved, and an add goes on
-// to choose the type. A blank name leaves the field open.
+// submitName takes the typed name: a column rename or an option's name is
+// saved, and an add goes on to choose the type. A blank name leaves the
+// field open.
 func (m *Model) submitName() tea.Cmd {
 	mu := m.menu
 	name := strings.TrimSpace(mu.field.Value())
 	if name == "" || mu.busy {
 		return nil
 	}
-	if !mu.renaming {
+	switch mu.purpose {
+	case newColumn:
 		mu.stage, mu.name, mu.cursor = typing, name, 0
 		return nil
+	case newOption:
+		opts := append(slices.Clone(mu.member.Options), todo.Option{Label: name})
+		return m.saveOptions(opts, len(opts)-1)
+	case optionName:
+		opts := slices.Clone(mu.member.Options)
+		if opts[mu.cursor].Label == name {
+			mu.stage = options
+			return nil
+		}
+		opts[mu.cursor].Label = name
+		return m.saveOptions(opts, mu.cursor)
 	}
 	if name == mu.col.name() {
 		m.menu = nil
@@ -198,7 +309,7 @@ func (m *Model) columnSaved(msg columnSavedMsg) tea.Cmd {
 		if mu := m.menu; mu != nil {
 			mu.busy = false
 			if mu.stage == typing {
-				mu.stage, mu.field = naming, textfield.New(mu.name)
+				mu.stage, mu.purpose, mu.field = naming, newColumn, textfield.New(mu.name)
 			}
 		}
 		return tea.Batch(widget.ErrorCmd(msg.err), m.env.Query(m.view.ID))
@@ -281,17 +392,31 @@ func (mu *menu) view() string {
 	switch mu.stage {
 	case choosing:
 		title = mu.col.name()
-		entries = itemLabels
+		for _, it := range mu.items() {
+			entries = append(entries, mu.label(it))
+		}
 	case naming:
-		title = "New column name"
-		if mu.renaming {
+		switch mu.purpose {
+		case newColumn:
+			title = "New column name"
+		case columnName:
 			title = fmt.Sprintf("Rename %q", mu.col.name())
+		case newOption:
+			title = fmt.Sprintf("New option for %q", mu.col.name())
+		case optionName:
+			title = fmt.Sprintf("Rename %q", mu.member.Options[mu.cursor].Label)
 		}
 	case typing:
 		title = fmt.Sprintf("Type of %q", mu.name)
 		for _, t := range columnTypes {
 			entries = append(entries, t.String())
 		}
+	case options:
+		title = fmt.Sprintf("Options of %q", mu.col.name())
+		for _, o := range mu.member.Options {
+			entries = append(entries, o.Label)
+		}
+		entries = append(entries, "+ New option…")
 	}
 
 	lines := []string{widget.Bold.Render(widget.Fit(title, menuWidth))}

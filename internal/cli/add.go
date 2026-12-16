@@ -23,7 +23,7 @@ func newAddCmd(env Environment) *cobra.Command {
 matched ignoring case.`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return withService(cmd, env, func(svc todo.Service, _ Paths) error {
+			return withService(cmd, env, func(svc todo.Service, _ Config, _ Paths) error {
 				cs, err := svc.ListCollections(cmd.Context())
 				if err != nil {
 					return err

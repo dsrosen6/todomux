@@ -15,6 +15,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/dsrosen6/todomux/internal/todo"
+	"github.com/dsrosen6/todomux/internal/tui/datefmt"
 	"github.com/dsrosen6/todomux/internal/tui/keymap"
 )
 
@@ -26,6 +27,7 @@ type options struct {
 	query        todo.QueryOptions
 	canvas       string
 	canvasOpened func(name string) error
+	dates        datefmt.Format
 }
 
 // WithCanvas opens the canvas called name, ignoring case, at launch. The
@@ -39,6 +41,12 @@ func WithCanvas(name string) Option {
 // (see [WithCanvas]). An error fn returns shows in the status bar.
 func WithCanvasOpened(fn func(name string) error) Option {
 	return func(o *options) { o.canvasOpened = fn }
+}
+
+// WithDateFormat sets how dates are shown and typed. The default is ISO
+// dates with a 24-hour clock.
+func WithDateFormat(f datefmt.Format) Option {
+	return func(o *options) { o.dates = f }
 }
 
 // WithKeymap sets the active keymap. The default is the standard keymap.
