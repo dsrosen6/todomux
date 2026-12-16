@@ -82,6 +82,9 @@ const (
 	ColumnNarrowMore Action = "column.narrow-more"
 	ColumnWidenMore  Action = "column.widen-more"
 	ColumnResizeDone Action = "column.resize-done"
+	// ColumnPin pins the run of columns up to the one under the cursor
+	// in View settings, or unpins them when it is already pinned.
+	ColumnPin Action = "column.pin"
 )
 
 // Collection settings actions, on a column.
@@ -171,6 +174,7 @@ var actions = []struct {
 	{ColumnNarrowMore, "narrow by 5"},
 	{ColumnWidenMore, "widen by 5"},
 	{ColumnResizeDone, "done resizing"},
+	{ColumnPin, "pin or unpin"},
 	{ChangeType, "change type"},
 	{EditOptions, "edit options"},
 

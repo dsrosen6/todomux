@@ -1,7 +1,7 @@
 // Package table is the Table view type: a view's tasks as rows and its
 // columns (Title and the custom columns) as columns, with a cell
 // cursor. The user edits cells in place, adds and deletes tasks, and adds,
-// renames and deletes columns from the column menu.
+// renames, deletes and pins columns from the column menu.
 package table
 
 import (
@@ -163,7 +163,7 @@ func (m *Model) ScrollSide(n int) {
 // scrollTo shows the columns from column first, within how far
 // the table scrolls, leaving the cursor where it is.
 func (m *Model) scrollTo(first int) {
-	m.scroll.first = max(0, min(first, m.placed.last))
+	m.scroll.first = max(m.placed.pinned, min(first, m.placed.last))
 	m.scroll.free = true
 	m.hover = -1 // the dividers moved; the next move finds the one under the mouse
 }
@@ -213,7 +213,7 @@ func (m *Model) action(a keymap.Action, count int) (tea.Cmd, bool) {
 		return widget.Confirm(fmt.Sprintf("Delete task %q?", t.Title), m.delete(t.ID)), true
 	case keymap.ColumnMenu:
 		m.menu = newMenu(m.columns[m.col])
-		m.menu.left, m.menu.right = m.movable(m.menu.col)
+		m.placeMenu()
 	case keymap.ColumnNarrow:
 		return m.resize(m.col, -steps), true
 	case keymap.ColumnWiden:

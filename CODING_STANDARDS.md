@@ -48,7 +48,7 @@ here updates the rule in the same commit, or doesn't break it.
   `WithWeekStart` is only for resolving collection defaults when a task is created.)
 - **A cascade is one `InTx` and leaves no dangling reference.** Deleting or retyping a column goes
   through `local.unref` and `todo.View.DropRefs`, which clean filter conditions, sorts, column
-  entries, the Number column and the check. A new view field that names a column must be added to
+  entries, the pin, the Number column and the check. A new view field that names a column must be added to
   `DropRefs`, or it silently points at nothing.
 - **Only a real task edit bumps Updated.** A cascade that rewrites task values (a column deleted,
   retyped, an option removed, time of day turned off) writes with the Store's `SetValues` or
@@ -273,15 +273,22 @@ Product rules Danny chose or approved. Change one only with his say-so.
 - **Table layout**: columns keep their own widths and the last column takes whatever is empty to
   its right in the current view (all the spare space when the table fits, the gap left after
   scrolling to the end when it doesn't); its own width is the least it takes. Title is automatic
-  within 20–40 cells. Nothing is pinned for now (pinning columns is a planned option): every
-  column, Title included, scrolls sideways a whole column at a time, at most one column per 80ms each way however many
-  wheel events arrive (a notch or swipe sends a burst);
-  keys and resizing bring the cursor's column into view, while the wheel, trackpad, shift+wheel and
-  the bottom-edge scrollbar scroll without moving the cursor. `‹N` at the header's left end, in
-  the margin and before the first column's name (which is cut short at its end, not hidden), and
-  `N›` at its right end count the columns out of view on each side, per `column_markers` (default
-  on). `table_dividers` is `full` (default: bars the full
-  height, a line under the header only), `header`, `grid`, `underline` or `stripes`.
+  within 20–40 cells. A view may pin a leading run of columns, like a spreadsheet freeze
+  (`View.Pin`, the run's last column): pinning a column from the column menu or View settings →
+  Columns (`p`) pins it and every column to its left, pinning a pinned one unpins them all, and
+  column order never changes for it. New views pin nothing. Deleting the pinned column moves the
+  pin to the column before it; the last column shown always scrolls. Pinned columns stay at the
+  left edge with a heavier divider (`┃`) after them in every `table_dividers` style, and take at
+  most half the pane, cut short from the right beyond that (Title too), so at least half is left
+  to scroll in. The other columns scroll sideways a whole column at a time, at most one column per
+  80ms each way however many wheel events arrive (a notch or swipe sends a burst); keys and
+  resizing bring the cursor's column into view, while the wheel, trackpad, shift+wheel and the
+  bottom-edge scrollbar scroll without moving the cursor. The scrollbar and the markers count only
+  the scrolling columns: `‹N` before the first scrolling column's name (which is cut short at its
+  end, not hidden; with nothing pinned it takes the margin too), and `N›` at the header's right
+  end count those out of view on each side, per `column_markers` (default on). `table_dividers`
+  is `full` (default: bars the full height, a line under the header only), `header`, `grid`,
+  `underline` or `stripes`.
 - **Column widths belong to each view** and save as they change. Every way of resizing moves the
   column's right border, and the columns after it shift: `<` and `>` change the cursor's column
   by one cell from its own width and `=` makes it automatic; dragging a divider (lit while hovered

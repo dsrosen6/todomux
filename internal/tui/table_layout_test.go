@@ -210,13 +210,13 @@ func TestTableColumnMenuMove(t *testing.T) {
 		h, v := tableApp(t, groceries[:1]...)
 		// On the first custom column, Done, Move left is greyed out: down
 		// skips it to Move right.
-		h.press("right", "m", "down", "down", "down", "down", "down", "enter")
+		h.press("right", "m", "down", "down", "down", "down", "down", "down", "enter")
 		h.wantRows(v, "Milk|Aldi|[ ]|2|[ ]")
 		h.wantScreen("Title", "Store │ Done │ Qty")
 		h.wantCell("Milk", "Done")
 
 		// Move left brings it back.
-		h.press("m", "down", "down", "down", "down", "down", "enter")
+		h.press("m", "down", "down", "down", "down", "down", "down", "enter")
 		h.wantRows(v, "Milk|[ ]|Aldi|2|[ ]")
 		h.wantCell("Milk", "Done")
 	})
@@ -237,7 +237,7 @@ func TestTableColumnMenuHide(t *testing.T) {
 
 		// Moving passes over hidden columns: Qty moves left past Store
 		// to before Done.
-		h.press("m", "down", "down", "down", "down", "down", "enter")
+		h.press("m", "down", "down", "down", "down", "down", "down", "enter")
 		h.wantRows(v, "Milk|2|[ ]|Aldi|[ ]")
 	})
 }
@@ -269,8 +269,10 @@ func TestViewSettingsColumns(t *testing.T) {
 		h.press("v")
 		h.wantScreen("Columns     [x] Title", "[ ] Done", "[ ] Store", "[x] Qty", "[x] Urgent")
 		// Show as, Name, Collection, + Add condition, + Add sort…, Check
-		// with, then Done; Title is skipped.
+		// with, Title (which only pins), then Done.
 		h.press("down", "down", "down", "down", "down", "down", "space")
+		h.noScreen("[ ] Title")
+		h.press("down", "space")
 		h.wantScreen("[x] Done")
 		h.press("down", "space")
 		h.wantScreen("[x] Store")

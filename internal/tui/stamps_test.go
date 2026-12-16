@@ -27,10 +27,10 @@ func TestTableCreatedAndUpdated(t *testing.T) {
 
 		// View settings lists them last, unticked. Show as, Name,
 		// Collection, + Add condition, + Add sort…, Check with, then the
-		// columns after Title: Done, Store, Qty, Urgent, Created, Updated.
+		// columns: Title, Done, Store, Qty, Urgent, Created, Updated.
 		h.press("v")
 		h.wantScreen("[ ] Created", "[ ] Updated")
-		h.press("down", "down", "down", "down", "down", "down", "down", "down", "down", "down", "down", "space")
+		h.press("down", "down", "down", "down", "down", "down", "down", "down", "down", "down", "down", "down", "space")
 		h.wantScreen("[x] Updated")
 		h.press("esc")
 		h.wantScreen("Urgent │ Updated")

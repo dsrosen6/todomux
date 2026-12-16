@@ -187,7 +187,7 @@ func (m *Model) reloadMenu() {
 		return
 	}
 	mu.col = m.columns[i]
-	mu.left, mu.right = m.movable(mu.col)
+	m.placeMenu()
 	if mu.col.builtin() {
 		return
 	}

@@ -43,7 +43,7 @@ func TestPlace(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			p := place(natural, tt.width, tt.s)
+			p := place(natural, tt.width, 0, tt.s)
 			if p.first != tt.first || p.after != tt.after || p.widths[6] != tt.last {
 				t.Errorf("place: first %d, after %d, last column %d; want %d, %d, %d",
 					p.first, p.after, p.widths[6], tt.first, tt.after, tt.last)
@@ -66,7 +66,7 @@ func TestPlace(t *testing.T) {
 
 func TestPlaceSideScroll(t *testing.T) {
 	natural := []int{20, 10, 10, 10, 10, 10, 10}
-	p := place(natural, 50, scrolling{first: 2, free: true})
+	p := place(natural, 50, 0, scrolling{first: 2, free: true})
 	if want := (widget.Scroll{First: 36, Shown: 49, Total: 98}); p.side != want {
 		t.Errorf("side = %+v, want %+v", p.side, want)
 	}
@@ -75,7 +75,7 @@ func TestPlaceSideScroll(t *testing.T) {
 			t.Errorf("nearest(%d) = %d, want %d (no further than column 3)", x, got, want)
 		}
 	}
-	if fits := place(natural, 120, scrolling{}); fits.side.Overflows() {
+	if fits := place(natural, 120, 0, scrolling{}); fits.side.Overflows() {
 		t.Errorf("side = %+v while everything fits, want no overflow", fits.side)
 	}
 }
@@ -83,12 +83,12 @@ func TestPlaceSideScroll(t *testing.T) {
 func TestPlaceNarrow(t *testing.T) {
 	// The cursor's column is wider than the body: it shows alone, from
 	// the margin, cut short at the edge.
-	p := place([]int{20, 30}, 25, scrolling{cursor: 1})
+	p := place([]int{20, 30}, 25, 0, scrolling{cursor: 1})
 	if p.first != 1 || p.shown(0) || p.spans[1] != (span{margin, 25}) {
 		t.Errorf("place = first %d, spans %v; want the cursor's column alone", p.first, p.spans)
 	}
 	// Title alone fills the body.
-	p = place([]int{20}, 40, scrolling{})
+	p = place([]int{20}, 40, 0, scrolling{})
 	if p.widths[0] != 39 || p.spans[0] != (span{margin, 40}) || p.dividers[0] != -1 {
 		t.Errorf("place = %+v, want Title filling the body", p)
 	}
@@ -134,5 +134,47 @@ func TestNaturalWidths(t *testing.T) {
 				t.Errorf("width = %d, want %d", got, tt.want)
 			}
 		})
+	}
+}
+
+func TestPlacePinned(t *testing.T) {
+	natural := []int{20, 10, 10, 10, 10, 10, 10}
+
+	// Title and column 1 pinned in 80 cells: they take 37 of the 40
+	// they may, the heavier divider's gap included, and stay put; the
+	// other five scroll in the 43 left, counted from column 2.
+	p := place(natural, 80, 2, scrolling{cursor: 6})
+	if p.pinned != 2 || p.edge != 1 || p.spans[0] != (span{1, 21}) || p.spans[1] != (span{24, 34}) || p.dividers[1] != 35 {
+		t.Errorf("pinned: pinned %d, edge %d, spans %v, dividers %v", p.pinned, p.edge, p.spans[:2], p.dividers[:2])
+	}
+	if want := (widget.Scroll{First: 26, Shown: 43, Total: 62}); p.first != 4 || p.side != want {
+		t.Errorf("scrolling: first %d, side %+v; want 4, %+v", p.first, p.side, want)
+	}
+	if p.spans[4].start != 37 || p.shown(2) || p.shown(3) {
+		t.Errorf("scrolling spans %v, want column 4 first, after the pinned ones", p.spans[2:])
+	}
+	if got := p.nearest(0); got != 2 {
+		t.Errorf("nearest(0) = %d, want 2, the first scrolling column", got)
+	}
+	// Scrolled away to the start, the cursor on a pinned column.
+	if p := place(natural, 80, 2, scrolling{first: 0, cursor: 0}); p.first != 2 {
+		t.Errorf("first = %d with the cursor pinned, want 2", p.first)
+	}
+
+	// In 50 cells they may take 25: Title fits, column 1 is cut away.
+	p = place(natural, 50, 2, scrolling{})
+	if p.edge != 0 || p.widths[0] != 20 || p.shown(1) || p.first != 2 || p.side.Shown != 26 {
+		t.Errorf("narrow: edge %d, Title %d, column 1 shown %v, first %d, side %+v", p.edge, p.widths[0], p.shown(1), p.first, p.side)
+	}
+	// In 30, Title is cut short to 11.
+	p = place(natural, 30, 1, scrolling{})
+	if p.edge != 0 || p.widths[0] != 11 || p.side.Shown != 15 {
+		t.Errorf("narrower: edge %d, Title %d, side %+v", p.edge, p.widths[0], p.side)
+	}
+
+	// The last column always scrolls.
+	p = place([]int{20, 10}, 80, 2, scrolling{})
+	if p.pinned != 1 || p.first != 1 || p.widths[1] != 80-24 {
+		t.Errorf("all pinned: pinned %d, first %d, last column %d; want 1, 1 and the rest", p.pinned, p.first, p.widths[1])
 	}
 }

@@ -58,6 +58,7 @@ func TestViewDropRefs(t *testing.T) {
 		}},
 		Sorts:   []todo.Sort{{Column: 7}, {Column: todo.TitleColumnID}, {Column: 3}},
 		Columns: []todo.ColumnEntry{{Column: 7}, {Column: 3, Hidden: true}},
+		Pin:     7,
 		Number:  todo.NumberSettings{Aggregate: todo.AggSum, Column: 7},
 		Check:   todo.Check{Column: 7},
 	}
@@ -70,13 +71,15 @@ func TestViewDropRefs(t *testing.T) {
 		}},
 		Sorts:   []todo.Sort{{Column: todo.TitleColumnID}, {Column: 3}},
 		Columns: []todo.ColumnEntry{{Column: 3, Hidden: true}},
-		Number:  todo.NumberSettings{Aggregate: todo.AggSum},
+		// Nothing before 7 stays: the pin moves back to Title.
+		Pin:    todo.TitleColumnID,
+		Number: todo.NumberSettings{Aggregate: todo.AggSum},
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("DropRefs =\n %+v\nwant\n %+v", got, want)
 	}
-	if n != 6 {
-		t.Errorf("DropRefs dropped %d references, want 6", n)
+	if n != 7 {
+		t.Errorf("DropRefs dropped %d references, want 7", n)
 	}
 	if _, n := got.DropRefs(todo.Strays([]todo.Column{{ID: 3}})); n != 0 {
 		t.Errorf("DropRefs on a clean view dropped %d, want 0", n)

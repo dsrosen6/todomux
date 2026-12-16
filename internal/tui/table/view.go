@@ -79,7 +79,7 @@ func (m *Model) View(width, height int, focused bool) string {
 		ws[m.edit.col] = max(ws[m.edit.col], ansi.StringWidth(m.edit.field.Value())+2+ansi.StringWidth(pv))
 	}
 	m.scroll.cursor, m.scroll.hold = m.col, m.resizing.drag != nil
-	p := place(ws, width, m.scroll)
+	p := place(ws, width, m.pinned(), m.scroll)
 	m.scroll.first, m.placed = p.first, p
 
 	lines := []string{m.header(p), m.rule(p, true)}
@@ -140,24 +140,28 @@ func (m *Model) View(width, height int, focused bool) string {
 }
 
 // header renders the column names, with the ‹N and N› markers when
-// columns are out of view and the setting shows them. ‹N takes the margin
-// and the start of the first column shown, whose name follows it, so the
-// name is cut short at its end rather than hidden at its start.
+// scrolling columns are out of view and the setting shows them. ‹N goes
+// at the start of the first scrolling column shown, whose name follows
+// it, so the name is cut short at its end rather than hidden at its start;
+// with no pinned columns before it, it takes the margin too.
 func (m *Model) header(p placement) string {
 	lead := " "
-	l := leftMarker(p.first)
-	marked := m.env.ColumnMarkers && p.first > 0
-	if marked {
+	l := leftMarker(p.first - p.pinned)
+	marked := m.env.ColumnMarkers && p.first > p.pinned
+	if marked && p.edge < 0 {
 		lead = "" // the first column's header takes the margin
 	}
 	return m.cells(p, lead, func(i int, c column) string {
 		w := p.widths[i]
 		if marked && i == p.first {
-			lw := ansi.StringWidth(l)
-			if w-lw < 1 { // no room for the name
-				return widget.Fit(widget.Accent.Render(ansi.Truncate(l, w+margin, "")), w+margin)
+			if p.edge < 0 {
+				w += margin
 			}
-			return widget.Accent.Render(l) + " " + widget.Bold.Render(align(c.name(), w-lw, c.rightAligned()))
+			lw := ansi.StringWidth(l)
+			if w-lw-1 < 1 { // no room for the name
+				return widget.Fit(widget.Accent.Render(ansi.Truncate(l, w, "")), w)
+			}
+			return widget.Accent.Render(l) + " " + widget.Bold.Render(align(c.name(), w-lw-1, c.rightAligned()))
 		}
 		return widget.Bold.Render(align(c.name(), w, c.rightAligned()))
 	}, m.gapOn(false), m.env.ColumnMarkers)
@@ -173,9 +177,12 @@ func (m *Model) rule(p placement, head bool) string {
 	}
 	return m.cells(p, widget.Divider.Render("─"), func(i int, _ column) string {
 		return widget.Divider.Render(strings.Repeat("─", p.widths[i]))
-	}, func(i int) string {
-		if m.lit(i) {
+	}, func(i int, edge bool) string {
+		switch {
+		case m.lit(i):
 			return widget.Divider.Render("─") + widget.Accent.Render("╋") + widget.Divider.Render("─")
+		case edge:
+			return widget.Divider.Render("─╂─") // the pinned columns' edge runs on down
 		}
 		return widget.Divider.Render("─" + cross + "─")
 	}, false)
@@ -183,13 +190,16 @@ func (m *Model) rule(p placement, head bool) string {
 
 // gapOn returns what goes between column i and the next on a header
 // (body unset) or row (body set) line: the divider, lit while it is
-// hovered, dragged or resized, with a space each side. The header style
-// draws no divider in the rows.
-func (m *Model) gapOn(body bool) func(i int) string {
-	return func(i int) string {
+// hovered, dragged or resized, with a space each side. The divider at the
+// pinned columns' edge is heavier, in every style. The header style draws
+// no other divider in the rows.
+func (m *Model) gapOn(body bool) func(i int, edge bool) string {
+	return func(i int, edge bool) string {
 		switch {
 		case m.lit(i):
 			return " " + widget.Accent.Render("┃") + " "
+		case edge:
+			return " " + widget.Divider.Render("┃") + " "
 		case body && m.env.Dividers == widget.DividersHeader:
 			return "   "
 		}
@@ -239,26 +249,30 @@ func (m *Model) line(r row, p placement, cursor, focused bool) string {
 	}, m.gapOn(true), false)
 }
 
-// cells lays out one line: lead in the margin, then the columns shown,
-// drawn by cell, with between drawn by between, cut short at the body's
+// cells lays out one line: lead in the margin, then the pinned columns
+// shown and the scrolling ones, drawn by cell, with between drawn by
+// between (edge set at the pinned columns' edge), cut short at the body's
 // right edge. With markers set, N› goes over the end of the line.
-func (m *Model) cells(p placement, lead string, cell func(i int, c column) string, between func(i int) string, markers bool) string {
-	room := p.side.Shown
-	if room <= 0 {
+func (m *Model) cells(p placement, lead string, cell func(i int, c column) string, between func(i int, edge bool) string, markers bool) string {
+	width := p.width
+	if width <= margin {
 		return lead
 	}
 	var b strings.Builder
 	b.WriteString(lead)
+	for i := 0; i <= p.edge; i++ {
+		b.WriteString(cell(i, m.columns[i]))
+		b.WriteString(between(i, i == p.edge))
+	}
 	n := len(m.columns)
 	for i := p.first; i < n; i++ {
 		b.WriteString(cell(i, m.columns[i]))
 		if i < n-1 {
-			b.WriteString(between(i))
+			b.WriteString(between(i, false))
 		}
 	}
-	width := margin + room
 	line := widget.Fit(ansi.Truncate(b.String(), width, ""), width)
-	if r := rightMarker(p.after); markers && p.after > 0 && ansi.StringWidth(r) < room {
+	if r := rightMarker(p.after); markers && p.after > 0 && ansi.StringWidth(r) < p.side.Shown {
 		line = ansi.Cut(line, 0, width-ansi.StringWidth(r)) + widget.Accent.Render(r)
 	}
 	return line

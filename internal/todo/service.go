@@ -93,8 +93,9 @@ type Service interface {
 	// DeleteColumn deletes the column with the given ID and, in the same
 	// transaction, its value from every task and every view's filter
 	// conditions, sorts, column entries, Number column and check that
-	// refer to it (the Number column becomes 0, the check none). A missing
-	// column is [ErrNotFound].
+	// refer to it (the Number column becomes 0, the check none). A pin
+	// on it moves back to the column before it (see [View.DropRefs]). A
+	// missing column is [ErrNotFound].
 	DeleteColumn(ctx context.Context, id ColumnID) error
 	// ChangeColumnType gives the column with c.ID the type c.Type, with
 	// c's type-specific settings (HasTime, Options, Categories) under
@@ -105,7 +106,8 @@ type Service interface {
 	// from every task, and every view's filter conditions, sorts, Number
 	// column and check that refer to it go, as [Service.DeleteColumn]
 	// does.
-	// Column entries keep it where it was in each view. The column's own
+	// Column entries keep it where it was in each view, and a pin on it
+	// stays. The column's own
 	// type is [ErrInvalid] (UpdateColumn changes its settings). A missing
 	// column is [ErrNotFound].
 	ChangeColumnType(ctx context.Context, c Column) (Column, error)
@@ -152,7 +154,9 @@ type Service interface {
 	// Created or Updated, is [ErrInvalid]. A column entry for an unknown
 	// built-in ID, a hidden Title entry, or a width that is negative or
 	// between 0 and [MinColumnWidth] is [ErrInvalid]; repeated entries
-	// keep the first. A new view (ID 0) with no check gets its
+	// keep the first. A pin (see [View.Pin]) on an unknown built-in ID is
+	// [ErrInvalid]; one on a column not in the collection moves back as
+	// [View.DropRefs] says. A new view (ID 0) with no check gets its
 	// collection's [DefaultCheck]. A missing view or collection is
 	// [ErrNotFound].
 	SaveView(ctx context.Context, v View) (View, error)

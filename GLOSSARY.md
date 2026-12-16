@@ -66,6 +66,10 @@ _Avoid_: Check column, Check with, Done column (Done is only the default)
 The line between two of a Table's columns, which the mouse drags to resize the column on its left. The `table_dividers` setting chooses how a Table divides its cells: full-height dividers, dividers in the header only, a full grid, or dividers with underlined or striped rows.
 _Avoid_: Border, separator, gridline
 
+**Pinned columns**:
+A leading run of a Table view's columns, Title first, kept at its left edge while the rest scroll sideways, behind a heavier divider. Pinning a column pins every column to its left too; unpinning clears the run. They take at most half the pane.
+_Avoid_: Frozen, locked, sticky, fixed columns
+
 **Resize mode**:
 A Table mode, entered on a column with an optional binding, in which the arrow keys move the column's right border and tab moves to the next column.
 _Avoid_: Resizing state, width mode

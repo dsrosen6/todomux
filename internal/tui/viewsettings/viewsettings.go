@@ -1,7 +1,7 @@
 // Package viewsettings is the View settings overlay: a form for one view,
 // opened with `v` from any widget showing it, or by clicking the view type
 // tag in a widget's top border. It switches how the view shows (its type),
-// renames it, changes its collection, shows, hides and orders a Table's columns,
+// renames it, changes its collection, shows, hides, orders and pins a Table's columns,
 // says how many widgets on how many canvases show it, and duplicates or
 // deletes it.
 //

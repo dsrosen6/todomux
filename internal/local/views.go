@@ -29,6 +29,9 @@ func (s *Service) SaveView(ctx context.Context, v todo.View) (todo.View, error) 
 	if v.Columns, err = cleanEntries(v.Columns); err != nil {
 		return todo.View{}, fmt.Errorf("view %q: %w", v.Name, err)
 	}
+	if v.Pin < 0 && !todo.IsBuiltIn(v.Pin) {
+		return todo.View{}, fmt.Errorf("view %q pins column %d: %w", v.Name, v.Pin, todo.ErrInvalid)
+	}
 
 	s.mu.Lock()
 	defer s.mu.Unlock()

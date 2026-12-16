@@ -75,6 +75,21 @@ func TestSeedQueriesEveryView(t *testing.T) {
 		}
 	}
 
+	// All work pins Task and Status, and only them.
+	all := results["All work"]
+	var pinned []string
+	if all.View.Pinned(all.Columns, todo.TitleColumnID) {
+		pinned = append(pinned, all.Collection.TitleName)
+	}
+	for _, c := range all.Columns {
+		if all.View.Pinned(all.Columns, c.ID) {
+			pinned = append(pinned, c.Name)
+		}
+	}
+	if want := []string{"Task", "Status"}; !reflect.DeepEqual(pinned, want) {
+		t.Errorf("All work pins %v, want %v", pinned, want)
+	}
+
 	canvases, err := svc.ListCanvases(t.Context())
 	if err != nil {
 		t.Fatal(err)

@@ -13,7 +13,7 @@ import (
 // Select and Status operands are labels, so:
 //   - deleting a column drops every reference to it;
 //   - changing a column's type drops the references that depend on its
-//     type (all but column entries);
+//     type (all but column entries and the pin);
 //   - renaming an option, status or category renames the label in
 //     conditions on its column, and deleting one removes the label
 //     (dropping a condition left with none); deleting a status or
@@ -23,7 +23,7 @@ import (
 
 // unref updates every view of c's collection that refers to column c,
 // dropping its references with [todo.View.DropRefs]. With keepEntry, the
-// column's entry stays. It returns the views it changed.
+// column's entry and a pin on it stay. It returns the views it changed.
 func unref(ctx context.Context, tx Store, c todo.Column, keepEntry bool) ([]todo.ViewID, error) {
 	views, err := tx.ListViews(ctx)
 	if err != nil {
@@ -39,7 +39,10 @@ func unref(ctx context.Context, tx Store, c todo.Column, keepEntry bool) ([]todo
 			if slices.ContainsFunc(v.Columns, func(e todo.ColumnEntry) bool { return e.Column == c.ID }) {
 				n--
 			}
-			nv.Columns = v.Columns
+			if v.Pin == c.ID {
+				n--
+			}
+			nv.Columns, nv.Pin = v.Columns, v.Pin
 		}
 		if n == 0 {
 			continue

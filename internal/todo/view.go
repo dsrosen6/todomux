@@ -43,6 +43,11 @@ type View struct {
 	// are hidden. Columns not listed come after the listed ones, shown.
 	// See [ColumnEntry].
 	Columns []ColumnEntry
+	// Pin is the last column of the run pinned to a Table's left edge:
+	// it and every column before it, Title first, stay in view while
+	// the rest scroll sideways. 0 pins nothing; Title pins Title alone.
+	// See [View.Pinned].
+	Pin ColumnID
 	// Number holds a Number view's settings. Other view types keep them,
 	// so switching the type back and forth loses nothing.
 	Number NumberSettings

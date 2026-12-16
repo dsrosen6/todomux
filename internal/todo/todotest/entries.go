@@ -114,6 +114,88 @@ func testColumnEntries(t *testing.T, newService func(t *testing.T) todo.Service)
 		}
 	})
 
+	t.Run("Pin", func(t *testing.T) {
+		svc := newService(t)
+		home := mustCreateCollection(t, svc, "Home")
+		doneCol := mustDone(t, svc, home.ID)
+		notes := mustAddColumn(t, svc, home.ID, "Notes", todo.TypeText)
+		est := mustAddColumn(t, svc, home.ID, "Est", todo.TypeNumber)
+		owner := mustAddColumn(t, svc, home.ID, "Owner", todo.TypeText)
+
+		// A new view pins nothing.
+		v := mustSaveView(t, svc, todo.View{Name: "Home", Type: todo.ViewTable, Collection: home.ID})
+		if r := mustQuery(t, svc, v.ID); r.View.Pin != 0 || r.View.Pinned(r.Columns, todo.TitleColumnID) {
+			t.Errorf("new view pin = %d, want 0 and nothing pinned", r.View.Pin)
+		}
+
+		// Pinning Est pins the run up to it: Title, Done, Notes and Est,
+		// hidden Notes included; Owner and the rest scroll.
+		v.Columns = []todo.ColumnEntry{{Column: doneCol.ID}, {Column: notes.ID, Hidden: true}, {Column: est.ID}, {Column: owner.ID}}
+		v.Pin = est.ID
+		v = mustSaveView(t, svc, v)
+		if got, err := svc.GetView(t.Context(), v.ID); err != nil || got.Pin != est.ID {
+			t.Errorf("GetView pin = %d, %v; want Est (%d)", got.Pin, err, est.ID)
+		}
+		r := mustQuery(t, svc, v.ID)
+		for _, c := range []todo.ColumnID{todo.TitleColumnID, doneCol.ID, notes.ID, est.ID, owner.ID, todo.CreatedColumnID} {
+			want := c != owner.ID && c != todo.CreatedColumnID
+			if got := r.View.Pinned(r.Columns, c); got != want {
+				t.Errorf("Pinned(%d) = %v, want %v", c, got, want)
+			}
+		}
+		if dup, err := svc.DuplicateView(t.Context(), v.ID); err != nil || dup.Pin != est.ID {
+			t.Errorf("DuplicateView pin = %d, %v; want Est", dup.Pin, err)
+		}
+
+		// Changing the pinned column's type keeps the pin.
+		if _, err := svc.ChangeColumnType(t.Context(), todo.Column{ID: est.ID, Type: todo.TypeText}); err != nil {
+			t.Fatal(err)
+		}
+		if got := mustGetView(t, svc, v.ID).Pin; got != est.ID {
+			t.Errorf("after retyping Est, pin = %d, want Est (%d)", got, est.ID)
+		}
+
+		// Deleting it moves the pin back to the column before it, hidden
+		// or not, and then to Title.
+		if err := svc.DeleteColumn(t.Context(), est.ID); err != nil {
+			t.Fatal(err)
+		}
+		if got := mustGetView(t, svc, v.ID).Pin; got != notes.ID {
+			t.Errorf("after deleting Est, pin = %d, want Notes (%d)", got, notes.ID)
+		}
+		for _, id := range []todo.ColumnID{notes.ID, doneCol.ID} {
+			if err := svc.DeleteColumn(t.Context(), id); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if got := mustGetView(t, svc, v.ID).Pin; got != todo.TitleColumnID {
+			t.Errorf("after deleting every column before it, pin = %d, want Title", got)
+		}
+
+		// Unpinning clears it.
+		v = mustGetView(t, svc, v.ID)
+		v.Pin = 0
+		if got := mustSaveView(t, svc, v); got.Pin != 0 {
+			t.Errorf("unpinned view pin = %d, want 0", got.Pin)
+		}
+
+		// A pin on a column of another collection moves back, like any
+		// stray reference.
+		work := mustCreateCollection(t, svc, "Work")
+		v.Pin = mustDone(t, svc, work.ID).ID
+		if got := mustSaveView(t, svc, v); got.Pin != owner.ID {
+			t.Errorf("pin on another collection's column = %d, want Owner (%d), the last entry", got.Pin, owner.ID)
+		}
+
+		// Unknown built-in IDs are refused.
+		for _, pin := range []todo.ColumnID{-1, -99} {
+			v.Pin = pin
+			if _, err := svc.SaveView(t.Context(), v); !errors.Is(err, todo.ErrInvalid) {
+				t.Errorf("SaveView pinning %d: error = %v, want ErrInvalid", pin, err)
+			}
+		}
+	})
+
 	t.Run("Rejects", func(t *testing.T) {
 		svc := newService(t)
 		home := mustCreateCollection(t, svc, "Home")

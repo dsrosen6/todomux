@@ -99,12 +99,33 @@ func (v View) Arrange(cols []ViewColumn) View {
 	return v
 }
 
+// Pinned reports whether v pins the column with the given ID, given the
+// view's columns in order (a [ViewResult]'s Columns): with a pin, Title
+// and every column up to and including v.Pin, hidden ones too.
+func (v View) Pinned(cols []ViewColumn, id ColumnID) bool {
+	if v.Pin == 0 {
+		return false
+	}
+	if id == TitleColumnID {
+		return true
+	}
+	at := func(id ColumnID) int { return slices.IndexFunc(cols, func(c ViewColumn) bool { return c.ID == id }) }
+	i, pin := at(id), at(v.Pin)
+	return i >= 0 && i <= pin
+}
+
 // DropRefs returns v without the filter conditions, sorts, column
 // entries, Number column and check that refer to a column for which drop
 // reports true (the Number column becomes 0 and the check none), and how
-// many references went. Filter groups stay, even when emptied.
+// many references went. Filter groups stay, even when emptied. A pin on
+// such a column moves back to the nearest column entry before it that
+// stays, or to Title, so the run keeps the rest of its columns.
 func (v View) DropRefs(drop func(ColumnID) bool) (View, int) {
 	n := 0
+	if v.Pin != 0 && v.Pin != TitleColumnID && drop(v.Pin) {
+		n++
+		v.Pin = pinBefore(v.Columns, v.Pin, drop)
+	}
 	v.Filter, _ = v.Filter.Rewrite(func(c Condition) (Condition, bool) {
 		if drop(c.Column) {
 			n++
@@ -140,6 +161,21 @@ func (v View) DropRefs(drop func(ColumnID) bool) (View, int) {
 		v.Check = Check{}
 	}
 	return v, n
+}
+
+// pinBefore returns the column of the nearest entry before pin's that
+// drop keeps, or Title. An unlisted pin comes after every entry.
+func pinBefore(entries []ColumnEntry, pin ColumnID, drop func(ColumnID) bool) ColumnID {
+	i := slices.IndexFunc(entries, func(e ColumnEntry) bool { return e.Column == pin })
+	if i < 0 {
+		i = len(entries)
+	}
+	for j := i - 1; j >= 0; j-- {
+		if id := entries[j].Column; id != TitleColumnID && !drop(id) {
+			return id
+		}
+	}
+	return TitleColumnID
 }
 
 // Strays returns a predicate for [View.DropRefs] that is true for any

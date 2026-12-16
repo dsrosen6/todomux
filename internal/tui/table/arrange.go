@@ -8,10 +8,10 @@ import (
 	"github.com/dsrosen6/todomux/internal/todo"
 )
 
-// Moving and hiding columns from the column menu. Order and visibility
-// belong to the view (its column entries), so they change for every
-// widget showing it; the service applies them, and the table follows the
-// result.
+// Moving, hiding and pinning columns from the column menu. Order,
+// visibility and the pin belong to the view (its column entries and
+// Pin), so they change for every widget showing it; the service applies
+// them, and the table follows the result.
 
 // neighbour returns the index in m.all of the shown custom column next to
 // c in direction step (-1 or 1), or -1. Hidden columns are skipped: moving
@@ -43,6 +43,14 @@ func (m *Model) movable(c column) (left, right bool) {
 	return m.neighbour(c, -1) >= 0, m.neighbour(c, 1) >= 0
 }
 
+// placeMenu tells the open menu where its column stands: whether it can
+// move and whether it is pinned.
+func (m *Model) placeMenu() {
+	mu := m.menu
+	mu.left, mu.right = m.movable(mu.col)
+	mu.pinned, mu.pinnable = m.pinnable(mu.col)
+}
+
 // arrange carries out menu item it (move left, move right or hide) on
 // column c by saving the view's new column entries.
 func (m *Model) arrange(c column, it item) tea.Cmd {
@@ -70,6 +78,45 @@ func (m *Model) arrange(c column, it item) tea.Cmd {
 		cols = slices.Insert(slices.Delete(cols, i, i+1), j, moved)
 	}
 	v := m.view.Arrange(cols)
+	env := m.env
+	return func() tea.Msg {
+		_, err := env.Service.SaveView(env.Ctx, v)
+		return columnSavedMsg{err: err}
+	}
+}
+
+// pinned is how many of the columns shown, from Title, the view pins.
+func (m *Model) pinned() int {
+	n := 0
+	for _, c := range m.columns {
+		if !m.view.Pinned(m.all, c.custom.ID) {
+			break
+		}
+		n++
+	}
+	return n
+}
+
+// pinnable reports whether column c is pinned, and whether the menu can
+// pin or unpin it: the last column shown always scrolls, so pinning it
+// would pin nothing more than the column before it does.
+func (m *Model) pinnable(c column) (pinned, can bool) {
+	pinned = m.view.Pinned(m.all, c.custom.ID)
+	last := len(m.columns) > 0 && m.columns[len(m.columns)-1].key() == c.key()
+	return pinned, pinned || !last
+}
+
+// pin pins the run of columns up to column c, or when c is already
+// pinned unpins them all, by saving the view's pin. The column entries
+// are saved as the table shows them, so the pin keeps its place when
+// columns are deleted (see [todo.View.DropRefs]).
+func (m *Model) pin(c column) tea.Cmd {
+	v := m.view.Arrange(m.all)
+	if v.Pinned(m.all, c.custom.ID) {
+		v.Pin = 0
+	} else {
+		v.Pin = c.custom.ID
+	}
 	env := m.env
 	return func() tea.Msg {
 		_, err := env.Service.SaveView(env.Ctx, v)

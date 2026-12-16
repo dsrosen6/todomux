@@ -40,8 +40,10 @@ type menu struct {
 	// busy is set while a change runs; the menu closes when it succeeds.
 	busy bool
 	// left and right report whether the column can move that way: see
-	// [Model.movable].
-	left, right bool
+	// [Model.movable]. pinned and pinnable report whether it is pinned
+	// and whether it can be pinned or unpinned: see [Model.pinnable].
+	left, right      bool
+	pinned, pinnable bool
 	// status edits a Status column's statuses, in the statuses stage.
 	status *statusedit.Editor
 }
@@ -76,6 +78,7 @@ const (
 	deleteItem
 	sortAscItem
 	sortDescItem
+	pinItem
 	leftItem
 	rightItem
 	hideItem
@@ -95,7 +98,7 @@ func (mu *menu) items() []item {
 	if mu.col.sortable() {
 		items = append(items, sortAscItem, sortDescItem)
 	}
-	return append(items, leftItem, rightItem, hideItem)
+	return append(items, pinItem, leftItem, rightItem, hideItem)
 }
 
 func (mu *menu) label(it item) string {
@@ -118,6 +121,11 @@ func (mu *menu) label(it item) string {
 		return "Sort ascending"
 	case sortDescItem:
 		return "Sort descending"
+	case pinItem:
+		if mu.pinned {
+			return "Unpin columns"
+		}
+		return "Pin up to here"
 	case leftItem:
 		return "Move left"
 	case rightItem:
@@ -177,10 +185,12 @@ func (mu *menu) hints() []keymap.Action {
 
 // enabled reports whether entry i of the choosing stage can be chosen:
 // Title can be renamed but not deleted, moved or hidden, and Created and
-// Updated not deleted. A column at the edge can't move past it. Every
-// column sorts.
+// Updated not deleted. A column at the edge can't move past it, and the
+// last column can't be pinned. Every column sorts.
 func (mu *menu) enabled(i int) bool {
 	switch mu.items()[i] {
+	case pinItem:
+		return mu.pinnable
 	case leftItem:
 		return mu.left
 	case rightItem:
@@ -319,6 +329,9 @@ func (m *Model) choose() tea.Cmd {
 	case sortAscItem, sortDescItem:
 		mu.busy = true
 		return m.sortBy(mu.col, mu.items()[mu.cursor] == sortDescItem)
+	case pinItem:
+		mu.busy = true
+		return m.pin(mu.col)
 	case leftItem, rightItem, hideItem:
 		cmd := m.arrange(mu.col, mu.items()[mu.cursor])
 		mu.busy = cmd != nil

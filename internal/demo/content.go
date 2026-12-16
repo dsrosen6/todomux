@@ -59,7 +59,8 @@ type workItem struct {
 }
 
 // work is the big collection: enough tasks that its lists overflow, and
-// every column type, so its "All work" Table scrolls sideways.
+// every column type, so its "All work" Table scrolls sideways, with Task
+// and Status pinned.
 func (s *seeder) work() {
 	c := s.collection("Work")
 	s.renameBuiltIn(c.ID, todo.TitleColumnID, "Task")
@@ -128,6 +129,7 @@ func (s *seeder) work() {
 		Name: "All work", Type: todo.ViewTable, Collection: c.ID,
 		Columns: append(show(status, priority, due, scheduled, estimate, billable, owner, tags, notes),
 			todo.ColumnEntry{Column: todo.CreatedColumnID}, todo.ColumnEntry{Column: todo.UpdatedColumnID}),
+		Pin:   status.ID,
 		Check: todo.Check{Column: status.ID, Category: complete},
 	}
 	s.view(all.WithWidth(notes.ID, 40))
