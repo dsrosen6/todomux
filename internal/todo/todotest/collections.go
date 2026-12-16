@@ -20,7 +20,7 @@ func testRenameCollection(t *testing.T, newService func(t *testing.T) todo.Servi
 		if err != nil {
 			t.Fatalf("RenameCollection: %v", err)
 		}
-		want := todo.Collection{ID: work.ID, Name: "Job", TitleName: todo.TitleColumn, TaskCount: 1}
+		want := todo.Collection{ID: work.ID, Name: "Job", TitleName: todo.TitleColumn, CreatedName: todo.CreatedColumn, UpdatedName: todo.UpdatedColumn, TaskCount: 1}
 		if !reflect.DeepEqual(got, want) {
 			t.Errorf("RenameCollection = %+v, want %+v", got, want)
 		}
@@ -89,7 +89,7 @@ func testDeleteCollection(t *testing.T, newService func(t *testing.T) todo.Servi
 			t.Fatalf("DeleteCollection: %v", err)
 		}
 
-		if got, want := mustList(t, svc), []todo.Collection{{ID: home.ID, Name: "Home", TitleName: todo.TitleColumn, TaskCount: 1}}; !reflect.DeepEqual(got, want) {
+		if got, want := mustList(t, svc), []todo.Collection{{ID: home.ID, Name: "Home", TitleName: todo.TitleColumn, CreatedName: todo.CreatedColumn, UpdatedName: todo.UpdatedColumn, TaskCount: 1}}; !reflect.DeepEqual(got, want) {
 			t.Errorf("ListCollections = %+v, want %+v", got, want)
 		}
 		if got, want := mustListViews(t, svc), []todo.View{homeOnly}; !reflect.DeepEqual(got, want) {

@@ -12,8 +12,8 @@ import (
 
 // columnRows is the Columns section of a Table view: every column with a
 // box ticked when it is shown. Title is always shown, first, and is
-// listed only for completeness; custom columns can be hidden and
-// reordered. It is the only place to bring back a hidden column, since a
+// listed only for completeness; the others (custom columns, Created and
+// Updated) can be hidden and reordered. It is the only place to bring back a hidden column, since a
 // Table's cursor can't reach one.
 func (m *Model) columnRows() []row {
 	if m.view.Type != todo.ViewTable {

@@ -75,7 +75,8 @@ func tableApp(t *testing.T, rows ...tableRow) (*harness, todo.View) {
 }
 
 // wantRows checks the view's tasks, each written as its cells joined by
-// "|": Title, then every custom column (Done first), such as
+// "|": Title, then every custom column (Done first; not Created or
+// Updated), such as
 // "Milk|[ ]|Aldi|2|[ ]".
 func (h *harness) wantRows(v todo.View, want ...string) {
 	h.t.Helper()
@@ -87,6 +88,9 @@ func (h *harness) wantRows(v todo.View, want ...string) {
 	for _, task := range r.Tasks {
 		cells := []string{task.Title}
 		for _, c := range r.Columns {
+			if todo.IsStamp(c.ID) {
+				continue
+			}
 			val, ok := c.Value(task)
 			switch val := val.(type) {
 			case todo.Text:

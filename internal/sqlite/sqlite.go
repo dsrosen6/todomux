@@ -210,7 +210,8 @@ func (s *Store) CreateCollection(ctx context.Context, name string) (todo.Collect
 	if err != nil {
 		return todo.Collection{}, fmt.Errorf("creating collection %q: %w", name, mapErr(err))
 	}
-	return todo.Collection{ID: todo.CollectionID(row.ID), Name: row.Name, TitleName: row.TitleName}, nil
+	return todo.Collection{ID: todo.CollectionID(row.ID), Name: row.Name,
+		TitleName: row.TitleName, CreatedName: row.CreatedName, UpdatedName: row.UpdatedName}, nil
 }
 
 // ListCollections returns every collection with its task count, in
@@ -222,7 +223,8 @@ func (s *Store) ListCollections(ctx context.Context) ([]todo.Collection, error) 
 	}
 	cols := make([]todo.Collection, len(rows))
 	for i, r := range rows {
-		c := todo.Collection{ID: todo.CollectionID(r.ID), Name: r.Name, TitleName: r.TitleName, TaskCount: int(r.TaskCount)}
+		c := todo.Collection{ID: todo.CollectionID(r.ID), Name: r.Name, TitleName: r.TitleName,
+			CreatedName: r.CreatedName, UpdatedName: r.UpdatedName, TaskCount: int(r.TaskCount)}
 		if r.Defaults != "{}" {
 			types, err := s.columnTypes(ctx, c.ID)
 			if err != nil {
@@ -268,15 +270,21 @@ func (s *Store) RenameCollection(ctx context.Context, id todo.CollectionID, name
 	return nil
 }
 
-// RenameTitle renames the Title column of the collection with the given
-// ID. A missing collection gives an error wrapping [todo.ErrNotFound].
-func (s *Store) RenameTitle(ctx context.Context, id todo.CollectionID, name string) error {
-	n, err := s.q.RenameTitle(ctx, sqlcgen.RenameTitleParams{ID: int64(id), TitleName: name})
+// RenameBuiltIns writes the names c gives its built-in columns over
+// those of the collection with c.ID. A missing collection gives an error
+// wrapping [todo.ErrNotFound].
+func (s *Store) RenameBuiltIns(ctx context.Context, c todo.Collection) error {
+	n, err := s.q.RenameBuiltIns(ctx, sqlcgen.RenameBuiltInsParams{
+		ID:          int64(c.ID),
+		TitleName:   c.Title().Name,
+		CreatedName: c.Created().Name,
+		UpdatedName: c.Updated().Name,
+	})
 	if err != nil {
-		return fmt.Errorf("renaming the Title of collection %d to %q: %w", id, name, err)
+		return fmt.Errorf("renaming the built-in columns of collection %d: %w", c.ID, err)
 	}
 	if n == 0 {
-		return fmt.Errorf("collection %d: %w", id, todo.ErrNotFound)
+		return fmt.Errorf("collection %d: %w", c.ID, todo.ErrNotFound)
 	}
 	return nil
 }
@@ -295,28 +303,37 @@ func (s *Store) DeleteCollection(ctx context.Context, id todo.CollectionID) erro
 	return nil
 }
 
-// CreateTask inserts t, created at now, and returns it with its new ID. A
-// missing collection gives an error wrapping [todo.ErrNotFound].
+// CreateTask inserts t, created (and updated) at now, and returns it with
+// its new ID and times, which are in UTC. A missing collection gives an
+// error wrapping [todo.ErrNotFound].
 func (s *Store) CreateTask(ctx context.Context, t todo.Task, now time.Time) (todo.Task, error) {
 	data, err := encodeValues(t.Values)
 	if err != nil {
 		return todo.Task{}, err
 	}
+	stamp := formatTime(now)
 	id, err := s.q.CreateTask(ctx, sqlcgen.CreateTaskParams{
 		CollectionID: int64(t.CollectionID),
 		Title:        t.Title,
 		Data:         data,
-		CreatedAt:    now.UTC().Format(time.RFC3339Nano),
+		CreatedAt:    stamp,
 	})
 	if err != nil {
 		return todo.Task{}, fmt.Errorf("creating task in collection %d: %w", t.CollectionID, mapErr(err))
 	}
 	t.ID = todo.TaskID(id)
+	t.Created, _ = time.Parse(time.RFC3339Nano, stamp)
+	t.Updated = t.Created
 	return t, nil
 }
 
+// formatTime returns t as stored: RFC 3339 in UTC, to the nanosecond.
+func formatTime(t time.Time) string {
+	return t.UTC().Format(time.RFC3339Nano)
+}
+
 // ListTasks returns every task in the given collection, in creation
-// order.
+// order. Times are in UTC.
 func (s *Store) ListTasks(ctx context.Context, collection todo.CollectionID) ([]todo.Task, error) {
 	types, err := s.columnTypes(ctx, collection)
 	if err != nil {
@@ -328,7 +345,7 @@ func (s *Store) ListTasks(ctx context.Context, collection todo.CollectionID) ([]
 	}
 	tasks := make([]todo.Task, len(rows))
 	for i, r := range rows {
-		if tasks[i], err = decodeTask(sqlcgen.GetTaskRow(r), types); err != nil {
+		if tasks[i], err = decodeTask(r, types); err != nil {
 			return nil, err
 		}
 	}
@@ -336,7 +353,7 @@ func (s *Store) ListTasks(ctx context.Context, collection todo.CollectionID) ([]
 }
 
 // GetTask returns the task with the given ID, or an error wrapping
-// [todo.ErrNotFound].
+// [todo.ErrNotFound]. Times are in UTC.
 func (s *Store) GetTask(ctx context.Context, id todo.TaskID) (todo.Task, error) {
 	r, err := s.q.GetTask(ctx, int64(id))
 	if err != nil {
@@ -351,16 +368,26 @@ func (s *Store) GetTask(ctx context.Context, id todo.TaskID) (todo.Task, error) 
 
 // decodeTask converts a tasks row. types gives the type of each column in
 // the task's collection.
-func decodeTask(r sqlcgen.GetTaskRow, types map[todo.ColumnID]todo.ColumnType) (todo.Task, error) {
+func decodeTask(r sqlcgen.Task, types map[todo.ColumnID]todo.ColumnType) (todo.Task, error) {
 	values, err := decodeValues(r.Data, types)
 	if err != nil {
 		return todo.Task{}, fmt.Errorf("task %d: %w", r.ID, err)
+	}
+	created, err := time.Parse(time.RFC3339Nano, r.CreatedAt)
+	if err != nil {
+		return todo.Task{}, fmt.Errorf("task %d: created_at: %w", r.ID, err)
+	}
+	updated, err := time.Parse(time.RFC3339Nano, r.UpdatedAt)
+	if err != nil {
+		return todo.Task{}, fmt.Errorf("task %d: updated_at: %w", r.ID, err)
 	}
 	return todo.Task{
 		ID:           todo.TaskID(r.ID),
 		CollectionID: todo.CollectionID(r.CollectionID),
 		Title:        r.Title,
 		Values:       values,
+		Created:      created,
+		Updated:      updated,
 	}, nil
 }
 
@@ -375,10 +402,28 @@ func (s *Store) UpdateTask(ctx context.Context, t todo.Task, now time.Time) erro
 		ID:        int64(t.ID),
 		Title:     t.Title,
 		Data:      data,
-		UpdatedAt: now.UTC().Format(time.RFC3339Nano),
+		UpdatedAt: formatTime(now),
 	})
 	if err != nil {
 		return fmt.Errorf("updating task %d: %w", t.ID, mapErr(err))
+	}
+	if n == 0 {
+		return fmt.Errorf("task %d: %w", t.ID, todo.ErrNotFound)
+	}
+	return nil
+}
+
+// SetValues writes t's custom values over the task with t.ID, leaving
+// its title and updated time alone. A missing task gives an error
+// wrapping [todo.ErrNotFound].
+func (s *Store) SetValues(ctx context.Context, t todo.Task) error {
+	data, err := encodeValues(t.Values)
+	if err != nil {
+		return err
+	}
+	n, err := s.q.SetTaskData(ctx, sqlcgen.SetTaskDataParams{ID: int64(t.ID), Data: data})
+	if err != nil {
+		return fmt.Errorf("setting values of task %d: %w", t.ID, mapErr(err))
 	}
 	if n == 0 {
 		return fmt.Errorf("task %d: %w", t.ID, todo.ErrNotFound)

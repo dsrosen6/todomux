@@ -96,8 +96,8 @@ func testEvents(t *testing.T, newService func(t *testing.T) todo.Service) {
 			t.Fatalf("RenameCollection: %v", err)
 		}
 		wantEvent(t, events, todo.Event{Kind: todo.CollectionUpdated, CollectionID: other.ID})
-		if _, err := svc.RenameTitle(ctx, other.ID, "Name"); err != nil {
-			t.Fatalf("RenameTitle: %v", err)
+		if _, err := svc.RenameBuiltIn(ctx, other.ID, todo.TitleColumnID, "Name"); err != nil {
+			t.Fatalf("RenameBuiltIn: %v", err)
 		}
 		wantEvent(t, events, todo.Event{Kind: todo.CollectionUpdated, CollectionID: other.ID})
 		if err := svc.DeleteCollection(ctx, other.ID); err != nil {
@@ -144,8 +144,8 @@ func testEvents(t *testing.T, newService func(t *testing.T) todo.Service) {
 			func() error { return svc.DeleteCollection(ctx, 999) },
 			func() error { _, err := svc.RenameCollection(ctx, 999, "X"); return err },
 			func() error { _, err := svc.RenameCollection(ctx, c.ID, " "); return err },
-			func() error { _, err := svc.RenameTitle(ctx, 999, "X"); return err },
-			func() error { _, err := svc.RenameTitle(ctx, c.ID, "done"); return err },
+			func() error { _, err := svc.RenameBuiltIn(ctx, 999, todo.TitleColumnID, "X"); return err },
+			func() error { _, err := svc.RenameBuiltIn(ctx, c.ID, todo.TitleColumnID, "done"); return err },
 			func() error {
 				_, err := svc.SaveView(ctx, todo.View{Name: "Bad", Type: todo.ViewChecklist})
 				return err

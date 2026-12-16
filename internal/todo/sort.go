@@ -13,8 +13,9 @@ const TitleColumnID ColumnID = -2
 // each breaking ties for the one before; tasks that tie on every key keep
 // creation order. Empty values come last in both directions.
 type Sort struct {
-	// Column is the column sorted by: [TitleColumnID] or a custom column
-	// of the view's collection.
+	// Column is the column sorted by: a built-in column's reserved ID
+	// ([TitleColumnID], [CreatedColumnID], [UpdatedColumnID]) or a custom
+	// column of the view's collection.
 	Column ColumnID
 	// Desc sorts in descending order.
 	Desc bool
@@ -27,7 +28,8 @@ func (t ColumnType) Sortable() bool {
 }
 
 // FindColumn returns the column of a view's result that id refers to, as
-// a [Sort] does: the custom column with that ID, or, for [TitleColumnID],
+// a [Sort] does: the column of columns with that ID (a custom column, or
+// Created or Updated), or, for [TitleColumnID],
 // a Text column with Title's ID and its default name, [TitleColumn]. Use
 // [ViewResult.FindColumn] or [Collection.Title] for the name a collection
 // gives its Title.

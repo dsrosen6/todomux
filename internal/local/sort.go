@@ -90,7 +90,10 @@ func keyFunc(columns []todo.ViewColumn, id todo.ColumnID) (of func(todo.Task) so
 	if !ok || !c.Type.Sortable() {
 		return nil, false
 	}
-	return func(t todo.Task) sortKey { return keyOf(c.Column, t.Values[c.ID]) }, true
+	return func(t todo.Task) sortKey {
+		v, _ := c.Value(t)
+		return keyOf(c.Column, v)
+	}, true
 }
 
 // keyOf reduces a value of column m to its sort key.

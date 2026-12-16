@@ -58,12 +58,7 @@ func (m matcher) matchCondition(c todo.Condition, t todo.Task) bool {
 	if !ok {
 		return false
 	}
-	var v todo.Value
-	if c.Column == todo.TitleColumnID {
-		v = todo.Text(t.Title)
-	} else {
-		v = t.Values[col.ID]
-	}
+	v, _ := col.Value(t)
 	if todo.IsEmpty(v) {
 		v = nil
 	}

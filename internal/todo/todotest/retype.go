@@ -42,10 +42,10 @@ func testChangeColumnType(t *testing.T, newService func(t *testing.T) todo.Servi
 		}
 
 		r := mustQuery(t, svc, v.ID)
-		wantCols := []todo.ViewColumn{
-			{Column: want},
-			{Column: qty},
-		}
+		wantCols := withStamps(c,
+			todo.ViewColumn{Column: want},
+			todo.ViewColumn{Column: qty},
+		)
 		if !reflect.DeepEqual(r.Columns, wantCols) {
 			t.Errorf("after ChangeColumnType, columns = %+v, want %+v", r.Columns, wantCols)
 		}
@@ -74,7 +74,7 @@ func testChangeColumnType(t *testing.T, newService func(t *testing.T) todo.Servi
 	})
 
 	t.Run("Rejects", func(t *testing.T) {
-		svc, _, store, qty, v := setup(t)
+		svc, c, store, qty, v := setup(t)
 		for _, tt := range []struct {
 			name string
 			c    todo.Column
@@ -93,10 +93,10 @@ func testChangeColumnType(t *testing.T, newService func(t *testing.T) todo.Servi
 				}
 			})
 		}
-		want := []todo.ViewColumn{
-			{Column: store},
-			{Column: qty},
-		}
+		want := withStamps(c,
+			todo.ViewColumn{Column: store},
+			todo.ViewColumn{Column: qty},
+		)
 		if got := mustQuery(t, svc, v.ID).Columns; !reflect.DeepEqual(got, want) {
 			t.Errorf("after rejected changes, columns = %+v, want %+v", got, want)
 		}

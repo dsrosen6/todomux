@@ -35,15 +35,16 @@ func testColumnEntries(t *testing.T, newService func(t *testing.T) todo.Service)
 			t.Errorf("GetView = %+v, %v; want %+v", got, err, v)
 		}
 
-		// Listed columns first, in order; unlisted ones after, shown.
-		// Hidden columns are still in the result.
+		// Listed columns first, in order; unlisted custom ones after,
+		// shown, then Created and Updated, hidden. Hidden columns are
+		// still in the result.
 		r := mustQuery(t, svc, v.ID)
-		want := []todo.ViewColumn{
-			{Column: doneCol, Hidden: true},
-			{Column: est, Hidden: true},
-			{Column: notes},
-			{Column: owner},
-		}
+		want := withStamps(home,
+			todo.ViewColumn{Column: doneCol, Hidden: true},
+			todo.ViewColumn{Column: est, Hidden: true},
+			todo.ViewColumn{Column: notes},
+			todo.ViewColumn{Column: owner},
+		)
 		if !reflect.DeepEqual(r.Columns, want) {
 			t.Errorf("QueryView columns = %+v, want %+v", r.Columns, want)
 		}

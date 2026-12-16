@@ -10,6 +10,7 @@ import (
 	"slices"
 	"testing"
 	"testing/fstest"
+	"time"
 
 	"github.com/dsrosen6/todomux/internal/sqlite"
 	"github.com/dsrosen6/todomux/internal/todo"
@@ -345,9 +346,9 @@ func TestMigrateOptionalDone(t *testing.T) {
 		INSERT INTO columns (id, collection_id, name, type, position) VALUES
 			(10, 1, 'Est', 'number', 1), (11, 1, 'Flag', 'checkbox', 2), (20, 2, 'Notes', 'text', 1);
 		INSERT INTO tasks (id, collection_id, title, done, data, created_at, updated_at) VALUES
-			(1, 1, 'Milk', 1, '{"10":3}', 't', 't'),
-			(2, 1, 'Eggs', 0, '{"11":true}', 't', 't'),
-			(3, 2, 'Report', 1, '{}', 't', 't');
+			(1, 1, 'Milk', 1, '{"10":3}', '2026-01-02T03:04:05Z', '2026-01-02T03:04:05Z'),
+			(2, 1, 'Eggs', 0, '{"11":true}', '2026-01-02T03:04:05Z', '2026-01-02T03:04:05Z'),
+			(3, 2, 'Report', 1, '{}', '2026-01-02T03:04:05Z', '2026-01-02T03:04:05Z');
 		INSERT INTO views (id, name, type, definition) VALUES
 			(1, 'Home', 'table', '{"collection": 1,
 				"sorts": [{"column": -1, "desc": true}, {"column": -10}, {"column": 10}],
@@ -396,14 +397,15 @@ func TestMigrateOptionalDone(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	at := time.Date(2026, time.January, 2, 3, 4, 5, 0, time.UTC)
 	wantHome := []todo.Task{
-		{ID: 1, CollectionID: 1, Title: "Milk", Values: map[todo.ColumnID]todo.Value{10: todo.Number(3), homeDone: todo.Checkbox(true)}},
-		{ID: 2, CollectionID: 1, Title: "Eggs", Values: checked(11)},
+		{ID: 1, CollectionID: 1, Title: "Milk", Values: map[todo.ColumnID]todo.Value{10: todo.Number(3), homeDone: todo.Checkbox(true)}, Created: at, Updated: at},
+		{ID: 2, CollectionID: 1, Title: "Eggs", Values: checked(11), Created: at, Updated: at},
 	}
 	if !reflect.DeepEqual(home, wantHome) {
 		t.Errorf("Home tasks = %+v, want %+v", home, wantHome)
 	}
-	if work, err := s.ListTasks(t.Context(), 2); err != nil || !reflect.DeepEqual(work, []todo.Task{{ID: 3, CollectionID: 2, Title: "Report", Values: checked(workDone)}}) {
+	if work, err := s.ListTasks(t.Context(), 2); err != nil || !reflect.DeepEqual(work, []todo.Task{{ID: 3, CollectionID: 2, Title: "Report", Values: checked(workDone), Created: at, Updated: at}}) {
 		t.Errorf("Work tasks = %+v, %v", work, err)
 	}
 
@@ -434,5 +436,45 @@ func TestMigrateOptionalDone(t *testing.T) {
 	}
 	if !reflect.DeepEqual(views, want) {
 		t.Errorf("views after migrating =\n %+v\nwant\n %+v", views, want)
+	}
+}
+
+// TestMigrateCreatedUpdated checks migration 5: every collection names
+// its new Created and Updated columns, avoiding a name its Title or a
+// custom column already has.
+func TestMigrateCreatedUpdated(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "todomux.db")
+	openWith(t, path, realMigrations(t, 4)).Close()
+
+	db, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = db.Exec(`
+		INSERT INTO collections (id, name, title_name) VALUES (1, 'Home', 'Title'), (2, 'Log', 'updated'), (3, 'Work', 'Title');
+		INSERT INTO columns (id, collection_id, name, type, position) VALUES (10, 3, 'CREATED', 'date', 1);`)
+	db.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	s, err := sqlite.Open(t.Context(), path)
+	if err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	defer s.Close()
+	collections, err := s.ListCollections(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string][2]string{
+		"Home": {"Created", "Updated"},
+		"Log":  {"Created", "Updated at"},
+		"Work": {"Created at", "Updated"},
+	}
+	for _, c := range collections {
+		if got := [2]string{c.CreatedName, c.UpdatedName}; got != want[c.Name] {
+			t.Errorf("collection %q names Created and Updated %q, want %q", c.Name, got, want[c.Name])
+		}
 	}
 }

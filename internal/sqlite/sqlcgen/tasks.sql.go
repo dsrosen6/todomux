@@ -47,56 +47,46 @@ func (q *Queries) DeleteTask(ctx context.Context, id int64) (int64, error) {
 }
 
 const getTask = `-- name: GetTask :one
-SELECT id, collection_id, title, data FROM tasks WHERE id = ?1
+SELECT id, collection_id, title, data, created_at, updated_at FROM tasks WHERE id = ?1
 `
 
-type GetTaskRow struct {
-	ID           int64
-	CollectionID int64
-	Title        string
-	Data         string
-}
-
-func (q *Queries) GetTask(ctx context.Context, id int64) (GetTaskRow, error) {
+func (q *Queries) GetTask(ctx context.Context, id int64) (Task, error) {
 	row := q.db.QueryRowContext(ctx, getTask, id)
-	var i GetTaskRow
+	var i Task
 	err := row.Scan(
 		&i.ID,
 		&i.CollectionID,
 		&i.Title,
 		&i.Data,
+		&i.CreatedAt,
+		&i.UpdatedAt,
 	)
 	return i, err
 }
 
 const listTasks = `-- name: ListTasks :many
-SELECT id, collection_id, title, data
+SELECT id, collection_id, title, data, created_at, updated_at
 FROM tasks
 WHERE collection_id = ?1
 ORDER BY id
 `
 
-type ListTasksRow struct {
-	ID           int64
-	CollectionID int64
-	Title        string
-	Data         string
-}
-
-func (q *Queries) ListTasks(ctx context.Context, collectionID int64) ([]ListTasksRow, error) {
+func (q *Queries) ListTasks(ctx context.Context, collectionID int64) ([]Task, error) {
 	rows, err := q.db.QueryContext(ctx, listTasks, collectionID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []ListTasksRow
+	var items []Task
 	for rows.Next() {
-		var i ListTasksRow
+		var i Task
 		if err := rows.Scan(
 			&i.ID,
 			&i.CollectionID,
 			&i.Title,
 			&i.Data,
+			&i.CreatedAt,
+			&i.UpdatedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -109,6 +99,25 @@ func (q *Queries) ListTasks(ctx context.Context, collectionID int64) ([]ListTask
 		return nil, err
 	}
 	return items, nil
+}
+
+const setTaskData = `-- name: SetTaskData :execrows
+UPDATE tasks SET data = ?1 WHERE id = ?2
+`
+
+type SetTaskDataParams struct {
+	Data string
+	ID   int64
+}
+
+// SetTaskData rewrites a task's values without touching updated_at: for
+// changes made by a column change, which don't count as updates.
+func (q *Queries) SetTaskData(ctx context.Context, arg SetTaskDataParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, setTaskData, arg.Data, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 const updateTask = `-- name: UpdateTask :execrows

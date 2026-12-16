@@ -55,6 +55,7 @@ func testUpdateTask(t *testing.T, newService func(t *testing.T) todo.Service) {
 					t.Fatalf("UpdateTask: %v", err)
 				}
 				want := tt.want(milk, doneCol.ID)
+				want.Updated = got.Updated // see testStamps
 				if !reflect.DeepEqual(got, want) {
 					t.Errorf("UpdateTask = %+v, want %+v", got, want)
 				}

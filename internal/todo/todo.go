@@ -6,6 +6,8 @@
 // adapters (an HTTP client, a Postgres store) can all depend on it.
 package todo
 
+import "time"
+
 // IDs are assigned by the store. Each entity has its own type so that a
 // task ID can't be passed where a collection ID is expected.
 type (
@@ -22,6 +24,11 @@ type Collection struct {
 	// TitleName is what the collection calls its Title column, the one
 	// built-in column every collection has. It starts as [TitleColumn].
 	TitleName string
+	// CreatedName and UpdatedName are what the collection calls its
+	// Created and Updated columns, the built-in columns showing when each
+	// task was created and last changed. They start as [CreatedColumn]
+	// and [UpdatedColumn].
+	CreatedName, UpdatedName string
 	// TaskCount is the number of tasks in the collection when it was read.
 	TaskCount int
 	// Defaults are what custom columns start as in each new task, by
@@ -39,6 +46,13 @@ type Task struct {
 	// Values holds the task's custom column values. A missing key means the
 	// value is empty.
 	Values map[ColumnID]Value
+	// Created is when the task was created, and Updated when its title or
+	// values last changed: the values of its collection's Created and
+	// Updated columns. They are kept by the service, which ignores them
+	// in what clients send. A service returns them in the location of its
+	// clock, so that they read as the user's wall clock (see
+	// [ViewColumn.Value]).
+	Created, Updated time.Time
 }
 
 // A TaskPatch changes some of a task's fields; nil or empty fields are left

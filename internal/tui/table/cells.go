@@ -13,10 +13,10 @@ import (
 )
 
 // column is one column as the table shows it: the built-in Title, or one
-// of the view's custom columns.
+// of the view's other columns (custom columns, Created and Updated).
 type column struct {
 	kind kind
-	// custom is the column: a custom column, or for Title a Text column
+	// custom is the column: one of the view's, or for Title a Text column
 	// with [todo.TitleColumnID] and the collection's name for it.
 	custom todo.ViewColumn
 	dates  datefmt.Format // how a Date column shows its values
@@ -29,7 +29,7 @@ const (
 	customColumn
 )
 
-// columnsOf lists the columns a view result shows: Title, then the custom
+// columnsOf lists the columns a view result shows: Title, then the other
 // columns that aren't hidden, in the order the service gave them. Title
 // is pinned: see [place].
 func columnsOf(r todo.ViewResult, dates datefmt.Format) []column {
@@ -78,6 +78,11 @@ func (c column) sortID() todo.ColumnID { return c.custom.ID }
 // retyped, moved or hidden.
 func (c column) builtin() bool { return c.kind == titleColumn }
 
+// stamp reports whether the column is Created or Updated: built in too,
+// but placed like a custom column. It can't be deleted or retyped, and
+// its cells can't be edited.
+func (c column) stamp() bool { return todo.IsStamp(c.custom.ID) }
+
 // rightAligned reports whether the column's cells hug the right edge.
 func (c column) rightAligned() bool { return c.typ() == todo.TypeNumber }
 
@@ -121,10 +126,14 @@ func label(c todo.Column, id todo.OptionID) string {
 }
 
 // typed reports whether the column's cells are edited by typing text, as
-// opposed to toggled (Checkbox) or picked (Select).
+// opposed to toggled (Checkbox) or picked (Select). Created and Updated
+// are not edited at all.
 func (c column) typed() bool {
 	if c.kind == titleColumn {
 		return true
+	}
+	if c.stamp() {
+		return false
 	}
 	switch c.custom.Type {
 	case todo.TypeText, todo.TypeNumber, todo.TypeDate:

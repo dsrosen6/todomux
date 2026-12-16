@@ -88,7 +88,7 @@ func TestCollectionSettingsShowsCollection(t *testing.T) {
 	test(t, func(t *testing.T) {
 		h, _ := startStocked(t)
 		h.wantPage("Groceries", "› Name Groceries "+
-			"COLUMNS Aa Title built-in ☑ Done Checkbox Aa Store Text # Qty Number + Add column "+
+			"COLUMNS Aa Title built-in ◷ Created built-in ◷ Updated built-in ☑ Done Checkbox Aa Store Text # Qty Number + Add column "+
 			"NEW TASKS START WITH ☑ Done [ ] Aa Store empty # Qty empty "+
 			"SHOWN IN Groceries · checklist Main Shopping · table not on a canvas Everything · table Main, Work "+
 			"──────────────────────────────────────────────────────────── "+
@@ -103,7 +103,7 @@ func TestCollectionSettingsShowsCollection(t *testing.T) {
 	})
 }
 
-func TestCollectionSettingsTitleOnlyRenames(t *testing.T) {
+func TestCollectionSettingsBuiltInsOnlyRename(t *testing.T) {
 	test(t, func(t *testing.T) {
 		h, s := startStocked(t)
 		// Down from Name is Title, which can only be renamed.
@@ -130,6 +130,23 @@ func TestCollectionSettingsTitleOnlyRenames(t *testing.T) {
 		h.press("enter")
 		h.wantScreen("already exists")
 		h.press("esc")
+
+		// Created and Updated, below it, can only be renamed too.
+		h.press("down")
+		if got := h.modal("Groceries · collection settings"); !strings.Contains(got, "› ◷ Created built-in") || !strings.Contains(got, "enter rename · esc close") {
+			t.Errorf("on Created, page reads %q", got)
+		}
+		h.press("t", "d")
+		h.noScreen("Confirm", "Multi-select")
+		h.press("enter", "ctrl+w")
+		h.typeText("Added")
+		h.press("enter")
+		h.wantScreen("◷   Added")
+		if got := mustListCollections(t, h.svc)[0].CreatedName; got != "Added" {
+			t.Errorf("CreatedName = %q, want Added", got)
+		}
+		h.press("down")
+		h.wantScreen("› ◷   Updated")
 
 		// Done is an ordinary column: it has a type and can be deleted.
 		h.press("down")
@@ -165,7 +182,7 @@ func TestCollectionSettingsRenameCollection(t *testing.T) {
 func TestCollectionSettingsRenameColumn(t *testing.T) {
 	test(t, func(t *testing.T) {
 		h, s := startStocked(t)
-		h.press("down", "down", "down", "enter", "ctrl+w")
+		h.press("down", "down", "down", "down", "down", "enter", "ctrl+w")
 		h.typeText("Shop")
 		h.press("enter")
 		want := s.store
@@ -240,7 +257,7 @@ func TestCollectionSettingsChangeType(t *testing.T) {
 	test(t, func(t *testing.T) {
 		h, s := startStocked(t)
 		// Qty: Number to Text, after a warning.
-		h.press("down", "down", "down", "down", "t", "up", "enter")
+		h.press("down", "down", "down", "down", "down", "down", "t", "up", "enter")
 		h.wantConfirm(`Change "Qty" from Number to Text? Its values go from every task, and filters and sorts on it are removed.`)
 		h.press("n")
 		if got := h.columns(s.groceries.ID)[2].Type; got != todo.TypeNumber {
@@ -267,7 +284,7 @@ func TestCollectionSettingsChangeType(t *testing.T) {
 func TestCollectionSettingsDeleteColumn(t *testing.T) {
 	test(t, func(t *testing.T) {
 		h, s := startStocked(t)
-		h.press("down", "down", "down", "d")
+		h.press("down", "down", "down", "down", "down", "d")
 		h.wantConfirm(`Delete column "Store"? Its values go from every task in Groceries.`)
 		h.press("y")
 		if got := h.columns(s.groceries.ID); !reflect.DeepEqual(got, []todo.Column{s.done, s.qty}) {
@@ -292,7 +309,7 @@ func TestCollectionSettingsOfFocusedView(t *testing.T) {
 		h.wantScreen("Office · table")
 		h.press("C")
 		h.wantPage("Work", "› Name Work "+
-			"COLUMNS Aa Title built-in ☑ Done Checkbox + Add column "+
+			"COLUMNS Aa Title built-in ◷ Created built-in ◷ Updated built-in ☑ Done Checkbox + Add column "+
 			"NEW TASKS START WITH ☑ Done [ ] "+
 			"SHOWN IN Office · table Office "+
 			"──────────────────────────────────────────────────────────── "+

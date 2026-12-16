@@ -6,6 +6,8 @@
 │       │                                                              │       │
 │       │   COLUMNS                                                    │       │
 │       │ › Aa  Title                   built-in                       │       │
+│       │   ◷   Created                 built-in                       │       │
+│       │   ◷   Updated                 built-in                       │       │
 │       │   ☑   Done                    Checkbox                       │       │
 │       │   Aa  Store                   Text                           │       │
 │       │   #   Qty                     Number                         │       │
@@ -14,8 +16,6 @@
 │       │   NEW TASKS START WITH                                       │       │
 │       │   ☑   Done                    [ ]                            │       │
 │       │   Aa  Store                   empty                          │       │
-│       │   #   Qty                     empty                          │       │
-│       │                                                              │       │
 │       │ ──────────────────────────────────────────────────────────── │       │
 │       │ enter rename · esc close                                     │       │
 │       ╰──────────────────────────────────────────────────────────────╯       │

@@ -37,11 +37,11 @@ func testColumns(t *testing.T, newService func(t *testing.T) todo.Service) {
 		got := mustAddColumn(t, svc, c.ID, "Got", todo.TypeCheckbox)
 
 		// The view shows them in the order they were added.
-		wantCols := []todo.ViewColumn{
-			{Column: store},
-			{Column: qty},
-			{Column: got},
-		}
+		wantCols := withStamps(c,
+			todo.ViewColumn{Column: store},
+			todo.ViewColumn{Column: qty},
+			todo.ViewColumn{Column: got},
+		)
 		if cols := mustQuery(t, svc, v.ID).Columns; !reflect.DeepEqual(cols, wantCols) {
 			t.Errorf("QueryView columns = %+v, want %+v", cols, wantCols)
 		}
@@ -90,7 +90,7 @@ func testColumns(t *testing.T, newService func(t *testing.T) todo.Service) {
 				if _, err := svc.AddColumn(t.Context(), tt.col); !errors.Is(err, tt.want) {
 					t.Errorf("AddColumn(%+v) error = %v, want %v", tt.col, err, tt.want)
 				}
-				want := []todo.ViewColumn{{Column: store}}
+				want := withStamps(c, todo.ViewColumn{Column: store})
 				if cols := mustQuery(t, svc, v.ID).Columns; !reflect.DeepEqual(cols, want) {
 					t.Errorf("after a rejected AddColumn, columns = %+v, want %+v", cols, want)
 				}
@@ -122,7 +122,7 @@ func testColumns(t *testing.T, newService func(t *testing.T) todo.Service) {
 			t.Errorf("UpdateColumn = %+v, want %+v", got, want)
 		}
 		r := mustQuery(t, svc, v.ID)
-		if wantCols := []todo.ViewColumn{{Column: want}}; !reflect.DeepEqual(r.Columns, wantCols) {
+		if wantCols := withStamps(c, todo.ViewColumn{Column: want}); !reflect.DeepEqual(r.Columns, wantCols) {
 			t.Errorf("after rename, columns = %+v, want %+v", r.Columns, wantCols)
 		}
 		// Renaming touches no values.
@@ -159,10 +159,10 @@ func testColumns(t *testing.T, newService func(t *testing.T) todo.Service) {
 				if _, err := svc.UpdateColumn(t.Context(), changed); !errors.Is(err, tt.want) {
 					t.Errorf("UpdateColumn(%+v) error = %v, want %v", changed, err, tt.want)
 				}
-				want := []todo.ViewColumn{
-					{Column: store},
-					{Column: qty},
-				}
+				want := withStamps(c,
+					todo.ViewColumn{Column: store},
+					todo.ViewColumn{Column: qty},
+				)
 				if cols := mustQuery(t, svc, v.ID).Columns; !reflect.DeepEqual(cols, want) {
 					t.Errorf("after a rejected UpdateColumn, columns = %+v, want %+v", cols, want)
 				}
@@ -183,7 +183,7 @@ func testColumns(t *testing.T, newService func(t *testing.T) todo.Service) {
 			t.Fatalf("DeleteColumn: %v", err)
 		}
 		r := mustQuery(t, svc, v.ID)
-		if want := []todo.ViewColumn{{Column: qty}}; !reflect.DeepEqual(r.Columns, want) {
+		if want := withStamps(c, todo.ViewColumn{Column: qty}); !reflect.DeepEqual(r.Columns, want) {
 			t.Errorf("after DeleteColumn, columns = %+v, want %+v", r.Columns, want)
 		}
 		milk.Values = map[todo.ColumnID]todo.Value{qty.ID: todo.Number(2)}
@@ -314,6 +314,7 @@ func testValues(t *testing.T, newService func(t *testing.T) todo.Service) {
 		}
 		milk.Title = "Oat milk"
 		milk.Values = map[todo.ColumnID]todo.Value{num.ID: todo.Number(3)}
+		milk.Updated = got.Updated // see testStamps
 		if !reflect.DeepEqual(got, milk) {
 			t.Errorf("UpdateTask = %+v, want %+v", got, milk)
 		}
@@ -322,6 +323,7 @@ func testValues(t *testing.T, newService func(t *testing.T) todo.Service) {
 			t.Fatalf("UpdateTask: %v", err)
 		}
 		milk.Values = nil
+		milk.Updated = got.Updated
 		if !reflect.DeepEqual(got, milk) {
 			t.Errorf("UpdateTask clearing every value = %+v, want %+v", got, milk)
 		}

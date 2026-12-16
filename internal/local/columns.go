@@ -124,7 +124,6 @@ func (s *Service) migrateValues(ctx context.Context, tx Store, old, c todo.Colum
 	if err != nil {
 		return nil, err
 	}
-	now := s.now()
 	var changed []todo.Task
 	for _, t := range tasks {
 		v, ok := t.Values[c.ID]
@@ -142,7 +141,7 @@ func (s *Service) migrateValues(ctx context.Context, tx Store, old, c todo.Colum
 			t.Values[c.ID] = nv
 		}
 		t.Values = nilIfEmpty(t.Values)
-		if err := tx.UpdateTask(ctx, t, now); err != nil {
+		if err := tx.SetValues(ctx, t); err != nil {
 			return nil, err
 		}
 		changed = append(changed, t)
@@ -381,7 +380,7 @@ func cleanOptions(noun string, opts, old []todo.Option) ([]todo.Option, error) {
 }
 
 // checkColumnName rejects c's name if another column of its collection,
-// Title included, already has it, ignoring case. A missing collection is
+// built-in ones included, already has it, ignoring case. A missing collection is
 // [todo.ErrNotFound].
 func checkColumnName(ctx context.Context, store Store, c todo.Column) error {
 	coll, err := collection(ctx, store, c.CollectionID)
@@ -392,7 +391,7 @@ func checkColumnName(ctx context.Context, store Store, c todo.Column) error {
 	if err != nil {
 		return err
 	}
-	for _, other := range append(cols, coll.Title()) {
+	for _, other := range append(cols, coll.BuiltIns()...) {
 		if other.ID != c.ID && strings.EqualFold(other.Name, c.Name) {
 			return fmt.Errorf("column %q already exists: %w", other.Name, todo.ErrConflict)
 		}

@@ -5,8 +5,9 @@ import (
 	"time"
 )
 
-// ColumnType is the type of a custom column. Title, the one built-in
-// column every collection has, has no ColumnType: it holds text.
+// ColumnType is the type of a custom column. Of the built-in columns,
+// Title has no ColumnType (it holds text), and Created and Updated read
+// as Date columns with a time of day.
 type ColumnType string
 
 const (

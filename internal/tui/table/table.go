@@ -437,7 +437,8 @@ func (m *Model) add() {
 
 // editCell starts editing the cell under the cursor: typing for Title,
 // Text, Number and Date cells, toggling for checkboxes, and an option
-// picker for Select and Multi-select cells.
+// picker for Select and Multi-select cells. Created and Updated cells
+// can't be edited.
 func (m *Model) editCell() tea.Cmd {
 	t, ok := m.current()
 	if !ok {
@@ -445,6 +446,8 @@ func (m *Model) editCell() tea.Cmd {
 	}
 	c := m.columns[m.col]
 	switch {
+	case c.stamp():
+		return widget.ErrorCmd(fmt.Errorf("%s can't be edited: todomux keeps it as tasks change", c.name()))
 	case c.toggled():
 		return m.flip(c, t)
 	case c.typed():

@@ -41,9 +41,12 @@ func (s *Service) RenameCollection(ctx context.Context, id todo.CollectionID, na
 	return c, nil
 }
 
-// RenameTitle implements [todo.Service].
-func (s *Service) RenameTitle(ctx context.Context, id todo.CollectionID, name string) (todo.Collection, error) {
-	name, err := cleanName("title column", name)
+// RenameBuiltIn implements [todo.Service].
+func (s *Service) RenameBuiltIn(ctx context.Context, id todo.CollectionID, column todo.ColumnID, name string) (todo.Collection, error) {
+	if !todo.IsBuiltIn(column) {
+		return todo.Collection{}, fmt.Errorf("column %d is not a built-in column: %w", column, todo.ErrInvalid)
+	}
+	name, err := cleanName("column", name)
 	if err != nil {
 		return todo.Collection{}, err
 	}
@@ -59,18 +62,18 @@ func (s *Service) RenameTitle(ctx context.Context, id todo.CollectionID, name st
 	if err != nil {
 		return todo.Collection{}, err
 	}
-	for _, other := range cols {
-		if strings.EqualFold(other.Name, name) {
+	for _, other := range append(cols, c.BuiltIns()...) {
+		if other.ID != column && strings.EqualFold(other.Name, name) {
 			return todo.Collection{}, fmt.Errorf("column %q already exists: %w", other.Name, todo.ErrConflict)
 		}
 	}
-	if name == c.TitleName {
+	if b, _ := c.BuiltIn(column); name == b.Name {
 		return c, nil
 	}
-	if err := s.store.RenameTitle(ctx, id, name); err != nil {
+	c = c.WithBuiltInName(column, name)
+	if err := s.store.RenameBuiltIns(ctx, c); err != nil {
 		return todo.Collection{}, err
 	}
-	c.TitleName = name
 	s.events.publish(todo.Event{Kind: todo.CollectionUpdated, CollectionID: id})
 	return c, nil
 }

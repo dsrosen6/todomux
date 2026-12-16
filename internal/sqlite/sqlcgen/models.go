@@ -11,10 +11,12 @@ type Canvas struct {
 }
 
 type Collection struct {
-	ID        int64
-	Name      string
-	TitleName string
-	Defaults  string
+	ID          int64
+	Name        string
+	TitleName   string
+	Defaults    string
+	CreatedName string
+	UpdatedName string
 }
 
 type Column struct {

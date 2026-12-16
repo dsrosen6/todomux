@@ -5,8 +5,9 @@ import "slices"
 // A ColumnEntry is one column's place in a view: the order of a view's
 // entries is the order of its columns, and Hidden hides one from a Table.
 // Entries are keyed by column ID, so renaming a column keeps its place.
-// Only custom columns have entries: Title is always shown, first
-// ([TitleColumnID] is not a valid entry).
+// Custom columns and Created and Updated have entries: Title is always
+// shown, first ([TitleColumnID] is not a valid entry). A custom column
+// with no entry is shown; Created or Updated with no entry is hidden.
 type ColumnEntry struct {
 	Column ColumnID
 	Hidden bool
@@ -19,7 +20,10 @@ type ColumnEntry struct {
 // given ID.
 func (v View) Hidden(id ColumnID) bool {
 	i := slices.IndexFunc(v.Columns, func(e ColumnEntry) bool { return e.Column == id })
-	return i >= 0 && v.Columns[i].Hidden
+	if i < 0 {
+		return IsStamp(id)
+	}
+	return v.Columns[i].Hidden
 }
 
 // WithHidden returns v with the column with the given ID hidden or shown.
@@ -105,11 +109,11 @@ func (v View) DropRefs(drop func(ColumnID) bool) (View, int) {
 }
 
 // Strays returns a predicate for [View.DropRefs] that is true for any
-// column but Title and the given ones: the references a view of the
-// collection with these columns can't have.
+// column but the built-in ones and the given ones: the references a view
+// of the collection with these columns can't have.
 func Strays(cols []Column) func(ColumnID) bool {
 	return func(id ColumnID) bool {
-		if id == TitleColumnID {
+		if IsBuiltIn(id) {
 			return false
 		}
 		return !slices.ContainsFunc(cols, func(c Column) bool { return c.ID == id })

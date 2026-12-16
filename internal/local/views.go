@@ -2,6 +2,7 @@ package local
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -32,20 +33,24 @@ func (s *Service) SaveView(ctx context.Context, v todo.View) (todo.View, error) 
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	if _, err := collection(ctx, s.store, v.Collection); err != nil {
+	coll, err := collection(ctx, s.store, v.Collection)
+	if err != nil {
 		return todo.View{}, fmt.Errorf("view collection: %w", err)
 	}
 	columns, err := s.store.ListColumns(ctx, v.Collection)
 	if err != nil {
 		return todo.View{}, err
 	}
-	if err := checkSorts(v, columns); err != nil {
+	// Created and Updated are checked like the custom columns: they
+	// sort and filter as Dates, and no check fits them.
+	all := append(slices.Clone(columns), coll.Stamps()...)
+	if err := checkSorts(v, all); err != nil {
 		return todo.View{}, err
 	}
-	if err := v.Filter.Check(arrange(columns, nil)); err != nil {
+	if err := v.Filter.Check(arrange(all, nil)); err != nil {
 		return todo.View{}, err
 	}
-	if err := checkCheck(v, columns); err != nil {
+	if err := checkCheck(v, all); err != nil {
 		return todo.View{}, err
 	}
 	v, _ = v.DropRefs(todo.Strays(columns))
@@ -210,14 +215,16 @@ func (s *Service) QueryView(ctx context.Context, id todo.ViewID, opts todo.Query
 	if err != nil {
 		return todo.ViewResult{}, err
 	}
-	collections, err := s.store.ListCollections(ctx)
-	if err != nil {
+	coll, err := collection(ctx, s.store, v.Collection)
+	if err != nil && !errors.Is(err, todo.ErrNotFound) {
 		return todo.ViewResult{}, err
 	}
-	r := computeView(v, columns, tasks, s.now(), opts.WeekStart)
-	if i := slices.IndexFunc(collections, func(c todo.Collection) bool { return c.ID == v.Collection }); i >= 0 {
-		r.Collection = collections[i]
+	now := s.now()
+	for i, t := range tasks {
+		tasks[i] = inLocation(t, now.Location())
 	}
+	r := computeView(v, append(columns, coll.Stamps()...), tasks, now, opts.WeekStart)
+	r.Collection = coll
 	return r, nil
 }
 
@@ -230,7 +237,8 @@ func cleanEntries(entries []todo.ColumnEntry) ([]todo.ColumnEntry, error) {
 	for _, e := range entries {
 		switch {
 		// Title (TitleColumnID) has no entry: it can't be hidden or moved.
-		case e.Column <= 0:
+		// Created and Updated have entries, like custom columns.
+		case e.Column <= 0 && !todo.IsStamp(e.Column):
 			return nil, fmt.Errorf("column entry for column %d: %w", e.Column, todo.ErrInvalid)
 		case e.Width != 0:
 			return nil, fmt.Errorf("column entry for column %d: width %d: %w", e.Column, e.Width, todo.ErrInvalid)

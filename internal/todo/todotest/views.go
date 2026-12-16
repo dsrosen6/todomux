@@ -341,7 +341,7 @@ func testQueryView(t *testing.T, newService func(t *testing.T) todo.Service) {
 		want := todo.ViewResult{
 			View:       v,
 			Collection: home,
-			Columns:    []todo.ViewColumn{{Column: mustDone(t, svc, home.ID)}},
+			Columns:    withStamps(home, todo.ViewColumn{Column: mustDone(t, svc, home.ID)}),
 			Tasks:      []todo.Task{milk, eggs},
 		}
 		if !reflect.DeepEqual(got, want) {

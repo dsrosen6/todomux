@@ -8,9 +8,10 @@ import "context"
 type Service interface {
 	// CreateCollection creates a collection with no tasks. The name is
 	// trimmed, must not be empty, and must be unique ignoring case. Its
-	// Title column is named [TitleColumn], and it starts with one custom
-	// column: a Checkbox named [DoneColumn], an ordinary column the user
-	// may rename or delete.
+	// built-in columns are named [TitleColumn], [CreatedColumn] and
+	// [UpdatedColumn], and it starts with one custom column: a Checkbox
+	// named [DoneColumn], an ordinary column the user may rename or
+	// delete.
 	CreateCollection(ctx context.Context, name string) (Collection, error)
 	// ListCollections returns every collection, with its task count, in
 	// creation order.
@@ -20,12 +21,13 @@ type Service interface {
 	// collection may change the case of its own name. Views keep their
 	// names. A missing collection is [ErrNotFound].
 	RenameCollection(ctx context.Context, id CollectionID, name string) (Collection, error)
-	// RenameTitle renames the collection's Title column and returns the
-	// collection as it now is. The name is trimmed, must not be empty,
-	// and must not be the name of one of the collection's custom columns
-	// ignoring case ([ErrConflict]). A missing collection is
-	// [ErrNotFound].
-	RenameTitle(ctx context.Context, id CollectionID, name string) (Collection, error)
+	// RenameBuiltIn renames one of the collection's built-in columns
+	// (column is [TitleColumnID], [CreatedColumnID] or [UpdatedColumnID],
+	// else [ErrInvalid]) and returns the collection as it now is. The
+	// name is trimmed, must not be empty, and must not be the name of
+	// another of the collection's columns, built-in or custom, ignoring
+	// case ([ErrConflict]). A missing collection is [ErrNotFound].
+	RenameBuiltIn(ctx context.Context, id CollectionID, column ColumnID, name string) (Collection, error)
 	// DeleteCollection deletes the collection with the given ID and, in
 	// one transaction, everything that depends on it: its tasks and
 	// columns, and its views, with every widget showing them on every
@@ -53,7 +55,7 @@ type Service interface {
 	// AddColumn adds a custom column to c.CollectionID, after its other
 	// columns, and returns it with its assigned ID. c.ID is ignored. The
 	// name is trimmed, must not be empty, and must be unique in the
-	// collection, its Title column's name included, ignoring case
+	// collection, its built-in columns' names included, ignoring case
 	// ([ErrConflict]). HasTime is only for Date columns and Options only for
 	// Select and Multi-select ([ErrInvalid] otherwise). Option labels are
 	// trimmed, must not be empty and must be unique in the column ignoring
@@ -122,12 +124,18 @@ type Service interface {
 	// A column t.Values leaves out starts with the collection's
 	// [Default], resolved at the time of creation; a column t.Values
 	// gives an empty value (nil included) starts empty instead.
+	//
+	// The task's Created and Updated are both the time of creation;
+	// those given are ignored.
 	CreateTask(ctx context.Context, t Task) (Task, error)
 	// UpdateTask applies p to the task with the given ID and returns the
 	// task as it now is. Fields p leaves nil are unchanged. A new title is
 	// trimmed and must not be empty. Values in p.Set follow CreateTask's
 	// rules, and setting an empty value clears it. p.Clear must name
 	// columns of the task's collection. A missing task is [ErrNotFound].
+	// The task's Updated becomes the time of the update. Nothing else
+	// changes Updated: changes to columns (renaming, retyping, deleting,
+	// editing options) leave it alone, even where they change values.
 	UpdateTask(ctx context.Context, id TaskID, p TaskPatch) (Task, error)
 	// DeleteTask deletes the task with the given ID. A missing task is
 	// [ErrNotFound].
@@ -140,7 +148,8 @@ type Service interface {
 	// column entries, the Number column and the check that refer to a
 	// column not in the view's collection are dropped (see
 	// [View.DropRefs]), so a view may change its collection; a check that
-	// doesn't fit its column (see [Check.Fits]) is [ErrInvalid]. A new view (ID 0) with
+	// doesn't fit its column (see [Check.Fits]), such as a check with
+	// Created or Updated, is [ErrInvalid]. A new view (ID 0) with
 	// no check gets its collection's [DefaultCheck]. A missing view or
 	// collection is [ErrNotFound].
 	SaveView(ctx context.Context, v View) (View, error)

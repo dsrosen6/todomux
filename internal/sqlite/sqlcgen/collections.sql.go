@@ -11,16 +11,27 @@ import (
 
 const createCollection = `-- name: CreateCollection :one
 INSERT INTO collections (name) VALUES (?1)
-RETURNING id, name, title_name, defaults
+RETURNING id, name, title_name, created_name, updated_name, defaults
 `
 
-func (q *Queries) CreateCollection(ctx context.Context, name string) (Collection, error) {
+type CreateCollectionRow struct {
+	ID          int64
+	Name        string
+	TitleName   string
+	CreatedName string
+	UpdatedName string
+	Defaults    string
+}
+
+func (q *Queries) CreateCollection(ctx context.Context, name string) (CreateCollectionRow, error) {
 	row := q.db.QueryRowContext(ctx, createCollection, name)
-	var i Collection
+	var i CreateCollectionRow
 	err := row.Scan(
 		&i.ID,
 		&i.Name,
 		&i.TitleName,
+		&i.CreatedName,
+		&i.UpdatedName,
 		&i.Defaults,
 	)
 	return i, err
@@ -39,7 +50,7 @@ func (q *Queries) DeleteCollection(ctx context.Context, id int64) (int64, error)
 }
 
 const listCollections = `-- name: ListCollections :many
-SELECT c.id, c.name, c.title_name, c.defaults, count(t.id) AS task_count
+SELECT c.id, c.name, c.title_name, c.created_name, c.updated_name, c.defaults, count(t.id) AS task_count
 FROM collections c
 LEFT JOIN tasks t ON t.collection_id = c.id
 GROUP BY c.id
@@ -47,11 +58,13 @@ ORDER BY c.id
 `
 
 type ListCollectionsRow struct {
-	ID        int64
-	Name      string
-	TitleName string
-	Defaults  string
-	TaskCount int64
+	ID          int64
+	Name        string
+	TitleName   string
+	CreatedName string
+	UpdatedName string
+	Defaults    string
+	TaskCount   int64
 }
 
 func (q *Queries) ListCollections(ctx context.Context) ([]ListCollectionsRow, error) {
@@ -67,6 +80,8 @@ func (q *Queries) ListCollections(ctx context.Context) ([]ListCollectionsRow, er
 			&i.ID,
 			&i.Name,
 			&i.TitleName,
+			&i.CreatedName,
+			&i.UpdatedName,
 			&i.Defaults,
 			&i.TaskCount,
 		); err != nil {
@@ -83,6 +98,32 @@ func (q *Queries) ListCollections(ctx context.Context) ([]ListCollectionsRow, er
 	return items, nil
 }
 
+const renameBuiltIns = `-- name: RenameBuiltIns :execrows
+UPDATE collections
+SET title_name = ?1, created_name = ?2, updated_name = ?3
+WHERE id = ?4
+`
+
+type RenameBuiltInsParams struct {
+	TitleName   string
+	CreatedName string
+	UpdatedName string
+	ID          int64
+}
+
+func (q *Queries) RenameBuiltIns(ctx context.Context, arg RenameBuiltInsParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, renameBuiltIns,
+		arg.TitleName,
+		arg.CreatedName,
+		arg.UpdatedName,
+		arg.ID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const renameCollection = `-- name: RenameCollection :execrows
 UPDATE collections SET name = ?1 WHERE id = ?2
 `
@@ -94,23 +135,6 @@ type RenameCollectionParams struct {
 
 func (q *Queries) RenameCollection(ctx context.Context, arg RenameCollectionParams) (int64, error) {
 	result, err := q.db.ExecContext(ctx, renameCollection, arg.Name, arg.ID)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected()
-}
-
-const renameTitle = `-- name: RenameTitle :execrows
-UPDATE collections SET title_name = ?1 WHERE id = ?2
-`
-
-type RenameTitleParams struct {
-	TitleName string
-	ID        int64
-}
-
-func (q *Queries) RenameTitle(ctx context.Context, arg RenameTitleParams) (int64, error) {
-	result, err := q.db.ExecContext(ctx, renameTitle, arg.TitleName, arg.ID)
 	if err != nil {
 		return 0, err
 	}

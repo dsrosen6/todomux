@@ -22,8 +22,8 @@ type Store interface {
 	CreateCollection(ctx context.Context, name string) (todo.Collection, error)
 	ListCollections(ctx context.Context) ([]todo.Collection, error)
 	RenameCollection(ctx context.Context, id todo.CollectionID, name string) error
-	// RenameTitle renames a collection's Title column.
-	RenameTitle(ctx context.Context, id todo.CollectionID, name string) error
+	// RenameBuiltIns writes the names c gives its built-in columns.
+	RenameBuiltIns(ctx context.Context, c todo.Collection) error
 	// SetDefaults replaces a collection's defaults.
 	SetDefaults(ctx context.Context, id todo.CollectionID, defaults map[todo.ColumnID]todo.Default) error
 	// DeleteCollection deletes a collection with its columns and tasks.
@@ -42,10 +42,16 @@ type Store interface {
 	// ClearValues removes c's value from every task in its collection.
 	ClearValues(ctx context.Context, c todo.Column) error
 
+	// CreateTask stores t, created and updated at now, and returns it
+	// with its ID and times.
 	CreateTask(ctx context.Context, t todo.Task, now time.Time) (todo.Task, error)
 	GetTask(ctx context.Context, id todo.TaskID) (todo.Task, error)
-	// UpdateTask writes t's fields over the task with t.ID.
+	// UpdateTask writes t's title and values over the task with t.ID,
+	// updated at now.
 	UpdateTask(ctx context.Context, t todo.Task, now time.Time) error
+	// SetValues writes t's values over the task with t.ID without
+	// changing its updated time: for a column change's cascade.
+	SetValues(ctx context.Context, t todo.Task) error
 	DeleteTask(ctx context.Context, id todo.TaskID) error
 	// ListTasks returns every task in the given collection, in creation
 	// order.
@@ -193,10 +199,12 @@ func (s *Service) CreateTask(ctx context.Context, t todo.Task) (todo.Task, error
 		}
 		t.Values = nilIfEmpty(values)
 	}
-	t, err = s.store.CreateTask(ctx, t, s.now())
+	now := s.now()
+	t, err = s.store.CreateTask(ctx, t, now)
 	if err != nil {
 		return todo.Task{}, err
 	}
+	t = inLocation(t, now.Location())
 	s.events.publish(taskEvent(todo.TaskCreated, t))
 	return t, nil
 }
@@ -241,11 +249,22 @@ func (s *Service) UpdateTask(ctx context.Context, id todo.TaskID, p todo.TaskPat
 	if p.Title != nil {
 		t.Title = title
 	}
-	if err := s.store.UpdateTask(ctx, t, s.now()); err != nil {
+	now := s.now()
+	if err := s.store.UpdateTask(ctx, t, now); err != nil {
 		return todo.Task{}, err
 	}
+	t.Updated = now
+	t = inLocation(t, now.Location())
 	s.events.publish(taskEvent(todo.TaskUpdated, t))
 	return t, nil
+}
+
+// inLocation returns t with its Created and Updated times in loc, the
+// location of the service's clock, so that they read as the user's wall
+// clock. Stores return them in UTC.
+func inLocation(t todo.Task, loc *time.Location) todo.Task {
+	t.Created, t.Updated = t.Created.In(loc), t.Updated.In(loc)
+	return t
 }
 
 // DeleteTask implements [todo.Service].

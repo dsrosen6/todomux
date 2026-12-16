@@ -4,13 +4,14 @@
 │                                                          ││                                                          │
 │                                                          ││                                                          │
 │                                                          ││                                                          │
-│                                                          ││                                                          │
 │                           ╭─ Groceries · collection settings ────────────────────────────╮                           │
 │                           │                                                              │                           │
 │                           │   Name      Groceries                                        │                           │
 │                           │                                                              │                           │
 │                           │   COLUMNS                                                    │                           │
 │                           │ › Aa  Title                   built-in                       │                           │
+│                           │   ◷   Created                 built-in                       │                           │
+│                           │   ◷   Updated                 built-in                       │                           │
 │                           │   ☑   Done                    Checkbox                       │                           │
 │                           │   Aa  Store                   Text                           │                           │
 │                           │   #   Qty                     Number                         │                           │
@@ -29,7 +30,6 @@
 │                           │ ──────────────────────────────────────────────────────────── │                           │
 │                           │ enter rename · esc close                                     │                           │
 │                           ╰──────────────────────────────────────────────────────────────╯                           │
-│                                                          ││                                                          │
 │                                                          ││                                                          │
 │                                                          ││                                                          │
 │                                                          ││                                                          │

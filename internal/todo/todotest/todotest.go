@@ -115,7 +115,10 @@ func testTasks(t *testing.T, newService func(t *testing.T) todo.Service) {
 		if got.ID == 0 {
 			t.Error("CreateTask returned ID 0")
 		}
-		want := todo.Task{ID: got.ID, CollectionID: c.ID, Title: "Buy milk"}
+		if got.Created.IsZero() || !got.Updated.Equal(got.Created) {
+			t.Errorf("CreateTask times = %v, %v; want both the time of creation", got.Created, got.Updated)
+		}
+		want := todo.Task{ID: got.ID, CollectionID: c.ID, Title: "Buy milk", Created: got.Created, Updated: got.Updated}
 		if !reflect.DeepEqual(got, want) {
 			t.Errorf("CreateTask = %+v, want %+v", got, want)
 		}

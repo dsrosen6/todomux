@@ -18,13 +18,13 @@ func testTitleAndDone(t *testing.T, newService func(t *testing.T) todo.Service) 
 		work := mustCreateCollection(t, svc, "Work")
 		v := mustSaveView(t, svc, todo.View{Name: "Home", Type: todo.ViewTable, Collection: home.ID})
 
-		got, err := svc.RenameTitle(t.Context(), home.ID, "  Name ")
+		got, err := svc.RenameBuiltIn(t.Context(), home.ID, todo.TitleColumnID, "  Name ")
 		if err != nil {
-			t.Fatalf("RenameTitle: %v", err)
+			t.Fatalf("RenameBuiltIn: %v", err)
 		}
 		home.TitleName = "Name"
 		if !reflect.DeepEqual(got, home) {
-			t.Errorf("RenameTitle = %+v, want %+v", got, home)
+			t.Errorf("RenameBuiltIn = %+v, want %+v", got, home)
 		}
 		if list := mustList(t, svc); !reflect.DeepEqual(list, []todo.Collection{home, work}) {
 			t.Errorf("ListCollections = %+v, want only Home's Title renamed", list)
@@ -40,8 +40,8 @@ func testTitleAndDone(t *testing.T, newService func(t *testing.T) todo.Service) 
 			t.Errorf("AddColumn named like the Title: error = %v, want ErrConflict", err)
 		}
 		// A change of case only is a rename.
-		if got, err := svc.RenameTitle(t.Context(), home.ID, "NAME"); err != nil || got.TitleName != "NAME" {
-			t.Errorf("RenameTitle to change case = %+v, %v", got, err)
+		if got, err := svc.RenameBuiltIn(t.Context(), home.ID, todo.TitleColumnID, "NAME"); err != nil || got.TitleName != "NAME" {
+			t.Errorf("RenameBuiltIn to change case = %+v, %v", got, err)
 		}
 	})
 
@@ -57,8 +57,8 @@ func testTitleAndDone(t *testing.T, newService func(t *testing.T) todo.Service) 
 			"a column's name":    {home.ID, " DONE ", todo.ErrConflict},
 			"missing collection": {999, "Name", todo.ErrNotFound},
 		} {
-			if _, err := svc.RenameTitle(t.Context(), tc.id, tc.name); !errors.Is(err, tc.want) {
-				t.Errorf("%s: RenameTitle error = %v, want %v", name, err, tc.want)
+			if _, err := svc.RenameBuiltIn(t.Context(), tc.id, todo.TitleColumnID, tc.name); !errors.Is(err, tc.want) {
+				t.Errorf("%s: RenameBuiltIn error = %v, want %v", name, err, tc.want)
 			}
 		}
 		if got := mustList(t, svc)[0].TitleName; got != todo.TitleColumn {

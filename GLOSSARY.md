@@ -9,12 +9,16 @@ A user-created set of tasks sharing one schema of columns.
 _Avoid_: Database, list, board, table
 
 **Task**:
-One row in a collection. Every task has a Title, plus a value for each of its collection's custom columns. Whether it is done is whatever its view's Done when setting says.
+One row in a collection. Every task has a Title and the times it was created and last updated, plus a value for each of its collection's custom columns. Whether it is done is whatever its view's Done when setting says.
 _Avoid_: Item, row, record, entry
 
 **Column**:
-A typed field defined on a collection. Title is the only built-in column, present on every collection; a collection can rename it but not delete or retype it. All others are custom.
+A typed field defined on a collection. Title, Created and Updated are the built-in columns, present on every collection; a collection can rename them but not delete or retype them. All others are custom.
 _Avoid_: Property, field, attribute
+
+**Created**, **Updated**:
+The built-in columns showing when a task was created and when its title or values last changed (checking it off included). They read as dates with a time of day in filters and sorts, can't be edited or given defaults, and a Table hides them until View settings shows them. Changes to columns, even ones that clear values, don't count as updates.
+_Avoid_: Created time, last edited, modified, timestamp
 
 **Done**:
 The Checkbox column every new collection starts with. It is an ordinary custom column: it can be renamed, hidden or deleted. (Also the default name of a status in a Status column's Complete category.)

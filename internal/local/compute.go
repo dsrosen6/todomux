@@ -8,10 +8,10 @@ import (
 	"github.com/dsrosen6/todomux/internal/todo"
 )
 
-// computeView works out what v shows from its collection's columns and
-// tasks (tasks in creation order), at now with weeks starting on
-// weekStart: relative dates in the filter count from now's wall-clock
-// date. It is pure, so view logic is tested without a database.
+// computeView works out what v shows from its collection's columns
+// (custom, then Created and Updated) and tasks (in creation order), at
+// now with weeks starting on weekStart: relative dates in the filter
+// count from now's wall-clock date. It is pure, so view logic is tested without a database.
 func computeView(v todo.View, columns []todo.Column, tasks []todo.Task, now time.Time, weekStart time.Weekday) todo.ViewResult {
 	// Hidden columns stay in r.Columns, flagged, so filters and sorts
 	// still work on them.
@@ -73,7 +73,8 @@ func numberColumn(columns []todo.ViewColumn, id todo.ColumnID) (todo.ViewColumn,
 
 // arrange orders a collection's columns by the view's column entries and
 // flags the hidden ones. Columns with no entry follow, in their own
-// order.
+// order: shown, except Created and Updated, which are hidden until an
+// entry shows them.
 func arrange(cols []todo.Column, entries []todo.ColumnEntry) []todo.ViewColumn {
 	entry := func(id todo.ColumnID) int {
 		return slices.IndexFunc(entries, func(e todo.ColumnEntry) bool { return e.Column == id })
@@ -90,7 +91,7 @@ func arrange(cols []todo.Column, entries []todo.ColumnEntry) []todo.ViewColumn {
 	}
 	out := make([]todo.ViewColumn, len(cols))
 	for i, c := range cols {
-		out[i] = todo.ViewColumn{Column: c}
+		out[i] = todo.ViewColumn{Column: c, Hidden: todo.IsStamp(c.ID)}
 		if p := entry(c.ID); p >= 0 {
 			out[i].Hidden = entries[p].Hidden
 		}

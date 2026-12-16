@@ -164,14 +164,16 @@ func TestCollectionSettingsStatuses(t *testing.T) {
 		h, v := statusApp(t, todo.ViewTable)
 		h.press("C")
 		h.wantScreen("◑   Status", "Status · 4 statuses in 3 cate")
-		// Name, Title, Done, Status.
-		h.press("down", "down", "down")
+		// Name, Title, Created, Updated, Done, Status.
+		h.press("down", "down", "down", "down", "down")
 		h.wantScreen("o statuses")
 		h.press("o")
-		h.wantScreen("In progress", "Cancelled", "+ New category…")
+		h.wantScreen("In progress", "Complete")
 
 		// A new category, at the end.
-		h.press("end", "enter")
+		h.press("end")
+		h.wantScreen("Cancelled", "+ New category…")
+		h.press("enter")
 		h.typeText("Waiting")
 		h.press("enter")
 		// The last category can't go; an empty one goes after a confirm.
