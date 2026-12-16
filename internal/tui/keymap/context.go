@@ -16,6 +16,9 @@ const (
 	// go to the text field rather than to the contexts below it, so
 	// printable keys are text and ctrl+w deletes a word.
 	Editing Context = "editing"
+	// EditingLines is a text field of several lines, where enter breaks
+	// the line. It is a text context too.
+	EditingLines Context = "editing-lines"
 
 	// Overlays.
 	Confirm      Context = "confirm"
@@ -26,6 +29,8 @@ const (
 	// CollectionForm is the collection settings page.
 	CollectionForm Context = "collection-settings"
 	Picker         Context = "picker"
+	// TaskPage is the task page, browsing its fields.
+	TaskPage Context = "task-page"
 
 	// View types.
 	Checklist Context = "checklist"
@@ -50,12 +55,12 @@ const (
 )
 
 var contexts = []Context{
-	Editing, Confirm, SettingsMenu, ManagerList, CanvasList, ViewForm, CollectionForm, Picker,
+	Editing, EditingLines, Confirm, SettingsMenu, ManagerList, CanvasList, ViewForm, CollectionForm, Picker, TaskPage,
 	Checklist, Table, Number, ColumnResizing, List, Widget, Canvas, Global,
 }
 
-// isText reports whether keys c doesn't bind belong to a text field.
-func (c Context) isText() bool { return c == Editing }
+// IsText reports whether keys c doesn't bind belong to a text field.
+func (c Context) IsText() bool { return c == Editing || c == EditingLines }
 
 // isPrefix reports whether sequences started in c never time out.
 func (c Context) isPrefix() bool { return c == Canvas }

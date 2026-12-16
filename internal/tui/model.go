@@ -13,6 +13,7 @@ import (
 	"github.com/dsrosen6/todomux/internal/todo"
 	"github.com/dsrosen6/todomux/internal/tui/keymap"
 	"github.com/dsrosen6/todomux/internal/tui/layout"
+	"github.com/dsrosen6/todomux/internal/tui/taskpage"
 	"github.com/dsrosen6/todomux/internal/tui/widget"
 )
 
@@ -203,6 +204,8 @@ func (m *Model) leafMsg(msg leafMsg) tea.Cmd {
 	case widget.ConfirmMsg:
 		m.ask(inner.Prompt, m.toLeaf(msg.leaf, inner.Yes))
 		return nil
+	case widget.OpenTaskMsg:
+		return m.openOverlay(taskpage.New(m.env, inner.Task, inner.Edit), msg.leaf)
 	}
 	return m.toLeaf(msg.leaf, l.widget.Update(msg.msg))
 }
@@ -285,7 +288,7 @@ func (m *Model) key(msg tea.KeyPressMsg) tea.Cmd {
 			return tea.Tick(time.Until(deadline), func(time.Time) tea.Msg { return expireMsg{} })
 		}
 	case keymap.Unbound:
-		if stack[0] == keymap.Editing {
+		if stack[0].IsText() {
 			if m.overlay != nil {
 				return m.toOverlay(m.overlay.Text(msg))
 			}

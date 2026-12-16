@@ -267,6 +267,15 @@ func inLocation(t todo.Task, loc *time.Location) todo.Task {
 	return t
 }
 
+// GetTask implements [todo.Service].
+func (s *Service) GetTask(ctx context.Context, id todo.TaskID) (todo.Task, error) {
+	t, err := s.store.GetTask(ctx, id)
+	if err != nil {
+		return todo.Task{}, err
+	}
+	return inLocation(t, s.now().Location()), nil
+}
+
 // DeleteTask implements [todo.Service].
 func (s *Service) DeleteTask(ctx context.Context, id todo.TaskID) error {
 	s.mu.Lock()

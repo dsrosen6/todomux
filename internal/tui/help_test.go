@@ -76,7 +76,7 @@ func TestFooterHints(t *testing.T) {
 		{
 			name:    "checklist",
 			arrange: func(t *testing.T, svc todo.Service) { arrangeChecklist(t, svc, "Milk") },
-			want:    "space toggle Done · a add task · d delete task · ? help",
+			want:    "space toggle Done · a add task · d delete task · o open task · ? help",
 		},
 		{
 			name:    "empty checklist",
@@ -104,7 +104,7 @@ func TestFooterHints(t *testing.T) {
 		{
 			name:    "table",
 			arrange: func(t *testing.T, svc todo.Service) { arrangeTable(t, svc, groceries...) },
-			want:    "enter edit cell · a add task · m column menu · < narrow · ? help",
+			want:    "enter edit cell · a add task · m column menu · o open task · ? help",
 		},
 		{
 			name:    "prefix pending",
@@ -169,12 +169,12 @@ func TestHelpScrolls(t *testing.T) {
 		h := start(t, svc, 50, 16)
 		h.press("?")
 		// The position sits at the right of the top edge.
-		h.wantScreen("─ Help ", " 1–13 of 45 ─╮", "Checklist")
+		h.wantScreen("─ Help ", " 1–13 of 46 ─╮", "Checklist")
 		h.noScreen("quit")
 		h.press("end")
-		h.wantScreen("quit", " 33–45 of 45 ─╮")
+		h.wantScreen("quit", " 34–46 of 46 ─╮")
 		h.press("home")
-		h.wantScreen(" 1–13 of 45 ─╮")
+		h.wantScreen(" 1–13 of 46 ─╮")
 	})
 }
 
@@ -213,7 +213,7 @@ func TestRemapChangesBindingHintsAndHelp(t *testing.T) {
 		h.typeText("Milk")
 		h.press("enter", "esc")
 		h.wantTasks(v, "Milk")
-		h.wantFooter("space toggle Done · n add task · d delete task · h help")
+		h.wantFooter("space toggle Done · n add task · d delete task · o open task · h help")
 
 		// Help opens with the new key and lists the new keys.
 		h.press("?")

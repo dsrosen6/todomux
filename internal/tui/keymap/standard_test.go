@@ -143,6 +143,8 @@ func TestStandardMatchesSpec(t *testing.T) {
 		{checklistStack, DeleteTask, []string{"d", "delete"}},
 		{checklistStack, ViewSettings, []string{"v"}},
 		{checklistStack, Select, nil}, // enter edits the title instead
+		{checklistStack, OpenTask, []string{"o"}},
+		{tableStack, OpenTask, []string{"o"}},
 		{tableStack, CellLeft, []string{"left"}},
 		{tableStack, CellRight, []string{"right"}},
 		{tableStack, EditCell, []string{"enter", "e"}},
@@ -169,6 +171,12 @@ func TestStandardMatchesSpec(t *testing.T) {
 		{editing, CancelEdit, []string{"esc"}},
 		{editing, DeleteWord, []string{"ctrl+w"}},
 		{editing, SplitRight, nil}, // ctrl+w deletes a word instead
+		{[]Context{TaskPage, List, Global}, EditField, []string{"enter", "e"}},
+		{[]Context{TaskPage, List, Global}, ToggleCell, []string{"space"}},
+		{[]Context{TaskPage, List, Global}, Cancel, []string{"esc"}},
+		{[]Context{EditingLines, TaskPage, List, Global}, SaveEdit, []string{"ctrl+s", "esc"}},
+		{[]Context{EditingLines, TaskPage, List, Global}, DeleteWord, []string{"ctrl+w"}},
+		{[]Context{EditingLines, TaskPage, List, Global}, CursorDown, nil}, // down moves in the text
 		{managerStack, RenameItem, []string{"r"}},
 		{managerStack, DeleteItem, []string{"d"}},
 		{managerStack, Select, []string{"enter"}},

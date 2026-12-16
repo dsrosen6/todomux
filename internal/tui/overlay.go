@@ -28,8 +28,9 @@ type overlay interface {
 	// Init returns the overlay's first command, such as loading its data.
 	Init() tea.Cmd
 	// Contexts returns the keymap contexts the overlay puts on the stack,
-	// most specific first, without Global. With a text field open,
-	// keymap.Editing goes first, and keys it leaves unbound go to Text.
+	// most specific first, without Global. With a text field open, a
+	// text context (keymap.Editing, or keymap.EditingLines for several
+	// lines) goes first, and keys it leaves unbound go to Text.
 	Contexts() []keymap.Context
 	// Action handles a resolved action, reporting whether it did.
 	Action(a keymap.Action, count int) (cmd tea.Cmd, handled bool)

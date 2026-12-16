@@ -117,7 +117,8 @@ type Service interface {
 	// empty. Each custom value must belong to a column of the collection
 	// and match its type ([ErrInvalid]); empty values (an empty Text, an
 	// unchecked Checkbox, a zero Date, Select or Status, an empty MultiSelect) are
-	// dropped, and a Number must be finite. A Date has no time unless its
+	// dropped, and a Number must be finite. A Text is stored exactly as
+	// given, line breaks included. A Date has no time unless its
 	// column has HasTime, and is stored to the minute. A Select or
 	// MultiSelect must name options of its column, and a Status one of
 	// its column's statuses; a MultiSelect is stored
@@ -139,6 +140,9 @@ type Service interface {
 	// changes Updated: changes to columns (renaming, retyping, deleting,
 	// editing options) leave it alone, even where they change values.
 	UpdateTask(ctx context.Context, id TaskID, p TaskPatch) (Task, error)
+	// GetTask returns the task with the given ID, whichever views show
+	// it. A missing task is [ErrNotFound].
+	GetTask(ctx context.Context, id TaskID) (Task, error)
 	// DeleteTask deletes the task with the given ID. A missing task is
 	// [ErrNotFound].
 	DeleteTask(ctx context.Context, id TaskID) error

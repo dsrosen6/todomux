@@ -1,0 +1,534 @@
+// Package taskpage is the task page: one task read and edited in full, in
+// a modal over the canvas. It opens with `o` on a Checklist or Table row,
+// or by double-clicking a task's title.
+//
+// The page shows the task's title at the top, then every column of its
+// collection in creation order (columns a view hides included) as
+// "Label: value" lines, Created and Updated last. Long values wrap in
+// full, and a Text value keeps its line breaks. The cursor moves between
+// the fields, and each is edited in place as a Table cell is: typed
+// (Title, Number, Date), toggled (Checkbox) or picked (Select,
+// Multi-select, Status). A Text field opens in a text area of several
+// lines, where enter breaks the line and ctrl+s or esc saves. Created and
+// Updated can't be edited.
+//
+// Every change is saved at once through the service, so every widget and
+// window showing the task follows; the page follows changes made
+// elsewhere, and closes if the task is deleted.
+package taskpage
+
+import (
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
+
+	"github.com/dsrosen6/todomux/internal/todo"
+	"github.com/dsrosen6/todomux/internal/tui/keymap"
+	"github.com/dsrosen6/todomux/internal/tui/textfield"
+	"github.com/dsrosen6/todomux/internal/tui/values"
+	"github.com/dsrosen6/todomux/internal/tui/widget"
+)
+
+// Keymap stacks, without Global: browsing the fields, typing in a
+// field, typing in a text area, and choosing from a field's options.
+var (
+	contexts      = []keymap.Context{keymap.TaskPage, keymap.List}
+	fieldContexts = []keymap.Context{keymap.Editing, keymap.TaskPage, keymap.List}
+	areaContexts  = []keymap.Context{keymap.EditingLines, keymap.TaskPage, keymap.List}
+	pickContexts  = []keymap.Context{keymap.Picker, keymap.List}
+)
+
+// Model is the task page.
+type Model struct {
+	env widget.Env
+	id  todo.TaskID
+	// first is a column whose field opens for editing once the page has
+	// loaded, or 0.
+	first todo.ColumnID
+
+	task       todo.Task
+	collection todo.Collection
+	// columns are the collection's custom columns, in creation order.
+	columns []todo.Column
+	loaded  bool
+
+	// cursor is the index of the field under the cursor (see fields);
+	// viewport is the page's scroll position.
+	cursor   int
+	viewport widget.Viewport
+
+	// At most one of these is open, on the field under the cursor.
+	field *textfield.Field
+	area  *textfield.Area
+	pick  *picker
+}
+
+// New returns the page of the task with the given ID, editing column
+// edit's field at once unless edit is 0. It loads in Init.
+func New(env widget.Env, id todo.TaskID, edit todo.ColumnID) *Model {
+	return &Model{env: env, id: id, first: edit}
+}
+
+// loadedMsg carries what the page shows, as the service has it now.
+type loadedMsg struct {
+	task       todo.Task
+	collection todo.Collection
+	columns    []todo.Column
+}
+
+// savedMsg reports the end of a change to the task.
+type savedMsg struct{ err error }
+
+// Init loads the task.
+func (m *Model) Init() tea.Cmd { return m.load() }
+
+// load reads the task, its collection and its columns. A task that has
+// gone closes the page.
+func (m *Model) load() tea.Cmd {
+	env, id := m.env, m.id
+	return func() tea.Msg {
+		t, err := env.Service.GetTask(env.Ctx, id)
+		if errors.Is(err, todo.ErrNotFound) {
+			return widget.CloseMsg{}
+		}
+		if err != nil {
+			return widget.ErrorMsg{Err: err}
+		}
+		collections, err := env.Service.ListCollections(env.Ctx)
+		if err != nil {
+			return widget.ErrorMsg{Err: err}
+		}
+		i := slices.IndexFunc(collections, func(c todo.Collection) bool { return c.ID == t.CollectionID })
+		if i < 0 {
+			return widget.CloseMsg{} // deleted meanwhile
+		}
+		columns, err := env.Service.ListColumns(env.Ctx, t.CollectionID)
+		if errors.Is(err, todo.ErrNotFound) {
+			return widget.CloseMsg{}
+		}
+		if err != nil {
+			return widget.ErrorMsg{Err: err}
+		}
+		return loadedMsg{task: t, collection: collections[i], columns: columns}
+	}
+}
+
+// fields lists the page's fields in order: Title, the custom columns,
+// Created and Updated.
+func (m *Model) fields() []todo.Column {
+	out := make([]todo.Column, 0, len(m.columns)+3)
+	out = append(out, m.collection.Title())
+	out = append(out, m.columns...)
+	return append(out, m.collection.Stamps()...)
+}
+
+// selected returns the field under the cursor.
+func (m *Model) selected() todo.Column {
+	fields := m.fields()
+	m.cursor = max(0, min(m.cursor, len(fields)-1))
+	return fields[m.cursor]
+}
+
+// value returns the task's value of column c, nil when empty.
+func (m *Model) value(c todo.Column) todo.Value {
+	v, _ := todo.ViewColumn{Column: c}.Value(m.task)
+	return v
+}
+
+// editing reports whether a field is open.
+func (m *Model) editing() bool { return m.field != nil || m.area != nil || m.pick != nil }
+
+// Contexts returns the page's keymap contexts.
+func (m *Model) Contexts() []keymap.Context {
+	switch {
+	case m.field != nil:
+		return fieldContexts
+	case m.area != nil:
+		return areaContexts
+	case m.pick != nil:
+		return pickContexts
+	}
+	return contexts
+}
+
+// Title is the box's title: the collection's name, then what the page
+// is.
+func (m *Model) Title() string {
+	if !m.loaded {
+		return "Task"
+	}
+	return m.collection.Name + " · task"
+}
+
+// Hints lists the actions worth showing in the footer now.
+func (m *Model) Hints() []keymap.Action {
+	switch {
+	case m.field != nil:
+		return []keymap.Action{keymap.SaveEdit, keymap.CancelEdit}
+	case m.area != nil:
+		return []keymap.Action{keymap.SaveEdit}
+	case m.pick != nil && m.pick.multi():
+		return []keymap.Action{keymap.ToggleItem, keymap.Select, keymap.Cancel}
+	case m.pick != nil:
+		return []keymap.Action{keymap.Select, keymap.ToggleItem, keymap.Cancel}
+	}
+	return []keymap.Action{keymap.EditField, keymap.Cancel}
+}
+
+// Scroll implements [widget.Scroller].
+func (m *Model) Scroll() widget.Scroll { return m.viewport.Scroll() }
+
+// ScrollTo implements [widget.Scroller].
+func (m *Model) ScrollTo(first int) { m.viewport.ScrollTo(first) }
+
+// Action handles an action. Cancel with nothing open is left to the
+// canvas, which closes the page. An action it handles shows the cursor's
+// field again if the page was scrolled away from it.
+func (m *Model) Action(a keymap.Action, count int) (tea.Cmd, bool) {
+	cmd, ok := m.action(a, count)
+	if ok {
+		m.viewport.Follow()
+	}
+	return cmd, ok
+}
+
+func (m *Model) action(a keymap.Action, count int) (tea.Cmd, bool) {
+	switch {
+	case m.field != nil:
+		return m.fieldAction(a)
+	case m.area != nil:
+		return m.areaAction(a)
+	case m.pick != nil:
+		return m.pickAction(a, count)
+	case !m.loaded:
+		return nil, false
+	}
+	n := len(m.fields())
+	steps := max(1, count)
+	switch a {
+	case keymap.CursorUp:
+		m.cursor = max(0, m.cursor-steps)
+	case keymap.CursorDown:
+		m.cursor = min(n-1, m.cursor+steps)
+	case keymap.CursorTop, keymap.CursorPageUp:
+		m.cursor = 0
+	case keymap.CursorBottom, keymap.CursorPageDown:
+		m.cursor = n - 1
+	case keymap.EditField:
+		return m.edit(m.selected()), true
+	case keymap.ToggleCell:
+		if c := m.selected(); c.Type == todo.TypeCheckbox && !todo.IsBuiltIn(c.ID) {
+			return m.edit(c), true
+		}
+	default:
+		return nil, false
+	}
+	return nil, true
+}
+
+// edit starts editing column c's field: a text area for Text, a text
+// field for Title, Number and Date, a toggle for Checkbox, and a picker
+// for Select, Multi-select and Status. Created and Updated can't be
+// edited.
+func (m *Model) edit(c todo.Column) tea.Cmd {
+	v := m.value(c)
+	switch {
+	case todo.IsStamp(c.ID):
+		return widget.ErrorCmd(fmt.Errorf("%s can't be edited: todomux keeps it as the task changes", c.Name))
+	case c.ID == todo.TitleColumnID:
+		f := textfield.New(m.task.Title)
+		m.field = &f
+	case c.Type == todo.TypeText:
+		a := textfield.NewArea(values.Show(c, v, m.env.Dates))
+		m.area = &a
+	case values.Typed(c.Type):
+		f := textfield.New(values.Show(c, v, m.env.Dates))
+		m.field = &f
+	case c.Type == todo.TypeCheckbox:
+		checked, _ := v.(todo.Checkbox)
+		return m.patch(todo.CheckPatch(c.ID, !bool(checked)))
+	default:
+		if len(choices(c)) == 0 {
+			return widget.ErrorCmd(fmt.Errorf("%s has no options yet: add some in Collection settings", c.Name))
+		}
+		m.pick = newPicker(c, v)
+	}
+	return nil
+}
+
+// fieldAction handles an action while a text field is open.
+func (m *Model) fieldAction(a keymap.Action) (tea.Cmd, bool) {
+	switch a {
+	case keymap.SaveEdit, keymap.SaveEditNext:
+		return m.saveField(), true
+	case keymap.CancelEdit:
+		m.field = nil
+	case keymap.DeleteWord:
+		m.field.DeleteWord()
+	default:
+		return nil, false
+	}
+	return nil, true
+}
+
+// saveField stores the open text field's value. A value that doesn't
+// parse, or an empty title, leaves the field open.
+func (m *Model) saveField() tea.Cmd {
+	c := m.selected()
+	text := m.field.Value()
+	var p todo.TaskPatch
+	if c.ID == todo.TitleColumnID {
+		title := strings.TrimSpace(text)
+		if title == "" {
+			return nil
+		}
+		p.Title = &title
+	} else {
+		v, err := values.Parse(c, text, m.env.Dates, time.Now(), m.env.QueryOptions.WeekStart)
+		if err != nil {
+			return widget.ErrorCmd(err)
+		}
+		p = values.Patch(c.ID, v)
+	}
+	m.field = nil
+	return m.patch(p)
+}
+
+// areaAction handles an action while a text area is open: saving is the
+// only way out, so that esc never loses lines typed.
+func (m *Model) areaAction(a keymap.Action) (tea.Cmd, bool) {
+	switch a {
+	case keymap.SaveEdit, keymap.CancelEdit:
+		c := m.selected()
+		// Line breaks typed at the end show nothing: they are dropped.
+		text := strings.TrimRight(m.area.Value(), "\n")
+		m.area = nil
+		v, _ := values.Parse(c, text, m.env.Dates, time.Now(), m.env.QueryOptions.WeekStart)
+		return m.patch(values.Patch(c.ID, v)), true
+	case keymap.DeleteWord:
+		m.area.DeleteWord()
+	default:
+		return nil, false
+	}
+	return nil, true
+}
+
+// patch applies p to the task: at once on screen, then through the
+// service, if it changes anything.
+func (m *Model) patch(p todo.TaskPatch) tea.Cmd {
+	if !values.Changes(m.task, p) {
+		return nil
+	}
+	m.task = m.task.Apply(p)
+	env, id := m.env, m.id
+	return func() tea.Msg {
+		_, err := env.Service.UpdateTask(env.Ctx, id, p)
+		return savedMsg{err: err}
+	}
+}
+
+// Text receives a key for the open text field or area.
+func (m *Model) Text(msg tea.KeyPressMsg) tea.Cmd {
+	switch {
+	case m.field != nil:
+		m.field.Key(msg)
+	case m.area != nil:
+		m.area.Key(msg)
+	}
+	m.viewport.Follow()
+	return nil
+}
+
+// Update receives the page's command results, service events and
+// pastes.
+func (m *Model) Update(msg tea.Msg) tea.Cmd {
+	switch msg := msg.(type) {
+	case loadedMsg:
+		return m.show(msg)
+	case savedMsg:
+		// Reload whatever happened: on failure, this undoes the change
+		// already shown.
+		if msg.err != nil {
+			return tea.Batch(widget.ErrorCmd(msg.err), m.load())
+		}
+		return m.load()
+	case todo.Event:
+		if msg.Kind == todo.Resync || (m.loaded && msg.CollectionID == m.task.CollectionID) {
+			return m.load()
+		}
+	case tea.PasteMsg:
+		switch {
+		case m.field != nil:
+			m.field.Paste(msg.Content)
+		case m.area != nil:
+			m.area.Paste(msg.Content)
+		}
+	}
+	return nil
+}
+
+// show takes freshly loaded data. The cursor stays on its field, and an
+// open field stays open, unless its column has gone; the first load
+// opens the field the page was asked to edit.
+func (m *Model) show(msg loadedMsg) tea.Cmd {
+	var at todo.ColumnID
+	if m.loaded {
+		at = m.selected().ID
+	}
+	m.task, m.collection, m.columns = msg.task, msg.collection, msg.columns
+	first := !m.loaded
+	m.loaded = true
+	i := slices.IndexFunc(m.fields(), func(c todo.Column) bool { return c.ID == at })
+	switch {
+	case first && m.first != 0:
+		at = m.first
+		m.cursor = max(0, slices.IndexFunc(m.fields(), func(c todo.Column) bool { return c.ID == at }))
+		if m.selected().ID == at {
+			return m.edit(m.selected())
+		}
+	case first:
+	case i >= 0:
+		m.cursor = i
+	default:
+		m.field, m.area, m.pick = nil, nil, nil // the field being edited has gone
+	}
+	if m.pick != nil {
+		m.pick.reload(m.selected())
+	}
+	return nil
+}
+
+// labelWidth is the most a field's label takes, colon included.
+const labelWidth = 16
+
+// View renders the page width cells wide and at most maxHeight lines
+// tall, scrolled to show the cursor.
+func (m *Model) View(width, maxHeight int) string {
+	if !m.loaded {
+		return widget.Block([]string{"", widget.Faint.Render("  Loading…"), ""}, width, 3)
+	}
+	lines, cursorLine := m.page(width)
+	room := max(1, maxHeight)
+	first := m.viewport.Place(cursorLine, len(lines), room, 0)
+	out := lines[first : first+m.viewport.Scroll().Shown]
+	return widget.Block(out, width, len(out))
+}
+
+// page renders every line of the page, returning the line the cursor is
+// on.
+func (m *Model) page(width int) ([]string, int) {
+	fields := m.fields()
+	cur := m.selected()
+	browsing := !m.editing()
+	lw := 0
+	for _, c := range fields[1:] {
+		lw = max(lw, ansi.StringWidth(c.Name)+1)
+	}
+	lw = min(lw, labelWidth, max(4, width/3))
+	indent := 2 + lw + 2
+	vw := max(1, width-indent)
+
+	lines := []string{""}
+	cursorLine := 0
+	// add adds a field's lines, marked and highlighted under the cursor
+	// while browsing.
+	add := func(c todo.Column, field []string) {
+		if c.ID != cur.ID {
+			for _, l := range field {
+				lines = append(lines, "  "+l)
+			}
+			return
+		}
+		cursorLine = len(lines)
+		for i, l := range field {
+			mark := "  "
+			if i == 0 {
+				mark = "› "
+			}
+			if browsing {
+				l = widget.Highlight(mark+l, width)
+			} else {
+				l = mark + l
+			}
+			lines = append(lines, l)
+		}
+	}
+
+	// The title, in bold, wrapped in full.
+	title := fields[0]
+	switch {
+	case m.field != nil && cur.ID == title.ID:
+		add(title, []string{m.field.View(width - 2)})
+	default:
+		wrapped := textfield.Wrap(m.task.Title, width-2)
+		for i, l := range wrapped {
+			wrapped[i] = widget.Bold.Render(l)
+		}
+		add(title, wrapped)
+	}
+	lines = append(lines, "")
+
+	for _, c := range fields[1:] {
+		label := widget.Faint.Render(pad(widget.Fit(c.Name+":", lw), lw+2))
+		var body []string
+		switch {
+		case c.ID == cur.ID && m.field != nil:
+			body = []string{m.field.View(vw)}
+		case c.ID == cur.ID && m.area != nil:
+			body = m.area.View(vw)
+			if body[0] == "" {
+				body[0] = " "
+			}
+		default:
+			body = m.shown(c, vw)
+		}
+		field := make([]string, len(body))
+		for i, l := range body {
+			if i == 0 {
+				field[i] = label + l
+			} else {
+				field[i] = strings.Repeat(" ", lw+2) + l
+			}
+		}
+		add(c, field)
+		if c.ID == cur.ID && m.area != nil {
+			cursorLine += m.area.CursorRow()
+		}
+		if c.ID == cur.ID && m.pick != nil {
+			entries, at := m.pick.view(width - indent)
+			cursorLine = len(lines) + at
+			for _, e := range entries {
+				lines = append(lines, strings.Repeat(" ", indent)+e)
+			}
+		}
+	}
+	lines = append(lines, "")
+	if browsing && cur.ID == fields[len(fields)-1].ID {
+		cursorLine = len(lines) - 1 // the last field shows the page's end
+	}
+	return lines, cursorLine
+}
+
+// shown is column c's value as the page shows it, wrapped to width: faint
+// "empty" when it has none.
+func (m *Model) shown(c todo.Column, width int) []string {
+	v := m.value(c)
+	s := values.Show(c, v, m.env.Dates)
+	if s == "" {
+		return []string{widget.Fainter.Render("empty")}
+	}
+	if c.Type == todo.TypeCheckbox && v == nil {
+		return []string{widget.Fainter.Render(s)}
+	}
+	return textfield.Wrap(s, width)
+}
+
+// pad pads s with spaces to width cells.
+func pad(s string, width int) string {
+	return s + strings.Repeat(" ", max(0, width-ansi.StringWidth(s)))
+}

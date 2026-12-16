@@ -118,12 +118,12 @@ here updates the rule in the same commit, or doesn't break it.
 ## TUI structure
 
 - **A view type is a `widget.Widget`** wired in `Model.viewWidget`. `Contexts()` leaves out Canvas
-  and Global and puts `keymap.Editing` first while a text field is open; keys Editing leaves
-  unbound go to `Text`.
+  and Global and puts a text context first while a text field is open (`keymap.Editing`, or
+  `keymap.EditingLines` for several lines); keys it leaves unbound go to `Text`.
 - **Input precedence is confirm > help > overlay > widget > root.** A resolved action goes to the
   focused widget's `Action` first; the root handles what it declines.
 - **Widgets and overlays ask the root for things with `widget` messages** (`ErrorMsg`, `Confirm`,
-  `AssignViewMsg`, `Close`, `CollectionSettingsMsg`), never by reaching into it. Their commands
+  `AssignViewMsg`, `Close`, `CollectionSettingsMsg`, `OpenTaskMsg`), never by reaching into it. Their commands
   never use `tea.Sequence`: results are wrapped to route back, and only plain messages and
   `tea.BatchMsg` survive.
 - **A command that blocks must return when its ctx is cancelled**, or the synctest bubble in TUI
@@ -157,7 +157,13 @@ here updates the rule in the same commit, or doesn't break it.
   it (`scrollbar_size`, `scroll_indicator`): those live in the chrome, rebuilt by `reconfigure`
   without touching widgets.
 - **Text entry uses `internal/tui/textfield`**, not bubbles: no blinking cursor keeps goldens
-  stable. Status columns are edited through the shared `statusedit.Editor`.
+  stable. `Field` is one line; `Area` is several, for a Text value on the task page, and wraps
+  as `textfield.Wrap` does, so text keeps its shape when it opens. Status columns are edited
+  through the shared `statusedit.Editor`.
+- **A value is shown and typed through `internal/tui/values`** (`Show`, `Parse`, `Patch`), so a
+  Table cell and the task page read and write it the same way. A Text value may hold line
+  breaks: anything that draws a value on one line draws `textfield.FirstLine`, never the raw
+  string, and only the task page edits several lines.
 
 ## Rendering and chrome
 
@@ -255,6 +261,15 @@ Product rules Danny chose or approved. Change one only with his say-so.
   short the position goes after the detail and zoom flag, before the type tag. Content wider than
   its body (a Table) has a scrollbar in its bottom edge too, shown when `scroll_indicator` shows
   scrollbars.
+- **The task page** opens with `o` on a Checklist or Table row, or by double-clicking a task's
+  title, as an overlay over the canvas; `esc` closes it. It lists the title, then every column of
+  the collection in creation order (hidden ones included), Created and Updated last, values wrapped
+  in full, and edits each field in place with the Table's editors. A Text field edits in a text
+  area: `enter` breaks the line, `ctrl+s` or `esc` saves (it never discards what was typed), and
+  line breaks left at the end are dropped. A Table cell shows a Text value's first line with ` …`
+  after it when more follow; editing such a cell opens the task page on it, and moving to the
+  next cell skips it. Options can't be added from the page's pickers (Collection settings and the
+  Table's picker add them).
 - **The last canvas is remembered by name in the state file**, not by ID and not in the database;
   a broken state file is ignored.
 - **Two windows on one canvas stay in step**; the last save wins, except that a divider drag in

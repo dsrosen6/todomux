@@ -9,7 +9,8 @@
 // ([AssignViewMsg], [ConfirmMsg], [ErrorMsg]) on the widget's behalf.
 //
 // Overlays (View settings, and later the manager, pickers and help) send
-// the same requests, plus [CloseMsg] and [CollectionSettingsMsg]. An
+// the same requests, plus [CloseMsg] and [CollectionSettingsMsg]. Checklists
+// and Tables ask for the task page with [OpenTaskMsg]. An
 // overlay's AssignViewMsg is for the widget it was opened from.
 package widget
 
@@ -17,6 +18,7 @@ import (
 	"context"
 	"slices"
 	"strings"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -90,8 +92,8 @@ type Widget interface {
 
 	// Contexts returns the keymap contexts the widget adds to the stack,
 	// most specific first, without the Canvas and Global contexts the
-	// canvas adds below them. A widget with a text field open puts
-	// keymap.Editing first.
+	// canvas adds below them. A widget with a text field open puts a
+	// text context (keymap.Editing) first.
 	Contexts() []keymap.Context
 
 	// Action handles a resolved action with its count (0 when none
@@ -204,6 +206,46 @@ func Close() tea.Msg { return CloseMsg{} }
 // the collection with the given ID, in place of the overlay that sent it.
 type CollectionSettingsMsg struct {
 	Collection todo.CollectionID
+}
+
+// OpenTaskMsg asks the canvas to open the task page of Task over the
+// canvas. Edit, when not 0, is a column whose field opens for editing at
+// once (a Text value of several lines the Table can't edit in its cell).
+type OpenTaskMsg struct {
+	Task todo.TaskID
+	Edit todo.ColumnID
+}
+
+// OpenTask returns a command asking the canvas to open the task page of
+// task id, editing column edit at once unless it is 0. See
+// [OpenTaskMsg].
+func OpenTask(id todo.TaskID, edit todo.ColumnID) tea.Cmd {
+	return func() tea.Msg { return OpenTaskMsg{Task: id, Edit: edit} }
+}
+
+// DoubleClick is how soon a second click must follow the first to make a
+// double click.
+const DoubleClick = 400 * time.Millisecond
+
+// Clicks tells a double click from a single one. Its zero value is
+// ready to use.
+type Clicks struct {
+	on any
+	at time.Time
+}
+
+// Double records a click on on, something comparable such as a row's
+// task, and reports whether it completes a double click: the click before
+// it was on the same thing, at most [DoubleClick] ago. A double click
+// is used up, so a third click starts again.
+func (c *Clicks) Double(on any) bool {
+	now := time.Now()
+	if c.on == on && !c.at.IsZero() && now.Sub(c.at) <= DoubleClick {
+		*c = Clicks{}
+		return true
+	}
+	c.on, c.at = on, now
+	return false
 }
 
 // ErrorMsg reports a failed command to the user in the footer.

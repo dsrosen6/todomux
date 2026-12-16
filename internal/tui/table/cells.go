@@ -1,15 +1,14 @@
 package table
 
 import (
-	"fmt"
-	"math"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
 	"github.com/dsrosen6/todomux/internal/todo"
 	"github.com/dsrosen6/todomux/internal/tui/datefmt"
+	"github.com/dsrosen6/todomux/internal/tui/textfield"
+	"github.com/dsrosen6/todomux/internal/tui/values"
 )
 
 // column is one column as the table shows it: the built-in Title, or one
@@ -84,43 +83,26 @@ func (c column) stamp() bool { return todo.IsStamp(c.custom.ID) }
 // rightAligned reports whether the column's cells hug the right edge.
 func (c column) rightAligned() bool { return c.typ() == todo.TypeNumber }
 
-// text returns a task's cell as text, "" when empty.
+// text returns a task's cell as the table shows it, "" when empty: a
+// value of several lines shows its first (see [textfield.FirstLine]).
 func (c column) text(t todo.Task) string {
+	return textfield.FirstLine(c.full(t))
+}
+
+// full returns a task's cell as text, the way it is typed, line breaks
+// included.
+func (c column) full(t todo.Task) string {
 	if c.kind == titleColumn {
 		return t.Title
 	}
-	mem := c.custom.Column
-	v, ok := c.custom.Value(t)
-	if c.custom.Type == todo.TypeCheckbox {
-		checked, _ := v.(todo.Checkbox)
-		return box(bool(checked))
-	}
-	if !ok {
-		return ""
-	}
-	switch v := v.(type) {
-	case todo.Date:
-		return c.dates.Show(v)
-	case todo.Select:
-		return label(mem, todo.OptionID(v))
-	case todo.Status:
-		return label(mem, todo.OptionID(v))
-	case todo.MultiSelect:
-		labels := make([]string, len(v))
-		for i, id := range v {
-			labels[i] = label(mem, id)
-		}
-		return strings.Join(labels, ", ")
-	}
-	return format(v)
+	v, _ := c.custom.Value(t)
+	return values.Show(c.custom.Column, v, c.dates)
 }
 
-// label returns the label of option id of column c.
-func label(c todo.Column, id todo.OptionID) string {
-	if o, ok := c.Option(id); ok {
-		return o.Label
-	}
-	return "?"
+// lines reports whether task t's cell holds more than one line, so it is
+// edited on the task page rather than in the cell.
+func (c column) lines(t todo.Task) bool {
+	return c.kind == customColumn && strings.Contains(c.full(t), "\n")
 }
 
 // typed reports whether the column's cells are edited by typing text, as
@@ -133,11 +115,7 @@ func (c column) typed() bool {
 	if c.stamp() {
 		return false
 	}
-	switch c.custom.Type {
-	case todo.TypeText, todo.TypeNumber, todo.TypeDate:
-		return true
-	}
-	return false
+	return values.Typed(c.custom.Type)
 }
 
 // picked reports whether the column's cells are edited with a picker of
@@ -155,61 +133,9 @@ func (c column) toggled() bool {
 	return c.kind == customColumn && c.custom.Type == todo.TypeCheckbox
 }
 
-func box(checked bool) string {
-	if checked {
-		return "[x]"
-	}
-	return "[ ]"
-}
-
-// format shows a value as text, the way it is typed.
-func format(v todo.Value) string {
-	switch v := v.(type) {
-	case todo.Text:
-		return string(v)
-	case todo.Number:
-		return strconv.FormatFloat(float64(v), 'f', -1, 64)
-	case todo.Checkbox:
-		return box(bool(v))
-	}
-	return ""
-}
-
-// parse reads text typed into a cell of type t. Blank text is an empty
-// value (nil); a Number that doesn't parse is an error to show the user.
-func parse(t todo.ColumnType, s string) (todo.Value, error) {
-	switch t {
-	case todo.TypeText:
-		if strings.TrimSpace(s) == "" {
-			return nil, nil
-		}
-		return todo.Text(s), nil
-	case todo.TypeNumber:
-		s = strings.TrimSpace(s)
-		if s == "" {
-			return nil, nil
-		}
-		f, err := strconv.ParseFloat(s, 64)
-		if err != nil || math.IsNaN(f) || math.IsInf(f, 0) {
-			return nil, fmt.Errorf("%q isn't a number", s)
-		}
-		return todo.Number(f), nil
-	}
-	return nil, fmt.Errorf("%s cells can't be typed into", t)
-}
-
 // parseDate reads text typed into a Date cell of column c. Words such
 // as "fri" are resolved now, to a fixed date. Blank text is an empty
 // value (nil).
 func (m *Model) parseDate(c column, s string) (todo.Value, error) {
-	d, err := c.dates.ParseAt(s, time.Now(), m.env.QueryOptions.WeekStart)
-	switch {
-	case err != nil:
-		return nil, err
-	case d.IsZero():
-		return nil, nil
-	case d.HasTime && !c.custom.HasTime:
-		return nil, fmt.Errorf("%s has no time of day: type a date only, like %s", c.name(), c.dates.Example(false))
-	}
-	return d, nil
+	return values.Parse(c.custom.Column, s, c.dates, time.Now(), m.env.QueryOptions.WeekStart)
 }

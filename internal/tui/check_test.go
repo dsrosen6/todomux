@@ -76,7 +76,7 @@ func TestViewSettingsCheckWith(t *testing.T) {
 
 		// space now toggles Bought.
 		h.press("esc")
-		h.wantFooter("space toggle Bought · a add task · d delete task · ? help")
+		h.wantFooter("space toggle Bought · a add task · d delete task · o open task · ? help")
 		h.press("space")
 		if got := h.query(v).Tasks[0].Values; !reflect.DeepEqual(got, checked(bought)) {
 			t.Errorf("Milk's values = %v, want Bought checked", got)

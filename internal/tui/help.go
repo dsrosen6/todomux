@@ -70,6 +70,7 @@ type helpEntry struct {
 // contextTitles name contexts as help headings.
 var contextTitles = map[keymap.Context]string{
 	keymap.Editing:        "Editing",
+	keymap.EditingLines:   "Editing lines of text",
 	keymap.Confirm:        "Confirm",
 	keymap.SettingsMenu:   "Settings",
 	keymap.ManagerList:    "Views and collections",
@@ -77,6 +78,7 @@ var contextTitles = map[keymap.Context]string{
 	keymap.ViewForm:       "View settings",
 	keymap.CollectionForm: "Collection settings",
 	keymap.Picker:         "Options",
+	keymap.TaskPage:       "Task page",
 	keymap.Checklist:      "Checklist",
 	keymap.Table:          "Table",
 	keymap.Number:         "Number",

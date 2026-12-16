@@ -175,7 +175,7 @@ func (k Keymap) WithOverrides(overrides map[string][]string) (Keymap, error) {
 				continue
 			}
 			for _, c := range ctxs {
-				if c.isText() && isPrintable(keys[0]) {
+				if c.IsText() && isPrintable(keys[0]) {
 					continue // a printable key is text there, never an action
 				}
 				bindings = append(bindings, Binding{Context: c, Keys: keys, Action: action})
@@ -208,7 +208,7 @@ func (k Keymap) lookup(stack []Context, keys []string) match {
 		if k.prefix[c][seq] {
 			return match{pending: true, context: c}
 		}
-		if c.isText() {
+		if c.IsText() {
 			return match{text: true}
 		}
 	}
@@ -227,7 +227,7 @@ func (k Keymap) Effective(stack []Context) []Binding {
 				out = append(out, b)
 			}
 		}
-		if c.isText() {
+		if c.IsText() {
 			break
 		}
 	}

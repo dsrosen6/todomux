@@ -6,7 +6,6 @@ package table
 
 import (
 	"fmt"
-	"reflect"
 	"slices"
 	"strings"
 	"time"
@@ -16,6 +15,7 @@ import (
 	"github.com/dsrosen6/todomux/internal/todo"
 	"github.com/dsrosen6/todomux/internal/tui/keymap"
 	"github.com/dsrosen6/todomux/internal/tui/textfield"
+	"github.com/dsrosen6/todomux/internal/tui/values"
 	"github.com/dsrosen6/todomux/internal/tui/widget"
 )
 
@@ -73,6 +73,8 @@ type Model struct {
 	picker *picker
 
 	resizing resizing
+	// clicks tells a double click on a title, which opens its task.
+	clicks widget.Clicks
 }
 
 var (
@@ -203,6 +205,10 @@ func (m *Model) action(a keymap.Action, count int) (tea.Cmd, bool) {
 		return m.editCell(), true
 	case keymap.ToggleCell:
 		return m.toggle(), true
+	case keymap.OpenTask:
+		if t, ok := m.current(); ok {
+			return widget.OpenTask(t.ID, 0), true
+		}
 	case keymap.AddTask:
 		m.add()
 	case keymap.DeleteTask:
@@ -313,7 +319,8 @@ func (m *Model) Text(msg tea.KeyPressMsg) tea.Cmd {
 }
 
 // Click implements [widget.Widget]. Clicking a cell moves the cursor to
-// it; clicking a checkbox also toggles it. Pressing a divider starts
+// it; clicking a checkbox also toggles it, and double-clicking a title
+// opens its task. Pressing a divider starts
 // dragging it, and pressing it twice makes its column automatic: see
 // [Model.pressDivider]. Neither scrolls the table. Clicks are ignored
 // while a cell is being edited or the column menu or a picker is open.
@@ -339,8 +346,15 @@ func (m *Model) Click(x, y int) tea.Cmd {
 	}
 	m.row, m.col = i, col
 	m.scroll.free = true
-	if t := m.tasks[i]; m.columns[col].toggled() {
-		return m.flip(m.columns[col], t)
+	t := m.tasks[i]
+	switch c := m.columns[col]; {
+	case c.toggled():
+		m.clicks = widget.Clicks{}
+		return m.flip(c, t)
+	case c.kind != titleColumn:
+		m.clicks = widget.Clicks{}
+	case m.clicks.Double(t.ID):
+		return widget.OpenTask(t.ID, 0)
 	}
 	return nil
 }
@@ -515,7 +529,7 @@ func (m *Model) Hints() []keymap.Action {
 	case m.mode:
 		return []keymap.Action{keymap.ColumnNarrow, keymap.ColumnWiden, keymap.CellRight, keymap.ColumnAutoWidth, keymap.ColumnResizeDone}
 	case len(m.tasks) > 0:
-		return []keymap.Action{keymap.EditCell, keymap.AddTask, keymap.ColumnMenu, keymap.ColumnNarrow, keymap.ColumnWiden}
+		return []keymap.Action{keymap.EditCell, keymap.AddTask, keymap.ColumnMenu, keymap.OpenTask, keymap.ColumnNarrow, keymap.ColumnWiden}
 	}
 	return []keymap.Action{keymap.AddTask, keymap.ColumnMenu, keymap.ColumnNarrow, keymap.ColumnWiden}
 }
@@ -559,8 +573,9 @@ func (m *Model) add() {
 
 // editCell starts editing the cell under the cursor: typing for Title,
 // Text, Number and Date cells, toggling for checkboxes, and an option
-// picker for Select and Multi-select cells. Created and Updated cells
-// can't be edited.
+// picker for Select and Multi-select cells. A Text value of several
+// lines opens the task page to edit it there, keeping its lines. Created
+// and Updated cells can't be edited.
 func (m *Model) editCell() tea.Cmd {
 	t, ok := m.current()
 	if !ok {
@@ -572,8 +587,10 @@ func (m *Model) editCell() tea.Cmd {
 		return widget.ErrorCmd(fmt.Errorf("%s can't be edited: todomux keeps it as tasks change", c.name()))
 	case c.toggled():
 		return m.flip(c, t)
+	case c.lines(t):
+		return widget.OpenTask(t.ID, c.custom.ID)
 	case c.typed():
-		m.edit = &editor{field: textfield.New(c.text(t)), col: m.col, task: t.ID}
+		m.edit = &editor{field: textfield.New(c.full(t)), col: m.col, task: t.ID}
 	case c.picked():
 		m.picker = newPicker(c, m.col, t)
 	}
@@ -638,16 +655,18 @@ func (m *Model) save(next bool) tea.Cmd {
 	var cmd tea.Cmd
 	if e.draft != nil {
 		e.draft.task = t.Apply(p)
-	} else if changed(t, p) {
+	} else if values.Changes(t, p) {
 		cmd = m.patch(t.ID, p)
 		t = t.Apply(p)
 	}
 
 	if next {
 		for i := e.col + 1; i < len(m.columns); i++ {
-			if m.columns[i].typed() {
+			// A value of several lines is edited on the task page: the
+			// next cell skips it.
+			if c := m.columns[i]; c.typed() && !c.lines(t) {
 				m.col = i
-				m.edit = &editor{field: textfield.New(m.columns[i].text(t)), col: i, task: e.task, draft: e.draft}
+				m.edit = &editor{field: textfield.New(c.full(t)), col: i, task: e.task, draft: e.draft}
 				return cmd
 			}
 		}
@@ -669,36 +688,11 @@ func (m *Model) cellPatch(c column, t todo.Task, s string) (todo.TaskPatch, erro
 	if c.kind == titleColumn {
 		return todo.TaskPatch{Title: new(strings.TrimSpace(s))}, nil
 	}
-	v, err := parse(c.custom.Type, s)
-	if c.custom.Type == todo.TypeDate {
-		v, err = m.parseDate(c, s)
-	}
+	v, err := values.Parse(c.custom.Column, s, c.dates, time.Now(), m.env.QueryOptions.WeekStart)
 	if err != nil {
 		return todo.TaskPatch{}, err
 	}
-	id := c.custom.ID
-	if v == nil {
-		return todo.TaskPatch{Clear: []todo.ColumnID{id}}, nil
-	}
-	return todo.TaskPatch{Set: map[todo.ColumnID]todo.Value{id: v}}, nil
-}
-
-// changed reports whether p changes t.
-func changed(t todo.Task, p todo.TaskPatch) bool {
-	if p.Title != nil && *p.Title != t.Title {
-		return true
-	}
-	for _, id := range p.Clear {
-		if _, ok := t.Values[id]; ok {
-			return true
-		}
-	}
-	for id, v := range p.Set {
-		if old, ok := t.Values[id]; !ok || !reflect.DeepEqual(old, v) {
-			return true
-		}
-	}
-	return false
+	return values.Patch(c.custom.ID, v), nil
 }
 
 // create adds a drafted task. The cursor follows it to wherever the view

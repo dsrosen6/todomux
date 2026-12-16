@@ -238,6 +238,9 @@ func testValues(t *testing.T, newService func(t *testing.T) todo.Service) {
 			{"Text", func(text, _, _ todo.ColumnID) map[todo.ColumnID]todo.Value {
 				return map[todo.ColumnID]todo.Value{text: todo.Text(` Aldi "Süd" `)}
 			}},
+			{"TextLines", func(text, _, _ todo.ColumnID) map[todo.ColumnID]todo.Value {
+				return map[todo.ColumnID]todo.Value{text: todo.Text("Aldi\nthen Lidl\n\n  bring bags \n")}
+			}},
 			{"Number", func(_, num, _ todo.ColumnID) map[todo.ColumnID]todo.Value {
 				return map[todo.ColumnID]todo.Value{num: todo.Number(-2.5)}
 			}},

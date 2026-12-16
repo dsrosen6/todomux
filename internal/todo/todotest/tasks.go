@@ -109,6 +109,41 @@ func testUpdateTask(t *testing.T, newService func(t *testing.T) todo.Service) {
 	})
 }
 
+func testGetTask(t *testing.T, newService func(t *testing.T) todo.Service) {
+	t.Run("Get", func(t *testing.T) {
+		svc := newService(t)
+		c := mustCreateCollection(t, svc, "Groceries")
+		doneCol := mustDone(t, svc, c.ID)
+		notes := mustAddColumn(t, svc, c.ID, "Notes", todo.TypeText)
+		milk := mustCreateTaskWith(t, svc, todo.Task{CollectionID: c.ID, Title: "Milk", Values: map[todo.ColumnID]todo.Value{
+			doneCol.ID: todo.Checkbox(true), notes.ID: todo.Text("Oat\nor soy"),
+		}})
+		mustCreateTask(t, svc, c.ID, "Eggs")
+		// A view that hides Milk: GetTask finds a task whatever views
+		// show it.
+		v := mustSaveView(t, svc, todo.View{Name: "Open", Type: todo.ViewChecklist, Collection: c.ID, Filter: todo.Filter{
+			Conditions: []todo.Condition{{Column: doneCol.ID, Op: todo.OpUnchecked}},
+		}})
+		if tasks := mustQueryTasks(t, svc, v.ID); len(tasks) != 1 {
+			t.Fatalf("the view holds %+v, want only Eggs", tasks)
+		}
+		got, err := svc.GetTask(t.Context(), milk.ID)
+		if err != nil {
+			t.Fatalf("GetTask: %v", err)
+		}
+		if !reflect.DeepEqual(got, milk) {
+			t.Errorf("GetTask = %+v, want %+v", got, milk)
+		}
+	})
+
+	t.Run("Missing", func(t *testing.T) {
+		svc := newService(t)
+		if _, err := svc.GetTask(t.Context(), 999); !errors.Is(err, todo.ErrNotFound) {
+			t.Errorf("GetTask(999) error = %v, want ErrNotFound", err)
+		}
+	})
+}
+
 func testDeleteTask(t *testing.T, newService func(t *testing.T) todo.Service) {
 	t.Run("Delete", func(t *testing.T) {
 		svc := newService(t)
@@ -127,6 +162,9 @@ func testDeleteTask(t *testing.T, newService func(t *testing.T) todo.Service) {
 			t.Errorf("after DeleteTask, the collection counts %d tasks, want 1", n)
 		}
 		// A deleted task is gone for every other call too.
+		if _, err := svc.GetTask(t.Context(), milk.ID); !errors.Is(err, todo.ErrNotFound) {
+			t.Errorf("GetTask on a deleted task: error = %v, want ErrNotFound", err)
+		}
 		if err := svc.DeleteTask(t.Context(), milk.ID); !errors.Is(err, todo.ErrNotFound) {
 			t.Errorf("deleting a task twice: error = %v, want ErrNotFound", err)
 		}

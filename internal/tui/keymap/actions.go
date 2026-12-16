@@ -60,6 +60,15 @@ const (
 	DeleteTask  Action = "task.delete"
 	ToggleCheck Action = "task.toggle-check"
 	EditTask    Action = "task.edit"
+	// OpenTask opens the task page of the task under the cursor.
+	OpenTask Action = "task.open"
+)
+
+// Task page actions.
+const (
+	// EditField edits the field under the cursor: typing, toggling or
+	// picking, as a Table cell is edited.
+	EditField Action = "field.edit"
 )
 
 // Table actions.
@@ -161,6 +170,8 @@ var actions = []struct {
 	{DeleteTask, "delete task"},
 	{ToggleCheck, "toggle done"},
 	{EditTask, "edit title"},
+	{OpenTask, "open task"},
+	{EditField, "edit field"},
 
 	{CellLeft, "left"},
 	{CellRight, "right"},

@@ -58,6 +58,8 @@ type Model struct {
 
 	// edit is the open title field, if any.
 	edit *editor
+	// clicks tells a double click on a title, which opens its task.
+	clicks widget.Clicks
 }
 
 // editor is a title being typed: a new task's or an existing one's.
@@ -150,6 +152,10 @@ func (m *Model) action(a keymap.Action, count int) (tea.Cmd, bool) {
 		}
 	case keymap.ToggleCheck:
 		return m.toggle(), true
+	case keymap.OpenTask:
+		if t, ok := m.current(); ok && t.ID != 0 {
+			return widget.OpenTask(t.ID, 0), true
+		}
 	case keymap.DeleteTask:
 		t, ok := m.current()
 		if !ok || t.ID == 0 {
@@ -303,8 +309,8 @@ func (m *Model) Text(msg tea.KeyPressMsg) tea.Cmd {
 }
 
 // Click implements [widget.Widget]. Clicking a row moves the cursor to it;
-// clicking its box also toggles it. Clicks are ignored while a title
-// is being edited.
+// clicking its box also toggles it, and double-clicking its title opens
+// the task. Clicks are ignored while a title is being edited.
 func (m *Model) Click(x, y int) tea.Cmd {
 	if m.edit != nil || !m.loaded {
 		return nil
@@ -315,8 +321,12 @@ func (m *Model) Click(x, y int) tea.Cmd {
 	}
 	m.cursor = i
 	if x >= boxStart && x < boxEnd && m.boxed() {
+		m.clicks = widget.Clicks{}
 		cmd, _ := m.Action(keymap.ToggleCheck, 0)
 		return cmd
+	}
+	if t := m.tasks[i]; x >= m.titleStart() && t.ID != 0 && m.clicks.Double(t.ID) {
+		return widget.OpenTask(t.ID, 0)
 	}
 	return nil
 }
@@ -409,9 +419,9 @@ func (m *Model) Hints() []keymap.Action {
 	case m.edit != nil:
 		return []keymap.Action{keymap.SaveEdit, keymap.CancelEdit}
 	case len(m.tasks) > 0 && m.boxed():
-		return []keymap.Action{keymap.ToggleCheck, keymap.AddTask, keymap.DeleteTask}
+		return []keymap.Action{keymap.ToggleCheck, keymap.AddTask, keymap.DeleteTask, keymap.OpenTask}
 	case len(m.tasks) > 0:
-		return []keymap.Action{keymap.AddTask, keymap.DeleteTask}
+		return []keymap.Action{keymap.AddTask, keymap.DeleteTask, keymap.OpenTask}
 	}
 	return []keymap.Action{keymap.AddTask}
 }

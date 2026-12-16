@@ -23,6 +23,11 @@ var standardBindings = []struct {
 	{Editing, DeleteWord, []string{"ctrl+w"}},
 	{Editing, Quit, []string{"ctrl+c"}},
 
+	// Text of several lines: enter breaks the line, and esc saves too.
+	{EditingLines, SaveEdit, []string{"ctrl+s", "esc"}},
+	{EditingLines, DeleteWord, []string{"ctrl+w"}},
+	{EditingLines, Quit, []string{"ctrl+c"}},
+
 	// Overlays.
 	{Confirm, ConfirmYes, []string{"y"}},
 	{Confirm, ConfirmNo, []string{"n"}},
@@ -41,12 +46,15 @@ var standardBindings = []struct {
 	{CollectionForm, EditOptions, []string{"o"}},
 	{CollectionForm, AddItem, []string{"a"}},
 	{CollectionForm, DeleteItem, []string{"d"}},
+	{TaskPage, EditField, []string{"enter", "e"}},
+	{TaskPage, ToggleCell, []string{"space"}},
 
 	// Checklist.
 	{Checklist, ToggleCheck, []string{"space"}},
 	{Checklist, EditTask, []string{"enter", "e"}},
 	{Checklist, AddTask, []string{"a"}},
 	{Checklist, DeleteTask, []string{"d", "delete"}},
+	{Checklist, OpenTask, []string{"o"}},
 
 	// Table.
 	{Table, CellLeft, []string{"left"}},
@@ -55,6 +63,7 @@ var standardBindings = []struct {
 	{Table, ToggleCell, []string{"space"}},
 	{Table, AddTask, []string{"a"}},
 	{Table, DeleteTask, []string{"d", "delete"}},
+	{Table, OpenTask, []string{"o"}},
 	{Table, ColumnMenu, []string{"m"}},
 	{Table, ColumnNarrow, []string{"<"}},
 	{Table, ColumnWiden, []string{">"}},

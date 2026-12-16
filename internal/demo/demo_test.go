@@ -2,6 +2,7 @@ package demo_test
 
 import (
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -88,6 +89,19 @@ func TestSeedQueriesEveryView(t *testing.T) {
 	}
 	if want := []string{"Task", "Status"}; !reflect.DeepEqual(pinned, want) {
 		t.Errorf("All work pins %v, want %v", pinned, want)
+	}
+
+	// A Text value of several lines, for the task page.
+	lines := false
+	for _, task := range results["All work"].Tasks {
+		for _, v := range task.Values {
+			if s, ok := v.(todo.Text); ok && strings.Contains(string(s), "\n") {
+				lines = true
+			}
+		}
+	}
+	if !lines {
+		t.Error("no task has a Text value of several lines")
 	}
 
 	canvases, err := svc.ListCanvases(t.Context())

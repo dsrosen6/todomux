@@ -173,7 +173,9 @@ func (s *seeder) work() {
 var workItems = []workItem{
 	{title: "Fix login redirect loop on Safari when third-party cookies are blocked", status: "Doing", priority: "Urgent",
 		tags: []string{"Frontend", "Bug"}, due: in(0), estimate: 3, billable: true, owner: "Sam",
-		notes: "Repro: private window, log in, press back. Only after the SSO token refresh; the HAR file is on the support ticket."},
+		notes: "Repro:\n1. Open a private window and log in.\n2. Press back right after the SSO token refresh.\n3. The page bounces between /login and /home until the tab is closed.\n\n" +
+			"Safari only so far: Chrome and Firefox with third-party cookies blocked are fine. The HAR file is on the support ticket; " +
+			"the loop starts when the refresh response sets the cookie on the old domain."},
 	{title: "Write release notes for 2.4", status: "Doing", priority: "High", tags: []string{"Docs"},
 		due: in(1), estimate: 2, owner: "Maya"},
 	{title: "Rotate the staging database credentials", priority: "High", tags: []string{"Ops"},

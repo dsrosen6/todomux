@@ -1,4 +1,6 @@
-// Package textfield is a single-line text field for titles and names.
+// Package textfield is text entry: a single-line [Field] for titles,
+// names and values, and a multi-line [Area] for a Text value on the task
+// page, with [Wrap] to lay text out the way an Area does.
 //
 // It only edits text. Saving, cancelling and deleting a word are actions
 // the keymap resolves (in the Editing context) and the owner carries out;

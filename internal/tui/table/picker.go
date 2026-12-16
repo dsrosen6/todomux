@@ -9,6 +9,7 @@ import (
 	"github.com/dsrosen6/todomux/internal/todo"
 	"github.com/dsrosen6/todomux/internal/tui/keymap"
 	"github.com/dsrosen6/todomux/internal/tui/textfield"
+	"github.com/dsrosen6/todomux/internal/tui/values"
 	"github.com/dsrosen6/todomux/internal/tui/widget"
 )
 
@@ -209,7 +210,7 @@ func (m *Model) savePick() tea.Cmd {
 	} else {
 		patch.Set = map[todo.ColumnID]todo.Value{p.member.ID: v}
 	}
-	if !changed(t, patch) {
+	if !values.Changes(t, patch) {
 		return nil
 	}
 	return m.patch(t.ID, patch)

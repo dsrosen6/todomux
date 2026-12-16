@@ -16,9 +16,17 @@ _Avoid_: Item, row, record, entry
 A typed field defined on a collection. Title, Created and Updated are the built-in columns, present on every collection; a collection can rename them but not delete or retype them. All others are custom.
 _Avoid_: Property, field, attribute
 
+**Task page**:
+A task read and edited in full, in a modal over the canvas: its title, then every column of its collection in creation order (hidden ones included) with Created and Updated last, each value wrapped in full. Opened from a Checklist or Table row.
+_Avoid_: Detail view, peek, task view, card
+
 **Created**, **Updated**:
 The built-in columns showing when a task was created and when its title or values last changed (checking it off included). They read as dates with a time of day in filters and sorts, can't be edited or given defaults, and a Table hides them until View settings shows them. Changes to columns, even ones that clear values, don't count as updates.
 _Avoid_: Created time, last edited, modified, timestamp
+
+**Text**:
+A column type whose value is free text, which may run to several lines. A Table cell shows its first line; the task page shows and edits every line.
+_Avoid_: String, note, description
 
 **Done**:
 The Checkbox column every new collection starts with. It is an ordinary custom column: it can be renamed, hidden or deleted. (Also the default name of a status in a Status column's Complete category.)
