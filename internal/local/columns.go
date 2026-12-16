@@ -42,6 +42,23 @@ func (s *Service) AddColumn(ctx context.Context, c todo.Column) (todo.Column, er
 
 // UpdateColumn implements [todo.Service].
 func (s *Service) UpdateColumn(ctx context.Context, c todo.Column) (todo.Column, error) {
+	cols, err := s.updateColumns(ctx, []todo.Column{c}, false)
+	if err != nil {
+		return todo.Column{}, err
+	}
+	return cols[0], nil
+}
+
+// UpdateColumns implements [todo.Service].
+func (s *Service) UpdateColumns(ctx context.Context, cols []todo.Column) ([]todo.Column, error) {
+	return s.updateColumns(ctx, cols, true)
+}
+
+// updateColumns updates every column of cols in one transaction. With
+// named, errors name the collection of the column that failed.
+func (s *Service) updateColumns(ctx context.Context, cols []todo.Column, named bool) ([]todo.Column, error) {
+	cols = slices.Clone(cols)
+
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -50,41 +67,163 @@ func (s *Service) UpdateColumn(ctx context.Context, c todo.Column) (todo.Column,
 		views   []todo.ViewID
 	)
 	err := s.store.InTx(ctx, func(tx Store) error {
-		old, err := tx.GetColumn(ctx, c.ID)
+		names, err := collectionNames(ctx, tx, named)
 		if err != nil {
 			return err
 		}
-		if c.Type != old.Type {
-			return fmt.Errorf("column %q is %s: changing a column's type isn't supported; delete the column and add it again: %w",
-				old.Name, old.Type, todo.ErrInvalid)
+		for i := range cols {
+			c := &cols[i]
+			old, err := tx.GetColumn(ctx, c.ID)
+			if err != nil {
+				return err
+			}
+			if err := s.updateColumn(ctx, tx, old, c, &changed, &views); err != nil {
+				return inCollection(names, old.CollectionID, err)
+			}
 		}
-		c.CollectionID = old.CollectionID
-		if err := cleanColumn(&c, old.Options); err != nil {
-			return err
-		}
-		if err := checkColumnName(ctx, tx, c); err != nil {
-			return err
-		}
-		if err := tx.UpdateColumn(ctx, c); err != nil {
-			return err
-		}
-		if changed, err = s.migrateValues(ctx, tx, old, c); err != nil {
-			return err
-		}
-		views, err = relabel(ctx, tx, old.Options, c)
-		return err
+		return nil
 	})
 	if err != nil {
-		return todo.Column{}, err
+		return nil, err
 	}
-	s.events.publish(todo.Event{Kind: todo.ColumnUpdated, CollectionID: c.CollectionID})
+	for _, c := range cols {
+		s.events.publish(todo.Event{Kind: todo.ColumnUpdated, CollectionID: c.CollectionID})
+	}
 	for _, t := range changed {
 		s.events.publish(taskEvent(todo.TaskUpdated, t))
 	}
-	for _, id := range views {
+	for _, id := range uniq(views) {
 		s.events.publish(todo.Event{Kind: todo.ViewUpdated, ViewID: id})
 	}
-	return c, nil
+	return cols, nil
+}
+
+// updateColumn changes column old to c inside tx, adding the tasks whose
+// values it changes to changed and the views whose filters it changes to
+// views.
+func (s *Service) updateColumn(ctx context.Context, tx Store, old todo.Column, c *todo.Column, changed *[]todo.Task, views *[]todo.ViewID) error {
+	if c.Type != old.Type {
+		return fmt.Errorf("column %q is %s: changing a column's type isn't supported; delete the column and add it again: %w",
+			old.Name, old.Type, todo.ErrInvalid)
+	}
+	c.CollectionID = old.CollectionID
+	if err := cleanColumn(c, old.Options); err != nil {
+		return err
+	}
+	if err := checkColumnName(ctx, tx, *c); err != nil {
+		return err
+	}
+	if err := tx.UpdateColumn(ctx, *c); err != nil {
+		return err
+	}
+	tasks, err := s.migrateValues(ctx, tx, old, *c)
+	if err != nil {
+		return err
+	}
+	*changed = append(*changed, tasks...)
+	// One member at a time: a label another member still has stays in
+	// filters until the last member changes it.
+	vs, err := relabel(ctx, tx, old.Options, *c)
+	*views = append(*views, vs...)
+	return err
+}
+
+// collectionNames returns every collection's name by ID, read through
+// store; nil when want is false.
+func collectionNames(ctx context.Context, store Store, want bool) (map[todo.CollectionID]string, error) {
+	if !want {
+		return nil, nil
+	}
+	collections, err := store.ListCollections(ctx)
+	if err != nil {
+		return nil, err
+	}
+	names := make(map[todo.CollectionID]string, len(collections))
+	for _, c := range collections {
+		names[c.ID] = c.Name
+	}
+	return names, nil
+}
+
+// inCollection prefixes err with the name of collection id, if names has
+// it.
+func inCollection(names map[todo.CollectionID]string, id todo.CollectionID, err error) error {
+	if name, ok := names[id]; ok {
+		return fmt.Errorf("in %q: %w", name, err)
+	}
+	return err
+}
+
+// AddAlignedColumn implements [todo.Service].
+func (s *Service) AddAlignedColumn(ctx context.Context, c todo.Column, collections []todo.CollectionID) ([]todo.Column, error) {
+	if !c.Type.Valid() {
+		return nil, fmt.Errorf("column type %q: %w", c.Type, todo.ErrInvalid)
+	}
+	c.ID = 0
+	c.Options = slices.Clone(c.Options)
+	for i := range c.Options {
+		c.Options[i].ID = 0
+	}
+	if err := cleanColumn(&c, nil); err != nil {
+		return nil, err
+	}
+	collections = uniq(collections)
+	if len(collections) == 0 {
+		return nil, fmt.Errorf("column %q: no collections to add it to: %w", c.Name, todo.ErrInvalid)
+	}
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	var added []todo.Column
+	err := s.store.InTx(ctx, func(tx Store) error {
+		names, err := collectionNames(ctx, tx, true)
+		if err != nil {
+			return err
+		}
+		existing, err := tx.ListColumns(ctx, collections)
+		if err != nil {
+			return err
+		}
+		// New members take the name of one already there, so the
+		// aligned column reads the same in every collection.
+		if i := slices.IndexFunc(existing, func(e todo.Column) bool {
+			return e.Type == c.Type && strings.EqualFold(e.Name, c.Name)
+		}); i >= 0 {
+			c.Name = existing[i].Name
+		}
+		for _, id := range collections {
+			if _, ok := names[id]; !ok {
+				return fmt.Errorf("collection %d: %w", id, todo.ErrNotFound)
+			}
+			i := slices.IndexFunc(existing, func(e todo.Column) bool {
+				return e.CollectionID == id && strings.EqualFold(e.Name, c.Name)
+			})
+			if i >= 0 {
+				if e := existing[i]; e.Type != c.Type {
+					return fmt.Errorf("%q already has a %s column %q: %w", names[id], e.Type, e.Name, todo.ErrConflict)
+				}
+				continue // already there: it aligns
+			}
+			c.CollectionID = id
+			col, err := tx.CreateColumn(ctx, c)
+			if err != nil {
+				return inCollection(names, id, err)
+			}
+			added = append(added, col)
+		}
+		if len(added) == 0 {
+			return fmt.Errorf("every collection already has column %q: %w", c.Name, todo.ErrConflict)
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	for _, col := range added {
+		s.events.publish(todo.Event{Kind: todo.ColumnCreated, CollectionID: col.CollectionID})
+	}
+	return added, nil
 }
 
 // migrateValues brings the values of column old, now changed to c, in
@@ -151,36 +290,54 @@ func (s *Service) migrateValues(ctx context.Context, tx Store, old, c todo.Colum
 
 // DeleteColumn implements [todo.Service].
 func (s *Service) DeleteColumn(ctx context.Context, id todo.ColumnID) error {
+	return s.DeleteColumns(ctx, []todo.ColumnID{id})
+}
+
+// DeleteColumns implements [todo.Service].
+func (s *Service) DeleteColumns(ctx context.Context, ids []todo.ColumnID) error {
+	ids = uniq(ids)
+
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
 	var (
-		c     todo.Column
-		views []todo.ViewID
+		deleted []todo.Column
+		views   []todo.ViewID
 	)
 	err := s.store.InTx(ctx, func(tx Store) error {
-		var err error
-		if c, err = tx.GetColumn(ctx, id); err != nil {
-			return err
+		for _, id := range ids {
+			c, err := tx.GetColumn(ctx, id)
+			if err != nil {
+				return err
+			}
+			// Before the delete, while c still lines up with its aligned
+			// column's other members: a filter on c moves to one that is
+			// left, and goes with the last.
+			vs, err := unrefColumn(ctx, tx, c)
+			if err != nil {
+				return err
+			}
+			views = append(views, vs...)
+			if err := tx.DeleteColumn(ctx, id); err != nil {
+				return err
+			}
+			// yagni: sorts and column entries still refer to the deleted
+			// column (resolving to nothing); ticket 18 removes them, as
+			// unrefColumn does for filters.
+			if err := tx.ClearValues(ctx, c); err != nil {
+				return err
+			}
+			deleted = append(deleted, c)
 		}
-		// Before the delete, while c still lines up with its aligned
-		// column's other members.
-		if views, err = unrefColumn(ctx, tx, c); err != nil {
-			return err
-		}
-		if err := tx.DeleteColumn(ctx, id); err != nil {
-			return err
-		}
-		// yagni: sorts and column entries still refer to the deleted
-		// column (resolving to nothing); ticket 18 removes them, as
-		// unrefColumn does for filters.
-		return tx.ClearValues(ctx, c)
+		return nil
 	})
 	if err != nil {
 		return err
 	}
-	s.events.publish(todo.Event{Kind: todo.ColumnDeleted, CollectionID: c.CollectionID})
-	for _, id := range views {
+	for _, c := range deleted {
+		s.events.publish(todo.Event{Kind: todo.ColumnDeleted, CollectionID: c.CollectionID})
+	}
+	for _, id := range uniq(views) {
 		s.events.publish(todo.Event{Kind: todo.ViewUpdated, ViewID: id})
 	}
 	return nil

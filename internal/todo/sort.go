@@ -8,6 +8,10 @@ import "slices"
 const (
 	DoneColumnID  ColumnID = -1
 	TitleColumnID ColumnID = -2
+	// CollectionColumnID stands for the virtual, read-only Collection
+	// column of a multi-source Table, in its column entries only: see
+	// [ViewResult.Layout].
+	CollectionColumnID ColumnID = -3
 )
 
 // A Sort is one key of a view's ordering. A view's sorts apply in order,

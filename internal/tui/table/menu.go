@@ -16,7 +16,10 @@ import (
 
 // menu is the column menu: a small list drawn over the table at the
 // column under the cursor. Adding a column asks for its name and then its
-// type; renaming asks for the new name; deleting asks to confirm. A Date
+// type, and in a multi-source view which source gets it, or all of them;
+// renaming asks for the new name; deleting asks to confirm. Renaming and
+// deleting an aligned column change every member, all or nothing, after a
+// confirm naming the collections. A Date
 // column can turn its time of day on and off, and a Select or Multi-select
 // column opens its option list, where options are added, renamed, moved
 // and deleted.
@@ -34,8 +37,13 @@ type menu struct {
 	field  textfield.Field
 	// purpose is what the typed name is for, while naming.
 	purpose purpose
-	// name is the new column's name while its type is chosen.
+	// name is the new column's name while its type is chosen, and typ
+	// its type while its source is chosen.
 	name string
+	typ  todo.ColumnType
+	// sources are the collections a new column can go to, while its
+	// source is chosen; "All sources" comes before them.
+	sources []todo.Collection
 	// busy is set while a change runs; the menu closes when it succeeds.
 	busy bool
 	// left and right report whether the column can move that way: see
@@ -49,6 +57,7 @@ const (
 	choosing stage = iota // the menu's items
 	naming                // typing a column or option name
 	typing                // choosing a new column's type
+	sourcing              // choosing a new column's source collection
 	options               // the column's options
 )
 
@@ -88,7 +97,7 @@ func (mu *menu) items() []item {
 		items = append(items, timeItem)
 	}
 	items = append(items, deleteItem)
-	if mu.col.typ().Sortable() {
+	if mu.col.sortable() {
 		items = append(items, sortAscItem, sortDescItem)
 	}
 	return append(items, leftItem, rightItem, hideItem)
@@ -204,6 +213,8 @@ func (mu *menu) size() int {
 	switch mu.stage {
 	case typing:
 		return len(columnTypes)
+	case sourcing:
+		return len(mu.sources) + 1 // and "All sources"
 	case options:
 		return len(mu.member.Options) + 1 // and "+ New option…"
 	}
@@ -272,8 +283,22 @@ func (m *Model) choose() tea.Cmd {
 	}
 	switch mu.stage {
 	case typing:
+		mu.typ = columnTypes[mu.cursor]
+		if len(m.sources) > 1 {
+			mu.stage, mu.sources, mu.cursor = sourcing, m.sources, 0
+			return nil
+		}
 		mu.busy = true
-		return m.addColumn(mu.name, columnTypes[mu.cursor])
+		return m.addColumn(mu.name, mu.typ, m.view.Sources[:1])
+	case sourcing:
+		var to []todo.CollectionID
+		for i, c := range mu.sources {
+			if mu.cursor == 0 || mu.cursor == i+1 { // "All sources", or this one
+				to = append(to, c.ID)
+			}
+		}
+		mu.busy = true
+		return m.addColumn(mu.name, mu.typ, to)
 	case options:
 		if mu.onNewOption() {
 			mu.stage, mu.purpose, mu.field = naming, newOption, textfield.Field{}
@@ -337,8 +362,32 @@ func (m *Model) submitName() tea.Cmd {
 		m.menu = nil
 		return nil
 	}
+	if len(mu.col.custom.Members) > 1 {
+		m.menu = nil
+		prompt := fmt.Sprintf("Rename %q to %q in %s?", mu.col.name(), name, m.collectionNames(mu.col.custom.Members))
+		return widget.Confirm(prompt, m.renameColumn(mu.col, name))
+	}
 	mu.busy = true
 	return m.renameColumn(mu.col, name)
+}
+
+// collectionNames lists the collections of an aligned column's members,
+// as "Home", "Home and Work" or "Home, Work and Errands".
+func (m *Model) collectionNames(members []todo.Column) string {
+	var names []string
+	for _, mem := range members {
+		i := slices.IndexFunc(m.sources, func(c todo.Collection) bool { return c.ID == mem.CollectionID })
+		if i >= 0 {
+			names = append(names, m.sources[i].Name)
+		}
+	}
+	switch len(names) {
+	case 0:
+		return ""
+	case 1:
+		return names[0]
+	}
+	return strings.Join(names[:len(names)-1], ", ") + " and " + names[len(names)-1]
 }
 
 // columnSaved handles the end of a column change: on success the menu
@@ -348,7 +397,7 @@ func (m *Model) columnSaved(msg columnSavedMsg) tea.Cmd {
 	if msg.err != nil {
 		if mu := m.menu; mu != nil {
 			mu.busy = false
-			if mu.stage == typing {
+			if mu.stage == typing || mu.stage == sourcing {
 				mu.stage, mu.purpose, mu.field = naming, newColumn, textfield.New(mu.name)
 			}
 		}
@@ -359,45 +408,47 @@ func (m *Model) columnSaved(msg columnSavedMsg) tea.Cmd {
 	return m.env.Query(m.view.ID)
 }
 
-// addColumn adds a column named name of type t.
-//
-// yagni: a multi-source view adds to its first source until ticket 13
-// asks which.
-func (m *Model) addColumn(name string, t todo.ColumnType) tea.Cmd {
-	env, c := m.env, todo.Column{CollectionID: m.view.Sources[0], Name: name, Type: t}
+// addColumn adds a column named name of type t to the given collections:
+// to one with AddColumn, or to several (the "All sources" choice) with
+// AddAlignedColumn, which skips those that already have it.
+func (m *Model) addColumn(name string, t todo.ColumnType, to []todo.CollectionID) tea.Cmd {
+	env, c := m.env, todo.Column{Name: name, Type: t}
 	return func() tea.Msg {
-		c, err := env.Service.AddColumn(env.Ctx, c)
-		return columnSavedMsg{id: c.ID, err: err}
+		if len(to) == 1 {
+			c.CollectionID = to[0]
+			c, err := env.Service.AddColumn(env.Ctx, c)
+			return columnSavedMsg{id: c.ID, err: err}
+		}
+		added, err := env.Service.AddAlignedColumn(env.Ctx, c, to)
+		if err != nil {
+			return columnSavedMsg{err: err}
+		}
+		return columnSavedMsg{id: added[0].ID}
 	}
 }
 
-// renameColumn renames every member of column c.
-//
-// yagni: an aligned column's members are renamed one by one; ticket 13
-// makes it all-or-nothing, after a confirm naming the collections.
+// renameColumn renames every member of column c, all or nothing.
 func (m *Model) renameColumn(c column, name string) tea.Cmd {
-	env, members := m.env, c.custom.Members
+	env, members := m.env, slices.Clone(c.custom.Members)
+	for i := range members {
+		members[i].Name = name
+	}
 	return func() tea.Msg {
-		for _, mem := range members {
-			mem.Name = name
-			if _, err := env.Service.UpdateColumn(env.Ctx, mem); err != nil {
-				return columnSavedMsg{err: err}
-			}
-		}
-		return columnSavedMsg{}
+		_, err := env.Service.UpdateColumns(env.Ctx, members)
+		return columnSavedMsg{err: err}
 	}
 }
 
-// deleteColumn deletes every member of column c, with their values.
+// deleteColumn deletes every member of column c, with their values, all
+// or nothing.
 func (m *Model) deleteColumn(c column) tea.Cmd {
-	env, members := m.env, c.custom.Members
+	env := m.env
+	var ids []todo.ColumnID
+	for _, mem := range c.custom.Members {
+		ids = append(ids, mem.ID)
+	}
 	return func() tea.Msg {
-		for _, mem := range members {
-			if err := env.Service.DeleteColumn(env.Ctx, mem.ID); err != nil {
-				return columnSavedMsg{err: err}
-			}
-		}
-		return columnSavedMsg{}
+		return columnSavedMsg{err: env.Service.DeleteColumns(env.Ctx, ids)}
 	}
 }
 
@@ -422,6 +473,9 @@ func (m *Model) deletePrompt(c column) string {
 		}
 	}
 	prompt := fmt.Sprintf("Delete column %q?", c.name())
+	if len(c.custom.Members) > 1 {
+		prompt = fmt.Sprintf("Delete column %q from %s?", c.name(), m.collectionNames(c.custom.Members))
+	}
 	switch n {
 	case 0:
 		return prompt
@@ -462,6 +516,12 @@ func (mu *menu) view() string {
 		title = fmt.Sprintf("Type of %q", mu.name)
 		for _, t := range columnTypes {
 			entries = append(entries, t.String())
+		}
+	case sourcing:
+		title = fmt.Sprintf("Add %q to", mu.name)
+		entries = append(entries, "All sources")
+		for _, c := range mu.sources {
+			entries = append(entries, c.Name)
 		}
 	case options:
 		title = fmt.Sprintf("Options of %q", mu.col.name())

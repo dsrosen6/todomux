@@ -130,6 +130,13 @@ type ViewResult struct {
 	// Tasks are the view's tasks after filtering and sorting. With no
 	// sorts they are in creation order.
 	Tasks []Task
+	// Sources are the view's source collections, in the view's order, so
+	// a client can name a task's collection.
+	Sources []Collection
+	// Collection places the virtual Collection column of a view with
+	// more than one source; it is nil for a single-source view, which
+	// never shows it. See [ViewResult.Layout].
+	Collection *CollectionPlace
 	// Hidden is how many of the sources' tasks the filter hid, so that a
 	// client can tell an empty view from an over-strict filter.
 	Hidden int
@@ -137,6 +144,47 @@ type ViewResult struct {
 	// view types, and when there is no value: the average, minimum or
 	// maximum of no values. A count or sum of nothing is 0.
 	Number *float64
+}
+
+// CollectionPlace is where a multi-source view's virtual Collection column
+// goes: before Columns[At] (At is len(Columns) for last), hidden or not.
+// It takes its place from its column entry ([CollectionColumnID]) as a
+// custom column does, and comes first, right after Title, when it has
+// none.
+type CollectionPlace struct {
+	At     int
+	Hidden bool
+}
+
+// CollectionColumn is the name of the virtual Collection column.
+const CollectionColumn = "Collection"
+
+// Layout returns r's columns as a Table lays them out: Columns with, in a
+// multi-source view, the virtual Collection column in its place. That
+// column has one member, a Column with [CollectionColumnID] (see
+// [ViewColumn.IsCollection]), so [View.Arrange] takes the list back,
+// keeping its place.
+func (r ViewResult) Layout() []ViewColumn {
+	if r.Collection == nil {
+		return r.Columns
+	}
+	c := ViewColumn{
+		Name:    CollectionColumn,
+		Type:    TypeText,
+		Members: []Column{{ID: CollectionColumnID, Name: CollectionColumn, Type: TypeText}},
+		Hidden:  r.Collection.Hidden,
+	}
+	at := max(0, min(r.Collection.At, len(r.Columns)))
+	return slices.Insert(slices.Clone(r.Columns), at, c)
+}
+
+// Source returns the source collection with the given ID.
+func (r ViewResult) Source(id CollectionID) (Collection, bool) {
+	i := slices.IndexFunc(r.Sources, func(c Collection) bool { return c.ID == id })
+	if i < 0 {
+		return Collection{}, false
+	}
+	return r.Sources[i], true
 }
 
 // A ViewColumn is one custom column of a view's result: the columns of the
@@ -152,6 +200,12 @@ type ViewColumn struct {
 	// Hidden is set when the view's column entries hide the column: a
 	// Table doesn't show it.
 	Hidden bool
+}
+
+// IsCollection reports whether c is the virtual Collection column of
+// [ViewResult.Layout].
+func (c ViewColumn) IsCollection() bool {
+	return len(c.Members) == 1 && c.Members[0].ID == CollectionColumnID
 }
 
 // Member returns the column's member in the given collection.

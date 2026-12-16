@@ -52,7 +52,10 @@ type Model struct {
 	// columns are the view's aligned columns, hidden ones included, in
 	// the view's order, as its last query gave them.
 	columns []todo.ViewColumn
-	loaded  bool
+	// layout is columns as a Table lays them out: with a multi-source
+	// view's virtual Collection column in its place.
+	layout []todo.ViewColumn
+	loaded bool
 
 	// cursor is the index of the row under the cursor among the rows
 	// that take actions. offset is the first line shown, as last drawn.
@@ -99,6 +102,7 @@ type loadedMsg struct {
 	collections []todo.Collection
 	canvases    []todo.Canvas
 	columns     []todo.ViewColumn
+	layout      []todo.ViewColumn
 }
 
 // savedMsg reports the end of a change to the view.
@@ -126,7 +130,7 @@ func (m *Model) Init() tea.Cmd {
 		if err != nil {
 			return widget.ErrorMsg{Err: err}
 		}
-		return loadedMsg{view: r.View, collections: collections, canvases: canvases, columns: r.Columns}
+		return loadedMsg{view: r.View, collections: collections, canvases: canvases, columns: r.Columns, layout: r.Layout()}
 	}
 }
 
@@ -520,7 +524,7 @@ func (m *Model) Text(msg tea.KeyPressMsg) tea.Cmd {
 func (m *Model) Update(msg tea.Msg) tea.Cmd {
 	switch msg := msg.(type) {
 	case loadedMsg:
-		m.view, m.collections, m.canvases, m.columns, m.loaded = msg.view, msg.collections, msg.canvases, msg.columns, true
+		m.view, m.collections, m.canvases, m.columns, m.layout, m.loaded = msg.view, msg.collections, msg.canvases, msg.columns, msg.layout, true
 		m.moveTo(m.cursor, len(m.active()))
 	case savedMsg:
 		if msg.err != nil {

@@ -62,6 +62,29 @@ func testEvents(t *testing.T, newService func(t *testing.T) todo.Service) {
 		}
 		wantEvent(t, events, todo.Event{Kind: todo.ColumnDeleted, CollectionID: c.ID})
 
+		// Aligned changes report each collection's column.
+		other := mustCreateCollection(t, svc, "Hardware")
+		wantEvent(t, events, todo.Event{Kind: todo.CollectionCreated, CollectionID: other.ID})
+		aligned, err := svc.AddAlignedColumn(ctx, todo.Column{Name: "Aisle", Type: todo.TypeText}, []todo.CollectionID{c.ID, other.ID})
+		if err != nil {
+			t.Fatalf("AddAlignedColumn: %v", err)
+		}
+		wantEvent(t, events, todo.Event{Kind: todo.ColumnCreated, CollectionID: c.ID})
+		wantEvent(t, events, todo.Event{Kind: todo.ColumnCreated, CollectionID: other.ID})
+		for i := range aligned {
+			aligned[i].Name = "Row"
+		}
+		if _, err := svc.UpdateColumns(ctx, aligned); err != nil {
+			t.Fatalf("UpdateColumns: %v", err)
+		}
+		wantEvent(t, events, todo.Event{Kind: todo.ColumnUpdated, CollectionID: c.ID})
+		wantEvent(t, events, todo.Event{Kind: todo.ColumnUpdated, CollectionID: other.ID})
+		if err := svc.DeleteColumns(ctx, []todo.ColumnID{aligned[0].ID, aligned[1].ID}); err != nil {
+			t.Fatalf("DeleteColumns: %v", err)
+		}
+		wantEvent(t, events, todo.Event{Kind: todo.ColumnDeleted, CollectionID: c.ID})
+		wantEvent(t, events, todo.Event{Kind: todo.ColumnDeleted, CollectionID: other.ID})
+
 		dup, err := svc.DuplicateView(ctx, v.ID)
 		if err != nil {
 			t.Fatalf("DuplicateView: %v", err)
@@ -115,6 +138,15 @@ func testEvents(t *testing.T, newService func(t *testing.T) todo.Service) {
 				return err
 			},
 			func() error { return svc.DeleteColumn(ctx, 999) },
+			func() error {
+				_, err := svc.AddAlignedColumn(ctx, todo.Column{Name: "X", Type: todo.TypeText}, []todo.CollectionID{c.ID, 999})
+				return err
+			},
+			func() error {
+				_, err := svc.UpdateColumns(ctx, []todo.Column{{ID: 999, Name: "X", Type: todo.TypeText}})
+				return err
+			},
+			func() error { return svc.DeleteColumns(ctx, []todo.ColumnID{999}) },
 			func() error { _, err := svc.DuplicateView(ctx, 999); return err },
 			func() error { return svc.DeleteView(ctx, 999) },
 		}

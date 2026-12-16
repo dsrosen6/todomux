@@ -29,19 +29,21 @@ func (m *Model) neighbour(c column, step int) int {
 	return -1
 }
 
-// allIndex returns the index of custom column c in m.all, or -1.
+// allIndex returns the index of column c in m.all, or -1 for Done and
+// Title.
 func (m *Model) allIndex(c column) int {
-	if c.kind != customColumn {
+	if c.kind != customColumn && c.kind != collectionColumn {
 		return -1
 	}
 	k := c.key()
 	return slices.IndexFunc(m.all, func(vc todo.ViewColumn) bool {
-		return column{kind: customColumn, custom: vc}.key() == k
+		return columnOf(vc, m.env.Dates, nil).key() == k
 	})
 }
 
 // movable reports whether column c can move left and right: only custom
-// columns move, and not past the pinned ones or the last column.
+// columns and the Collection column move, and not past the pinned ones or
+// the last column.
 func (m *Model) movable(c column) (left, right bool) {
 	return m.neighbour(c, -1) >= 0, m.neighbour(c, 1) >= 0
 }
@@ -53,7 +55,7 @@ func (m *Model) arrange(c column, it item) tea.Cmd {
 	switch {
 	case c.kind == doneColumn && it == hideItem:
 		v = v.WithHidden(todo.DoneColumnID, true)
-	case c.kind != customColumn:
+	case c.kind == doneColumn || c.kind == titleColumn:
 		return nil
 	default:
 		cols := slices.Clone(m.all)

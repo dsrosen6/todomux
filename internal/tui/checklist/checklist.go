@@ -39,6 +39,8 @@ type Model struct {
 	tasks  []todo.Task
 	hidden int // tasks the view's filter hid
 	loaded bool
+	// result is the last result loaded, for its sources' names.
+	result todo.ViewResult
 
 	cursor int // index into tasks
 	// follow, when set, is the task the cursor moves to when the next
@@ -307,7 +309,7 @@ func (m *Model) load(r todo.ViewResult) {
 		want = t.ID
 	}
 	m.follow = 0
-	m.view, m.tasks, m.hidden, m.loaded = r.View, r.Tasks, r.Hidden, true
+	m.view, m.tasks, m.hidden, m.loaded, m.result = r.View, r.Tasks, r.Hidden, true, r
 	if i := m.index(want); want != 0 && i >= 0 {
 		m.cursor = i
 	} else {
@@ -417,7 +419,29 @@ func (m *Model) line(r row, cursor, focused bool, width int) string {
 		titleStyle = titleStyle.Inherit(widget.Done)
 	}
 	// Style each part on its own: nesting styles breaks reverse video.
-	title := ansi.Truncate(r.task.Title, max(0, width-titleStart), "…")
-	pad := max(0, width-titleStart-ansi.StringWidth(title))
-	return margin + style.Render(box+" ") + titleStyle.Render(title) + style.Render(strings.Repeat(" ", pad))
+	room := max(0, width-titleStart)
+	suffix := m.suffix(r.task)
+	if room-ansi.StringWidth(suffix) < minTitle {
+		suffix = ""
+	}
+	title := ansi.Truncate(r.task.Title, room-ansi.StringWidth(suffix), "…")
+	pad := max(0, room-ansi.StringWidth(title)-ansi.StringWidth(suffix))
+	return margin + style.Render(box+" ") + titleStyle.Render(title) +
+		style.Inherit(widget.Faint).Render(suffix) + style.Render(strings.Repeat(" ", pad))
+}
+
+// minTitle is the least room a title keeps: narrower, and a row drops its
+// collection suffix instead.
+const minTitle = 10
+
+// suffix is the " · Collection" shown after a task's title in a
+// multi-source view, naming the task's collection; "" otherwise.
+func (m *Model) suffix(t todo.Task) string {
+	if len(m.view.Sources) < 2 {
+		return ""
+	}
+	if c, ok := m.result.Source(t.CollectionID); ok {
+		return " · " + c.Name
+	}
+	return ""
 }

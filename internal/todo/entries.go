@@ -5,7 +5,8 @@ import "slices"
 // A ColumnEntry is one column's place in a view: the order of a view's
 // entries is the order of its columns, and Hidden hides one from a Table.
 // Entries are keyed by column ID, so renaming a column keeps its place.
-// Done's entry uses [DoneColumnID]; Title has none, since it can't be
+// Done's entry uses [DoneColumnID] and the virtual Collection column's
+// [CollectionColumnID]; Title has none, since it can't be
 // hidden or moved ([TitleColumnID] is not a valid entry).
 //
 // An aligned column takes its place, and its Hidden flag, from the first

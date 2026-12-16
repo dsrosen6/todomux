@@ -29,11 +29,14 @@ type Model struct {
 	env  widget.Env
 	view todo.View
 	// all are the view's custom columns, hidden ones included, as the
-	// service ordered them; columns are those shown, Done and Title
-	// included.
+	// service ordered them, with a multi-source view's Collection column
+	// in its place (see [todo.ViewResult.Layout]); columns are those
+	// shown, Done and Title included.
 	all     []todo.ViewColumn
 	columns []column
 	tasks   []todo.Task
+	// sources are the view's source collections, as the result names them.
+	sources []todo.Collection
 	hidden  int // tasks the view's filter hid
 	loaded  bool
 
@@ -328,8 +331,8 @@ func (m *Model) load(r todo.ViewResult) {
 		editCol = m.columns[m.edit.col].key()
 	}
 
-	m.view, m.tasks, m.hidden, m.loaded = r.View, r.Tasks, r.Hidden, true
-	m.all, m.columns = r.Columns, columnsOf(r, m.env.Dates)
+	m.view, m.tasks, m.sources, m.hidden, m.loaded = r.View, r.Tasks, r.Sources, r.Hidden, true
+	m.all, m.columns = r.Layout(), columnsOf(r, m.env.Dates)
 	if i := m.index(want); want != 0 && i >= 0 {
 		m.row = i
 	} else {

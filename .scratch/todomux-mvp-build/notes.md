@@ -108,3 +108,10 @@ Kept up to date by the coordinator after each merge. Read this before coding.
 - compute order: `arrange(align(...), v.Columns)` → (filters) → `sortTasks` → `aggregate`. Hidden columns stay in `r.Columns` with `Hidden` set. Helpers `View.Hidden(id)`, `View.WithHidden`, `View.Arrange(cols)`.
 - Table code: `table/widths.go` (`widthRange`, `naturalWidths`), `table/scroll.go` (pure `place`), `table/arrange.go` (move/hide). `Model.all` vs `Model.columns` (shown). Use `pinned(m.columns)-1` for Title; don't hard-code indexes.
 - View settings section order: Name, Type, Sources, Sort, Columns (Table), Number (Number). Ticket 18: `DeleteColumn` should strip entries.
+
+## From ticket 15
+- `View.Filter` = `Filter{Join, Conditions}` (`todo/filter.go`); `Condition{Column, Op, Text|Number|Date DateOperand|Labels, Group *Filter}`. `Operators(type)`, `Op.Label`, `Filter.Check`. `ViewResult.Hidden` = tasks hidden by the filter.
+- Compute order: arrange(align) → filter (`local/filter.go`) → sortTasks → aggregate.
+- Cascades in `local/filterrefs.go` (`unrefColumn`, `rewriteFilter`): move to another member of the aligned column, else drop. Ticket 18: reuse for sorts, column entries, Number column, and `DeleteCollection`.
+- Ticket 16: extend `todo.DateOperand`, add `Range(now, weekStart)`, enable `OpWithin` in `Operators(TypeDate)` and `Condition.check`, JSON fields in `conditionDefinition`, editor's `typeOperand` step.
+- View settings: `viewsettings/filter.go`; a `draft` replaces the form while open. Adding a section shifts key-press counts in other tests.

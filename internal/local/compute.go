@@ -17,7 +17,8 @@ import (
 func computeView(v todo.View, columns []todo.Column, tasks []todo.Task, now time.Time, weekStart time.Weekday) todo.ViewResult {
 	// Hidden columns stay in r.Columns, flagged, so filters and sorts
 	// still work on them.
-	r := todo.ViewResult{View: v, Columns: arrange(align(v.Sources, columns), v.Columns)}
+	r := todo.ViewResult{View: v}
+	r.Columns, r.Collection = arrange(align(v.Sources, columns), v.Columns, len(v.Sources) > 1)
 	r.Tasks, r.Hidden = filterTasks(v.Filter, r.Columns, tasks)
 	sortTasks(v.Sorts, r.Columns, r.Tasks)
 	if v.Type == todo.ViewNumber {
@@ -115,26 +116,55 @@ func indexAligned(vcs []todo.ViewColumn, c todo.Column) int {
 // hidden ones. A column takes its place and Hidden flag from the first of
 // its members listed; columns with no member listed follow, in the order
 // align gave them.
-func arrange(cols []todo.ViewColumn, entries []todo.ColumnEntry) []todo.ViewColumn {
-	if len(entries) == 0 {
-		return cols
+//
+// With collection set (a multi-source view), it also places the virtual
+// Collection column, by its entry ([todo.CollectionColumnID]) like any
+// other column, but first when it has none: it follows Title by default.
+func arrange(cols []todo.ViewColumn, entries []todo.ColumnEntry, collection bool) ([]todo.ViewColumn, *todo.CollectionPlace) {
+	entry := func(id todo.ColumnID) int {
+		return slices.IndexFunc(entries, func(e todo.ColumnEntry) bool { return e.Column == id })
 	}
-	unlisted := len(entries)
-	place := func(c todo.ViewColumn) int {
-		at := unlisted
-		for _, m := range c.Members {
-			if i := slices.IndexFunc(entries, func(e todo.ColumnEntry) bool { return e.Column == m.ID }); i >= 0 {
-				at = min(at, i)
+	var place *todo.CollectionPlace
+	if collection {
+		place = &todo.CollectionPlace{}
+		if i := entry(todo.CollectionColumnID); i >= 0 {
+			place.Hidden = entries[i].Hidden
+			// Columns placed before the Collection column's entry.
+			for _, c := range cols {
+				if p := firstListed(c, entry); p >= 0 && p < i {
+					place.At++
+				}
 			}
 		}
-		return at
+	}
+	if len(entries) == 0 {
+		return cols, place
+	}
+	unlisted := len(entries)
+	at := func(c todo.ViewColumn) int {
+		if p := firstListed(c, entry); p >= 0 {
+			return p
+		}
+		return unlisted
 	}
 	out := slices.Clone(cols)
 	for i := range out {
-		if p := place(out[i]); p < unlisted {
+		if p := at(out[i]); p < unlisted {
 			out[i].Hidden = entries[p].Hidden
 		}
 	}
-	slices.SortStableFunc(out, func(a, b todo.ViewColumn) int { return cmp.Compare(place(a), place(b)) })
-	return out
+	slices.SortStableFunc(out, func(a, b todo.ViewColumn) int { return cmp.Compare(at(a), at(b)) })
+	return out, place
+}
+
+// firstListed returns the index of the first entry naming a member of c,
+// or -1, given entry, which finds a column's entry.
+func firstListed(c todo.ViewColumn, entry func(todo.ColumnID) int) int {
+	first := -1
+	for _, m := range c.Members {
+		if i := entry(m.ID); i >= 0 && (first < 0 || i < first) {
+			first = i
+		}
+	}
+	return first
 }

@@ -41,6 +41,31 @@ type Service interface {
 	// [ErrNotFound].
 	DeleteColumn(ctx context.Context, id ColumnID) error
 
+	// Aligned columns: a column that several of a view's sources share
+	// (see [ViewColumn]) changes as one, all or nothing.
+
+	// AddAlignedColumn adds c to each of the given collections, in one
+	// transaction, and returns the columns added, in the order given.
+	// c.ID and c.CollectionID are ignored, and the rules are AddColumn's.
+	// A collection that already has a column with c's name (ignoring
+	// case) and type is skipped: its column lines up with the new ones,
+	// which take its name, case and all. A
+	// collection where the name has another type fails the whole add with
+	// [ErrConflict], and the error names it. When every collection
+	// already has the column, nothing is added and the error is
+	// [ErrConflict]. A missing collection is [ErrNotFound].
+	AddAlignedColumn(ctx context.Context, c Column, collections []CollectionID) ([]Column, error)
+	// UpdateColumns applies UpdateColumn to each of cols in one
+	// transaction, and returns them as they now are. If any change fails,
+	// none is made, and the error names the collection of the column
+	// that failed, such as one that already has a column with the new
+	// name.
+	UpdateColumns(ctx context.Context, cols []Column) ([]Column, error)
+	// DeleteColumns deletes the columns with the given IDs, with their
+	// values, in one transaction. If any is missing ([ErrNotFound]), none
+	// is deleted.
+	DeleteColumns(ctx context.Context, ids []ColumnID) error
+
 	// CreateTask stores a new task in t.CollectionID and returns it with its
 	// assigned ID. t.ID is ignored. The title is trimmed and must not be
 	// empty. Each custom value must belong to a column of the collection

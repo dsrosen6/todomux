@@ -202,7 +202,17 @@ func (s *Service) QueryView(ctx context.Context, id todo.ViewID, opts todo.Query
 	if err != nil {
 		return todo.ViewResult{}, err
 	}
-	return computeView(v, columns, tasks, s.now(), opts.WeekStart), nil
+	collections, err := s.store.ListCollections(ctx)
+	if err != nil {
+		return todo.ViewResult{}, err
+	}
+	r := computeView(v, columns, tasks, s.now(), opts.WeekStart)
+	for _, src := range v.Sources {
+		if i := slices.IndexFunc(collections, func(c todo.Collection) bool { return c.ID == src }); i >= 0 {
+			r.Sources = append(r.Sources, collections[i])
+		}
+	}
+	return r, nil
 }
 
 // cleanEntries checks a view's column entries and drops repeats, keeping
@@ -216,9 +226,7 @@ func cleanEntries(entries []todo.ColumnEntry) ([]todo.ColumnEntry, error) {
 	for _, e := range entries {
 		switch {
 		// Title (TitleColumnID) has no entry: it can't be hidden or moved.
-		// yagni: ticket 13's virtual Collection column needs its own
-		// reserved ID (-3; -1 and -2 are Done and Title) allowed here.
-		case e.Column <= 0 && e.Column != todo.DoneColumnID:
+		case e.Column <= 0 && e.Column != todo.DoneColumnID && e.Column != todo.CollectionColumnID:
 			return nil, fmt.Errorf("column entry for column %d: %w", e.Column, todo.ErrInvalid)
 		case e.Width != 0:
 			return nil, fmt.Errorf("column entry for column %d: width %d: %w", e.Column, e.Width, todo.ErrInvalid)

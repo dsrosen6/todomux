@@ -121,3 +121,12 @@ Recorded during the autonomous MVP build. Each entry gives the ticket, the quest
 - **Column entries for columns that no longer exist?** → Kept, so removing and re-adding a source keeps column positions.
 - **Unhiding a column?** → Only from View settings → Columns (the `m` menu hides).
 - **`m` menu order?** → Add, Rename, type items, Delete, Sort asc/desc, Move left/right, Hide.
+
+## 15 Filters
+
+- **A condition whose column left the view?** → Kept; matches nothing; shown as "(column not in this view)".
+- **A column missing from a task's collection?** → Matches nothing, not even "is empty".
+- **Negative operators on empty values?** → Match (e.g. "is not X" includes empty).
+- **Nested groups?** → Supported in storage and compute; the UI builds flat AND/OR filters only.
+- **Filtered empty state?** → "No tasks match this view's filter", without the add hint.
+- **Option deleted?** → Removed from conditions; a condition left with no labels is dropped. Renames follow.

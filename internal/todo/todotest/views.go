@@ -291,7 +291,13 @@ func testQueryView(t *testing.T, newService func(t *testing.T) todo.Service) {
 		if err != nil {
 			t.Fatalf("QueryView: %v", err)
 		}
-		want := todo.ViewResult{View: v, Tasks: []todo.Task{milk, report, eggs}}
+		work.TaskCount, home.TaskCount = 1, 2
+		want := todo.ViewResult{
+			View:       v,
+			Tasks:      []todo.Task{milk, report, eggs},
+			Sources:    []todo.Collection{work, home},
+			Collection: &todo.CollectionPlace{},
+		}
 		if !reflect.DeepEqual(got, want) {
 			t.Errorf("QueryView = %+v, want %+v", got, want)
 		}

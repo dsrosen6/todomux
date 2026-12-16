@@ -191,7 +191,8 @@ func (m *Model) savePick() tea.Cmd {
 	return m.patch(t.ID, patch)
 }
 
-// addPickedOption adds the typed label as a new option of the column. A
+// addPickedOption adds the typed label as a new option of the column (of
+// every member, in an aligned column: see [saveOptions]). A
 // label the column already has (ignoring case) is chosen instead; a blank
 // one leaves the field open.
 func (m *Model) addPickedOption() tea.Cmd {
@@ -205,10 +206,14 @@ func (m *Model) addPickedOption() tea.Cmd {
 		return m.pickAdded(p.member.Options[i].ID)
 	}
 	p.busy = true
-	env, c := m.env, p.member
-	c.Options = append(slices.Clone(c.Options), todo.Option{Label: label})
+	members := []todo.Column{p.member}
+	if i := m.columnIndex(p.key); i >= 0 {
+		members = m.columns[i].custom.Members
+	}
+	env := m.env
+	save := saveOptions(members, p.member, append(slices.Clone(p.member.Options), todo.Option{Label: label}))
 	return func() tea.Msg {
-		c, err := env.Service.UpdateColumn(env.Ctx, c)
+		c, err := save(env.Ctx, env.Service)
 		return optionAddedMsg{col: c, label: label, err: err}
 	}
 }

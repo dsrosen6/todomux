@@ -12,11 +12,15 @@ import (
 )
 
 // column is one column as the table shows it: the built-in Done or Title,
-// or one of the view's custom columns.
+// a multi-source view's virtual Collection column, or one of the view's
+// custom columns.
 type column struct {
-	kind   kind
-	custom todo.ViewColumn // for a custom column
-	dates  datefmt.Format  // how a Date column shows its values
+	kind kind
+	// custom is a custom column, or the Collection column as
+	// [todo.ViewResult.Layout] gives it.
+	custom  todo.ViewColumn
+	dates   datefmt.Format    // how a Date column shows its values
+	sources []todo.Collection // the view's sources, for the Collection column
 }
 
 type kind int
@@ -24,27 +28,35 @@ type kind int
 const (
 	doneColumn kind = iota
 	titleColumn
+	collectionColumn
 	customColumn
 )
 
 // columnsOf lists the columns a view result shows: Done unless the view
-// hides it, Title, then the custom columns that aren't hidden, in the
-// order the service gave them. Done and Title are pinned: see [place].
-//
-// yagni: ticket 13's virtual Collection column goes in here, a custom-like
-// column that takes its place from the view's entries.
+// hides it, Title, then the custom columns (and, in a multi-source view,
+// the Collection column) that aren't hidden, in the order the service gave
+// them. Done and Title are pinned: see [place].
 func columnsOf(r todo.ViewResult, dates datefmt.Format) []column {
 	var cols []column
 	if !r.View.Hidden(todo.DoneColumnID) {
 		cols = append(cols, column{kind: doneColumn})
 	}
 	cols = append(cols, column{kind: titleColumn})
-	for _, vc := range r.Columns {
+	for _, vc := range r.Layout() {
 		if !vc.Hidden {
-			cols = append(cols, column{kind: customColumn, custom: vc, dates: dates})
+			cols = append(cols, columnOf(vc, dates, r.Sources))
 		}
 	}
 	return cols
+}
+
+// columnOf returns the table column for vc, one of a result's
+// [todo.ViewResult.Layout].
+func columnOf(vc todo.ViewColumn, dates datefmt.Format, sources []todo.Collection) column {
+	if vc.IsCollection() {
+		return column{kind: collectionColumn, custom: vc, sources: sources}
+	}
+	return column{kind: customColumn, custom: vc, dates: dates}
 }
 
 // pinned returns how many of cols are pinned on the left: Done, when
@@ -85,6 +97,8 @@ func (c column) name() string {
 		return todo.DoneColumn
 	case titleColumn:
 		return todo.TitleColumn
+	case collectionColumn:
+		return todo.CollectionColumn
 	}
 	return c.custom.Name
 }
@@ -95,10 +109,16 @@ func (c column) typ() todo.ColumnType {
 	switch c.kind {
 	case doneColumn:
 		return todo.TypeCheckbox
-	case titleColumn:
+	case titleColumn, collectionColumn:
 		return todo.TypeText
 	}
 	return c.custom.Type
+}
+
+// sortable reports whether the view can sort by the column: not by the
+// Collection column, nor by a Multi-select column.
+func (c column) sortable() bool {
+	return c.kind != collectionColumn && c.typ().Sortable()
 }
 
 // sortID is the ID a view's sorts name the column by: a built-in's
@@ -113,8 +133,8 @@ func (c column) sortID() todo.ColumnID {
 	return c.custom.Members[0].ID
 }
 
-// builtin reports whether the column is Done or Title, which can't be
-// renamed or deleted.
+// builtin reports whether the column is Done, Title or Collection, which
+// can't be renamed or deleted.
 func (c column) builtin() bool { return c.kind != customColumn }
 
 // rightAligned reports whether the column's cells hug the right edge.
@@ -137,6 +157,11 @@ func (c column) text(t todo.Task) string {
 		return box(t.Done)
 	case titleColumn:
 		return t.Title
+	case collectionColumn:
+		if src := slices.IndexFunc(c.sources, func(s todo.Collection) bool { return s.ID == t.CollectionID }); src >= 0 {
+			return c.sources[src].Name
+		}
+		return ""
 	}
 	mem, ok := c.member(t)
 	if !ok {
@@ -177,7 +202,7 @@ func label(c todo.Column, id todo.OptionID) string {
 // opposed to toggled (Checkbox) or not editable at all.
 func (c column) typed(t todo.Task) bool {
 	switch c.kind {
-	case doneColumn:
+	case doneColumn, collectionColumn:
 		return false
 	case titleColumn:
 		return true
