@@ -1,0 +1,303 @@
+package tui
+
+import (
+	"context"
+	"strings"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
+
+	"github.com/dsrosen6/todomux/internal/todo"
+	"github.com/dsrosen6/todomux/internal/tui/keymap"
+	"github.com/dsrosen6/todomux/internal/tui/layout"
+	"github.com/dsrosen6/todomux/internal/tui/widget"
+)
+
+// Model is the root Bubble Tea model.
+type Model struct {
+	env      widget.Env
+	resolver *keymap.Resolver
+	chrome   chrome
+
+	width, height int
+
+	canvas   *canvas // nil until loaded
+	lastLeaf layout.LeafID
+
+	// saving is set while a canvas save runs; saveAgain asks for another
+	// when it finishes.
+	saving, saveAgain bool
+
+	// status is an error or notice for the status bar, cleared by the next
+	// key.
+	status string
+	// err ends the app: Run returns it.
+	err error
+}
+
+// New returns the app's root model over svc. Service calls are bound to
+// ctx.
+func New(ctx context.Context, svc todo.Service, opts ...Option) *Model {
+	o := defaultOptions()
+	for _, opt := range opts {
+		opt(&o)
+	}
+	return &Model{
+		env: widget.Env{
+			Ctx:          ctx,
+			Service:      svc,
+			Keymap:       o.keymap,
+			QueryOptions: o.query,
+		},
+		resolver: keymap.NewResolver(o.keymap),
+		chrome:   tmuxChrome{},
+	}
+}
+
+// Err returns the error that ended the app, if any.
+func (m *Model) Err() error { return m.err }
+
+// leafMsg is a message produced by a widget's command, tagged with the
+// leaf of the widget that asked for it.
+type leafMsg struct {
+	leaf layout.LeafID
+	msg  tea.Msg
+}
+
+// expireMsg asks the resolver to drop a pending key sequence that has
+// timed out.
+type expireMsg struct{}
+
+// Init implements [tea.Model].
+func (m *Model) Init() tea.Cmd {
+	return m.loadCanvas()
+}
+
+// Update implements [tea.Model].
+func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	switch msg := msg.(type) {
+	case tea.WindowSizeMsg:
+		m.width, m.height = msg.Width, msg.Height
+	case tea.KeyPressMsg:
+		return m, m.key(msg)
+	case tea.PasteMsg:
+		if id, w := m.focused(); w != nil {
+			return m, m.toLeaf(id, w.Update(msg))
+		}
+	case expireMsg:
+		m.resolver.Expire(time.Now())
+	case canvasLoadedMsg:
+		return m, m.open(msg)
+	case canvasSavedMsg:
+		return m, m.saved(msg)
+	case fatalMsg:
+		m.err = msg.err
+		return m, tea.Quit
+	case widget.ErrorMsg:
+		m.status = msg.Err.Error()
+	case leafMsg:
+		return m, m.leafMsg(msg)
+	default:
+		return m, m.broadcast(msg)
+	}
+	return m, nil
+}
+
+// leafMsg handles a widget command's result: requests to the canvas are
+// carried out here, and anything else goes back to the widget.
+func (m *Model) leafMsg(msg leafMsg) tea.Cmd {
+	if m.canvas == nil {
+		return nil
+	}
+	l, ok := m.canvas.leaves[msg.leaf]
+	if !ok {
+		return nil // the widget has gone
+	}
+	switch inner := msg.msg.(type) {
+	case nil:
+		return nil
+	case widget.AssignViewMsg:
+		return m.assign(msg.leaf, inner.View)
+	case widget.ErrorMsg:
+		m.status = inner.Err.Error()
+		return nil
+	}
+	return m.toLeaf(msg.leaf, l.widget.Update(msg.msg))
+}
+
+// broadcast offers a message that isn't for one widget to all of them.
+func (m *Model) broadcast(msg tea.Msg) tea.Cmd {
+	if m.canvas == nil {
+		return nil
+	}
+	var cmds []tea.Cmd
+	for _, id := range layout.Leaves(m.canvas.root) {
+		cmds = append(cmds, m.toLeaf(id, m.canvas.leaves[id].widget.Update(msg)))
+	}
+	return tea.Batch(cmds...)
+}
+
+// toLeaf tags cmd's result (each result, for a batch) with the leaf whose
+// widget returned it, so it comes back to that widget.
+func (m *Model) toLeaf(id layout.LeafID, cmd tea.Cmd) tea.Cmd {
+	if cmd == nil {
+		return nil
+	}
+	return func() tea.Msg {
+		msg := cmd()
+		if batch, ok := msg.(tea.BatchMsg); ok {
+			cmds := make(tea.BatchMsg, len(batch))
+			for i, c := range batch {
+				cmds[i] = m.toLeaf(id, c)
+			}
+			return cmds
+		}
+		return leafMsg{leaf: id, msg: msg}
+	}
+}
+
+// focused returns the focused widget, or nil when there is none.
+func (m *Model) focused() (layout.LeafID, widget.Widget) {
+	if m.canvas == nil || m.canvas.focus == 0 {
+		return 0, nil
+	}
+	return m.canvas.focus, m.canvas.leaves[m.canvas.focus].widget
+}
+
+// stack is the keymap context stack for the focused widget.
+func (m *Model) stack() []keymap.Context {
+	if _, w := m.focused(); w != nil {
+		return widget.Stack(w)
+	}
+	return []keymap.Context{keymap.Canvas, keymap.Global}
+}
+
+// key resolves a key press through the keymap.
+func (m *Model) key(msg tea.KeyPressMsg) tea.Cmd {
+	m.status = ""
+	stack := m.stack()
+	res := m.resolver.Feed(msg.String(), stack, time.Now())
+	switch res.Outcome {
+	case keymap.Resolved:
+		return m.action(res.Action, res.Count)
+	case keymap.Pending:
+		if deadline, ok := m.resolver.Deadline(); ok {
+			return tea.Tick(time.Until(deadline), func(time.Time) tea.Msg { return expireMsg{} })
+		}
+	case keymap.Unbound:
+		if stack[0] == keymap.Editing {
+			id, w := m.focused()
+			return m.toLeaf(id, w.Text(msg))
+		}
+	}
+	return nil
+}
+
+// action carries out a resolved action: the focused widget gets it first,
+// then the canvas.
+func (m *Model) action(a keymap.Action, count int) tea.Cmd {
+	if id, w := m.focused(); w != nil {
+		if cmd, ok := w.Action(a, count); ok {
+			return m.toLeaf(id, cmd)
+		}
+	}
+	switch a {
+	case keymap.Quit:
+		return tea.Quit
+	case keymap.Cancel:
+		// esc never quits. The status message is already cleared by
+		// the key; overlays and confirms will close here.
+	}
+	return nil
+}
+
+// View implements [tea.Model].
+func (m *Model) View() tea.View {
+	v := tea.NewView(m.render())
+	v.AltScreen = true
+	v.MouseMode = tea.MouseModeCellMotion
+	v.WindowTitle = "todomux"
+	return v
+}
+
+// render draws the screen: the canvas above, the status bar on the last
+// line.
+func (m *Model) render() string {
+	if m.width <= 0 || m.height <= 0 {
+		return ""
+	}
+	blank := strings.Repeat(" ", m.width)
+	layers := []*lipgloss.Layer{
+		lipgloss.NewLayer(strings.TrimSuffix(strings.Repeat(blank+"\n", m.height), "\n")),
+	}
+	area := layout.Rect{W: m.width, H: m.height - 1}
+	layers = append(layers, m.canvasLayers(area)...)
+	layers = append(layers, lipgloss.NewLayer(m.chrome.statusBar(m.width, m.statusLine())).Y(m.height-1))
+	return lipgloss.NewCompositor(layers...).Render()
+}
+
+// canvasLayers draws the open canvas in area.
+func (m *Model) canvasLayers(area layout.Rect) []*lipgloss.Layer {
+	c := m.canvas
+	if c == nil || area.H <= 0 {
+		return nil
+	}
+	if c.root == nil {
+		return []*lipgloss.Layer{m.emptyCanvas(area)}
+	}
+	var layers []*lipgloss.Layer
+	tiling := layout.Tile(c.root, area, m.chrome.gutter())
+	for _, id := range layout.Leaves(c.root) {
+		r := tiling.Leaves[id]
+		w := c.leaves[id].widget
+		focused := id == c.focus
+		b := m.chrome.body(r)
+		s := m.chrome.widget(r, w.Title(), w.View(b.W, b.H, focused), focused)
+		layers = append(layers, lipgloss.NewLayer(s).X(r.X).Y(r.Y))
+	}
+	for _, d := range tiling.Dividers {
+		layers = append(layers, lipgloss.NewLayer(m.chrome.divider(d)).X(d.Rect.X).Y(d.Rect.Y))
+	}
+	return layers
+}
+
+// emptyCanvas draws the hint shown on a canvas with no widgets.
+func (m *Model) emptyCanvas(area layout.Rect) *lipgloss.Layer {
+	stack := []keymap.Context{keymap.Canvas, keymap.Global}
+	lines := make([]string, area.H/2)
+	lines = append(lines, widget.Center("Empty canvas", area.W))
+	if key := m.env.KeyFor(keymap.SplitRight, stack); key != "" {
+		lines = append(lines, widget.Center(widget.Faint.Render(key+" to add a widget"), area.W))
+	}
+	return lipgloss.NewLayer(widget.Block(lines, area.W, area.H)).X(area.X).Y(area.Y)
+}
+
+// statusLine gathers what the status bar shows.
+func (m *Model) statusLine() status {
+	s := status{message: m.status, pending: m.resolver.Pending()}
+	if m.canvas != nil {
+		// yagni: one tab until there are several canvases.
+		s.tabs = []string{"0:" + m.canvas.name}
+	}
+	s.hints = m.hints()
+	return s
+}
+
+// hints lists the focused widget's hints and then help, as "key action"
+// pairs, with key names from the keymap.
+func (m *Model) hints() string {
+	stack := m.stack()
+	var actions []keymap.Action
+	if _, w := m.focused(); w != nil {
+		actions = w.Hints()
+	}
+	actions = append(actions, keymap.Help)
+	var parts []string
+	for _, a := range actions {
+		if key := m.env.KeyFor(a, stack); key != "" {
+			parts = append(parts, key+" "+a.Description())
+		}
+	}
+	return strings.Join(parts, " · ")
+}

@@ -4,13 +4,13 @@ package main
 
 import (
 	"context"
-	"errors"
 	"os"
 	"os/signal"
 	"syscall"
 
 	"github.com/dsrosen6/todomux/internal/cli"
 	"github.com/dsrosen6/todomux/internal/todo"
+	"github.com/dsrosen6/todomux/internal/tui"
 )
 
 func main() {
@@ -26,7 +26,7 @@ func main() {
 	os.Exit(code)
 }
 
-// runTUI is a stand-in until the TUI exists.
-func runTUI(context.Context, todo.Service) error {
-	return errors.New("the TUI isn't built yet; use todomux add")
+// runTUI runs the interactive app.
+func runTUI(ctx context.Context, svc todo.Service) error {
+	return tui.Run(ctx, svc)
 }

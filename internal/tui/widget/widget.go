@@ -1,0 +1,148 @@
+// Package widget is the contract between the canvas and what a widget
+// shows: the [Widget] interface every view type (and the empty widget)
+// implements, the [Env] they are built with, and the messages they send to
+// the canvas.
+//
+// A widget never knows where it sits on the canvas. The canvas tags the
+// messages produced by a widget's commands, so results come back to the
+// widget that asked for them, and handles the requests in this package
+// ([AssignViewMsg], [ErrorMsg]) on the widget's behalf.
+package widget
+
+import (
+	"context"
+	"slices"
+
+	tea "charm.land/bubbletea/v2"
+
+	"github.com/dsrosen6/todomux/internal/todo"
+	"github.com/dsrosen6/todomux/internal/tui/keymap"
+)
+
+// Env is what every widget is built with.
+type Env struct {
+	// Ctx bounds the widget's service calls; it is cancelled when the app
+	// exits.
+	Ctx     context.Context
+	Service todo.Service
+	// Keymap is the active keymap, for empty-state and hint key names.
+	Keymap keymap.Keymap
+	// Query holds the client's settings sent with every QueryView.
+	QueryOptions todo.QueryOptions
+}
+
+// A Widget is the content of one widget on a canvas. Widgets are used
+// through pointers and update themselves in place; their commands run
+// asynchronously and their results come back through Update.
+//
+// Commands must not use tea.Sequence: the canvas wraps each result to
+// route it back, and only plain messages and tea.BatchMsg survive that.
+type Widget interface {
+	// Init returns the widget's first command, such as loading its data.
+	Init() tea.Cmd
+
+	// Contexts returns the keymap contexts the widget adds to the stack,
+	// most specific first, without the Canvas and Global contexts the
+	// canvas adds below them. A widget with a text field open puts
+	// keymap.Editing first.
+	Contexts() []keymap.Context
+
+	// Action handles a resolved action with its count (0 when none
+	// typed). It reports whether the widget handled it; if not, the
+	// canvas does.
+	Action(a keymap.Action, count int) (cmd tea.Cmd, handled bool)
+
+	// Text receives a key that a text context (keymap.Editing) left
+	// unbound: it is text for the widget's open text field.
+	Text(msg tea.KeyPressMsg) tea.Cmd
+
+	// Update receives every other message for the widget: the results of
+	// its own commands and, later, service events.
+	Update(msg tea.Msg) tea.Cmd
+
+	// Title describes the widget's title bar.
+	Title() Title
+
+	// Hints lists the actions worth showing in the status bar now, most
+	// useful first. The canvas looks their keys up in the keymap.
+	Hints() []keymap.Action
+
+	// View renders the widget's body to fill width × height cells.
+	View(width, height int, focused bool) string
+}
+
+// Title is what a widget's title bar says.
+type Title struct {
+	// Name is the view's name (or a title override), shown on the left.
+	Name string
+	// Detail is shown on the right, such as "Checklist · 3 tasks". It is
+	// dropped first when the widget is narrow.
+	Detail string
+}
+
+// AssignViewMsg asks the canvas to show View in the widget that sent it,
+// saving the canvas.
+type AssignViewMsg struct {
+	View todo.View
+}
+
+// ErrorMsg reports a failed command to the user in the status bar.
+type ErrorMsg struct {
+	Err error
+}
+
+// ErrorCmd returns a command reporting err, or nil when err is nil.
+func ErrorCmd(err error) tea.Cmd {
+	if err == nil {
+		return nil
+	}
+	return func() tea.Msg { return ErrorMsg{Err: err} }
+}
+
+// ResultMsg carries a fresh result for a view. Every widget showing the
+// view may use it.
+type ResultMsg struct {
+	Result todo.ViewResult
+}
+
+// Query returns a command that runs the view's query, reporting a
+// [ResultMsg] or an [ErrorMsg].
+func (e Env) Query(id todo.ViewID) tea.Cmd {
+	return func() tea.Msg {
+		r, err := e.Service.QueryView(e.Ctx, id, e.QueryOptions)
+		if err != nil {
+			return ErrorMsg{Err: err}
+		}
+		return ResultMsg{Result: r}
+	}
+}
+
+// KeyFor returns the first key sequence that triggers action from stack in
+// the active keymap, or "" when none does. Hints and empty states use it so
+// that key names always match the keymap.
+func (e Env) KeyFor(action keymap.Action, stack []keymap.Context) string {
+	keys := e.Keymap.KeysFor(action, stack)
+	if len(keys) == 0 {
+		return ""
+	}
+	return keys[0]
+}
+
+// Stack returns a widget's full context stack as the canvas resolves keys
+// against it: the widget's own contexts, then Canvas and Global.
+func Stack(w Widget) []keymap.Context {
+	return slices.Concat(w.Contexts(), []keymap.Context{keymap.Canvas, keymap.Global})
+}
+
+// TypeName is how a view type is shown to the user, e.g. "Checklist".
+func TypeName(t todo.ViewType) string {
+	switch t {
+	case todo.ViewChecklist:
+		return "Checklist"
+	case todo.ViewTable:
+		return "Table"
+	case todo.ViewNumber:
+		return "Number"
+	}
+	return string(t)
+}
