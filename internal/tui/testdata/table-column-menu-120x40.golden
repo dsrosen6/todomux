@@ -1,17 +1,17 @@
 ╭─ Groceries · table ▾ ────────────────────────────────────────────────────────────────────────────────────── 3 tasks ─╮
-│  Title                                                                         Done Store                 Qty Urgent │
-│  Milk                                                                          [ ]  ╭────────────────────────╮[ ]    │
-│  Eggs                                                                          [x]  │ Store                  │[x]    │
-│  Bread                                                                         [ ]  │ Add column             │[ ]    │
-│                                                                                     │ Rename column          │       │
-│                                                                                     │ Delete column          │       │
-│                                                                                     │ Sort ascending         │       │
-│                                                                                     │ Sort descending        │       │
-│                                                                                     │ Move left              │       │
-│                                                                                     │ Move right             │       │
-│                                                                                     │ Hide column            │       │
-│                                                                                     ╰────────────────────────╯       │
-│                                                                                                                      │
+│  Title                │ Done │ Store                 │ Qty │ Urgent                                                  │
+│ ──────────────────────┼──────┼───────────────────────┼─────┼──────────────────────────────────────────────────────── │
+│  Milk                 │ [ ]  │ ╭────────────────────────╮2 │ [ ]                                                     │
+│  Eggs                 │ [x]  │ │ Store                  │2 │ [x]                                                     │
+│  Bread                │ [ ]  │ │ Add column             │5 │ [ ]                                                     │
+│                                │ Rename column          │                                                            │
+│                                │ Delete column          │                                                            │
+│                                │ Sort ascending         │                                                            │
+│                                │ Sort descending        │                                                            │
+│                                │ Move left              │                                                            │
+│                                │ Move right             │                                                            │
+│                                │ Hide column            │                                                            │
+│                                ╰────────────────────────╯                                                            │
 │                                                                                                                      │
 │                                                                                                                      │
 │                                                                                                                      │

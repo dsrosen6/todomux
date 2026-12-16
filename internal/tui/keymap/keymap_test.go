@@ -114,6 +114,11 @@ func TestWithOverrides(t *testing.T) {
 			func(t *testing.T, k Keymap) { wantKeys(t, k, Zoom, checklistStack, "ctrl+shift+z") }},
 		{"enhanced keys are allowed", map[string][]string{"help.open": {"f1"}},
 			func(t *testing.T, k Keymap) { wantKeys(t, k, Help, checklistStack, "f1") }},
+		{"an action unbound by default binds in its own context", map[string][]string{"column.resize": {"R"}},
+			func(t *testing.T, k Keymap) {
+				wantKeys(t, k, ColumnResize, tableStack, "R")
+				wantKeys(t, k, ColumnResize, checklistStack)
+			}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

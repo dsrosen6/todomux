@@ -54,6 +54,12 @@ type Config struct {
 	// ScrollIndicator is what shows that a list is longer than its space:
 	// both (the scrollbar and the position), scrollbar or position.
 	ScrollIndicator string `mapstructure:"scroll_indicator"`
+	// ColumnMarkers shows ‹N and N› at the ends of a Table's header,
+	// counting the columns scrolled out of view on each side.
+	ColumnMarkers bool `mapstructure:"column_markers"`
+	// TableDividers is how a Table divides its cells: full, header, grid,
+	// underline or stripes.
+	TableDividers string `mapstructure:"table_dividers"`
 
 	// Bindings is the active keymap: the preset with Keys applied.
 	Bindings keymap.Keymap `mapstructure:"-"`
@@ -108,6 +114,8 @@ var settings = []setting{
 	oneOf("number_style", "big", "plain"),
 	oneOf("scrollbar_size", "thin", "large"),
 	oneOf("scroll_indicator", "both", "scrollbar", "position"),
+	boolean("column_markers", true),
+	oneOf("table_dividers", "full", "header", "grid", "underline", "stripes"),
 }
 
 // lookupSetting returns the setting with key.

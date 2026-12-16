@@ -39,7 +39,32 @@ type Env struct {
 	Dates datefmt.Format
 	// NumberStyle is how Number widgets draw their number.
 	NumberStyle NumberStyle
+	// ColumnMarkers shows ‹N and N› at the ends of a Table's header,
+	// counting the columns scrolled out of view on each side.
+	ColumnMarkers bool
+	// Dividers is how a Table divides its cells.
+	Dividers Dividers
 }
+
+// Dividers is how a Table divides its cells. Every style draws a line
+// under the header; the zero value is [DividersFull].
+type Dividers string
+
+const (
+	// DividersFull draws vertical bars between columns the full height
+	// of the rows, and no lines between rows.
+	DividersFull Dividers = "full"
+	// DividersHeader draws the bars in the header only.
+	DividersHeader Dividers = "header"
+	// DividersGrid draws full cell borders: the bars, and a line between
+	// every two rows.
+	DividersGrid Dividers = "grid"
+	// DividersUnderline draws the bars and a dim underline along each
+	// row, in the row's own cells, taking no extra lines.
+	DividersUnderline Dividers = "underline"
+	// DividersStripes draws the bars and shades every other row.
+	DividersStripes Dividers = "stripes"
+)
 
 // NumberStyle is how Number widgets draw their number. The zero value is
 // [NumberBig].
@@ -111,6 +136,15 @@ type Dragger interface {
 	Release() tea.Cmd
 }
 
+// A Hoverer is a widget that shows what is under the mouse, such as the
+// Table's column divider about to be dragged. Whenever the mouse moves
+// with no button held, the canvas tells every Hoverer on it where the
+// mouse is, relative to its body as for Click: outside the body when the
+// mouse is elsewhere, so it lets go.
+type Hoverer interface {
+	Hover(x, y int)
+}
+
 // A HintLabeler is a widget that describes some of its hints in its own
 // words for the moment, such as "stop adding" for the action that
 // cancels an edit while the user adds task after task. The canvas asks it
@@ -131,6 +165,9 @@ type Title struct {
 	// Detail is shown at the right of the top edge, such as "3 tasks". It
 	// is dropped first when the widget is narrow.
 	Detail string
+	// Mode is a mode the widget is in, such as "resizing Store", shown
+	// after the detail in the accent colour; "" for none.
+	Mode string
 }
 
 // AssignViewMsg asks the canvas to show View in the widget that sent it,

@@ -14,6 +14,18 @@ type Scroll struct {
 	First, Shown, Total int
 	// Top is the body line the list starts on.
 	Top int
+	// Lines is how many body lines the lines shown take, when that isn't
+	// Shown: a Table with a rule between its rows. The scrollbar runs
+	// beside them.
+	Lines int
+}
+
+// Track is how many body lines the scrollbar beside the list runs.
+func (s Scroll) Track() int {
+	if s.Lines > 0 {
+		return s.Lines
+	}
+	return s.Shown
 }
 
 // Overflows reports whether the list is longer than its space, so that
@@ -70,6 +82,22 @@ type Scroller interface {
 	ScrollTo(first int)
 }
 
+// A SideScroller is a widget whose content can be wider than its body,
+// such as a Table with more columns than fit. The frame draws a scrollbar
+// in its bottom edge from its [Scroll] across, in cells, and the canvas
+// scrolls it sideways with the wheel and that scrollbar, leaving the
+// cursor where it is.
+type SideScroller interface {
+	// SideScroll reports what the last View showed across, in cells.
+	SideScroll() Scroll
+	// ScrollSideTo shows the content from about cell first: the widget
+	// scrolls to the nearest place it stops at, such as a column's start.
+	ScrollSideTo(first int)
+	// ScrollSide scrolls n steps (a Table's columns) to the right, or
+	// left when n is negative.
+	ScrollSide(n int)
+}
+
 // Viewport is a list's scroll position. It follows the cursor whenever
 // the cursor moves (or [Viewport.Follow] asks it to) and otherwise stays
 // where [Viewport.ScrollTo] put it, so the wheel and the scrollbar can
@@ -105,6 +133,10 @@ func (v *Viewport) Place(cursor, total, room, top int) int {
 	v.scroll = Scroll{First: first, Shown: min(room, max(total-first, 0)), Total: total, Top: top}
 	return first
 }
+
+// SetLines records how many body lines the lines placed take, when that
+// isn't one each: see [Scroll.Lines]. Call it after Place.
+func (v *Viewport) SetLines(n int) { v.scroll.Lines = n }
 
 // First is the first line shown, as last placed.
 func (v *Viewport) First() int { return v.scroll.First }

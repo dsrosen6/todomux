@@ -11,16 +11,21 @@ import (
 // Column widths are automatic unless the view sets them by hand (see
 // resize.go): each column fits its header and its cells across every task
 // in the result (not only the rows on screen, so widths don't change while
-// scrolling), within a range per type. Title takes what is left, at least
-// minTitle or its width set by hand: see [place].
+// scrolling), within a range per type. The last column also takes the
+// space left over: see [place].
 const (
 	minWidth = todo.MinColumnWidth // the narrowest column: a checkbox
+	// minTitle and maxTitle are the range of Title's automatic width.
 	minTitle = 20
+	maxTitle = 40
 )
 
 // widthRange is the narrowest and widest a column of type t may be. Wider
 // content is truncated with ….
 func widthRange(c column) (lo, hi int) {
+	if c.kind == titleColumn {
+		return minTitle, maxTitle
+	}
 	switch c.typ() {
 	case todo.TypeCheckbox:
 		// Boxes are 3 wide; the range lets a short header such as Done
@@ -38,18 +43,13 @@ func widthRange(c column) (lo, hi int) {
 	return minWidth, 30 // Text and Multi-select
 }
 
-// naturalWidths returns the width each column would like, given every
-// task the table shows and the widths view v sets by hand. Title's is the
-// least it takes, minTitle unless set: it also takes the leftover space.
+// naturalWidths returns each column's own width, given every task the
+// table shows and the widths view v sets by hand.
 func naturalWidths(cols []column, tasks []todo.Task, v todo.View) []int {
 	ws := make([]int, len(cols))
 	for i, c := range cols {
 		if w := v.Width(c.custom.ID); w > 0 {
 			ws[i] = w
-			continue
-		}
-		if c.kind == titleColumn {
-			ws[i] = minTitle
 			continue
 		}
 		lo, hi := widthRange(c)

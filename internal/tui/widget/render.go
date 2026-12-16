@@ -2,6 +2,7 @@ package widget
 
 import (
 	"fmt"
+	"image/color"
 	"strings"
 	"sync/atomic"
 
@@ -21,6 +22,9 @@ var (
 	ColorDone      = lipgloss.Color("#A6DA95")
 	ColorWarning   = lipgloss.Color("#ED8796")
 	ColorSelection = lipgloss.Color("#313244")
+	// ColorStripe shades every other row of a striped Table: between the
+	// background and the selection.
+	ColorStripe = lipgloss.Color("#262637")
 )
 
 // Styles shared by widget bodies, overlays and the chrome. Golden
@@ -46,6 +50,8 @@ var (
 	// CursorCell marks the cell under a table's cursor, inside a
 	// highlighted row.
 	CursorCell = lipgloss.NewStyle().Foreground(ColorAccent).Bold(true)
+	// Divider is a line between a Table's cells.
+	Divider = lipgloss.NewStyle().Foreground(ColorBorder)
 )
 
 // basicColor is set on terminals with 16 colours or fewer, where the
@@ -63,14 +69,43 @@ func SetColorProfile(p colorprofile.Profile) {
 // the selection background across all of them. The background is put back
 // after every reset inside s, so inner styles don't cut it short.
 func Highlight(s string, width int) string {
+	return paint(s, width, selectionOn())
+}
+
+// Underline fits s (which may hold ANSI styles) to width cells and
+// underlines all of them in the border colour, as [Highlight] paints.
+// Terminals without coloured underlines underline in the text's colour.
+func Underline(s string, width int) string {
+	return paint(s, width, "\x1b[4m"+sgrColor(58, ColorBorder))
+}
+
+// Stripe fits s (which may hold ANSI styles) to width cells and shades
+// all of them, as [Highlight] paints. On 16-colour terminals, where the
+// shade would be lost, it only fits s.
+func Stripe(s string, width int) string {
+	if basicColor.Load() {
+		return Fit(s, width)
+	}
+	return paint(s, width, sgrColor(48, ColorStripe))
+}
+
+// paint fits s to width cells and turns on the SGR sequence on across all
+// of them, putting it back after every reset inside s.
+func paint(s string, width int, on string) string {
 	s = Fit(s, width)
 	if s == "" {
 		return ""
 	}
-	on := selectionOn()
 	s = strings.ReplaceAll(s, "\x1b[0m", "\x1b[0m"+on)
 	s = strings.ReplaceAll(s, "\x1b[m", "\x1b[m"+on)
 	return on + s + "\x1b[m"
+}
+
+// sgrColor is the SGR sequence setting colour c as a 24-bit colour: kind
+// is 38 for text, 48 for background and 58 for underline.
+func sgrColor(kind int, c color.Color) string {
+	r, g, b, _ := c.RGBA()
+	return fmt.Sprintf("\x1b[%d;2;%d;%d;%dm", kind, r>>8, g>>8, b>>8)
 }
 
 // selectionOn is the SGR sequence that turns the selection on.
@@ -78,8 +113,7 @@ func selectionOn() string {
 	if basicColor.Load() {
 		return "\x1b[7m"
 	}
-	r, g, b, _ := ColorSelection.RGBA()
-	return fmt.Sprintf("\x1b[48;2;%d;%d;%dm", r>>8, g>>8, b>>8)
+	return sgrColor(48, ColorSelection)
 }
 
 // Fit truncates s (which may hold ANSI styles) to width cells with an

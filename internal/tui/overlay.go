@@ -203,3 +203,12 @@ func scrollOf(v any) widget.Scroll {
 	}
 	return widget.Scroll{}
 }
+
+// sideScrollOf is what of v shows across, if it is a
+// [widget.SideScroller].
+func sideScrollOf(v any) widget.Scroll {
+	if s, ok := v.(widget.SideScroller); ok {
+		return s.SideScroll()
+	}
+	return widget.Scroll{}
+}

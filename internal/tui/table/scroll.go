@@ -1,125 +1,159 @@
 package table
 
 import (
+	"time"
+
 	"fmt"
 
-	"github.com/charmbracelet/x/ansi"
+	"github.com/dsrosen6/todomux/internal/tui/widget"
 )
 
-// Horizontal scrolling. Title, the pinned column, always shows on the
-// left. The rest scroll one whole column at a time so that the cursor's
-// column is on screen, with ‹N and +N› markers in the header counting the
-// columns off-screen on each side. A column is never left out for want of
-// space unless scrolling past it.
+// Column layout and sideways scrolling. Columns keep their own widths
+// (see widths.go), a gap apart with a divider in the middle of each gap.
+// Nothing is pinned: every column, Title included, scrolls sideways a
+// whole column at a time. The last column takes whatever is empty to its
+// right in the current view: all the spare space when the table fits, the
+// gap left after scrolling to the end when it doesn't. Its own width is the
+// least it takes, and it has no divider.
+//
+// The table follows the cursor's column, scrolling as little as shows it,
+// until the wheel or the scrollbar scroll it away; a key brings it back.
+// While a border is dragged it doesn't scroll at all, so the border stays
+// under the mouse.
 
 // placement is where a table's columns go across a body.
 type placement struct {
-	// widths and spans are per column; a column scrolled out of view has
-	// width 0 and an empty span.
+	// widths are the widths the columns are drawn at, the last one
+	// filling; a column scrolled out of view keeps its own.
 	widths []int
-	spans  []span
-	// first and last bound the scrolling columns shown: [first, last).
-	first, last int
-	// before and after count the scrolling columns off-screen on the left
-	// and right; left and right are where their markers go, if any.
-	before, after int
-	left, right   span
+	// spans are where each column is drawn, cut short at the body's
+	// right edge; a column out of view has an empty span.
+	spans []span
+	// dividers are where the divider after each column is drawn, or -1
+	// when it isn't: after the last column, or out of view.
+	dividers []int
+	// first is the first column shown, so also how many are out of view
+	// on the left; after counts those cut short or out of view on the
+	// right.
+	first, after int
+	// side is what of the columns shows across, in cells.
+	side widget.Scroll
+	// starts are where each column starts, in cells from the first
+	// column's start; last is the furthest first goes.
+	starts []int
+	last   int
 }
 
+// scrolling is where a table was scrolled when it last drew, and what may
+// move it.
+type scrolling struct {
+	// first is the first column shown; cursor is the cursor's column.
+	first, cursor int
+	// free is set while the table is scrolled away from the cursor: it
+	// stays where it is rather than showing the cursor's column.
+	free bool
+	// hold is set while a border is dragged: nothing scrolls.
+	hold bool
+	// stepped is when the wheel last scrolled a column, and dir which
+	// way: see [wheelInterval].
+	stepped time.Time
+	dir     int
+}
+
+// wheelInterval is the least time between two columns scrolled by the
+// wheel in the same direction. A trackpad swipe or one notch of a
+// sideways wheel sends a burst of events; a column per event scrolls far
+// too fast to stop where you mean to, so events inside the interval are
+// dropped.
+const wheelInterval = 80 * time.Millisecond
+
 func leftMarker(n int) string  { return fmt.Sprintf("‹%d", n) }
-func rightMarker(n int) string { return fmt.Sprintf("+%d›", n) }
+func rightMarker(n int) string { return fmt.Sprintf(" %d›", n) }
 
-// place lays out columns of the given natural widths in a body width
-// cells wide. The first pin columns are pinned, the last of them Title,
-// which takes the space left over (at least its natural width, unless the
-// pinned columns alone don't fit). first is the first scrolling column shown last
-// time, and cursor the column under the cursor: the result scrolls as
-// little as it can to show it.
-func place(natural []int, pin, width, first, cursor int) placement {
-	n := len(natural)
-	fixed := margin // everything pinned but Title, gaps included
-	for _, w := range natural[:pin-1] {
-		fixed += w + gap
-	}
-	// need is the width the scrolling columns [a, b) take after Title,
-	// markers included.
-	need := func(a, b int) int {
-		w := 0
-		for _, cw := range natural[a:b] {
-			w += gap + cw
-		}
-		if a > pin {
-			w += gap + ansi.StringWidth(leftMarker(a-pin))
-		}
-		if b < n {
-			w += gap + ansi.StringWidth(rightMarker(n-b))
-		}
-		return w
-	}
-
-	first = max(pin, min(first, n))
-	region := width - fixed - natural[pin-1]
-	switch {
-	case need(pin, n) <= region:
-		first = pin // everything fits
-	case cursor >= pin:
-		// The cursor's column shows even if Title must shrink for it.
-		region = max(region, min(need(cursor, cursor+1), width-fixed-1))
-		first = min(first, cursor)
-		for first < cursor && need(first, cursor+1) > region {
-			first++
-		}
-	}
-	last := first
-	for last < n && need(first, last+1) <= region {
-		last++
-	}
-	// After a resize there may be room to bring back columns on the left.
-	for last == n && first > pin && need(first-1, n) <= region {
-		first--
-	}
-	if cursor >= pin && last <= cursor {
-		last = cursor + 1 // it doesn't fit even alone: it is cut short
-	}
-
+// place lays out columns of the given widths in a body width cells wide.
+func place(own []int, width int, s scrolling) placement {
+	n := len(own)
+	ws := append([]int(nil), own...)
 	p := placement{
-		widths: make([]int, n),
-		spans:  make([]span, n),
-		first:  first,
-		last:   last,
-		before: first - pin,
-		after:  n - last,
+		spans:    make([]span, n),
+		dividers: make([]int, n),
+		starts:   make([]int, n),
 	}
-	copy(p.widths[:pin-1], natural)
-	for i := first; i < last; i++ {
-		p.widths[i] = natural[i]
+	for i := range p.dividers {
+		p.dividers[i] = -1
 	}
-	title := width - fixed - need(first, last)
-	p.widths[pin-1] = max(1, title)
-	if over := 1 - title; over > 0 && last > first {
-		p.widths[last-1] = max(1, p.widths[last-1]-over)
+	if n == 0 {
+		return p
+	}
+	room := width - margin
+
+	x := 0
+	for i := range n {
+		p.starts[i] = x
+		x += ws[i] + gap
+	}
+	total := p.starts[n-1] + ws[n-1]
+	// The furthest the table scrolls: to the first column from which
+	// the rest fit.
+	p.last = n - 1
+	for i := range n {
+		if total-p.starts[i] <= room {
+			p.last = i
+			break
+		}
 	}
 
-	x := margin
-	put := func(w int) span {
-		s := span{x, x + w}
-		x += w + gap
-		return s
+	first := max(0, min(s.first, n-1))
+	if !s.hold {
+		if c := s.cursor; !s.free && c >= 0 && c < n {
+			first = min(first, c)
+			for first < c && p.starts[c]+ws[c]-p.starts[first] > room {
+				first++
+			}
+		}
+		first = min(first, p.last)
 	}
-	for i := range pin {
-		p.spans[i] = put(p.widths[i])
+	p.first = first
+	for i := first; i < n; i++ {
+		if p.starts[i]-p.starts[first]+ws[i] > room {
+			p.after++
+		}
 	}
-	if p.before > 0 {
-		p.left = put(ansi.StringWidth(leftMarker(p.before)))
+	ws[n-1] = max(ws[n-1], room-(p.starts[n-1]-p.starts[first]))
+	p.widths = ws
+	if room > 0 {
+		p.side = widget.Scroll{First: p.starts[first], Shown: room, Total: total}
 	}
-	for i := first; i < last; i++ {
-		p.spans[i] = put(p.widths[i])
-	}
-	if p.after > 0 {
-		p.right = put(ansi.StringWidth(rightMarker(p.after)))
+
+	x = margin
+	for i := first; i < n && x < width; i++ {
+		p.spans[i] = span{x, min(x+ws[i], width)}
+		if d := x + ws[i] + 1; i < n-1 && d < width {
+			p.dividers[i] = d
+		}
+		x += ws[i] + gap
 	}
 	return p
 }
 
 // shown reports whether column i is on screen.
 func (p placement) shown(i int) bool { return p.spans[i].end > p.spans[i].start }
+
+// nearest returns the column whose start is nearest cell x, as
+// counted in p.side, within how far the table scrolls.
+func (p placement) nearest(x int) int {
+	best := -1
+	for i := 0; i <= p.last && i < len(p.starts); i++ {
+		if best < 0 || abs(p.starts[i]-x) < abs(p.starts[best]-x) {
+			best = i
+		}
+	}
+	return max(best, 0)
+}
+
+func abs(n int) int {
+	if n < 0 {
+		return -n
+	}
+	return n
+}

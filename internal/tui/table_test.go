@@ -6,8 +6,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/charmbracelet/x/ansi"
-
 	"github.com/dsrosen6/todomux/internal/local/localtest"
 	"github.com/dsrosen6/todomux/internal/todo"
 )
@@ -140,10 +138,10 @@ func TestTableShowsColumnsAndValues(t *testing.T) {
 		h, _ := tableApp(t, groceries...)
 		h.wantScreen(
 			"Groceries", "table ▾", "3 tasks",
-			"Title", "Done Store", "Qty Urgent",
-			"Milk", "[ ]  Aldi", "   2 [ ]",
-			"Eggs", "[x]", "  12 [x]",
-			"[ ]  Bakery on Main Street 0.5 [ ]",
+			"Title", "Done │ Store", "Qty │ Urgent",
+			"Milk", "[ ]  │ Aldi", "  2 │ [ ]",
+			"Eggs", "[x]", " 12 │ [x]",
+			"[ ]  │ Bakery on Main Street │ 0.5 │ [ ]",
 		)
 	})
 }
@@ -215,7 +213,7 @@ func TestTableEditNumber(t *testing.T) {
 		h.typeText("1.5e3")
 		h.press("enter")
 		h.wantRows(v, "Milk|[ ]|Aldi|1500|[ ]")
-		h.wantScreen("1500 [ ]")
+		h.wantScreen("1500 │ [ ]")
 
 		// Text that isn't a number is refused, and the field stays open.
 		h.press("enter", "ctrl+w")
@@ -310,7 +308,7 @@ func TestTableAdd(t *testing.T) {
 func TestTableAddDiscards(t *testing.T) {
 	test(t, func(t *testing.T) {
 		h, v := tableApp(t)
-		h.wantScreen("Title", "Done Store", "No tasks yet · a to add")
+		h.wantScreen("Title", "Done │ Store", "No tasks yet · a to add")
 
 		// An empty title discards the draft, whatever else was typed.
 		h.press("a", "tab")
@@ -450,7 +448,7 @@ func TestTableColumnMenuOnBuiltins(t *testing.T) {
 		h.press("ctrl+w")
 		h.typeText("Item")
 		h.press("enter")
-		h.wantScreen("Item", "Done Store")
+		h.wantScreen("Item", "Done │ Store")
 		h.wantCell("Milk", "Item")
 		// Done is an ordinary column: it can be hidden, the last item.
 		h.press("right", "m", "end", "enter")
@@ -462,26 +460,26 @@ func TestTableColumnMenuOnBuiltins(t *testing.T) {
 func TestTableClick(t *testing.T) {
 	test(t, func(t *testing.T) {
 		h, v := tableApp(t, groceries[:2]...)
-		// The top border is screen row 0, the header row 1 and the tasks
-		// start at row 2. The body starts at column 2.
-		s := strings.Split(h.screen(), "\n")
-		done := ansi.StringWidth(s[1][:strings.Index(s[1], "Done")])
-		qty := ansi.StringWidth(s[1][:strings.Index(s[1], "Qty")])
-		urgent := ansi.StringWidth(s[1][:strings.Index(s[1], "Urgent")])
+		// The top border is screen row 0, the header row 1, the line
+		// under it row 2, and the tasks start at row 3. The body starts
+		// at column 2.
+		done, qty, urgent := h.headerX("Done"), h.headerX("Qty"), h.headerX("Urgent")
 
-		h.click(qty+1, 3)
+		h.click(qty+1, 4)
 		h.wantCell("Eggs", "Qty")
 		h.wantRows(v, "Milk|[ ]|Aldi|2|[ ]", "Eggs|[x]||12|[x]")
 
 		// Clicking a checkbox toggles it.
-		h.click(urgent, 2)
+		h.click(urgent, 3)
 		h.wantRows(v, "Milk|[ ]|Aldi|2|[x]", "Eggs|[x]||12|[x]")
-		h.click(done+1, 3)
+		h.click(done+1, 4)
 		h.wantRows(v, "Milk|[ ]|Aldi|2|[x]", "Eggs|[ ]||12|[x]")
 
-		// The header and the gaps between columns do nothing.
+		// The header, the line under it and the gaps between columns do
+		// nothing.
 		h.click(qty, 1)
-		h.click(qty-1, 2)
+		h.click(qty, 2)
+		h.click(qty-1, 3)
 		h.wantCell("Eggs", "Done")
 	})
 }

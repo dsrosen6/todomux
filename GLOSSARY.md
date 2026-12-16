@@ -62,6 +62,14 @@ _Avoid_: Layout, mode, display
 What marks a Checklist or Table view's tasks done, chosen in View settings: a Checkbox column, a particular status of a Status column, a category of a Status column, or none. Its boxes show in a Checklist, space toggles it, and a task it counts as done is styled as done. Ticking a status sets it; ticking a category sets its first status; unticking sets the collection's default status when that status doesn't count as done, else the first status of the first (other) category.
 _Avoid_: Check column, Check with, Done column (Done is only the default)
 
+**Divider**:
+The line between two of a Table's columns, which the mouse drags to resize the column on its left. The `table_dividers` setting chooses how a Table divides its cells: full-height dividers, dividers in the header only, a full grid, or dividers with underlined or striped rows.
+_Avoid_: Border, separator, gridline
+
+**Resize mode**:
+A Table mode, entered on a column with an optional binding, in which the arrow keys move the column's right border and tab moves to the next column.
+_Avoid_: Resizing state, width mode
+
 **Widget**:
 A region on a canvas that shows one view.
 _Avoid_: Pane, module, tile, window

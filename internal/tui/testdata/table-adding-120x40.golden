@@ -1,10 +1,10 @@
 ╭─ Groceries · table ▾ ────────────────────────────────────────────────────────────────────────────────────── 3 tasks ─╮
-│  Title                                                                         Done Store                 Qty Urgent │
-│  Milk                                                                          [ ]  Aldi                    2 [ ]    │
-│  Butter                                                                        [ ]  Lidl                      [ ]    │
-│  Eggs                                                                          [x]                         12 [x]    │
-│  Bread                                                                         [ ]  Bakery on Main Street 0.5 [ ]    │
-│                                                                                                                      │
+│  Title                │ Done │ Store                 │ Qty │ Urgent                                                  │
+│ ──────────────────────┼──────┼───────────────────────┼─────┼──────────────────────────────────────────────────────── │
+│  Milk                 │ [ ]  │ Aldi                  │   2 │ [ ]                                                     │
+│  Butter               │ [ ]  │ Lidl                  │     │ [ ]                                                     │
+│  Eggs                 │ [x]  │                       │  12 │ [x]                                                     │
+│  Bread                │ [ ]  │ Bakery on Main Street │ 0.5 │ [ ]                                                     │
 │                                                                                                                      │
 │                                                                                                                      │
 │                                                                                                                      │

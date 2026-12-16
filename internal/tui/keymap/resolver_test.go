@@ -8,6 +8,7 @@ import (
 var (
 	checklistStack = []Context{Checklist, List, Widget, Canvas, Global}
 	tableStack     = []Context{Table, List, Widget, Canvas, Global}
+	resizeStack    = []Context{ColumnResizing, Canvas, Global}
 	numberStack    = []Context{Number, Widget, Canvas, Global}
 	emptyStack     = []Context{List, Canvas, Global}
 	managerStack   = []Context{ManagerList, List, Global}

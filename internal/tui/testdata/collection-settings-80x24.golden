@@ -1,7 +1,7 @@
 ╭─ Groceries · checklist ▾ ─── 1 task ─╮╭─ Everything · table ▾ ────── 1 task ─╮
-│  [ ] Milk                            ││  Title                Done Store Qty │
-│       ╭─ Groceries · collection settings ─────────────── 1–15 of 22 ─╮i    2 │
-│       │                                                              ┃       │
+│  [ ] Milk                            ││  Title                │ Done │ St 1› │
+│       ╭─ Groceries · collection settings ─────────────── 1–15 of 22 ─╮────── │
+│       │                                                              ┃ Aldi  │
 │       │   Name      Groceries                                        ┃       │
 │       │                                                              ┃       │
 │       │   COLUMNS                                                    ┃       │
@@ -20,5 +20,5 @@
 │       │ enter rename · esc close                                     │       │
 │       ╰──────────────────────────────────────────────────────────────╯       │
 │                                      ││                                      │
-╰──────────────────────────────────────╯╰──────────────────────────────────────╯
+╰──────────────────────────────────────╯╰━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━──────╯
  ◆ Main  Work                                                            ? help

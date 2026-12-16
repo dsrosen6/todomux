@@ -59,6 +59,16 @@ var standardBindings = []struct {
 	{Table, ColumnWiden, []string{">"}},
 	{Table, ColumnAutoWidth, []string{"="}},
 
+	// A Table's resize mode, entered by ColumnResize (unbound).
+	{ColumnResizing, ColumnNarrow, []string{"left"}},
+	{ColumnResizing, ColumnWiden, []string{"right"}},
+	{ColumnResizing, ColumnNarrowMore, []string{"shift+left"}},
+	{ColumnResizing, ColumnWidenMore, []string{"shift+right"}},
+	{ColumnResizing, CellRight, []string{"tab"}},
+	{ColumnResizing, CellLeft, []string{"shift+tab"}},
+	{ColumnResizing, ColumnAutoWidth, []string{"="}},
+	{ColumnResizing, ColumnResizeDone, []string{"enter", "esc"}},
+
 	// Rows and lists.
 	{List, CursorUp, []string{"up", "k"}},
 	{List, CursorDown, []string{"down", "j"}},

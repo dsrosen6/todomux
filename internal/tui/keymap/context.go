@@ -31,6 +31,9 @@ const (
 	Checklist Context = "checklist"
 	Table     Context = "table"
 	Number    Context = "number"
+	// ColumnResizing is a Table's resize mode. It stands alone, above
+	// Canvas and Global: keys it doesn't bind do nothing on the Table.
+	ColumnResizing Context = "column-resize"
 
 	// List is cursor movement through rows: Checklist and Table rows, the
 	// empty widget's view list and overlay lists.
@@ -48,7 +51,7 @@ const (
 
 var contexts = []Context{
 	Editing, Confirm, SettingsMenu, ManagerList, CanvasList, ViewForm, CollectionForm, Picker,
-	Checklist, Table, Number, List, Widget, Canvas, Global,
+	Checklist, Table, Number, ColumnResizing, List, Widget, Canvas, Global,
 }
 
 // isText reports whether keys c doesn't bind belong to a text field.

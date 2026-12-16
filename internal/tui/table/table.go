@@ -49,16 +49,21 @@ type Model struct {
 	followCol todo.ColumnID
 
 	// viewport is the rows' scroll position and page the number of rows
-	// that fit, as last drawn; spans are where each column was drawn, and
-	// natural the widths the columns asked for (Title's the least it
-	// takes). Clicks, paging and resizing use them.
+	// that fit, as last drawn; placed is where the columns were drawn,
+	// natural their own widths, and bottom the last body line with a row
+	// (or the line under the header). Clicks, hovering, paging and
+	// resizing use them.
 	viewport widget.Viewport
 	page     int
-	spans    []span
+	placed   placement
 	natural  []int
-	// scroll is the first scrolling column shown, as last drawn: see
-	// [place].
-	scroll int
+	bottom   int
+	// scroll is where the columns are scrolled sideways: see [place].
+	scroll scrolling
+	// hover is the column whose divider is under the mouse, or -1.
+	hover int
+	// mode is set in resize mode, which resizes the cursor's column.
+	mode bool
 
 	// edit is the cell being typed into, if any.
 	edit *editor
@@ -71,14 +76,16 @@ type Model struct {
 }
 
 var (
-	_ widget.Widget   = (*Model)(nil)
-	_ widget.Dragger  = (*Model)(nil)
-	_ widget.Scroller = (*Model)(nil)
+	_ widget.Widget       = (*Model)(nil)
+	_ widget.Dragger      = (*Model)(nil)
+	_ widget.Hoverer      = (*Model)(nil)
+	_ widget.Scroller     = (*Model)(nil)
+	_ widget.SideScroller = (*Model)(nil)
 )
 
 // New returns a Table showing v. Its data loads in Init.
 func New(env widget.Env, v todo.View) *Model {
-	return &Model{env: env, view: v, columns: columnsOf(todo.ViewResult{}, env.Dates)}
+	return &Model{env: env, view: v, columns: columnsOf(todo.ViewResult{}, env.Dates), hover: -1}
 }
 
 // savedMsg reports the end of a change to the service. focus, when set, is
@@ -100,16 +107,19 @@ func (m *Model) Contexts() []keymap.Context {
 		return m.picker.contexts()
 	case m.edit != nil:
 		return editingContexts
+	case m.mode:
+		return []keymap.Context{keymap.ColumnResizing}
 	}
 	return contexts
 }
 
 // Action implements [widget.Widget]. An action it handles shows the
-// cursor row again if the rows were scrolled away from it.
+// cursor's row and column again if the table was scrolled away from them.
 func (m *Model) Action(a keymap.Action, count int) (tea.Cmd, bool) {
 	cmd, ok := m.action(a, count)
 	if ok {
 		m.viewport.Follow()
+		m.scroll.free = false
 	}
 	return cmd, ok
 }
@@ -119,6 +129,44 @@ func (m *Model) Scroll() widget.Scroll { return m.viewport.Scroll() }
 
 // ScrollTo implements [widget.Scroller].
 func (m *Model) ScrollTo(first int) { m.viewport.ScrollTo(first) }
+
+// SideScroll implements [widget.SideScroller]: the columns,
+// in cells.
+func (m *Model) SideScroll() widget.Scroll { return m.placed.side }
+
+// ScrollSideTo implements [widget.SideScroller]: the table scrolls to
+// the column starting nearest cell first.
+func (m *Model) ScrollSideTo(first int) {
+	if m.placed.side.Overflows() {
+		m.scrollTo(m.placed.nearest(first))
+	}
+}
+
+// ScrollSide implements [widget.SideScroller]: a whole column in n's
+// direction, at most one per wheelInterval each way.
+func (m *Model) ScrollSide(n int) {
+	if n == 0 || !m.placed.side.Overflows() {
+		return
+	}
+	dir := 1
+	if n < 0 {
+		dir = -1
+	}
+	now := time.Now()
+	if dir == m.scroll.dir && now.Sub(m.scroll.stepped) < wheelInterval {
+		return
+	}
+	m.scroll.stepped, m.scroll.dir = now, dir
+	m.scrollTo(m.scroll.first + dir)
+}
+
+// scrollTo shows the columns from column first, within how far
+// the table scrolls, leaving the cursor where it is.
+func (m *Model) scrollTo(first int) {
+	m.scroll.first = max(0, min(first, m.placed.last))
+	m.scroll.free = true
+	m.hover = -1 // the dividers moved; the next move finds the one under the mouse
+}
 
 func (m *Model) action(a keymap.Action, count int) (tea.Cmd, bool) {
 	switch {
@@ -130,6 +178,8 @@ func (m *Model) action(a keymap.Action, count int) (tea.Cmd, bool) {
 		return m.editAction(a)
 	case !m.loaded:
 		return nil, false
+	case m.mode:
+		return m.resizeAction(a, max(1, count))
 	}
 	steps := max(1, count)
 	switch a {
@@ -170,6 +220,8 @@ func (m *Model) action(a keymap.Action, count int) (tea.Cmd, bool) {
 		return m.resize(m.col, steps), true
 	case keymap.ColumnAutoWidth:
 		return m.setWidth(m.columns[m.col], 0), true
+	case keymap.ColumnResize:
+		m.mode = true
 	default:
 		return nil, false
 	}
@@ -261,26 +313,32 @@ func (m *Model) Text(msg tea.KeyPressMsg) tea.Cmd {
 }
 
 // Click implements [widget.Widget]. Clicking a cell moves the cursor to
-// it; clicking a checkbox also toggles it. Pressing on the gap between two
-// headers starts dragging the border: see [Model.Drag]. Clicks are
-// ignored while a cell is being edited or the column menu or a picker is
-// open.
+// it; clicking a checkbox also toggles it. Pressing a divider starts
+// dragging it, and pressing it twice makes its column automatic: see
+// [Model.pressDivider]. Neither scrolls the table. Clicks are ignored
+// while a cell is being edited or the column menu or a picker is open.
 func (m *Model) Click(x, y int) tea.Cmd {
 	if m.edit != nil || m.menu != nil || m.picker != nil || !m.loaded {
 		return nil
 	}
-	if y < headerRows && m.startDrag(x) {
+	if i, ok := m.dividerAt(x, y); ok {
+		m.scroll.free = true
+		return m.pressDivider(i, x)
+	}
+	line := y - headerRows
+	if line < 0 || line%m.stride() != 0 {
 		return nil
 	}
-	i := m.viewport.First() + y - headerRows
-	if y < headerRows || i >= len(m.tasks) {
+	i := m.viewport.First() + line/m.stride()
+	if i >= len(m.tasks) {
 		return nil
 	}
-	col := slices.IndexFunc(m.spans, func(s span) bool { return x >= s.start && x < s.end })
+	col := slices.IndexFunc(m.placed.spans, func(s span) bool { return x >= s.start && x < s.end })
 	if col < 0 {
 		return nil
 	}
 	m.row, m.col = i, col
+	m.scroll.free = true
 	if t := m.tasks[i]; m.columns[col].toggled() {
 		return m.flip(m.columns[col], t)
 	}
@@ -396,11 +454,15 @@ func (m *Model) columnIndex(k key) int {
 	return slices.IndexFunc(m.columns, func(c column) bool { return c.key() == k })
 }
 
-// Title implements [widget.Widget].
+// Title implements [widget.Widget]. In resize mode it names the column
+// being resized.
 func (m *Model) Title() widget.Title {
 	t := widget.Title{Name: m.view.Name, Type: widget.TypeTag(todo.ViewTable)}
 	if m.loaded {
 		t.Detail = taskCount(len(m.tasks))
+	}
+	if m.mode && m.col < len(m.columns) {
+		t.Mode = "resizing " + m.columns[m.col].name()
 	}
 	return t
 }
@@ -415,13 +477,24 @@ func taskCount(n int) string {
 // HintLabel implements [widget.HintLabeler]: while a new task's draft is
 // open, saving opens the next task, the next-cell key only moves along
 // the draft, and cancelling stops adding. Resizing is said briefly, the
-// column under the cursor being the one resized.
+// column under the cursor being the one resized, and in resize mode the
+// column keys move to another column to resize.
 func (m *Model) HintLabel(a keymap.Action) string {
 	switch a {
 	case keymap.ColumnNarrow:
 		return "narrow"
 	case keymap.ColumnWiden:
 		return "widen"
+	case keymap.ColumnResizeDone:
+		return "done"
+	}
+	if m.mode {
+		switch a {
+		case keymap.CellRight:
+			return "next column"
+		case keymap.CellLeft:
+			return "previous column"
+		}
 	}
 	adding := m.menu == nil && m.picker == nil && m.edit != nil && m.edit.draft != nil
 	if adding && a == keymap.SaveEditNext {
@@ -439,6 +512,8 @@ func (m *Model) Hints() []keymap.Action {
 		return m.picker.hints()
 	case m.edit != nil:
 		return []keymap.Action{keymap.SaveEdit, keymap.SaveEditNext, keymap.CancelEdit}
+	case m.mode:
+		return []keymap.Action{keymap.ColumnNarrow, keymap.ColumnWiden, keymap.CellRight, keymap.ColumnAutoWidth, keymap.ColumnResizeDone}
 	case len(m.tasks) > 0:
 		return []keymap.Action{keymap.EditCell, keymap.AddTask, keymap.ColumnMenu, keymap.ColumnNarrow, keymap.ColumnWiden}
 	}
@@ -478,7 +553,7 @@ func (m *Model) add() {
 	if len(m.tasks) > 0 {
 		at = m.row + 1
 	}
-	m.col = pinned(m.columns) - 1 // Title
+	m.col = titleIndex(m.columns)
 	m.edit = &editor{col: m.col, draft: m.newDraft(at, false)}
 }
 
@@ -581,7 +656,7 @@ func (m *Model) save(next bool) tea.Cmd {
 	if e.draft != nil {
 		cmd := m.create(e.draft)
 		if cmd != nil {
-			m.col = pinned(m.columns) - 1 // Title
+			m.col = titleIndex(m.columns)
 			m.edit = &editor{col: m.col, draft: m.newDraft(m.row+1, true)}
 		}
 		return cmd

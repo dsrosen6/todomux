@@ -1,6 +1,8 @@
 package tui_test
 
 import (
+	"time"
+
 	"cmp"
 	"fmt"
 	"reflect"
@@ -62,9 +64,18 @@ func span(from, to int) []int {
 	return rows
 }
 
+// wheel sends a wheel event a moment after the last, as a person
+// scrolling would: a Table steps sideways at most one column per 80ms
+// (time is fake inside [test]).
 func (h *harness) wheel(x, y int, b tea.MouseButton) {
 	h.t.Helper()
-	h.send(tea.MouseWheelMsg{X: x, Y: y, Button: b})
+	h.wheelMod(x, y, b, 0)
+}
+
+func (h *harness) wheelMod(x, y int, b tea.MouseButton, mod tea.KeyMod) {
+	h.t.Helper()
+	time.Sleep(100 * time.Millisecond)
+	h.send(tea.MouseWheelMsg{X: x, Y: y, Button: b, Mod: mod})
 }
 
 func (h *harness) drag(x, y int) {
@@ -193,16 +204,16 @@ func TestTableScrollbarBesideRows(t *testing.T) {
 		}
 		arrangeTable(t, svc, rows...)
 		h := start(t, svc, 80, 24)
-		// The header takes a line, so 20 rows show, and the track starts
-		// beside the first.
-		h.wantScreen("1–20 of 30 ─╮")
-		if got, want := h.thumbRows(79, "┃"), span(2, 14); !reflect.DeepEqual(got, want) {
+		// The header and the line under it take two lines, so 19 rows
+		// show, and the track starts beside the first.
+		h.wantScreen("1–19 of 30 ─╮")
+		if got, want := h.thumbRows(79, "┃"), span(3, 14); !reflect.DeepEqual(got, want) {
 			t.Errorf("thumb on rows %v, want %v:\n%s", got, want, h.screen())
 		}
 		h.wheel(40, 10, tea.MouseWheelDown)
-		h.wantScreen("2–21 of 30")
+		h.wantScreen("2–20 of 30")
 		h.click(79, 21)
-		h.wantScreen("11–30 of 30")
+		h.wantScreen("12–30 of 30")
 		h.release(79, 21)
 		h.wantCell("Task 1", "Title")
 	})

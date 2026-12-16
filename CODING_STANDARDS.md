@@ -130,7 +130,9 @@ here updates the rule in the same commit, or doesn't break it.
   tests deadlocks.
 - **A widget with something to drag implements `widget.Dragger`**: after a left click in its body
   the canvas sends it the mouse's moves until release, and the widget decides from the click
-  whether a drag began. Save on release, as a divider drag does.
+  whether a drag began. Save on release, as a divider drag does. One that shows what is under the
+  mouse implements `widget.Hoverer`; the app asks the terminal for all motion
+  (`MouseModeAllMotion`) for it, and a move with no button held is a hover, never a drag.
 - **A view change that key repeat can fire saves one at a time** (the Table's widths,
   `table/resize.go`): commands run side by side, so saves sent together can land out of order.
   Show the change at once, send the latest when the running save ends, and keep the local value
@@ -143,12 +145,17 @@ here updates the rule in the same commit, or doesn't break it.
   `Follow` when it handles an action, and clicks offset by `First`. It never draws its own
   scrollbar, position or scroll offset: the chrome draws both from its `widget.Scroll`, and the
   canvas scrolls it with the wheel and the scrollbar without moving the cursor. A list inside a
-  list (a picker in an overlay) reports the open one's `Scroll`. A horizontal bar on the frame's
-  bottom edge reuses `Scroll.Thumb` and `FirstAt` and the `scrollbar_size` glyphs.
+  list (a picker in an overlay) reports the open one's `Scroll`. Rows taller than a line (a grid
+  Table) set `Scroll.Lines` with `Viewport.SetLines`, so the bar runs beside them.
+- **Content wider than its body implements `widget.SideScroller`**, reporting its `Scroll` across
+  in cells: the chrome draws the bar in the frame's bottom edge with the same `Scroll.Thumb`,
+  `FirstAt` and `scrollbar_size` glyphs, and the canvas scrolls it with sideways (or shifted)
+  wheel and that bar, the widget snapping to where it stops (a Table's column starts).
 - **Client settings are copied into `widget.Env` when widgets are built** (dates, number style,
-  query options), so a Settings change rebuilds every widget (`settings.go`). A new client setting
-  joins that path, unless only the chrome draws it (`scrollbar_size`, `scroll_indicator`): those
-  live in the chrome, rebuilt by `reconfigure` without touching widgets.
+  query options, a Table's `column_markers` and `table_dividers`), so a Settings change rebuilds
+  every widget (`settings.go`). A new client setting joins that path, unless only the chrome draws
+  it (`scrollbar_size`, `scroll_indicator`): those live in the chrome, rebuilt by `reconfigure`
+  without touching widgets.
 - **Text entry uses `internal/tui/textfield`**, not bubbles: no blinking cursor keeps goldens
   stable. Status columns are edited through the shared `statusedit.Editor`.
 
@@ -158,7 +165,8 @@ here updates the rule in the same commit, or doesn't break it.
   theme; never a literal colour elsewhere.
 - **Highlight rows with `widget.Highlight`, and style segments separately**: styling inside an
   outer lipgloss `Render` cuts backgrounds short. On 16-colour terminals `Highlight` falls back to
-  reverse video.
+  reverse video. A whole-row underline or shade is `widget.Underline` or `widget.Stripe`, which
+  re-apply themselves after every reset the same way.
 - **Chrome drawing and hit-testing sit behind the `chrome` interface** (`roundedChrome`), and
   `internal/tui/layout` is pure geometry, so a new chrome style never touches layout.
 
@@ -174,6 +182,9 @@ here updates the rule in the same commit, or doesn't break it.
 - **No function keys in default bindings** (macOS takes F1 to F12), and every default works without
   the Kitty keyboard protocol and inside tmux. `standard_test.go` enforces both; users may still
   remap to such keys.
+- **Every action has a standard binding, unless it is listed in `unboundByDefault`**
+  (`keymap/actions.go`) with the context a `keys` override binds it in: optional modes, such as
+  the Table's resize mode, left for users and later keymaps (vim) to bind.
 - **No binding may be a prefix of another in the same context** (`g` and `gg`), so nothing
   resolves on a timeout. The `ctrl+w` prefix waits indefinitely; other sequences time out after
   1s. Printable keys are never actions in the Editing context.
@@ -241,7 +252,9 @@ Product rules Danny chose or approved. Change one only with his say-so.
   focusing it or moving its cursor; keys move the cursor and the list follows it. Dragging the
   thumb or clicking the track scrolls too, without focusing; on a border shared with a neighbour
   the scrollbar wins over the divider, which the neighbour's side still grabs. When the top edge is
-  short the position goes after the detail and zoom flag, before the type tag.
+  short the position goes after the detail and zoom flag, before the type tag. Content wider than
+  its body (a Table) has a scrollbar in its bottom edge too, shown when `scroll_indicator` shows
+  scrollbars.
 - **The last canvas is remembered by name in the state file**, not by ID and not in the database;
   a broken state file is ignored.
 - **Two windows on one canvas stay in step**; the last save wins, except that a divider drag in
@@ -257,12 +270,28 @@ Product rules Danny chose or approved. Change one only with his say-so.
   on the column, after a warning.
 - **Column order belongs to each view**, not the collection; the collection settings page lists
   columns in creation order.
-- **Column widths belong to each view** and save as they change. `<` and `>` change the cursor's
-  column by one cell and `=` makes it automatic; dragging a header border changes the column to
-  its left by as far as the mouse moves. A width set by hand is at least 3 cells, with no upper
-  limit (the table scrolls). Title's is the least it takes: it still fills the spare space, so
-  while every column fits, a column grows or shrinks on its left. Automatic columns keep their
-  per-type ranges.
+- **Table layout**: columns keep their own widths and the last column takes whatever is empty to
+  its right in the current view (all the spare space when the table fits, the gap left after
+  scrolling to the end when it doesn't); its own width is the least it takes. Title is automatic
+  within 20–40 cells. Nothing is pinned for now (pinning columns is a planned option): every
+  column, Title included, scrolls sideways a whole column at a time, at most one column per 80ms each way however many
+  wheel events arrive (a notch or swipe sends a burst);
+  keys and resizing bring the cursor's column into view, while the wheel, trackpad, shift+wheel and
+  the bottom-edge scrollbar scroll without moving the cursor. `‹N` at the header's left end, in
+  the margin and before the first column's name (which is cut short at its end, not hidden), and
+  `N›` at its right end count the columns out of view on each side, per `column_markers` (default
+  on). `table_dividers` is `full` (default: bars the full
+  height, a line under the header only), `header`, `grid`, `underline` or `stripes`.
+- **Column widths belong to each view** and save as they change. Every way of resizing moves the
+  column's right border, and the columns after it shift: `<` and `>` change the cursor's column
+  by one cell from its own width and `=` makes it automatic; dragging a divider (lit while hovered
+  or dragged, from the header or any row, the header only in the `header` style) follows the
+  mouse exactly, the table not scrolling meanwhile; double-clicking one makes its column
+  automatic. The last column has no divider. Resize mode, an action unbound in the standard
+  keymap, resizes the cursor's column with `←`/`→` (`shift` for 5), `tab`/`shift+tab` for the
+  next or previous column, `=` automatic and `enter`/`esc` to leave, naming the column in the
+  frame. A width set by hand is at least 3 cells, with no upper limit (the table scrolls).
+  Automatic columns keep their per-type ranges.
 - **Collection defaults are applied by the service**, so every client (Checklist, Table,
   `todomux add`) gets them. Relative date defaults are date-only.
 - **Status labels are unique across the whole column.** Filters name statuses by label; checks by

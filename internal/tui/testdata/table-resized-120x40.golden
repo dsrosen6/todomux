@@ -1,8 +1,8 @@
 ╭─ Wide · table ▾ ─────────────────────────────────────────────────────────────────────────────────────────── 2 tasks ─╮
-│  Title                      Col A    Col B           Col C           Col D           Col E           Col F           │
-│  First                      A value… B value here... C value here... D value here... E value here... F value here... │
-│  Second                     A value… B value here... C value here... D value here... E value here... F value here... │
-│                                                                                                                      │
+│  Title        │ Col A    │ Col B           │ Col C           │ Col D           │ Col E           │ Col F             │
+│ ──────────────┼──────────┼─────────────────┼─────────────────┼─────────────────┼─────────────────┼────────────────── │
+│  First        │ A value… │ B value here... │ C value here... │ D value here... │ E value here... │ F value here...   │
+│  Second       │ A value… │ B value here... │ C value here... │ D value here... │ E value here... │ F value here...   │
 │                                                                                                                      │
 │                                                                                                                      │
 │                                                                                                                      │

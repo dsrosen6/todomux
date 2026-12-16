@@ -30,8 +30,7 @@ const (
 )
 
 // columnsOf lists the columns a view result shows: Title, then the other
-// columns that aren't hidden, in the order the service gave them. Title
-// is pinned: see [place].
+// columns that aren't hidden, in the order the service gave them.
 func columnsOf(r todo.ViewResult, dates datefmt.Format) []column {
 	cols := []column{{kind: titleColumn, custom: todo.ViewColumn{Column: r.Collection.Title()}}}
 	for _, vc := range r.Columns {
@@ -42,10 +41,9 @@ func columnsOf(r todo.ViewResult, dates datefmt.Format) []column {
 	return cols
 }
 
-// pinned returns how many of cols are pinned on the left: just Title,
-// the last of them.
-func pinned(cols []column) int {
-	return slices.IndexFunc(cols, func(c column) bool { return c.kind == titleColumn }) + 1
+// titleIndex returns the index of Title in cols.
+func titleIndex(cols []column) int {
+	return max(0, slices.IndexFunc(cols, func(c column) bool { return c.kind == titleColumn }))
 }
 
 // key identifies a column across reloads, so the cursor stays on it when

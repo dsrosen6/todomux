@@ -34,6 +34,8 @@ type options struct {
 	dimUnfocused bool
 	scrollbar    ScrollbarSize
 	indicator    ScrollIndicator
+	markers      bool
+	dividers     widget.Dividers
 	settings     Settings
 }
 
@@ -95,6 +97,19 @@ func WithScrollbarSize(s ScrollbarSize) Option {
 // space. The default is [ScrollBoth].
 func WithScrollIndicator(i ScrollIndicator) Option {
 	return func(o *options) { o.indicator = i }
+}
+
+// WithColumnMarkers shows or hides the ‹N and N› at the ends of a
+// Table's header that count the columns scrolled out of view. The default
+// is shown.
+func WithColumnMarkers(on bool) Option {
+	return func(o *options) { o.markers = on }
+}
+
+// WithTableDividers sets how Tables divide their cells. The default is
+// [widget.DividersFull].
+func WithTableDividers(d widget.Dividers) Option {
+	return func(o *options) { o.dividers = d }
 }
 
 // ScrollbarSize is how thick scrollbar thumbs are drawn.
@@ -192,5 +207,7 @@ func defaultOptions() options {
 		mouse:       true,
 		scrollbar:   ScrollbarThin,
 		indicator:   ScrollBoth,
+		markers:     true,
+		dividers:    widget.DividersFull,
 	}
 }

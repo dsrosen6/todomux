@@ -78,7 +78,8 @@ func workApp(t *testing.T, f datefmt.Format, rows ...workRow) (*harness, todo.Vi
 	t.Helper()
 	svc := localtest.New(t)
 	v := arrangeWork(t, svc, rows...)
-	return start(t, svc, 80, 24, tui.WithDateFormat(f)), v
+	// Wide enough for every column.
+	return start(t, svc, 120, 24, tui.WithDateFormat(f)), v
 }
 
 // wantWork checks the view's tasks as workRows.
@@ -152,8 +153,8 @@ func TestTableShowsDatesAndOptions(t *testing.T) {
 	test(t, func(t *testing.T) {
 		h, _ := workApp(t, datefmt.Format{}, work...)
 		h.wantScreen("Due", "At", "Priority", "Tags",
-			"Report"+strings.Repeat(" ", 15)+"[ ]  2026-12-15 2026-12-15 14:30 High     work, urgent",
-			"Dishes"+strings.Repeat(" ", 15)+"[ ]"+strings.Repeat(" ", 13)+"2026-03-05       Low      home")
+			"Report"+strings.Repeat(" ", 15)+"│ [ ]  │ 2026-12-15 │ 2026-12-15 14:30 │ High     │ work, urgent",
+			"Dishes"+strings.Repeat(" ", 15)+"│ [ ]  │            │ 2026-03-05       │ Low      │ home")
 	})
 }
 
@@ -183,7 +184,7 @@ func TestTableDateEntry(t *testing.T) {
 		h.typeText("someday")
 		h.press("enter")
 		h.wantScreen(`"someday" isn't a date like 12/15/2026, tomorrow, fri or dec 20`)
-		h.wantScreen("Taxes" + strings.Repeat(" ", 22) + "[ ]  " + "someday") // still typing
+		h.wantScreen("Taxes" + strings.Repeat(" ", 16) + "│ [ ]  │ someday") // still typing
 		// A time in a date-only column is refused too.
 		h.press("ctrl+w", "ctrl+w")
 		h.typeText("1/2/2027 9am")
@@ -231,7 +232,7 @@ func TestTableDateWords(t *testing.T) {
 		h.press("enter")
 		rows[2].due = day(1).String()
 		h.wantWork(v, rows...)
-		h.wantScreen("Taxes" + strings.Repeat(" ", 22) + "[ ]  " + us.Show(day(1)))
+		h.wantScreen("Taxes" + strings.Repeat(" ", 16) + "│ [ ]  │ " + us.Show(day(1)))
 
 		// A date typed as shown needs no preview; nor does one that
 		// doesn't parse.

@@ -37,18 +37,21 @@ func TestConfigShow(t *testing.T) {
 					"dim_unfocused  false  (default)\n" +
 					"number_style   big  (default)\n" +
 					"scrollbar_size  thin  (default)\n" +
-					"scroll_indicator  both  (default)\n"
+					"scroll_indicator  both  (default)\n" +
+					"column_markers  true  (default)\n" +
+					"table_dividers  full  (default)\n"
 			},
 			loose: true,
 		},
 		{
 			name: "file, env and flag",
-			file: `{"db": "/file/my.db", "week_start": "sunday", "keys": {"task.add": ["n"]}, "mouse": false, "number_style": "plain", "scroll_indicator": "position"}`,
+			file: `{"db": "/file/my.db", "week_start": "sunday", "keys": {"task.add": ["n"]}, "mouse": false, "number_style": "plain", "scroll_indicator": "position", "table_dividers": "grid"}`,
 			env: map[string]string{
 				"TODOMUX_DB":             "/env/my.db",
 				"TODOMUX_NUMBER_STYLE":   "big",
 				"TODOMUX_DATE_FORMAT":    "eu",
 				"TODOMUX_SCROLLBAR_SIZE": "large",
+				"TODOMUX_COLUMN_MARKERS": "false",
 				"TODOMUX_KEYS":           `{"app.quit": ["x"]}`, // env doesn't set keys
 			},
 			args: []string{"--db", "/flag/my.db"},
@@ -64,7 +67,9 @@ func TestConfigShow(t *testing.T) {
 					"dim_unfocused     false               (default)\n" +
 					"number_style      big                 (env TODOMUX_NUMBER_STYLE)\n" +
 					"scrollbar_size    large               (env TODOMUX_SCROLLBAR_SIZE)\n" +
-					"scroll_indicator  position            (file)\n"
+					"scroll_indicator  position            (file)\n" +
+					"column_markers    false               (env TODOMUX_COLUMN_MARKERS)\n" +
+					"table_dividers    grid                (file)\n"
 			},
 		},
 		{
@@ -83,7 +88,9 @@ func TestConfigShow(t *testing.T) {
 					"dim_unfocused     true        (file)\n" +
 					"number_style      big         (default)\n" +
 					"scrollbar_size    thin        (default)\n" +
-					"scroll_indicator  both        (default)\n"
+					"scroll_indicator  both        (default)\n" +
+					"column_markers    true        (default)\n" +
+					"table_dividers    full        (default)\n"
 			},
 		},
 		{
@@ -100,6 +107,11 @@ func TestConfigShow(t *testing.T) {
 			name:    "bad scroll indicator from env",
 			env:     map[string]string{"TODOMUX_SCROLL_INDICATOR": "markers"},
 			wantErr: `environment variable TODOMUX_SCROLL_INDICATOR: key "scroll_indicator": got "markers", want one of both, scrollbar, position`,
+		},
+		{
+			name:    "bad table dividers in file",
+			file:    `{"table_dividers": "dots"}`,
+			wantErr: `key "table_dividers": got "dots", want one of full, header, grid, underline, stripes`,
 		},
 		{
 			name:    "bad bool in file",
@@ -167,6 +179,8 @@ func TestSettingsList(t *testing.T) {
 		{Key: "number_style", Value: "plain", Values: []string{"big", "plain"}},
 		{Key: "scrollbar_size", Value: "thin", Values: []string{"thin", "large"}},
 		{Key: "scroll_indicator", Value: "both", Values: []string{"both", "scrollbar", "position"}},
+		{Key: "column_markers", Value: "true", Values: []string{"true", "false"}},
+		{Key: "table_dividers", Value: "full", Values: []string{"full", "header", "grid", "underline", "stripes"}},
 	}
 	got := s.List()
 	if !slices.EqualFunc(got, want, func(a, b cli.SettingInfo) bool {
@@ -234,6 +248,28 @@ func TestSettingsSetScrolling(t *testing.T) {
 		t.Errorf("config after the changes has scrollbar_size %q and scroll_indicator %q, want large and scrollbar", cfg.ScrollbarSize, cfg.ScrollIndicator)
 	}
 	want := "{\n  \"scrollbar_size\": \"large\",\n  \"scroll_indicator\": \"scrollbar\"\n}\n"
+	if got := readFile(t, filepath.Join(h.home, ".config", "todomux", "config.json")); got != want {
+		t.Errorf("config file = %q, want %q", got, want)
+	}
+}
+
+func TestSettingsSetTableLayout(t *testing.T) {
+	h := newHarness(t)
+	s := settingsOf(t, h, "")
+	if cfg := h.tuiOpts.Config; !cfg.ColumnMarkers || cfg.TableDividers != "full" {
+		t.Errorf("started with column_markers %v and table_dividers %q, want true and full", cfg.ColumnMarkers, cfg.TableDividers)
+	}
+	if _, err := s.Set("column_markers", "false"); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := s.Set("table_dividers", "stripes")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.ColumnMarkers || cfg.TableDividers != "stripes" {
+		t.Errorf("config after the changes has column_markers %v and table_dividers %q, want false and stripes", cfg.ColumnMarkers, cfg.TableDividers)
+	}
+	want := "{\n  \"column_markers\": false,\n  \"table_dividers\": \"stripes\"\n}\n"
 	if got := readFile(t, filepath.Join(h.home, ".config", "todomux", "config.json")); got != want {
 		t.Errorf("config file = %q, want %q", got, want)
 	}

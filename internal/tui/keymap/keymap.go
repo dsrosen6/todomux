@@ -136,7 +136,8 @@ func (k Keymap) Bindings() []Binding {
 
 // WithOverrides returns a copy of k in which each named action is bound to
 // the given key sequences instead of its preset keys, in every context the
-// preset bound it in, except that printable keys are never bound in a text
+// preset bound it in (or for an action the standard keymap leaves
+// unbound, such as [ColumnResize], in its own context), except that printable keys are never bound in a text
 // context, where they are text. Overrides are keyed by action name, as in the `keys`
 // config; each sequence is written with spaces between keys ("ctrl+w |"). An
 // empty list unbinds the action.
@@ -158,6 +159,9 @@ func (k Keymap) WithOverrides(overrides map[string][]string) (Keymap, error) {
 			if b.Action == action && !slices.Contains(ctxs, b.Context) {
 				ctxs = append(ctxs, b.Context)
 			}
+		}
+		if c, ok := unboundByDefault[action]; ok && len(ctxs) == 0 {
+			ctxs = []Context{c}
 		}
 		if len(ctxs) == 0 {
 			errs = append(errs, fmt.Errorf("%s: not available in keymap %s", name, k.name))

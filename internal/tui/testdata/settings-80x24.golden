@@ -3,7 +3,6 @@
 │                                                                              │
 │                                                                              │
 │                                                                              │
-│                                                                              │
 │       ╭─ Settings ───────────────────────────────────────────────────╮       │
 │       │ week_start        monday  set by TODOMUX_WEEK_START          │       │
 │       │ mouse             true                                       │       │
@@ -13,8 +12,9 @@
 │       │ number_style      big                                        │       │
 │       │ scrollbar_size    thin                                       │       │
 │       │ scroll_indicator  both                                       │       │
+│       │ column_markers    true                                       │       │
+│       │ table_dividers    full                                       │       │
 │       ╰──────────────────────────────────────────────────────────────╯       │
-│                                                                              │
 │                                                                              │
 │                                                                              │
 │                                                                              │

@@ -1,7 +1,8 @@
 ╭─ Wide · table ▾ ─────────────────────────────────────────────────── 2 tasks ─╮
-│  Title                ‹1 Col B           Col C           Col D           +2› │
-│  First                   B value here... C value here... D value here...     │
-│  Second                  B value here... C value here... D value here...     │
+│  Title             ‹1 │ Col B           │ Col C           │ Col D         2› │
+│ ──────────────────────┼─────────────────┼─────────────────┼───────────────── │
+│  First                │ B value here... │ C value here... │ D value here...  │
+│  Second               │ B value here... │ C value here... │ D value here...  │
 │                                                                              │
 │                                                                              │
 │                                                                              │
@@ -19,6 +20,5 @@
 │                                                                              │
 │                                                                              │
 │                                                                              │
-│                                                                              │
-╰──────────────────────────────────────────────────────────────────────────────╯
+╰──────────────━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━──────────────────────────╯
  ◆ Main        enter edit cell · a add task · m column menu · < narrow · ? help

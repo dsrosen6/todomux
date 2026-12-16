@@ -36,6 +36,8 @@ func newFakeSettings() *fakeSettings {
 		{Key: "number_style", Value: "big", Values: []string{"big", "plain"}},
 		{Key: "scrollbar_size", Value: "thin", Values: []string{"thin", "large"}},
 		{Key: "scroll_indicator", Value: "both", Values: []string{"both", "scrollbar", "position"}},
+		{Key: "column_markers", Value: "true", Values: []string{"true", "false"}},
+		{Key: "table_dividers", Value: "full", Values: []string{"full", "header", "grid", "underline", "stripes"}},
 	}}
 }
 
@@ -71,6 +73,8 @@ func (f *fakeSettings) Set(key, value string) ([]tui.Option, error) {
 		tui.WithDimUnfocused(f.value("dim_unfocused") == "true"),
 		tui.WithScrollbarSize(tui.ScrollbarSize(f.value("scrollbar_size"))),
 		tui.WithScrollIndicator(tui.ScrollIndicator(f.value("scroll_indicator"))),
+		tui.WithColumnMarkers(f.value("column_markers") == "true"),
+		tui.WithTableDividers(widget.Dividers(f.value("table_dividers"))),
 	}, nil
 }
 

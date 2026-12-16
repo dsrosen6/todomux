@@ -2,90 +2,70 @@ package table
 
 import (
 	"slices"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/dsrosen6/todomux/internal/todo"
+	"github.com/dsrosen6/todomux/internal/tui/keymap"
 	"github.com/dsrosen6/todomux/internal/tui/widget"
 )
 
-// Resizing columns, with keys or by dragging a header border. A width set
-// by hand belongs to the view (its column entries), so it changes for
-// every widget showing it.
+// Resizing columns, with keys, in resize mode or by dragging a divider.
+// Every way moves the column's right border: the columns after it shift.
+// A width set by hand belongs to the view (its column entries), so it
+// changes for every widget showing it.
 //
 // The table shows a new width at once and saves it in the background, one
 // save at a time: key repeat sends many changes, and saves running side by
 // side could land out of order. A change made while a save runs waits for
 // it, and only the latest is sent. Until the last save is done, and while
-// a border is dragged, results from the service keep the widths shown
+// a divider is dragged, results from the service keep the widths shown
 // here.
+
+// doubleClick is how soon a second press on a divider must follow the
+// first to make its column automatic.
+const doubleClick = 400 * time.Millisecond
+
+// moreCells is how far the resize mode's bigger steps move a border.
+const moreCells = 5
 
 // resizing tracks width changes on their way to the service.
 type resizing struct {
 	// saving is set while a save runs; unsaved when the widths changed
 	// since it started.
 	saving, unsaved bool
-	// drag is the header border being dragged, if any.
+	// drag is the divider being dragged, if any.
 	drag *drag
+	// pressed is the column whose divider was last pressed, and when.
+	pressed todo.ColumnID
+	at      time.Time
 }
 
 // busy reports whether the widths shown here may be newer than the
 // service's.
 func (r resizing) busy() bool { return r.saving || r.unsaved || r.drag != nil }
 
-// drag is a header border being dragged: the right edge of a column.
+// drag is a divider being dragged: the right edge of a column.
 type drag struct {
 	column todo.ColumnID
-	// from is the column's width when the drag began, was the width the
-	// view set then (0 for automatic), and x where it began; moved is set
-	// once the width changes.
-	from  sized
-	was   int
-	x     int
-	moved bool
-}
-
-// sized is a column's width as last drawn: natural is what it asked for
-// (Title's is the least it takes), shown what it got.
-type sized struct {
-	natural, shown int
-	title          bool
-}
-
-// sizeOf returns column i's width as last drawn.
-func (m *Model) sizeOf(i int) (sized, bool) {
-	if i >= len(m.natural) || i >= len(m.spans) {
-		return sized{}, false // not drawn yet
-	}
-	return sized{natural: m.natural[i], shown: m.spans[i].end - m.spans[i].start, title: m.columns[i].kind == titleColumn}, true
-}
-
-// plus returns the width that changing s by delta cells sets. A column
-// changes from what it takes now, automatic or not. Title changes from
-// the least it takes when narrowed, so that columns scrolled out of view
-// come back, and from what it shows when widened, so that it grows at
-// once.
-func (s sized) plus(delta int) int {
-	w := s.natural
-	switch {
-	case s.title && delta > 0:
-		w = max(w, s.shown)
-	case s.title && delta < 0:
-		w = min(w, s.shown)
-	}
-	return max(minWidth, w+delta)
+	// from is the column's width as drawn when the drag began, was the
+	// width the view set then (0 for automatic), and x where it began;
+	// moved is set once the width changes.
+	from, was, x int
+	moved        bool
 }
 
 // widthSavedMsg reports the end of a width save.
 type widthSavedMsg struct{ err error }
 
-// resize changes the width of column i by delta cells: see [sized.plus].
+// resize changes the width of column i by delta cells, from its own
+// width, automatic or not; it is no narrower than a checkbox.
 func (m *Model) resize(i, delta int) tea.Cmd {
-	s, ok := m.sizeOf(i)
-	if !ok {
-		return nil
+	if i >= len(m.natural) {
+		return nil // not drawn yet
 	}
-	return m.setWidth(m.columns[i], s.plus(delta))
+	return m.setWidth(m.columns[i], max(minWidth, m.natural[i]+delta))
 }
 
 // setWidth sets column c's width (0 for automatic) and saves it.
@@ -146,51 +126,63 @@ func (m *Model) keepWidths(r todo.ViewResult) todo.View {
 	return v
 }
 
-// border returns the column whose right edge is the header gap at x, if
-// any: the gap after a column shown, before another column or a scroll
-// marker.
-func (m *Model) border(x int) (int, bool) {
-	i := slices.IndexFunc(m.spans, func(s span) bool { return s.end > s.start && x == s.end })
-	if i < 0 || i >= len(m.columns) {
+// dividerAt returns the column whose divider is drawn at (x, y) of the
+// body, if any: on the header and the line under it, and down the rows
+// too unless only the header has dividers.
+func (m *Model) dividerAt(x, y int) (int, bool) {
+	bottom := m.bottom
+	if m.env.Dividers == widget.DividersHeader {
+		bottom = headerRows - 1
+	}
+	if y < 0 || y > bottom || len(m.placed.dividers) != len(m.columns) {
 		return 0, false
 	}
-	return i, true
+	i := slices.Index(m.placed.dividers, x)
+	return i, i >= 0
 }
 
-// startDrag starts dragging the header border at x, if there is one
-// there.
-func (m *Model) startDrag(x int) bool {
-	i, ok := m.border(x)
-	if !ok {
-		return false
+// Hover implements [widget.Hoverer]: the divider under the mouse lights
+// up, showing it can be dragged.
+func (m *Model) Hover(x, y int) {
+	m.hover = -1
+	if i, ok := m.dividerAt(x, y); ok && m.resizing.drag == nil {
+		m.hover = i
 	}
-	s, ok := m.sizeOf(i)
-	if !ok {
-		return false
-	}
-	id := m.columns[i].custom.ID
-	m.resizing.drag = &drag{column: id, from: s, was: m.view.Width(id), x: x}
-	return true
 }
 
-// Drag implements [widget.Dragger]: dragging a header border changes the
-// width of the column to its left by as many cells as the mouse moved
-// from where the drag began. Title fills the space the other columns
-// leave, so while they all fit, a column grows or shrinks on its left and
-// the border stays put.
+// pressDivider handles a press on column i's divider at x: it starts
+// dragging it, or on a second press soon after the first makes the column
+// automatic. The cursor moves to the column.
+func (m *Model) pressDivider(i, x int) tea.Cmd {
+	c := m.columns[i]
+	id := c.custom.ID
+	m.col = i
+	now := time.Now()
+	if m.resizing.pressed == id && now.Sub(m.resizing.at) < doubleClick {
+		m.resizing.pressed = 0
+		return m.setWidth(c, 0)
+	}
+	m.resizing.pressed, m.resizing.at = id, now
+	m.resizing.drag = &drag{column: id, from: m.placed.widths[i], was: m.view.Width(id), x: x}
+	return nil
+}
+
+// Drag implements [widget.Dragger]: dragging a divider moves it with the
+// mouse, changing the width of the column to its left by as many cells as
+// the mouse moved from where the drag began. The table doesn't scroll
+// meanwhile, so the divider stays under the mouse.
 func (m *Model) Drag(x, _ int) tea.Cmd {
 	d := m.resizing.drag
 	if d == nil {
 		return nil
 	}
-	i := slices.IndexFunc(m.columns, func(c column) bool { return c.custom.ID == d.column })
-	if i < 0 {
+	if !slices.ContainsFunc(m.columns, func(c column) bool { return c.custom.ID == d.column }) {
 		m.resizing.drag = nil // the column has gone
 		return nil
 	}
 	w := d.was // back where it began
 	if x != d.x {
-		w = d.from.plus(x - d.x)
+		w = max(minWidth, d.from+x-d.x)
 	}
 	if m.view.Width(d.column) != w {
 		m.view = m.withWidth(m.view, d.column, w)
@@ -207,5 +199,34 @@ func (m *Model) Release() tea.Cmd {
 	if d == nil || !d.moved {
 		return nil
 	}
+	m.resizing.pressed = 0 // a press after a drag starts another
 	return m.saveWidths()
+}
+
+// resizeAction handles an action in resize mode: the border keys resize
+// the cursor's column, the column keys move to the next or previous one,
+// round the end, and done leaves.
+func (m *Model) resizeAction(a keymap.Action, steps int) (tea.Cmd, bool) {
+	n := len(m.columns)
+	switch a {
+	case keymap.ColumnNarrow:
+		return m.resize(m.col, -steps), true
+	case keymap.ColumnWiden:
+		return m.resize(m.col, steps), true
+	case keymap.ColumnNarrowMore:
+		return m.resize(m.col, -steps*moreCells), true
+	case keymap.ColumnWidenMore:
+		return m.resize(m.col, steps*moreCells), true
+	case keymap.CellRight:
+		m.col = (m.col + steps) % n
+	case keymap.CellLeft:
+		m.col = ((m.col-steps)%n + n) % n
+	case keymap.ColumnAutoWidth:
+		return m.setWidth(m.columns[m.col], 0), true
+	case keymap.ColumnResizeDone:
+		m.mode = false
+	default:
+		return nil, false
+	}
+	return nil, true
 }

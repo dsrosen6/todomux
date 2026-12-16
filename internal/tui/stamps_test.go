@@ -22,7 +22,7 @@ func TestTableCreatedAndUpdated(t *testing.T) {
 		svc := localtest.New(t, local.WithClock(func() time.Time { return time.Now().UTC() }))
 		v := arrangeTable(t, svc, groceries[:2]...)
 		h := start(t, svc, 120, 40, tui.WithDateFormat(datefmt.Format{Order: datefmt.ISO, Clock: datefmt.H24}))
-		h.wantScreen("Done Store", "Urgent")
+		h.wantScreen("Done │ Store", "Urgent")
 		h.noScreen("Created", "Updated")
 
 		// View settings lists them last, unticked. Show as, Name,
@@ -33,7 +33,7 @@ func TestTableCreatedAndUpdated(t *testing.T) {
 		h.press("down", "down", "down", "down", "down", "down", "down", "down", "down", "down", "down", "space")
 		h.wantScreen("[x] Updated")
 		h.press("esc")
-		h.wantScreen("Urgent Updated")
+		h.wantScreen("Urgent │ Updated")
 		h.noScreen("Created")
 		if got := h.view(v.ID); len(got.Columns) == 0 || got.Hidden(todo.UpdatedColumnID) {
 			t.Errorf("view entries = %+v, want Updated shown", got.Columns)
@@ -61,7 +61,7 @@ func TestTableCreatedAndUpdated(t *testing.T) {
 		h.press("down", "enter", "ctrl+w")
 		h.typeText("Changed")
 		h.press("enter")
-		h.wantScreen("Urgent Changed")
+		h.wantScreen("Urgent │ Changed")
 		if got := mustListCollections(t, svc)[0].UpdatedName; got != "Changed" {
 			t.Errorf("UpdatedName = %q, want Changed", got)
 		}

@@ -38,7 +38,7 @@ func (m *Model) allIndex(c column) int {
 }
 
 // movable reports whether column c can move left and right: only custom
-// columns move, and not past the pinned ones or the last column.
+// columns move, and not past Title or the last column.
 func (m *Model) movable(c column) (left, right bool) {
 	return m.neighbour(c, -1) >= 0, m.neighbour(c, 1) >= 0
 }

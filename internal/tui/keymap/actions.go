@@ -74,6 +74,14 @@ const (
 	ColumnNarrow    Action = "column.narrow"
 	ColumnWiden     Action = "column.widen"
 	ColumnAutoWidth Action = "column.auto-width"
+	// ColumnResize enters resize mode on the cursor's column, where
+	// ColumnNarrow and ColumnWiden move its right border, the More ones
+	// by five cells, CellLeft and CellRight move to another column and
+	// ColumnResizeDone leaves. The standard keymap leaves it unbound.
+	ColumnResize     Action = "column.resize"
+	ColumnNarrowMore Action = "column.narrow-more"
+	ColumnWidenMore  Action = "column.widen-more"
+	ColumnResizeDone Action = "column.resize-done"
 )
 
 // Collection settings actions, on a column.
@@ -159,6 +167,10 @@ var actions = []struct {
 	{ColumnNarrow, "narrow column"},
 	{ColumnWiden, "widen column"},
 	{ColumnAutoWidth, "automatic width"},
+	{ColumnResize, "resize columns"},
+	{ColumnNarrowMore, "narrow by 5"},
+	{ColumnWidenMore, "widen by 5"},
+	{ColumnResizeDone, "done resizing"},
 	{ChangeType, "change type"},
 	{EditOptions, "edit options"},
 
@@ -177,6 +189,11 @@ var actions = []struct {
 	{CancelEdit, "cancel edit"},
 	{DeleteWord, "delete word"},
 }
+
+// unboundByDefault are the actions the standard keymap leaves for users
+// (and later keymaps) to bind, each with the context a binding of it
+// goes in.
+var unboundByDefault = map[Action]Context{ColumnResize: Table}
 
 // Actions returns every defined action, in help order.
 func Actions() []Action {

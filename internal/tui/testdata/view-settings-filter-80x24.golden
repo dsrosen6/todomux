@@ -1,9 +1,9 @@
 ╭─ Work · table ▾ ─────────────────────────────────────────────────── 3 tasks ─╮
-│  Title                Done Due        At               Priority Tags         │
-│  Repor╭─ View settings ───────────────────────────────── 1–17 of 29 ─╮urgent │
-│  Dishe│   Show as     Checklist  ● Table  Number                     ┃       │
-│  Taxes│                                                              ┃       │
-│       │   Name        Work                                           ┃       │
+│  Title                │ Done │ Due        │ At               │ Priority │ 1› │
+│ ──────╭─ View settings ───────────────────────────────── 1–17 of 29 ─╮──┼─── │
+│  Repor│   Show as     Checklist  ● Table  Number                     ┃  │ wo │
+│  Dishe│                                                              ┃  │ ho │
+│  Taxes│   Name        Work                                           ┃  │    │
 │       │                                                              ┃       │
 │       │   Collection  Work                                           ┃       │
 │       │                                                              ┃       │
@@ -20,5 +20,5 @@
 │       │   Columns     [x] Title                                      │       │
 │       ╰──────────────────────────────────────────────────────────────╯       │
 │                                                                              │
-╰──────────────────────────────────────────────────────────────────────────────╯
+╰━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━──────────╯
  ◆ Main                   enter select · d delete · a add · esc cancel · ? help

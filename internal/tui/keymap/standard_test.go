@@ -21,8 +21,11 @@ func TestStandardBindsEveryAction(t *testing.T) {
 		bound[b.Action] = true
 	}
 	for _, a := range Actions() {
-		if !bound[a] {
+		switch _, unbound := unboundByDefault[a]; {
+		case !bound[a] && !unbound:
 			t.Errorf("action %s has no standard binding", a)
+		case bound[a] && unbound:
+			t.Errorf("action %s is bound, but listed as unbound by default", a)
 		}
 	}
 }
@@ -150,6 +153,16 @@ func TestStandardMatchesSpec(t *testing.T) {
 		{tableStack, ColumnNarrow, []string{"<"}},
 		{tableStack, ColumnWiden, []string{">"}},
 		{tableStack, ColumnAutoWidth, []string{"="}},
+		{tableStack, ColumnResize, nil}, // unbound: for keymaps to bind
+		{resizeStack, ColumnNarrow, []string{"left"}},
+		{resizeStack, ColumnWiden, []string{"right"}},
+		{resizeStack, ColumnNarrowMore, []string{"shift+left"}},
+		{resizeStack, ColumnWidenMore, []string{"shift+right"}},
+		{resizeStack, CellRight, []string{"tab"}},
+		{resizeStack, CellLeft, []string{"shift+tab"}},
+		{resizeStack, ColumnAutoWidth, []string{"="}},
+		{resizeStack, ColumnResizeDone, []string{"enter", "esc"}},
+		{resizeStack, FocusNext, nil}, // tab moves to the next column instead
 		{numberStack, ViewSettings, []string{"v"}},
 		{editing, SaveEdit, []string{"enter"}},
 		{editing, SaveEditNext, []string{"tab"}},

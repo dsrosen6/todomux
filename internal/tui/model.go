@@ -84,12 +84,14 @@ func New(ctx context.Context, svc todo.Service, opts ...Option) *Model {
 	return &Model{
 		opts: o,
 		env: widget.Env{
-			Ctx:          ctx,
-			Service:      svc,
-			Keymap:       o.keymap,
-			QueryOptions: o.query,
-			Dates:        o.dates,
-			NumberStyle:  o.numberStyle,
+			Ctx:           ctx,
+			Service:       svc,
+			Keymap:        o.keymap,
+			QueryOptions:  o.query,
+			Dates:         o.dates,
+			NumberStyle:   o.numberStyle,
+			ColumnMarkers: o.markers,
+			Dividers:      o.dividers,
 		},
 		resolver:     keymap.NewResolver(o.keymap),
 		chrome:       newChrome(o),
@@ -352,7 +354,7 @@ func (m *Model) View() tea.View {
 	v := tea.NewView(m.render())
 	v.AltScreen = true
 	if m.opts.mouse {
-		v.MouseMode = tea.MouseModeCellMotion
+		v.MouseMode = tea.MouseModeAllMotion
 	}
 	v.WindowTitle = "todomux"
 	return v
@@ -430,7 +432,7 @@ func (m *Model) canvasLayers(area layout.Rect, dimmed bool) []*lipgloss.Layer {
 		if m.opts.dimUnfocused && !focused {
 			body = dim(body, widget.Faint)
 		}
-		s := m.chrome.widget(r, w.Title(), body, frame{focused: focused, zoomed: c.zoomed, scroll: scrollOf(w)})
+		s := m.chrome.widget(r, w.Title(), body, frame{focused: focused, zoomed: c.zoomed, scroll: scrollOf(w), side: sideScrollOf(w)})
 		if dimmed {
 			s = dim(s, widget.Fainter)
 		}

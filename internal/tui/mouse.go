@@ -85,10 +85,15 @@ func (m *Model) mouseOn() bool {
 }
 
 // dragTo moves the divider being dragged to the mouse, or tells the
-// widget held that the mouse moved.
+// widget held that the mouse moved. A move with no button held is a
+// hover: see [Model.hover].
 func (m *Model) dragTo(ms tea.Mouse) tea.Cmd {
+	if ms.Button == tea.MouseNone && m.thumb == nil && m.held == 0 && m.drag == nil {
+		m.hover(ms)
+		return nil
+	}
 	if m.thumb != nil {
-		m.dragThumb(ms.Y)
+		m.dragThumb(ms.X, ms.Y)
 		return nil
 	}
 	if m.canvas == nil {
@@ -106,6 +111,32 @@ func (m *Model) dragTo(ms tea.Mouse) tea.Cmd {
 		m.canvas.edits++
 	}
 	return nil
+}
+
+// hover tells every [widget.Hoverer] on the open canvas where the mouse
+// is, relative to its body; while a modal is open, the mouse is on none
+// of them.
+func (m *Model) hover(ms tea.Mouse) {
+	if m.canvas == nil || m.canvas.root == nil {
+		return
+	}
+	on := m.mouseOn()
+	for id, r := range m.tiling().Leaves {
+		l, ok := m.canvas.leaves[id]
+		if !ok {
+			continue
+		}
+		h, ok := l.widget.(widget.Hoverer)
+		if !ok {
+			continue
+		}
+		body := m.chrome.body(r)
+		if on {
+			h.Hover(ms.X-body.X, ms.Y-body.Y)
+		} else {
+			h.Hover(-1, -1)
+		}
+	}
 }
 
 // dragger returns the widget held, if it is still on the open canvas.
@@ -148,13 +179,20 @@ func (m *Model) release() tea.Cmd {
 
 // wheel scrolls a list a line without moving its cursor: open help's or
 // overlay's, wherever the mouse is, or else the widget's under the mouse,
-// without focusing it. It does nothing while a confirm is open.
+// without focusing it. Wheeling sideways (or with shift held) scrolls the
+// widget under the mouse sideways, a step at a time, if it is a
+// [widget.SideScroller]. It does nothing while a confirm is open.
 func (m *Model) wheel(ms tea.Mouse) tea.Cmd {
-	var step int
-	switch ms.Button {
-	case tea.MouseWheelUp:
+	var step, side int
+	shift := ms.Mod.Contains(tea.ModShift)
+	switch {
+	case ms.Button == tea.MouseWheelLeft, ms.Button == tea.MouseWheelUp && shift:
+		side = -1
+	case ms.Button == tea.MouseWheelRight, ms.Button == tea.MouseWheelDown && shift:
+		side = 1
+	case ms.Button == tea.MouseWheelUp:
 		step = -1
-	case tea.MouseWheelDown:
+	case ms.Button == tea.MouseWheelDown:
 		step = 1
 	default:
 		return nil
@@ -172,6 +210,14 @@ func (m *Model) wheel(ms tea.Mouse) tea.Cmd {
 			return nil
 		}
 		leaf = id
+	case side != 0:
+		return nil // help and overlays don't scroll sideways
+	}
+	if side != 0 {
+		if s, _, ok := m.sideScroller(leaf); ok {
+			s.ScrollSide(side)
+		}
+		return nil
 	}
 	if s, _, ok := m.scroller(leaf); ok {
 		s.ScrollTo(s.Scroll().First + step)
@@ -184,8 +230,11 @@ type thumbGrab struct {
 	// leaf is the widget whose scrollbar it is, or 0 for the open help
 	// or overlay's.
 	leaf layout.LeafID
-	// at is the cell of the thumb held, counted from its top.
+	// at is the cell of the thumb held, counted from its top, or from
+	// its left on a sideways scrollbar.
 	at int
+	// side is set for a sideways scrollbar.
+	side bool
 }
 
 // scroller returns the list the mouse scrolls and the frame it is drawn
@@ -213,34 +262,72 @@ func (m *Model) scroller(leaf layout.LeafID) (widget.Scroller, layout.Rect, bool
 	return s, r, ok
 }
 
-// grabThumb holds the thumb of leaf's scrollbar (see [Model.scroller])
-// if the cell (x, y) is on the scrollbar. A click on the track off the
-// thumb first scrolls so that the thumb's middle is there. It reports
-// whether (x, y) was on the scrollbar.
+// sideScroller returns leaf's widget and the frame it is drawn in, if it
+// is a [widget.SideScroller] on the open canvas.
+func (m *Model) sideScroller(leaf layout.LeafID) (widget.SideScroller, layout.Rect, bool) {
+	if leaf == 0 || m.canvas == nil {
+		return nil, layout.Rect{}, false
+	}
+	l, ok := m.canvas.leaves[leaf]
+	r, shown := m.tiling().Leaves[leaf]
+	if !ok || !shown || l == nil {
+		return nil, r, false
+	}
+	s, ok := l.widget.(widget.SideScroller)
+	return s, r, ok
+}
+
+// grabThumb holds the thumb of leaf's scrollbar (see [Model.scroller]),
+// or of its sideways scrollbar, if the cell (x, y) is on one. A click on
+// the track off the thumb first scrolls so that the thumb's middle is
+// there. It reports whether (x, y) was on a scrollbar.
 func (m *Model) grabThumb(leaf layout.LeafID, x, y int) bool {
-	s, r, ok := m.scroller(leaf)
-	if !ok {
-		return false
+	if s, r, ok := m.scroller(leaf); ok {
+		sc := s.Scroll()
+		if track, ok := m.chrome.scrollTrack(r, sc); ok && track.Contains(x, y) {
+			at := grab(sc, track.H, y-track.Y, s.ScrollTo)
+			m.thumb = &thumbGrab{leaf: leaf, at: at}
+			return true
+		}
 	}
-	sc := s.Scroll()
-	track, ok := m.chrome.scrollTrack(r, sc)
-	if !ok || !track.Contains(x, y) {
-		return false
+	if s, r, ok := m.sideScroller(leaf); ok {
+		sc := s.SideScroll()
+		if track, ok := m.chrome.sideTrack(r, sc); ok && track.Contains(x, y) {
+			at := grab(sc, track.W, x-track.X, s.ScrollSideTo)
+			m.thumb = &thumbGrab{leaf: leaf, at: at, side: true}
+			return true
+		}
 	}
-	pos := y - track.Y
-	start, size := sc.Thumb(track.H)
+	return false
+}
+
+// grab returns where in the thumb of sc's scrollbar, n cells long, a
+// press at cell pos holds it. Off the thumb, it first scrolls with to so
+// that the thumb's middle is at pos.
+func grab(sc widget.Scroll, n, pos int, to func(int)) int {
+	start, size := sc.Thumb(n)
 	at := pos - start
 	if at < 0 || at >= size {
 		at = size / 2
-		s.ScrollTo(sc.FirstAt(track.H, pos-at))
+		to(sc.FirstAt(n, pos-at))
 	}
-	m.thumb = &thumbGrab{leaf: leaf, at: at}
-	return true
+	return at
 }
 
 // dragThumb scrolls the list whose thumb is held so the thumb follows the
-// mouse to row y.
-func (m *Model) dragThumb(y int) {
+// mouse to (x, y): its row, or its column on a sideways scrollbar.
+func (m *Model) dragThumb(x, y int) {
+	if m.thumb.side {
+		s, r, ok := m.sideScroller(m.thumb.leaf)
+		if !ok {
+			return
+		}
+		sc := s.SideScroll()
+		if track, ok := m.chrome.sideTrack(r, sc); ok {
+			s.ScrollSideTo(sc.FirstAt(track.W, x-track.X-m.thumb.at))
+		}
+		return
+	}
 	s, r, ok := m.scroller(m.thumb.leaf)
 	if !ok {
 		return

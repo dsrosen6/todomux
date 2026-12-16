@@ -80,6 +80,7 @@ var contextTitles = map[keymap.Context]string{
 	keymap.Checklist:      "Checklist",
 	keymap.Table:          "Table",
 	keymap.Number:         "Number",
+	keymap.ColumnResizing: "Resizing columns",
 	keymap.List:           "Rows",
 	keymap.Widget:         "Every view",
 	keymap.Canvas:         "Canvas",

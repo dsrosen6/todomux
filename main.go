@@ -54,6 +54,8 @@ func clientOptions(cfg cli.Config) []tui.Option {
 		tui.WithDimUnfocused(cfg.DimUnfocused),
 		tui.WithScrollbarSize(tui.ScrollbarSize(cfg.ScrollbarSize)),
 		tui.WithScrollIndicator(tui.ScrollIndicator(cfg.ScrollIndicator)),
+		tui.WithColumnMarkers(cfg.ColumnMarkers),
+		tui.WithTableDividers(widget.Dividers(cfg.TableDividers)),
 	}
 }
 

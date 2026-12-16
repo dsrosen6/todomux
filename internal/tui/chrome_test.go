@@ -117,9 +117,10 @@ func TestTableCursorRowHighlight(t *testing.T) {
 	test(t, func(t *testing.T) {
 		h, _ := tableApp(t, groceries...)
 		h.press("down")
-		// Row 1 is the header; the cursor is on the second task.
-		h.wantHighlight(3, 2, 78, hasSelectionBg)
-		h.wantHighlight(2, 0, 0, hasSelectionBg)
+		// Row 1 is the header and row 2 the line under it; the cursor is
+		// on the second task.
+		h.wantHighlight(4, 2, 78, hasSelectionBg)
+		h.wantHighlight(3, 0, 0, hasSelectionBg)
 	})
 }
 
