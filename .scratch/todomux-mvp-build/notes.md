@@ -165,3 +165,27 @@ Kept up to date by the coordinator after each merge. Read this before coding.
 - `todo.ParseDay(s, now, weekStart)` (`internal/todo/dayword.go`) and `datefmt.Format.ParseAt(s, now, weekStart)` are the entry points for any future date entry. Filters still use `Parse` + `ParseRelative`.
 - Table: `Model.parseDate`, `Model.cellPatch`, `datePreview()` in `table/view.go`; an editing date column widens after `naturalWidths`.
 
+## From polish ticket 04 (one collection per view)
+
+**Stale above:** anything about multi-source views, `Sources`, aligned columns, members, repointing, `AddAlignedColumn`/`UpdateColumns`/`DeleteColumns`, `choosingSources`/`createView(extra)`, the Collection column (-3), and "C asks which collection". Views now have one `Collection`.
+
+- Domain: `todo.View.Collection`; `ViewResult.Collection`; `ViewColumn{Column (embedded); Hidden}` with `Value(t)`. `View.DropRefs(drop func(ColumnID) bool) (View, int)`, `todo.Strays(cols)`, `Filter.Rewrite(fn)`, `todo.SortFirst(sorts, id, desc)`.
+- Service: `SaveView` rejects collection 0 / missing, drops references to other collections' columns. `local.unref(ctx, tx, c, keepEntry)` is the shared ref cleanup. `Store.ListColumns`/`ListTasks` take one CollectionID.
+- Migration `00002_single_collection_views.sql` (pure SQL with JSON functions).
+- View settings sections: Show as, Name, Collection, Filter, Sort, Columns, Number…; labels 12 wide; generic `picker{title, choices, cursor, chosen}`; `retarget`/`retargeted`.
+- Empty widget: `choosingCollection`.
+
+
+## Migrations before the first release
+
+Danny will squash every migration into a single `00001` when versioning starts. Until then, keep adding small incremental migrations (dev databases rely on them), but don't build elaborate long-term upgrade paths for pre-release data.
+
+## From polish ticket 07 (only Title built in)
+
+**Stale above:** `Task.Done`, `TaskPatch.Done`, `DoneColumnID` (-1, not reused), "TitleColumn/DoneColumn are reserved names", "Done, Title" pinned in the Table, `ToggleDone` (now `task.toggle-check`), `applyPatch` (now `Task.Apply`), collsettings skipping Title/Done, `arrangeChecklist` "x " meaning Task.Done (now the Done column). `cleanEntries` rejects any column ID ≤ 0; only `TitleColumnID = -2` remains.
+
+- `Collection.TitleName`/`Title()`, `Service.RenameTitle`, `Task.Apply(patch)`, `CheckPatch`, `IsEmpty`.
+- Check: `todo.Check{Column}` (`internal/todo/check.go`), `DefaultCheck(cols)`, `ViewResult.CheckColumn/Checked/ToggleCheck`; stored as `"check"` in view JSON. Service: `checkCheck` in `local/views.go`; `DropRefs` clears it. TUI picker: `viewsettings/check.go` (`openCheckPicker`). Ticket 08 extends all of these for status/category checks.
+- `CreateCollection` makes the `Done` column inside `InTx` (ticket 09's hook point). Test helpers without Done: `mustCreateBare` (todotest), `arrangeWide` (TUI).
+- Migration `00003_optional_done.sql`, tested by `TestMigrateOptionalDone`.
+

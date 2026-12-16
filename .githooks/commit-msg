@@ -1,0 +1,24 @@
+#!/bin/sh
+# commit-msg: one-line Conventional Commits with a scope
+# (https://www.conventionalcommits.org): type(scope)!: description, and no
+# body other than trailer lines (Key: value). Subjects git writes itself
+# (Merge, Revert, fixup!, squash!, amend!) are allowed.
+msg=$(grep -v '^#' "$1")
+subject=$(printf '%s\n' "$msg" | sed -n '1p')
+case "$subject" in
+Merge\ * | Merge:* | Revert\ * | fixup!\ * | squash!\ * | amend!\ *) exit 0 ;;
+esac
+fail() {
+	cat >&2 <<MSG
+commit-msg: $1
+  want:  <type>(<scope>)!: <what changed>   (one line; only trailers below)
+  types: feat fix docs style refactor perf test build ci chore revert
+  got:   $subject
+MSG
+	exit 1
+}
+printf '%s\n' "$subject" | grep -Eq '^(feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert)\([a-z0-9._/-]+\)!?: [^ ].*$' ||
+	fail "the subject must be a Conventional Commit with a scope"
+body=$(printf '%s\n' "$msg" | sed '1d' | grep -v '^[[:space:]]*$' | grep -Ev '^[A-Za-z][A-Za-z0-9-]*: ')
+[ -z "$body" ] || fail "no body except trailer lines (Key: value)"
+exit 0

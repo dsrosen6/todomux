@@ -15,7 +15,7 @@ Context: [README](../README.md). Decided by Danny on 2026-12-16: todomux should 
 
 **Blocked by:** 04 (one collection per view; both reshape views and columns across the service and TUI)
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [ ] Title renamable, not deletable; Done is an ordinary Checkbox column, created by default
 - [ ] Existing databases migrate without losing done state, filters or sorts

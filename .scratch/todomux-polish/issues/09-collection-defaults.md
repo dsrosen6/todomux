@@ -12,7 +12,7 @@ Context: [README](../README.md). Decided by Danny on 2026-12-16: defaults belong
 
 **Blocked by:** 07 (column model). Can run beside 08; if 08 is merged first, include Status defaults; otherwise 08 adds them.
 
-**Status:** ready-for-agent
+**Status:** in-progress
 
 - [ ] Collection settings edits defaults; new tasks from every path start with them
 - [ ] Relative date defaults resolve at creation

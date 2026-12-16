@@ -255,3 +255,22 @@ Decided with Danny in conversation (the five calls below approved by Danny on 20
 - Only Title is required; Done becomes an ordinary Checkbox column made by default; Title and Done renamable. → Ticket 07.
 - Repo hygiene: a `post-merge` git hook (`.githooks/`) removes merged branches and their worktrees.
 
+### Polish 04 One collection per view
+
+- **Existing multi-source views?** → A SQL migration keeps each view's first source and drops filters, sorts, column entries and Number columns pointing at the others.
+- **Switching a view's collection?** → Allowed from View settings; if filters, sorts or column settings would be lost it asks first (`Switch this view to "Work"? …`), otherwise it just switches.
+- **Deleting a collection?** → Also deletes its views; widgets showing them become empty.
+- **New view names?** → The collection's name, plus " Table"/" Number" unless it's a Checklist.
+- **Decision recorded** as ADR 0004 (one collection per view); glossary updated.
+
+### Polish 07 Only Title is built in
+
+- **Default "Check with" for a new view?** → Set by the service: the Checkbox column named Done (any case), else the first Checkbox column, else none.
+- **Keymap action renamed** `task.toggle-done` → `task.toggle-check`; footer reads "space toggle <column name>". Old `keys` entries for it break (fine before 0.1.0).
+- **Table order?** → Title pinned first, then Done as an ordinary column (it used to be "Done Title"), so Done can be moved and hidden.
+- **Migration?** → Done goes first among custom columns; every view (Number included) gets Done as its check. The Down step is partial.
+- **Switching a view's collection?** → Takes that collection's default check, no warning.
+- **No check column?** → Checklist shows titles without boxes; `space` shows "nothing to check: choose "Check with" in View settings (v)".
+- **"Title"/"Done" reserved?** → No longer; a custom column just can't reuse the collection's Title name.
+- Recorded as ADR 0005 (only Title is built in).
+

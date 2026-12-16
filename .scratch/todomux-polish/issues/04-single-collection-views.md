@@ -17,7 +17,7 @@ Context: [README](../README.md). Decided by Danny on 2026-12-16: drop multi-coll
 
 **Blocked by:** None (can start immediately)
 
-**Status:** in-progress
+**Status:** done
 
 - [ ] A view has exactly one collection, in the domain, storage, service and UI
 - [ ] Existing multi-source views open on their first source with stray references dropped
