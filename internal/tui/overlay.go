@@ -42,6 +42,13 @@ type overlay interface {
 	View(width, maxHeight int) string
 }
 
+// A wideOverlay, such as help, may fill the whole canvas: it chooses its
+// own body width, up to maxWidth, given at most maxHeight lines. Other
+// overlays get a fixed width and a margin.
+type wideOverlay interface {
+	BodyWidth(maxWidth, maxHeight int) int
+}
+
 // Overlay box sizing: at most overlayWidth wide, and kept overlayMargin
 // cells inside the canvas on each side when it is smaller.
 const (
@@ -133,19 +140,30 @@ func (m *Model) overlayAction(a keymap.Action, count int) tea.Cmd {
 		return tea.Quit
 	case keymap.Cancel:
 		m.closeOverlay()
+	case keymap.Help:
+		m.openHelp()
 	}
 	return nil
 }
 
 // overlayLayer draws the open overlay in a box centred on the canvas.
 func (m *Model) overlayLayer() *lipgloss.Layer {
+	return m.overlayBox(m.overlay.overlay)
+}
+
+// overlayBox draws o in a box centred on the canvas.
+func (m *Model) overlayBox(o overlay) *lipgloss.Layer {
 	area := m.canvasArea()
 	w := min(overlayWidth, area.W-2*overlayMargin)
 	maxBody := area.H - 2*overlayMargin - 2 // less the borders
+	if wo, ok := o.(wideOverlay); ok {
+		maxBody = area.H - 2
+		w = wo.BodyWidth(area.W-4, maxBody) + 4
+	}
 	if w < 8 || maxBody < 1 {
 		w, maxBody = area.W, max(1, area.H-2) // tiny screens: use it all
 	}
-	box := m.chrome.overlay(m.overlay.Title(), m.overlay.View(w-4, maxBody), w)
+	box := m.chrome.overlay(o.Title(), o.View(w-4, maxBody), w)
 	x := area.X + (area.W-w)/2
 	y := area.Y + max(0, (area.H-lipgloss.Height(box))/2)
 	return lipgloss.NewLayer(box).X(x).Y(y)

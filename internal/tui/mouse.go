@@ -44,9 +44,9 @@ func (m *Model) click(ms tea.Mouse) tea.Cmd {
 }
 
 // mouseOn reports whether the canvas takes mouse input: it has widgets and
-// no confirm or overlay is open.
+// no confirm, help or overlay is open.
 func (m *Model) mouseOn() bool {
-	return m.confirm == nil && m.overlay == nil && m.canvas != nil && m.canvas.root != nil
+	return m.confirm == nil && m.help == nil && m.overlay == nil && m.canvas != nil && m.canvas.root != nil
 }
 
 // dragTo moves the divider being dragged to the mouse.

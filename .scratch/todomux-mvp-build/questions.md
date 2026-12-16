@@ -92,3 +92,10 @@ Recorded during the autonomous MVP build. Each entry gives the ticket, the quest
 - **Date entry?** → ISO or the configured order, with 24h or 12h times (`2pm` works). Words like "today" aren't supported yet.
 - **Turning "Time of day" off when tasks have times?** → Asks first, then cuts the times.
 - **Option editor keys?** → Reuses the View settings form keys (`enter` rename, `a` add, `d` delete, `shift+up/down` reorder).
+
+## 14 Number view
+
+- **Number format?** → At most 2 decimals, trailing zeros trimmed, no thousands separators.
+- **Prefix and suffix spacing?** → Kept exactly as typed (`" h"` gives "14 h", `"$"` gives "$120").
+- **Aggregate column?** → Stored as one member column's ID, so it survives renames. A stale ID isn't an error; the number just has no values.
+- **Switching to sum/avg/min/max?** → Picks the first Number column automatically.

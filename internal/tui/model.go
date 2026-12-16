@@ -50,6 +50,9 @@ type Model struct {
 	// confirm is the open yes/no question, if any. It sits in front of
 	// an open overlay.
 	confirm *confirmation
+	// help is the open help overlay, if any. It sits in front of an open
+	// overlay and behind a confirm.
+	help *help
 
 	// overlay is the open overlay, if any; overlayGen counts the overlays
 	// opened, to drop results meant for closed ones.
@@ -237,12 +240,14 @@ func (m *Model) focused() (layout.LeafID, widget.Widget) {
 	return m.canvas.focus, m.canvas.leaves[m.canvas.focus].widget
 }
 
-// stack is the keymap context stack: an open confirm's, an open
-// overlay's, or the focused widget's.
+// stack is the keymap context stack: an open confirm's, open help's, an
+// open overlay's, or the focused widget's.
 func (m *Model) stack() []keymap.Context {
 	switch {
 	case m.confirm != nil:
 		return confirmStack
+	case m.help != nil:
+		return helpStack
 	case m.overlay != nil:
 		return slices.Concat(m.overlay.Contexts(), []keymap.Context{keymap.Global})
 	}
@@ -282,6 +287,8 @@ func (m *Model) action(a keymap.Action, count int) tea.Cmd {
 	switch {
 	case m.confirm != nil:
 		return m.answer(a)
+	case m.help != nil:
+		return m.helpAction(a, count)
 	case m.overlay != nil:
 		return m.overlayAction(a, count)
 	}
@@ -293,6 +300,9 @@ func (m *Model) action(a keymap.Action, count int) tea.Cmd {
 	switch a {
 	case keymap.Quit:
 		return tea.Quit
+	case keymap.Help:
+		m.openHelp()
+		return nil
 	case keymap.Cancel:
 		// esc never quits. The status message is already cleared by
 		// the key.
@@ -340,6 +350,9 @@ func (m *Model) render() string {
 	layers = append(layers, m.canvasLayers(m.canvasArea())...)
 	if m.overlay != nil {
 		layers = append(layers, m.overlayLayer())
+	}
+	if m.help != nil {
+		layers = append(layers, m.overlayBox(m.help))
 	}
 	layers = append(layers, lipgloss.NewLayer(m.chrome.statusBar(m.width, m.statusLine())).Y(m.height-1))
 	return lipgloss.NewCompositor(layers...).Render()
@@ -417,15 +430,25 @@ func (m *Model) statusLine() status {
 	return s
 }
 
-// hints lists the focused widget's hints and then help, as "key action"
-// pairs, with key names from the keymap.
+// hints lists what the keys can do now, as "key action" pairs with key
+// names from the keymap: what the pending sequence's next key can do; or
+// help's, the open overlay's or the focused widget's hints (on an empty
+// canvas, how to add a widget), then help.
 func (m *Model) hints() string {
 	stack := m.stack()
+	if pending := m.resolver.PendingKeys(); len(pending) > 0 {
+		return m.pendingHints(pending, stack)
+	}
 	var actions []keymap.Action
-	if m.overlay != nil {
+	switch _, w := m.focused(); {
+	case m.help != nil:
+		actions = m.help.Hints()
+	case m.overlay != nil:
 		actions = m.overlay.Hints()
-	} else if _, w := m.focused(); w != nil {
+	case w != nil:
 		actions = w.Hints()
+	case m.canvas != nil:
+		actions = []keymap.Action{keymap.SplitRight}
 	}
 	actions = append(actions, keymap.Help)
 	var parts []string
@@ -433,6 +456,41 @@ func (m *Model) hints() string {
 		if key := m.env.KeyFor(a, stack); key != "" {
 			parts = append(parts, key+" "+a.Description())
 		}
+	}
+	return strings.Join(parts, " · ")
+}
+
+// pendingFirst are the continuations of a pending sequence worth showing
+// first; the rest follow in keymap order.
+var pendingFirst = []keymap.Action{
+	keymap.SplitRight, keymap.SplitBelow, keymap.CloseWidget, keymap.Zoom,
+	keymap.Manager, keymap.CanvasPicker, keymap.NewCanvas, keymap.Settings,
+}
+
+// pendingHints lists the keys that complete the pending sequence from
+// stack, e.g. "| split right · - split below".
+func (m *Model) pendingHints(pending []string, stack []keymap.Context) string {
+	type next struct {
+		rank int
+		text string
+	}
+	var nexts []next
+	seen := map[keymap.Action]bool{}
+	for i, b := range m.env.Keymap.Effective(stack) {
+		if len(b.Keys) <= len(pending) || !slices.Equal(b.Keys[:len(pending)], pending) || seen[b.Action] {
+			continue
+		}
+		seen[b.Action] = true
+		rank := len(pendingFirst) + i
+		if j := slices.Index(pendingFirst, b.Action); j >= 0 {
+			rank = j
+		}
+		nexts = append(nexts, next{rank, strings.Join(b.Keys[len(pending):], " ") + " " + b.Action.Description()})
+	}
+	slices.SortStableFunc(nexts, func(a, b next) int { return a.rank - b.rank })
+	parts := make([]string, len(nexts))
+	for i, n := range nexts {
+		parts[i] = n.text
 	}
 	return strings.Join(parts, " · ")
 }

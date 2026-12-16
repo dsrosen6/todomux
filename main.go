@@ -32,6 +32,7 @@ func main() {
 func runTUI(ctx context.Context, svc todo.Service, opts cli.TUIOptions) error {
 	return tui.Run(ctx, svc,
 		tui.WithCanvas(opts.Canvas),
+		tui.WithKeymap(opts.Config.Bindings),
 		tui.WithCanvasOpened(opts.RememberCanvas),
 		tui.WithDateFormat(datefmt.Format{
 			Order: datefmt.Order(opts.Config.DateFormat),

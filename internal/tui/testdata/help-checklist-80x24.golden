@@ -1,0 +1,24 @@
+ ╭─ Help · 1–21 of 23 ────────────────────────────────────────────────────────╮
+ │ Checklist                             Canvas · ctrl+w, then                │
+ │   a          add task                   down         focus down            │
+ │   d, delete  delete task                shift+left   resize left           │
+ │   space      toggle done                shift+right  resize right          │
+ │   enter, e   edit title                 shift+up     resize up             │
+ │                                         shift+down   resize down           │
+ │ Rows                                    x            close widget          │
+ │   up, k    up                           z            zoom widget           │
+ │   down, j  down                         c            new canvas            │
+ │   home     top                          n            next canvas           │
+ │   end      bottom                       p            previous canvas       │
+ │   pgup     page up                      s            canvas picker         │
+ │   pgdown   page down                    r            rename canvas         │
+ │                                         m            views and collections │
+ │ Every view                              ,            settings              │
+ │   v  view settings                                                         │
+ │                                       Everywhere                           │
+ │ Canvas · ctrl+w, then                   q, ctrl+c  quit                    │
+ │   |            split right              esc        cancel                  │
+ │   -            split below              ?          help                    │
+ │   left         focus left               tab        focus next widget       │
+ ╰────────────────────────────────────────────────────────────────────────────╯
+ [todomux] 0:Main*                                          esc cancel · ? help

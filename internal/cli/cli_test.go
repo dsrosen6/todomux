@@ -6,6 +6,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -13,6 +14,7 @@ import (
 	"github.com/dsrosen6/todomux/internal/local"
 	"github.com/dsrosen6/todomux/internal/sqlite"
 	"github.com/dsrosen6/todomux/internal/todo"
+	"github.com/dsrosen6/todomux/internal/tui/keymap"
 )
 
 // result is what one CLI run produced.
@@ -340,6 +342,42 @@ func TestStrictConfigValidation(t *testing.T) {
 			want:    []string{"environment variable TODOMUX_DB", `key "db"`, "want a file path"},
 		},
 		{
+			name:    "unknown keymap",
+			content: `{"keymap": "emacs"}`,
+			want:    []string{"config file ", `key "keymap"`, `"emacs"`, "want one of standard"},
+		},
+		{
+			name:    "unknown keymap from env",
+			content: `{}`,
+			env:     map[string]string{"TODOMUX_KEYMAP": "emacs"},
+			want:    []string{"environment variable TODOMUX_KEYMAP", `key "keymap"`, "want one of standard"},
+		},
+		{
+			name:    "keys not an object",
+			content: `{"keys": ["a"]}`,
+			want:    []string{"config file ", `key "keys"`, "want an object mapping action names to lists of keys"},
+		},
+		{
+			name:    "keys value not a list",
+			content: `{"keys": {"task.add": "n"}}`,
+			want:    []string{"config file ", `key "keys"`, "want an object mapping action names to lists of keys"},
+		},
+		{
+			name:    "unknown action",
+			content: `{"keys": {"task.add": ["n"], "task.frobnicate": ["f"]}}`,
+			want:    []string{"config file ", `unknown action "task.frobnicate"`},
+		},
+		{
+			name:    "bad key",
+			content: `{"keys": {"task.add": ["hyperspace+n"]}}`,
+			want:    []string{"config file ", "task.add", `unknown key "hyperspace+n"`},
+		},
+		{
+			name:    "conflicting keys",
+			content: `{"keys": {"task.add": ["space"]}}`,
+			want:    []string{"config file ", `"space" in checklist is already bound`, `"space" in table is already bound`},
+		},
+		{
 			name:    "bad date format",
 			content: `{"date_format": "ISO"}`,
 			want:    []string{"config file ", `key "date_format"`, "want one of iso, us, eu"},
@@ -399,6 +437,38 @@ func TestStrictConfigValidation(t *testing.T) {
 				t.Error("the TUI ran despite an invalid config")
 			}
 		})
+	}
+}
+
+func TestKeymapConfig(t *testing.T) {
+	h := newHarness(t)
+	h.writeConfig(filepath.Join(h.home, ".config", "todomux", "config.json"),
+		`{"keymap": "standard", "keys": {"task.add": ["n", "+"], "widget.zoom": [], "canvas.split-right": ["ctrl+w v"]}}`)
+	h.env["TODOMUX_KEYS"] = `{"app.quit": ["x"]}` // env doesn't set keys: ignored
+	wantSuccess(t, h.run())
+
+	k := h.tuiOpts.Config.Bindings
+	if k.Name() != "standard" {
+		t.Errorf("keymap = %q, want standard", k.Name())
+	}
+	checklist := []keymap.Context{keymap.Checklist, keymap.List, keymap.Widget, keymap.Canvas, keymap.Global}
+	for action, want := range map[keymap.Action][]string{
+		keymap.AddTask:    {"n", "+"},
+		keymap.SplitRight: {"ctrl+w v"},
+		keymap.Quit:       {"q", "ctrl+c"},
+		keymap.Zoom:       nil,
+	} {
+		if got := k.KeysFor(action, checklist); !reflect.DeepEqual(got, want) {
+			t.Errorf("KeysFor(%s) = %q, want %q", action, got, want)
+		}
+	}
+}
+
+func TestDefaultKeymap(t *testing.T) {
+	h := newHarness(t)
+	wantSuccess(t, h.run())
+	if !reflect.DeepEqual(h.tuiOpts.Config.Bindings.Bindings(), keymap.Standard().Bindings()) {
+		t.Error("with no config, the TUI didn't get the standard keymap")
 	}
 }
 

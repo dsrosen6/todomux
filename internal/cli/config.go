@@ -12,9 +12,15 @@ import (
 
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
+
+	"github.com/dsrosen6/todomux/internal/tui/keymap"
 )
 
 const envPrefix = "TODOMUX_"
+
+// keyDelimiter separates nested config keys in viper. It isn't viper's
+// default "." because action names in `keys` contain dots ("task.add").
+const keyDelimiter = "::"
 
 // Config is the effective configuration after merging, highest first:
 // flags, TODOMUX_ environment variables, the config file, defaults.
@@ -28,6 +34,13 @@ type Config struct {
 	// NumberStyle is how Number widgets draw their number: big block
 	// digits or plain bold text.
 	NumberStyle string `mapstructure:"number_style"`
+	// Keymap names the keymap preset, e.g. "standard".
+	Keymap string `mapstructure:"keymap"`
+	// Keys overrides the preset's bindings: action name → key sequences.
+	Keys map[string][]string `mapstructure:"keys"`
+
+	// Bindings is the active keymap: the preset with Keys applied.
+	Bindings keymap.Keymap `mapstructure:"-"`
 }
 
 // Paths are the files todomux reads and writes.
@@ -45,6 +58,9 @@ type setting struct {
 	def any
 	// flag is the command-line flag that sets the key, if any.
 	flag string
+	// noEnv is set for a key no environment variable sets: one that
+	// isn't a single value.
+	noEnv bool
 	// want describes the allowed values, for error messages.
 	want  string
 	valid func(v any) bool
@@ -52,6 +68,8 @@ type setting struct {
 
 var settings = []setting{
 	{key: "db", flag: "db", want: "a file path", valid: isNonEmptyString},
+	oneOf("keymap", keymap.Presets()...),
+	{key: "keys", def: map[string]any{}, noEnv: true, want: `an object mapping action names to lists of keys, e.g. {"task.add": ["a", "n"]}`, valid: isKeyLists},
 	oneOf("date_format", "iso", "us", "eu"),
 	oneOf("time_format", "24h", "12h"),
 	oneOf("number_style", "big", "plain"),
@@ -76,6 +94,27 @@ func isNonEmptyString(v any) bool {
 	return ok && s != ""
 }
 
+// isKeyLists reports whether v is a JSON object of string lists. Whether
+// the action names and keys are valid is checked when the keymap is built.
+func isKeyLists(v any) bool {
+	m, ok := v.(map[string]any)
+	if !ok {
+		return false
+	}
+	for _, keys := range m {
+		list, ok := keys.([]any)
+		if !ok {
+			return false
+		}
+		for _, k := range list {
+			if _, ok := k.(string); !ok {
+				return false
+			}
+		}
+	}
+	return true
+}
+
 // loadConfig resolves the file locations and the effective configuration.
 // An unknown key or a bad value is an error naming where it came from, the
 // key and the allowed values. A missing config file is fine.
@@ -93,7 +132,7 @@ func loadConfig(env Environment, cmd *cobra.Command) (Config, Paths, error) {
 		paths.Config = f.Value.String()
 	}
 
-	v := viper.New()
+	v := viper.NewWithOptions(viper.KeyDelimiter(keyDelimiter))
 	// Every key needs a default so that a value set only by env or flag is
 	// still seen by Unmarshal.
 	v.SetDefault("db", paths.DB)
@@ -122,6 +161,9 @@ func loadConfig(env Environment, cmd *cobra.Command) (Config, Paths, error) {
 				return Config{}, Paths{}, err
 			}
 		}
+		if s.noEnv {
+			continue
+		}
 		if val, ok := env.LookupEnv(envName(s.key)); ok && (f == nil || !f.Changed) {
 			v.Set(s.key, val)
 		}
@@ -139,6 +181,16 @@ func loadConfig(env Environment, cmd *cobra.Command) (Config, Paths, error) {
 		return Config{}, Paths{}, fmt.Errorf("config file %s: %w", paths.Config, err)
 	}
 	paths.DB = cfg.DB
+
+	preset, err := keymap.Preset(cfg.Keymap) // already validated
+	if err != nil {
+		return Config{}, Paths{}, err
+	}
+	if cfg.Bindings, err = preset.WithOverrides(cfg.Keys); err != nil {
+		// Only the file sets keys. Several problems are joined on one
+		// line, so the error is still printed as one.
+		return Config{}, Paths{}, fmt.Errorf("config file %s: %s", paths.Config, strings.ReplaceAll(err.Error(), "\n", "; "))
+	}
 	return cfg, paths, nil
 }
 
@@ -150,7 +202,7 @@ func checkKeys(v *viper.Viper, file string) error {
 		known = append(known, s.key)
 	}
 	for _, k := range v.AllKeys() {
-		top, _, _ := strings.Cut(k, ".")
+		top, _, _ := strings.Cut(k, keyDelimiter)
 		if !slices.Contains(known, top) {
 			return fmt.Errorf("config file %s: unknown key %q (known keys: %s)",
 				file, top, strings.Join(known, ", "))
@@ -164,7 +216,7 @@ func source(s setting, env Environment, cmd *cobra.Command, file string) string 
 	if f := cmd.Flags().Lookup(s.flag); f != nil && f.Changed {
 		return "flag --" + s.flag
 	}
-	if _, ok := env.LookupEnv(envName(s.key)); ok {
+	if _, ok := env.LookupEnv(envName(s.key)); ok && !s.noEnv {
 		return "environment variable " + envName(s.key)
 	}
 	return "config file " + file

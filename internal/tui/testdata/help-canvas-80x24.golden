@@ -1,0 +1,24 @@
+
+
+
+ ╭─ Help ─────────────────────────────────────────────────────────────────────╮
+ │ Canvas · ctrl+w, then                 Canvas · ctrl+w, then                │
+ │   |            split right              n            next canvas           │
+ │   -            split below              p            previous canvas       │
+ │   left         focus left               s            canvas picker         │
+ │   right        focus right              r            rename canvas         │
+ │   up           focus up                 m            views and collections │
+ │   down         focus down               ,            settings              │
+ │   shift+left   resize left                                                 │
+ │   shift+right  resize right           Everywhere                           │
+ │   shift+up     resize up                q, ctrl+c  quit                    │
+ │   shift+down   resize down              esc        cancel                  │
+ │   x            close widget             ?          help                    │
+ │   z            zoom widget              tab        focus next widget       │
+ │   c            new canvas               shift+tab  focus previous widget   │
+ ╰────────────────────────────────────────────────────────────────────────────╯
+
+
+
+
+ [todomux] 0:Main*                                          esc cancel · ? help

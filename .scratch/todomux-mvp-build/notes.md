@@ -85,3 +85,8 @@ Kept up to date by the coordinator after each merge. Read this before coding.
 - `internal/tui/datefmt`: `Format{Order, Clock}` with `Show`, `Parse`, `Example`. Widgets get it as `widget.Env.Dates`; the Table copies it on load, so a live Settings change must reload widgets.
 - Client settings: `cli.TUIOptions.Config` carries the loaded `Config`; `withService` passes `(svc, cfg, paths)`; `main.go` maps to `tui.With...` options. Config `setting` has `def` and `oneOf(key, values...)`; use them for new settings.
 - Table: `table/picker.go` (pickers), `table/options.go` (option editing, time toggle), `menu.items()` per column type. An error in the status bar replaces the hints.
+
+## From ticket 14
+- `todo.View.Number` is `NumberSettings{Aggregate, Column, Title, Prefix, Suffix}`; `ViewResult.Number *float64`. A pure `aggregate()` in `local.computeView` runs over `r.Tasks`, so filters applied before it are reflected automatically.
+- `NumberSettings.Column` is a member column ID: include it in column-delete cleanup (ticket 18).
+- `number_style` → `widget.Env.NumberStyle`, copied at construction; a live Settings change must rebuild widgets (like `Dates`). Widget package `internal/tui/number`.

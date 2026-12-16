@@ -1,0 +1,24 @@
+ ╭─ Help · 1–21 of 24 ────────────────────────────────────────────────────────╮
+ │ Table                                 Canvas · ctrl+w, then                │t
+ │   a          add task                   right        focus right           │
+ │   d, delete  delete task                up           focus up              │
+ │   left       left                       down         focus down            │
+ │   right      right                      shift+left   resize left           │
+ │   enter, e   edit cell                  shift+right  resize right          │
+ │   space      toggle checkbox            shift+up     resize up             │
+ │   m          column menu                shift+down   resize down           │
+ │                                         x            close widget          │
+ │ Rows                                    z            zoom widget           │
+ │   up, k    up                           c            new canvas            │
+ │   down, j  down                         n            next canvas           │
+ │   home     top                          p            previous canvas       │
+ │   end      bottom                       s            canvas picker         │
+ │   pgup     page up                      r            rename canvas         │
+ │   pgdown   page down                    m            views and collections │
+ │                                         ,            settings              │
+ │ Every view                                                                 │
+ │   v  view settings                    Everywhere                           │
+ │                                         q, ctrl+c  quit                    │
+ │ Canvas · ctrl+w, then                   esc        cancel                  │
+ ╰────────────────────────────────────────────────────────────────────────────╯
+ [todomux] 0:Main*                                          esc cancel · ? help

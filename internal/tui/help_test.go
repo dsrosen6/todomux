@@ -1,0 +1,257 @@
+package tui_test
+
+import (
+	"regexp"
+	"strings"
+	"testing"
+
+	"github.com/dsrosen6/todomux/internal/local/localtest"
+	"github.com/dsrosen6/todomux/internal/todo"
+	"github.com/dsrosen6/todomux/internal/tui"
+	"github.com/dsrosen6/todomux/internal/tui/keymap"
+)
+
+func TestGoldenHelpChecklist(t *testing.T) {
+	golden(t, "help-checklist", func(t *testing.T, svc todo.Service) {
+		arrangeChecklist(t, svc, "Milk", "x Eggs", "Bread")
+	}, func(h *harness) {
+		h.press("?")
+	})
+}
+
+func TestGoldenHelpTable(t *testing.T) {
+	golden(t, "help-table", func(t *testing.T, svc todo.Service) {
+		arrangeTable(t, svc, groceries...)
+	}, func(h *harness) {
+		h.press("?")
+	})
+}
+
+func TestGoldenHelpCanvas(t *testing.T) {
+	golden(t, "help-canvas", func(t *testing.T, svc todo.Service) {
+		mustSaveCanvas(t, svc, todo.Canvas{Name: "Main"})
+	}, func(h *harness) {
+		h.press("?")
+	})
+}
+
+func TestGoldenPrefixPending(t *testing.T) {
+	golden(t, "prefix-pending", func(t *testing.T, svc todo.Service) {
+		arrangeChecklist(t, svc, "Milk")
+	}, func(h *harness) {
+		h.press("ctrl+w")
+	})
+}
+
+// footer returns the status bar: the screen's last line.
+func (h *harness) footer() string {
+	lines := strings.Split(strings.TrimSuffix(h.screen(), "\n"), "\n")
+	return lines[len(lines)-1]
+}
+
+func (h *harness) wantFooter(want string) {
+	h.t.Helper()
+	if got := strings.TrimSpace(h.footer()); !strings.HasSuffix(got, want) {
+		h.t.Errorf("footer = %q, want it to end with %q", got, want)
+	}
+}
+
+func TestFooterHints(t *testing.T) {
+	tests := []struct {
+		name    string
+		arrange func(t *testing.T, svc todo.Service)
+		keys    []string
+		want    string
+	}{
+		{
+			name:    "empty canvas",
+			arrange: func(t *testing.T, svc todo.Service) { mustSaveCanvas(t, svc, todo.Canvas{Name: "Main"}) },
+			want:    " ctrl+w | split right · ? help",
+		},
+		{
+			name: "empty widget",
+			want: "enter select · ? help",
+		},
+		{
+			name:    "checklist",
+			arrange: func(t *testing.T, svc todo.Service) { arrangeChecklist(t, svc, "Milk") },
+			want:    "space toggle done · a add task · d delete task · ? help",
+		},
+		{
+			name:    "empty checklist",
+			arrange: func(t *testing.T, svc todo.Service) { arrangeChecklist(t, svc) },
+			want:    "0:Main*                                                       ? help",
+		},
+		{
+			name:    "editing",
+			arrange: func(t *testing.T, svc todo.Service) { arrangeChecklist(t, svc, "Milk") },
+			keys:    []string{"e"},
+			want:    "enter save · esc cancel edit",
+		},
+		{
+			name:    "table",
+			arrange: func(t *testing.T, svc todo.Service) { arrangeTable(t, svc, groceries...) },
+			want:    "enter edit cell · a add task · m column menu · ? help",
+		},
+		{
+			name:    "prefix pending",
+			arrange: func(t *testing.T, svc todo.Service) { arrangeChecklist(t, svc, "Milk") },
+			keys:    []string{"ctrl+w"},
+			want:    "0:Main* ctrl+w …  | split right · - split below · x close widget · z…",
+		},
+		{
+			name:    "help open",
+			arrange: func(t *testing.T, svc todo.Service) { arrangeChecklist(t, svc, "Milk") },
+			keys:    []string{"?"},
+			want:    "esc cancel · ? help",
+		},
+		{
+			name:    "confirm",
+			arrange: func(t *testing.T, svc todo.Service) { arrangeChecklist(t, svc, "Milk") },
+			keys:    []string{"d"},
+			want:    `Delete task "Milk"? y/n`,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			test(t, func(t *testing.T) {
+				svc := localtest.New(t)
+				if tt.arrange != nil {
+					tt.arrange(t, svc)
+				}
+				h := start(t, svc, 80, 24)
+				h.press(tt.keys...)
+				h.wantFooter(tt.want)
+			})
+		})
+	}
+}
+
+func TestHelpOpensAndCloses(t *testing.T) {
+	for _, closeKey := range []string{"esc", "?"} {
+		t.Run(closeKey, func(t *testing.T) {
+			test(t, func(t *testing.T) {
+				h, v := checklistApp(t, "Milk")
+				h.press("?")
+				h.wantScreen("─ Help ", "Checklist", "toggle done", "Rows")
+				h.noScreen("Table", "edit cell")
+
+				// Keys don't reach the widget while help is open.
+				h.press("space")
+				h.wantTasks(v, "Milk")
+
+				h.press(closeKey)
+				h.noScreen("Help")
+				h.press("space")
+				h.wantTasks(v, "x Milk")
+			})
+		})
+	}
+}
+
+func TestHelpScrolls(t *testing.T) {
+	test(t, func(t *testing.T) {
+		svc := localtest.New(t)
+		arrangeChecklist(t, svc, "Milk")
+		h := start(t, svc, 50, 16)
+		h.press("?")
+		h.wantScreen("─ Help ", "Help · 1–", "Checklist")
+		h.noScreen("quit")
+		h.press("end")
+		h.wantScreen("quit")
+		h.noScreen("Help · 1–")
+		h.press("home")
+		h.wantScreen("Help · 1–")
+	})
+}
+
+func TestHelpIgnoresClicks(t *testing.T) {
+	test(t, func(t *testing.T) {
+		h, v := checklistApp(t, "Milk")
+		h.press("?")
+		h.click(2, 1) // Milk's checkbox, under the overlay's edge
+		h.wantTasks(v, "Milk")
+		h.wantScreen("Help")
+	})
+}
+
+func TestRemapChangesBindingHintsAndHelp(t *testing.T) {
+	test(t, func(t *testing.T) {
+		k, err := keymap.Standard().WithOverrides(map[string][]string{
+			"task.add":           {"n"},
+			"help.open":          {"h"},
+			"canvas.split-right": {"ctrl+b v"},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		svc := localtest.New(t)
+		v := arrangeChecklist(t, svc)
+		h := start(t, svc, 120, 40, tui.WithKeymap(k))
+
+		// The empty state and footer name the new keys.
+		h.wantScreen("No tasks yet · n to add")
+		h.wantFooter("h help")
+
+		// The old key does nothing; the new one adds.
+		h.press("a")
+		h.noScreen("enter save")
+		h.press("n")
+		h.typeText("Milk")
+		h.press("enter")
+		h.wantTasks(v, "Milk")
+		h.wantFooter("space toggle done · n add task · d delete task · h help")
+
+		// Help opens with the new key and lists the new keys.
+		h.press("?")
+		h.noScreen("Help")
+		h.press("h")
+		h.wantScreen("Help", "Canvas · ctrl+w, then")
+		h.wantHelpEntry("n", "add task")
+		h.wantHelpEntry("ctrl+b v", "split right")
+		h.wantHelpEntry("h", "help")
+		h.noHelpEntry("a", "add task")
+		h.noHelpEntry("?", "help")
+		h.press("esc")
+
+		// The canvas hint on an empty canvas names the new sequence too.
+		h.press("ctrl+w", "x", "y")
+		h.wantScreen("ctrl+b v to add a widget")
+		h.wantFooter("ctrl+b v split right · h help")
+	})
+}
+
+// helpEntry matches a help line listing keys (a regexp) for desc.
+func helpEntry(keys, desc string) *regexp.Regexp {
+	return regexp.MustCompile(`(^|\s)` + regexp.QuoteMeta(keys) + `\s{2,}` + regexp.QuoteMeta(desc) + `(\s|$)`)
+}
+
+func (h *harness) wantHelpEntry(keys, desc string) {
+	h.t.Helper()
+	if !helpEntry(keys, desc).MatchString(h.screen()) {
+		h.t.Errorf("help has no entry %q for %q:\n%s", keys, desc, h.screen())
+	}
+}
+
+func (h *harness) noHelpEntry(keys, desc string) {
+	h.t.Helper()
+	if helpEntry(keys, desc).MatchString(h.screen()) {
+		h.t.Errorf("help has an entry %q for %q:\n%s", keys, desc, h.screen())
+	}
+}
+
+func TestHelpOverOverlay(t *testing.T) {
+	test(t, func(t *testing.T) {
+		h, _ := checklistApp(t, "Milk")
+		h.press("v")
+		h.wantScreen("View settings")
+		h.wantFooter("? help")
+		h.press("?")
+		h.wantScreen("─ Help ", "View settings")
+		h.wantHelpEntry("space", "toggle")
+		h.noHelpEntry("a", "add task")
+		h.press("esc")
+		h.noScreen("─ Help ")
+		h.wantScreen("View settings")
+	})
+}

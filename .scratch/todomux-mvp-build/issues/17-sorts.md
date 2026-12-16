@@ -6,7 +6,7 @@ Spec: [todomux MVP](../../todomux-mvp/spec.md)
 
 **Blocked by:** 09, 11
 
-**Status:** ready-for-agent
+**Status:** in-progress
 
 - [ ] Table-driven view-compute tests for each type, multi-key ties, empty-last both directions and the creation-order fallback
 - [ ] `todotest`: a Multi-select sort key is rejected with `ErrInvalid`

@@ -1,0 +1,40 @@
+
+
+
+
+
+                                        ╭─ Help ───────────────────────────────╮
+                                        │ Canvas · ctrl+w, then                │
+                                        │   |            split right           │
+                                        │   -            split below           │
+                                        │   left         focus left            │
+                                        │   right        focus right           │
+                                        │   up           focus up              │
+                                        │   down         focus down            │
+                                        │   shift+left   resize left           │
+                                        │   shift+right  resize right          │
+                                        │   shift+up     resize up             │
+                                        │   shift+down   resize down           │
+                                        │   x            close widget          │
+                                        │   z            zoom widget           │
+                                        │   c            new canvas            │
+                                        │   n            next canvas           │
+                                        │   p            previous canvas       │
+                                        │   s            canvas picker         │
+                                        │   r            rename canvas         │
+                                        │   m            views and collections │
+                                        │   ,            settings              │
+                                        │                                      │
+                                        │ Everywhere                           │
+                                        │   q, ctrl+c  quit                    │
+                                        │   esc        cancel                  │
+                                        │   ?          help                    │
+                                        │   tab        focus next widget       │
+                                        │   shift+tab  focus previous widget   │
+                                        ╰──────────────────────────────────────╯
+
+
+
+
+
+ [todomux] 0:Main*                                                                                  esc cancel · ? help

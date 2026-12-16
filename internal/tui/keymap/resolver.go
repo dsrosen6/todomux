@@ -105,6 +105,11 @@ func (r *Resolver) Pending() string {
 	return strings.Join(parts, " ")
 }
 
+// PendingKeys returns the keys of the pending sequence, without any count,
+// or nil when no sequence is pending. Hints use it to list what the next
+// key can do.
+func (r *Resolver) PendingKeys() []string { return slices.Clone(r.keys) }
+
 // Deadline reports when the pending sequence times out. ok is false when
 // nothing will time out: no sequence is pending, it started in a prefix
 // context, or only a count is pending. The TUI schedules a tick for the
