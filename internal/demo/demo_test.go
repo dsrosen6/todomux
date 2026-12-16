@@ -1,0 +1,103 @@
+package demo_test
+
+import (
+	"reflect"
+	"testing"
+	"time"
+
+	"github.com/dsrosen6/todomux/internal/demo"
+	"github.com/dsrosen6/todomux/internal/local"
+	"github.com/dsrosen6/todomux/internal/local/localtest"
+	"github.com/dsrosen6/todomux/internal/todo"
+)
+
+var now = time.Date(2026, time.December, 16, 9, 30, 0, 0, time.Local)
+
+// seeded returns a service over a new database holding the demo data.
+func seeded(t *testing.T) todo.Service {
+	t.Helper()
+	svc := localtest.New(t, local.WithClock(func() time.Time { return now }))
+	if err := demo.Seed(t.Context(), svc, now); err != nil {
+		t.Fatalf("Seed: %v", err)
+	}
+	return svc
+}
+
+// queryAll queries every view, by name.
+func queryAll(t *testing.T, svc todo.Service) map[string]todo.ViewResult {
+	t.Helper()
+	views, err := svc.ListViews(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := map[string]todo.ViewResult{}
+	for _, v := range views {
+		r, err := svc.QueryView(t.Context(), v.ID, todo.QueryOptions{WeekStart: time.Monday})
+		if err != nil {
+			t.Fatalf("QueryView %s: %v", v.Name, err)
+		}
+		out[v.Name] = r
+	}
+	return out
+}
+
+func TestSeedQueriesEveryView(t *testing.T) {
+	svc := seeded(t)
+	results := queryAll(t, svc)
+
+	// What the demo is for: lists that overflow 80×24, relative filters
+	// with matches, and numbers with values.
+	for name, atLeast := range map[string]int{
+		"Open work":     23,
+		"All work":      40,
+		"Due this week": 1,
+		"Overdue":       1,
+		"Reading list":  1,
+		"Groceries":     1,
+	} {
+		if got := len(results[name].Tasks); got < atLeast {
+			t.Errorf("%s shows %d tasks, want at least %d", name, got, atLeast)
+		}
+	}
+	for _, name := range []string{"Hours left", "Done this week", "Still to spend", "Average rating", "Items left"} {
+		if n := results[name].Number; n == nil || *n == 0 {
+			t.Errorf("%s has no number", name)
+		}
+	}
+	for name, want := range map[string]string{
+		"Inbox":         "Done",
+		"Open work":     todo.CategoryComplete,
+		"Due this week": "Done",
+		"Reading list":  "",
+	} {
+		if got := results[name].CheckLabel(); got != want {
+			t.Errorf("%s is done when %q, want %q", name, got, want)
+		}
+	}
+
+	canvases, err := svc.ListCanvases(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, c := range canvases {
+		names = append(names, c.Name)
+	}
+	if want := []string{"Main", "Planning", "Home"}; !reflect.DeepEqual(names, want) {
+		t.Errorf("canvases = %v, want %v", names, want)
+	}
+}
+
+func TestSeedIsTheSameEveryTime(t *testing.T) {
+	a, b := queryAll(t, seeded(t)), queryAll(t, seeded(t))
+	if !reflect.DeepEqual(a, b) {
+		t.Error("two seeds at the same time differ")
+	}
+}
+
+func TestSeedRefusesADatabaseWithData(t *testing.T) {
+	svc := seeded(t)
+	if err := demo.Seed(t.Context(), svc, now); err == nil {
+		t.Error("Seed into a seeded database: no error")
+	}
+}

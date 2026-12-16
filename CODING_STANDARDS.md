@@ -190,6 +190,11 @@ here updates the rule in the same commit, or doesn't break it.
   `local.WithPollInterval(1000*time.Hour)`.
 - **Goldens are plain text at 80×24 and 120×40** (`golden(...)` does both; `tuitest.Golden` with
   `-update` rewrites them). Read every golden diff before accepting it.
+- **`make demo` shows everything there is.** A change that adds something user-visible (a column
+  type, a view setting, a layout feature, a new kind of value) extends the demo seed
+  (`internal/demo`) in the same commit, so `make demo` opens on it. The seed goes only through
+  `todo.Service`, keeps dates relative to its `now`, and stays the same on every run;
+  `internal/demo`'s tests query every view it saves.
 - **CLI tests run `NewRootCmd` in-process** through `newHarness(t)` in `internal/cli/cli_test.go`,
   with a fake TUI runner.
 
