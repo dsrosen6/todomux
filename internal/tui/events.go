@@ -43,15 +43,15 @@ func nextEvent(ctx context.Context, events <-chan todo.Event) tea.Cmd {
 	}
 }
 
-// event keeps the canvas's widgets in step with their views, hands a
-// service event to every widget (and the open overlay), each of which
-// decides whether it needs to re-read, and waits for the next one. A
-// change to canvases re-reads the list of canvases; the open canvas's
-// layout is left alone.
+// event keeps the open canvas in step with its saved layout and its
+// widgets in step with their views, hands a service event to every widget
+// (and the open overlay), each of which decides whether it needs to
+// re-read, and waits for the next one. A change to canvases also re-reads
+// the list of canvases behind the tabs.
 func (m *Model) event(msg eventMsg) tea.Cmd {
 	var list tea.Cmd
 	if canvasChanged(msg.event) {
 		list = m.listCanvases()
 	}
-	return tea.Batch(m.followViews(msg.event), m.broadcast(msg.event), list, nextEvent(m.env.Ctx, m.events))
+	return tea.Batch(m.followCanvas(msg.event), m.followViews(msg.event), m.broadcast(msg.event), list, nextEvent(m.env.Ctx, m.events))
 }

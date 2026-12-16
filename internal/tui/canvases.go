@@ -238,20 +238,30 @@ func (m *Model) deleteCanvas(id todo.CanvasID) tea.Cmd {
 	return m.whenSaved(func() tea.Msg {
 		msg := canvasDeletedMsg{id: id, index: max(0, index)}
 		msg.err = env.Service.DeleteCanvas(env.Ctx, id)
-		canvases, err := env.Service.ListCanvases(env.Ctx)
+		list, err := canvasesLeft(env)
 		if err != nil {
-			return fatalMsg{fmt.Errorf("listing canvases: %w", err)}
+			return fatalMsg{err}
 		}
-		if len(canvases) == 0 {
-			c, err := createFirstCanvas(env)
-			if err != nil {
-				return fatalMsg{err}
-			}
-			canvases = []todo.Canvas{c}
-		}
-		msg.list = refs(canvases)
+		msg.list = list
 		return msg
 	})
+}
+
+// canvasesLeft lists the canvases left after a delete, creating Main when
+// none is (see [createFirstCanvas]).
+func canvasesLeft(env widget.Env) ([]canvasRef, error) {
+	canvases, err := env.Service.ListCanvases(env.Ctx)
+	if err != nil {
+		return nil, fmt.Errorf("listing canvases: %w", err)
+	}
+	if len(canvases) == 0 {
+		c, err := createFirstCanvas(env)
+		if err != nil {
+			return nil, err
+		}
+		canvases = []todo.Canvas{c}
+	}
+	return refs(canvases), nil
 }
 
 // deleted handles the end of deleting a canvas. When it was the open

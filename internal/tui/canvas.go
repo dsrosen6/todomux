@@ -31,6 +31,10 @@ type canvas struct {
 	// zoomed shows only the focused widget, filling the canvas. It is not
 	// saved.
 	zoomed bool
+	// edits counts this process's changes to the layout, so that a saved
+	// layout read before the latest change is not applied over it (see
+	// [Model.refreshCanvas]).
+	edits int
 }
 
 // leaf is one widget on the canvas: what is saved, and what is shown.
@@ -107,6 +111,7 @@ type fatalMsg struct {
 
 // canvasSavedMsg reports that a canvas save finished.
 type canvasSavedMsg struct {
+	id  todo.CanvasID
 	err error
 }
 
@@ -127,20 +132,29 @@ func (m *Model) loadCanvas(target canvasTarget) tea.Cmd {
 			canvases = []todo.Canvas{c}
 		}
 		c := target.pick(canvases)
-
-		views := map[todo.ViewID]todo.View{}
-		for _, id := range viewIDs(c.Root) {
-			v, err := env.Service.GetView(env.Ctx, id)
-			switch {
-			case errors.Is(err, todo.ErrNotFound):
-				continue // the widget opens empty
-			case err != nil:
-				return fatalMsg{fmt.Errorf("loading canvas %s: %w", c.Name, err)}
-			}
-			views[id] = v
+		views, err := loadViews(env, c.Root)
+		if err != nil {
+			return fatalMsg{fmt.Errorf("loading canvas %s: %w", c.Name, err)}
 		}
 		return canvasLoadedMsg{canvas: c, views: views, list: refs(canvases)}
 	}
+}
+
+// loadViews reads the views shown in a layout tree. A view that no longer
+// exists is left out, and its widgets open empty.
+func loadViews(env widget.Env, root todo.Node) (map[todo.ViewID]todo.View, error) {
+	views := map[todo.ViewID]todo.View{}
+	for _, id := range viewIDs(root) {
+		v, err := env.Service.GetView(env.Ctx, id)
+		switch {
+		case errors.Is(err, todo.ErrNotFound):
+			continue
+		case err != nil:
+			return nil, err
+		}
+		views[id] = v
+	}
+	return views, nil
 }
 
 // firstCollectionName is the collection created on a fresh database.
@@ -272,6 +286,7 @@ func (m *Model) assign(id layout.LeafID, v todo.View) tea.Cmd {
 // asked for while another runs waits for it, and only the latest waiting
 // save of each canvas is kept.
 func (m *Model) saveCanvas() tea.Cmd {
+	m.canvas.edits++
 	c := todo.Canvas{ID: m.canvas.id, Name: m.canvas.name, Root: m.canvas.toTodo(m.canvas.root)}
 	if !m.saving {
 		return m.startSave(c)
@@ -289,7 +304,7 @@ func (m *Model) startSave(c todo.Canvas) tea.Cmd {
 	env := m.env
 	return func() tea.Msg {
 		_, err := env.Service.SaveCanvas(env.Ctx, c)
-		return canvasSavedMsg{err: err}
+		return canvasSavedMsg{id: c.ID, err: err}
 	}
 }
 
@@ -297,7 +312,8 @@ func (m *Model) startSave(c todo.Canvas) tea.Cmd {
 // save, or, once none is left, what was waiting for saves to finish.
 func (m *Model) saved(msg canvasSavedMsg) tea.Cmd {
 	m.saving = false
-	if msg.err != nil {
+	gone := errors.Is(msg.err, todo.ErrNotFound) && (m.canvas == nil || m.canvas.id != msg.id)
+	if msg.err != nil && !gone { // a canvas deleted elsewhere is followed, not an error
 		m.status = fmt.Sprintf("saving canvas: %v", msg.err)
 	}
 	if len(m.queued) > 0 {

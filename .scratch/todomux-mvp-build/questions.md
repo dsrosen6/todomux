@@ -212,3 +212,17 @@ Decided with Danny in conversation (the five calls below approved by Danny on 20
 - **`esc` on a page opened from the manager?** → Closes it; doesn't return to the manager.
 - **Warnings:** `Delete column "X"? Its values go from every task in <collection>.` and `Change "X" from A to B? Its values go from every task, and filters and sorts on it are removed.`
 
+## Danny's answers (2026-12-16)
+
+- **Multi-collection views** (ticket 13): dropped. One collection per view, like Notion; grouping is done with a column (Select, later Status). → Polish ticket 04.
+- **Settings change resets cursors / no cross-process Settings sync** (20): fine for now.
+- **Natural-language dates in cells** (11, 16): open; Danny asked how hard it is. Discussed in conversation.
+- **Cross-process canvas sync** (06): wanted. Two terminals on the same canvas should stay in step. → Polish ticket 05.
+- **Config re-indent** (20): fine.
+- **"Past 7 days" includes today** (16): fine, expected.
+- **Negative operators match empty** (15): fine.
+- **`add` takes one quoted title** (01): fine.
+- **`sqlite` imports `local`** (10): Danny: whatever is most idiomatic. → Kept. In Go the interface belongs to its consumer (`local` defines `Store`); `sqlite` imports it only because `InTx`'s signature names it. Moving it to its own package would add a package for one interface.
+- **No `g`/`gg` prefix overlap** (03): ok.
+- **Parked for the Done redesign** (Danny wants only Title required, Done optional and renamable, both Title and Done renamable, and a Status type): hiding Done (12), checkbox sort (17), Checklist behaviour without Done.
+

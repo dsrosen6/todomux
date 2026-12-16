@@ -76,6 +76,7 @@ func (m *Model) dragTo(ms tea.Mouse) {
 	}
 	if root, ok := layout.SetRatio(m.canvas.root, m.drag.Split, m.drag.ratioAt(ms.X, ms.Y)); ok {
 		m.canvas.root = root
+		m.canvas.edits++
 	}
 }
 

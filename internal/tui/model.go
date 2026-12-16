@@ -144,6 +144,12 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.open(msg)
 	case canvasSavedMsg:
 		return m, m.saved(msg)
+	case canvasRefreshedMsg:
+		return m, m.canvasRefreshed(msg)
+	case canvasGoneMsg:
+		if m.canvas == msg.canvas {
+			return m, m.canvasGone()
+		}
 	case fatalMsg:
 		m.err = msg.err
 		return m, tea.Quit
