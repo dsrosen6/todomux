@@ -3,6 +3,7 @@ package todotest
 import (
 	"errors"
 	"reflect"
+	"slices"
 	"testing"
 
 	"github.com/dsrosen6/todomux/internal/todo"
@@ -111,6 +112,77 @@ func testColumnEntries(t *testing.T, newService func(t *testing.T) todo.Service)
 		got, err := svc.GetView(t.Context(), v.ID)
 		if want := entries[:2]; err != nil || !reflect.DeepEqual(got.Columns, want) {
 			t.Errorf("after deleting Notes, entries = %+v, %v; want %+v", got.Columns, err, want)
+		}
+	})
+
+	t.Run("Wraps", func(t *testing.T) {
+		svc := newService(t)
+		home := mustCreateCollection(t, svc, "Home")
+		notes := mustAddColumn(t, svc, home.ID, "Notes", todo.TypeText)
+		tags := mustAddColumnWith(t, svc, todo.Column{CollectionID: home.ID, Name: "Tags", Type: todo.TypeMultiSelect,
+			Options: []todo.Option{{Label: "a"}}})
+		est := mustAddColumn(t, svc, home.ID, "Est", todo.TypeNumber)
+
+		// Off, full or up to N lines, per column, Title's included and
+		// alongside a width.
+		entries := []todo.ColumnEntry{
+			{Column: todo.TitleColumnID, Wrap: todo.WrapFull},
+			{Column: notes.ID, Width: 30, Wrap: todo.MaxWrapLines},
+			{Column: tags.ID, Wrap: todo.MinWrapLines},
+			{Column: est.ID},
+		}
+		v, err := svc.SaveView(t.Context(), todo.View{Name: "Home", Type: todo.ViewTable, Collection: home.ID, Columns: entries})
+		if err != nil {
+			t.Fatalf("SaveView: %v", err)
+		}
+		if got := mustGetView(t, svc, v.ID); !reflect.DeepEqual(got.Columns, entries) {
+			t.Errorf("GetView entries = %+v, want %+v", got.Columns, entries)
+		}
+		r := mustQuery(t, svc, v.ID)
+		if r.View.Wrap(todo.TitleColumnID) != todo.WrapFull || r.View.Wrap(notes.ID) != todo.MaxWrapLines || r.View.Wrap(est.ID) != todo.WrapOff {
+			t.Errorf("QueryView view entries = %+v, want the wraps", r.View.Columns)
+		}
+		if dup, err := svc.DuplicateView(t.Context(), v.ID); err != nil || !reflect.DeepEqual(dup.Columns, entries) {
+			t.Errorf("DuplicateView entries = %+v, %v; want %+v", dup.Columns, err, entries)
+		}
+		// Another view of the collection wraps nothing.
+		other := mustSaveView(t, svc, todo.View{Name: "Other", Type: todo.ViewChecklist, Collection: home.ID})
+		if got := other.Wrap(todo.TitleColumnID); got != todo.WrapOff {
+			t.Errorf("a new view's Title wrap = %v, want Off", got)
+		}
+
+		// Out of range, or on a column whose type doesn't wrap: Number,
+		// Created and Updated.
+		for _, e := range []todo.ColumnEntry{
+			{Column: notes.ID, Wrap: 1},
+			{Column: notes.ID, Wrap: todo.MaxWrapLines + 1},
+			{Column: notes.ID, Wrap: -2},
+			{Column: est.ID, Wrap: todo.WrapFull},
+			{Column: todo.CreatedColumnID, Wrap: 3},
+			{Column: todo.UpdatedColumnID, Wrap: todo.WrapFull},
+		} {
+			bad := v
+			bad.Columns = []todo.ColumnEntry{e}
+			if _, err := svc.SaveView(t.Context(), bad); !errors.Is(err, todo.ErrInvalid) {
+				t.Errorf("SaveView with entry %+v: error = %v, want ErrInvalid", e, err)
+			}
+		}
+
+		// Retyping to a type that wraps keeps the wrap; to one that
+		// doesn't turns it off, keeping the entry's place and width.
+		if _, err := svc.ChangeColumnType(t.Context(), todo.Column{ID: tags.ID, Type: todo.TypeText}); err != nil {
+			t.Fatal(err)
+		}
+		if got := mustGetView(t, svc, v.ID).Wrap(tags.ID); got != todo.MinWrapLines {
+			t.Errorf("after retyping Tags to Text, its wrap = %v, want %v", got, todo.Wrap(todo.MinWrapLines))
+		}
+		if _, err := svc.ChangeColumnType(t.Context(), todo.Column{ID: notes.ID, Type: todo.TypeNumber}); err != nil {
+			t.Fatal(err)
+		}
+		want := slices.Clone(entries)
+		want[1].Wrap = todo.WrapOff
+		if got := mustGetView(t, svc, v.ID); !reflect.DeepEqual(got.Columns, want) {
+			t.Errorf("after retyping Notes to Number, entries = %+v, want %+v", got.Columns, want)
 		}
 	})
 

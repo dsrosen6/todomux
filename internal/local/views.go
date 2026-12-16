@@ -56,6 +56,9 @@ func (s *Service) SaveView(ctx context.Context, v todo.View) (todo.View, error) 
 	if err := checkCheck(v, all); err != nil {
 		return todo.View{}, err
 	}
+	if err := checkWraps(v, all); err != nil {
+		return todo.View{}, err
+	}
 	v, _ = v.DropRefs(todo.Strays(columns))
 	if v.ID == 0 && v.Check.IsZero() {
 		v.Check = todo.DefaultCheck(columns)
@@ -114,6 +117,23 @@ func checkCheck(v todo.View, columns []todo.Column) error {
 	i := slices.IndexFunc(columns, func(c todo.Column) bool { return c.ID == v.Check.Column })
 	if i >= 0 && !v.Check.Fits(columns[i]) {
 		return fmt.Errorf("view %q: \"Done when\" can't use %s column %q that way: %w", v.Name, columns[i].Type, columns[i].Name, todo.ErrInvalid)
+	}
+	return nil
+}
+
+// checkWraps rejects a column entry that wraps a column of v's collection
+// (given as columns) whose type doesn't wrap (see [todo.ColumnType.Wraps]).
+// Title wraps; an entry for a column the collection doesn't have is left
+// for DropRefs to drop.
+func checkWraps(v todo.View, columns []todo.Column) error {
+	for _, e := range v.Columns {
+		if e.Wrap == todo.WrapOff || e.Column == todo.TitleColumnID {
+			continue
+		}
+		i := slices.IndexFunc(columns, func(c todo.Column) bool { return c.ID == e.Column })
+		if i >= 0 && !columns[i].Type.Wraps() {
+			return fmt.Errorf("view %q can't wrap %s column %q: %w", v.Name, columns[i].Type, columns[i].Name, todo.ErrInvalid)
+		}
 	}
 	return nil
 }
@@ -237,8 +257,8 @@ func cleanEntries(entries []todo.ColumnEntry) ([]todo.ColumnEntry, error) {
 	var out []todo.ColumnEntry
 	for _, e := range entries {
 		switch {
-		// Title's entry carries only a width: it can't be hidden or
-		// moved. Created and Updated have entries, like custom columns.
+		// Title's entry carries only a width and a wrap: it can't be
+		// hidden or moved. Created and Updated have entries, like custom columns.
 		case e.Column == todo.TitleColumnID && e.Hidden:
 			return nil, fmt.Errorf("column entry for Title: hidden: %w", todo.ErrInvalid)
 		case e.Column <= 0 && !todo.IsBuiltIn(e.Column):
@@ -246,6 +266,9 @@ func cleanEntries(entries []todo.ColumnEntry) ([]todo.ColumnEntry, error) {
 		case e.Width < 0 || (e.Width > 0 && e.Width < todo.MinColumnWidth):
 			return nil, fmt.Errorf("column entry for column %d: width %d (want 0 for automatic, or at least %d): %w",
 				e.Column, e.Width, todo.MinColumnWidth, todo.ErrInvalid)
+		case !e.Wrap.Valid():
+			return nil, fmt.Errorf("column entry for column %d: wrap %d (want 0 for off, %d for full, or %d to %d lines): %w",
+				e.Column, e.Wrap, todo.WrapFull, todo.MinWrapLines, todo.MaxWrapLines, todo.ErrInvalid)
 		}
 		if !slices.ContainsFunc(out, func(o todo.ColumnEntry) bool { return o.Column == e.Column }) {
 			out = append(out, e)

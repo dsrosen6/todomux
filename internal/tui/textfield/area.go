@@ -186,6 +186,22 @@ func Wrap(s string, width int) []string {
 	return out
 }
 
+// WrapUpTo is [Wrap] without the spaces lines end with, which an [Area]
+// keeps for its cursor, keeping at most limit lines, the last cut short
+// with … when more follow; a limit of 0 or less keeps them all. It is how
+// a wrapped Table cell or Checklist title shows (see [todo.Wrap]).
+func WrapUpTo(s string, width, limit int) []string {
+	lines := Wrap(s, width)
+	for i, l := range lines {
+		lines[i] = strings.TrimRight(l, " ")
+	}
+	if limit > 0 && len(lines) > limit {
+		last := strings.TrimRight(ansi.Truncate(lines[limit-1], max(0, width-1), ""), " ")
+		lines = append(lines[:limit-1], last+"…")
+	}
+	return lines
+}
+
 // FirstLine is s up to its first line break, with "…" after it when more
 // lines follow: how a multi-line Text value shows on one line.
 func FirstLine(s string) string {

@@ -40,6 +40,8 @@ type columnEntry struct {
 	Column todo.ColumnID `json:"column"`
 	Hidden bool          `json:"hidden,omitzero"`
 	Width  int           `json:"width,omitzero"`
+	// Wrap is -1 for full, or a number of lines.
+	Wrap todo.Wrap `json:"wrap,omitzero"`
 }
 
 // numberDefinition is a view's [todo.NumberSettings].

@@ -119,12 +119,13 @@ func (s *seeder) work() {
 
 	complete := s.category(status, todo.CategoryComplete)
 	open := todo.Condition{Column: status.ID, Op: todo.OpNotInCategory, Labels: []string{todo.CategoryComplete}}
+	// Open work sits in a narrow widget: its titles wrap in full.
 	s.view(todo.View{
 		Name: "Open work", Type: todo.ViewChecklist, Collection: c.ID,
 		Filter: todo.Filter{Conditions: []todo.Condition{open}},
 		Sorts:  []todo.Sort{{Column: priority.ID}, {Column: due.ID}},
 		Check:  todo.Check{Column: status.ID, Category: complete},
-	})
+	}.WithWrap(todo.TitleColumnID, todo.WrapFull))
 	all := todo.View{
 		Name: "All work", Type: todo.ViewTable, Collection: c.ID,
 		Columns: append(show(status, priority, due, scheduled, estimate, billable, owner, tags, notes),
@@ -132,7 +133,9 @@ func (s *seeder) work() {
 		Pin:   status.ID,
 		Check: todo.Check{Column: status.ID, Category: complete},
 	}
-	s.view(all.WithWidth(notes.ID, 40))
+	// Notes wrap up to three lines, line breaks and all, and Tags in
+	// full.
+	s.view(all.WithWidth(notes.ID, 40).WithWrap(notes.ID, 3).WithWrap(tags.ID, todo.WrapFull))
 	s.view(todo.View{
 		Name: "Due this week", Type: todo.ViewTable, Collection: c.ID,
 		Filter: todo.Filter{Conditions: []todo.Condition{{Column: due.ID, Op: todo.OpWithin,

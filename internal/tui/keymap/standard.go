@@ -41,6 +41,7 @@ var standardBindings = []struct {
 	{ViewForm, MoveItemUp, []string{"shift+up"}},
 	{ViewForm, MoveItemDown, []string{"shift+down"}},
 	{ViewForm, ColumnPin, []string{"p"}},
+	{ViewForm, ColumnWrap, []string{"w"}},
 	{Picker, ToggleItem, []string{"space"}},
 	{CollectionForm, ChangeType, []string{"t"}},
 	{CollectionForm, EditOptions, []string{"o"}},

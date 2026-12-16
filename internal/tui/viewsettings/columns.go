@@ -1,12 +1,14 @@
 package viewsettings
 
 import (
+	"fmt"
 	"slices"
 
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/dsrosen6/todomux/internal/todo"
 	"github.com/dsrosen6/todomux/internal/tui/keymap"
+	"github.com/dsrosen6/todomux/internal/tui/textfield"
 	"github.com/dsrosen6/todomux/internal/tui/widget"
 )
 
@@ -15,7 +17,9 @@ import (
 // shown, first; the others (custom columns, Created and Updated) can be
 // hidden and reordered. It is the only place to bring back a hidden
 // column, since a Table's cursor can't reach one. Pinning a column pins
-// the run up to it, and pinning one already pinned unpins them all.
+// the run up to it, and pinning one already pinned unpins them all. Title,
+// Text and Multi-select columns also choose how they wrap (see
+// [Model.openWrapPicker]), marked when they do.
 func (m *Model) columnRows() []row {
 	if m.view.Type != todo.ViewTable {
 		return nil
@@ -23,20 +27,31 @@ func (m *Model) columnRows() []row {
 	title := m.title()
 	rows := []row{{
 		label: "Columns",
-		value: widget.Faint.Render(box(true)+title.Name) + m.pinMark(todo.TitleColumnID),
-		hints: []keymap.Action{keymap.ColumnPin},
+		value: widget.Faint.Render(box(true)+title.Name) + m.pinMark(todo.TitleColumnID) + m.wrapMark(todo.TitleColumnID),
+		hints: []keymap.Action{keymap.ColumnPin, keymap.ColumnWrap},
 		act: func(a keymap.Action) (tea.Cmd, bool) {
-			if a != keymap.ColumnPin {
-				return nil, false
+			switch a {
+			case keymap.ColumnPin:
+				return m.pin(todo.TitleColumnID), true
+			case keymap.ColumnWrap:
+				m.openWrapPicker(title.Name, todo.TitleColumnID)
+				return nil, true
 			}
-			return m.pin(todo.TitleColumnID), true
+			return nil, false
 		},
 	}}
 
-	hints := []keymap.Action{keymap.ToggleItem, keymap.MoveItemUp, keymap.MoveItemDown, keymap.ColumnPin}
 	for i, c := range m.columns {
-		r := row{value: box(!c.Hidden) + c.Name + m.pinMark(c.ID), hints: hints}
+		hints := []keymap.Action{keymap.ToggleItem, keymap.MoveItemUp, keymap.MoveItemDown, keymap.ColumnPin}
+		if c.Type.Wraps() {
+			hints = append(hints, keymap.ColumnWrap)
+		}
+		r := row{value: box(!c.Hidden) + c.Name + m.pinMark(c.ID) + m.wrapMark(c.ID), hints: hints}
 		r.act = func(a keymap.Action) (tea.Cmd, bool) {
+			if a == keymap.ColumnWrap && c.Type.Wraps() {
+				m.openWrapPicker(c.Name, c.ID)
+				return nil, true
+			}
 			switch a {
 			case keymap.Select, keymap.ToggleItem:
 				cols := slices.Clone(m.columns)
@@ -62,6 +77,70 @@ func (m *Model) pinMark(id todo.ColumnID) string {
 		return ""
 	}
 	return widget.Faint.Render("  pinned")
+}
+
+// wrapMark marks a wrapped column's row: "wraps", or "wraps up to 3".
+func (m *Model) wrapMark(id todo.ColumnID) string {
+	switch w := m.view.Wrap(id); w {
+	case todo.WrapOff:
+		return ""
+	case todo.WrapFull:
+		return widget.Faint.Render("  wraps")
+	default:
+		return widget.Faint.Render(fmt.Sprintf("  wraps up to %d", w.Lines()))
+	}
+}
+
+// titleWrap is a Checklist view's Wrap row: how its titles wrap,
+// which is Title's column entry's wrap, so a Table of the view wraps its
+// Title the same way.
+func (m *Model) titleWrap() []row {
+	if m.view.Type != todo.ViewChecklist {
+		return nil
+	}
+	r := row{label: "Wrap", value: m.view.Wrap(todo.TitleColumnID).String(), hints: []keymap.Action{keymap.Select}}
+	if m.view.Wrap(todo.TitleColumnID) == todo.WrapOff {
+		r.value = widget.Faint.Render(r.value)
+	}
+	r.act = func(a keymap.Action) (tea.Cmd, bool) {
+		if a != keymap.Select && a != keymap.ToggleItem && a != keymap.ColumnWrap {
+			return nil, false
+		}
+		m.openWrapPicker(m.title().Name, todo.TitleColumnID)
+		return nil, true
+	}
+	return []row{r}
+}
+
+// openWrapPicker lists Off, Full and "Up to N lines…" for the column with
+// the given ID and name; the last opens a field for N.
+func (m *Model) openWrapPicker(name string, id todo.ColumnID) {
+	cur := m.view.Wrap(id)
+	choices, cursor := widget.WrapChoices(cur)
+	m.pick = &picker{title: "Wrap " + name, choices: choices, cursor: cursor, chosen: func(i int) tea.Cmd {
+		if w, ok := widget.WrapChosen(i); ok {
+			return m.setWrap(id, w)
+		}
+		m.edit = &editor{field: textfield.New(widget.WrapLinesText(cur)), done: func(text string) tea.Cmd {
+			w, err := widget.ParseWrapLines(text)
+			if err != nil {
+				return widget.ErrorCmd(err) // the field stays open
+			}
+			m.edit = nil
+			return m.setWrap(id, w)
+		}}
+		return nil
+	}}
+}
+
+// setWrap saves the column with the given ID wrapped as w. The column
+// entries are saved as the form shows them first, so a new entry doesn't
+// move an unlisted column.
+func (m *Model) setWrap(id todo.ColumnID, w todo.Wrap) tea.Cmd {
+	if w == m.view.Wrap(id) {
+		return nil
+	}
+	return m.save(m.view.Arrange(m.columns).WithWrap(id, w))
 }
 
 // pin pins the run of columns up to the one with the given ID, or unpins

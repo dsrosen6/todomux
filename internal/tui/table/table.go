@@ -49,12 +49,13 @@ type Model struct {
 	followCol todo.ColumnID
 
 	// viewport is the rows' scroll position and page the number of rows
-	// that fit, as last drawn; placed is where the columns were drawn,
-	// natural their own widths, and bottom the last body line with a row
-	// (or the line under the header). Clicks, hovering, paging and
-	// resizing use them.
+	// shown, as last drawn; rowAt is the row drawn on each body line, or
+	// -1; placed is where the columns were drawn, natural their own
+	// widths, and bottom the last body line with a row (or the line under
+	// the header). Clicks, hovering, paging and resizing use them.
 	viewport widget.Viewport
 	page     int
+	rowAt    []int
 	placed   placement
 	natural  []int
 	bottom   int
@@ -332,12 +333,8 @@ func (m *Model) Click(x, y int) tea.Cmd {
 		m.scroll.free = true
 		return m.pressDivider(i, x)
 	}
-	line := y - headerRows
-	if line < 0 || line%m.stride() != 0 {
-		return nil
-	}
-	i := m.viewport.First() + line/m.stride()
-	if i >= len(m.tasks) {
+	i, ok := m.rowOf(y)
+	if !ok || i >= len(m.tasks) {
 		return nil
 	}
 	col := slices.IndexFunc(m.placed.spans, func(s span) bool { return x >= s.start && x < s.end })

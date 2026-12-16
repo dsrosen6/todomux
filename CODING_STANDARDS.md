@@ -61,9 +61,11 @@ here updates the rule in the same commit, or doesn't break it.
   [ADR 0006](docs/adr/0006-created-and-updated-are-built-in.md)). Column IDs ≤ 0 are reserved. Test
   with `todo.IsBuiltIn` / `todo.IsStamp` and reach them through `Collection.BuiltIns`, `BuiltIn`,
   `Created`, `Updated`, `Stamps` (`internal/todo/stamps.go`); never compare against literals.
-- **Title's column entry carries only a `Width`**: it can't be hidden and its place in the list
-  means nothing. Set widths with `View.WithWidth` after `View.Arrange`, so an unlisted column's
-  new entry doesn't move it.
+- **Title's column entry carries only a `Width` and a `Wrap`**: it can't be hidden and its place
+  in the list means nothing; it goes when it sets neither. Set widths and wraps with
+  `View.WithWidth` / `View.WithWrap` after `View.Arrange`, so an unlisted column's new entry
+  doesn't move it. A Checklist's title wrap is Title's entry's `Wrap`, so switching the view to a
+  Table keeps it.
 - **Built-ins are renamed through `Service.RenameBuiltIn`** (Store `RenameBuiltIns`), never deleted
   or retyped. Their names live on the collection.
 - **Created and Updated are read-only Date-with-time values**, to the minute, with no defaults;
@@ -145,8 +147,10 @@ here updates the rule in the same commit, or doesn't break it.
   `Follow` when it handles an action, and clicks offset by `First`. It never draws its own
   scrollbar, position or scroll offset: the chrome draws both from its `widget.Scroll`, and the
   canvas scrolls it with the wheel and the scrollbar without moving the cursor. A list inside a
-  list (a picker in an overlay) reports the open one's `Scroll`. Rows taller than a line (a grid
-  Table) set `Scroll.Lines` with `Viewport.SetLines`, so the bar runs beside them.
+  list (a picker in an overlay) reports the open one's `Scroll`. A list whose rows can take more
+  than a line (wrapped cells and titles, a grid Table's rules) places them with
+  `Viewport.PlaceRows`: it scrolls and follows the cursor a row at a time while its `Scroll`
+  counts lines, and the widget maps clicks to rows by the lines it drew, not by `First`.
 - **Content wider than its body implements `widget.SideScroller`**, reporting its `Scroll` across
   in cells: the chrome draws the bar in the frame's bottom edge with the same `Scroll.Thumb`,
   `FirstAt` and `scrollbar_size` glyphs, and the canvas scrolls it with sideways (or shifted)
@@ -267,7 +271,7 @@ Product rules Danny chose or approved. Change one only with his say-so.
   in full, and edits each field in place with the Table's editors. A Text field edits in a text
   area: `enter` breaks the line, `ctrl+s` or `esc` saves (it never discards what was typed), and
   line breaks left at the end are dropped. A Table cell shows a Text value's first line with ` …`
-  after it when more follow; editing such a cell opens the task page on it, and moving to the
+  after it when more follow, unless its column wraps; editing such a cell opens the task page on it, and moving to the
   next cell skips it. Options can't be added from the page's pickers (Collection settings and the
   Table's picker add them).
 - **The last canvas is remembered by name in the state file**, not by ID and not in the database;
@@ -304,6 +308,19 @@ Product rules Danny chose or approved. Change one only with his say-so.
   end count those out of view on each side, per `column_markers` (default on). `table_dividers`
   is `full` (default: bars the full height, a line under the header only), `header`, `grid`,
   `underline` or `stripes`.
+- **Wrapping**: a Title, Text or Multi-select column can wrap its long values, per view (its
+  column entry's `Wrap`, `todo.ColumnType.Wraps`): Off (the default, cut short with `…`), Full,
+  or Up to N lines (N typed, 2–20, the last line cut short with `…`). It is chosen from the
+  column menu's Wrap item and View settings → Columns (`w`), both a list of Off, Full and "Up to N
+  lines…" whose cursor starts on Full while wrapping is off, so turning it on picks Full; a
+  Checklist's View settings has one Wrap row for its titles. A wrapped Text value shows its line
+  breaks. Words break at spaces as the task page's text area breaks them, mid-word only when a
+  word is longer than the line. A row is as tall as its tallest wrapped cell, counting columns
+  scrolled out of view, so scrolling sideways never changes row heights; a Table cell being
+  edited keeps the row's height, and a Checklist title being edited takes one line. Rows still scroll and move the cursor one at a time, the position and
+  scrollbar count lines, and a click on any line of a row picks it. Divider styles are
+  unchanged: the underline style underlines a row's last line, stripes shade all of a row's
+  lines. Retyping a column to a type that doesn't wrap turns its wrap off in every view.
 - **Column widths belong to each view** and save as they change. Every way of resizing moves the
   column's right border, and the columns after it shift: `<` and `>` change the cursor's column
   by one cell from its own width and `=` makes it automatic; dragging a divider (lit while hovered

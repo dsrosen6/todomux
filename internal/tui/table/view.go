@@ -9,6 +9,7 @@ import (
 
 	"github.com/dsrosen6/todomux/internal/todo"
 	"github.com/dsrosen6/todomux/internal/tui/keymap"
+	"github.com/dsrosen6/todomux/internal/tui/textfield"
 	"github.com/dsrosen6/todomux/internal/tui/widget"
 )
 
@@ -47,22 +48,20 @@ func (m *Model) rows() ([]row, int) {
 	return rows, m.row
 }
 
-// stride is how many lines a row takes: two in the grid style, with the
-// line between rows.
-func (m *Model) stride() int {
+// gapLines is how many lines go between two rows: one in the grid
+// style, for the rule.
+func (m *Model) gapLines() int {
 	if m.env.Dividers == widget.DividersGrid {
-		return 2
+		return 1
 	}
-	return 1
+	return 0
 }
-
-// lineOf is the body line row i is drawn on, counting from the first row
-// shown.
-func (m *Model) lineOf(i int) int { return headerRows + i*m.stride() }
 
 // View implements [widget.Widget]. It scrolls so that the cursor row is
 // shown (and its column, unless scrolled away), and remembers the layout
-// for clicks, hovering, paging and resizing.
+// for clicks, hovering, paging and resizing. A row is as tall as its
+// tallest wrapped cell (see [Model.cellLines]); the rows still scroll one
+// at a time.
 func (m *Model) View(width, height int, focused bool) string {
 	if !m.loaded {
 		return widget.Block(nil, width, height)
@@ -83,37 +82,42 @@ func (m *Model) View(width, height int, focused bool) string {
 	m.scroll.first, m.placed = p.first, p
 
 	lines := []string{m.header(p), m.rule(p, true)}
+	m.rowAt = []int{-1, -1}
 	if len(rows) == 0 {
 		msg := widget.NoTasks(m.hidden, m.env.KeyFor(keymap.AddTask, widget.Stack(m)))
 		lines = append(lines, " "+widget.Faint.Render(msg))
 	}
 
-	m.page = max(1, (height-headerRows+m.stride()-1)/m.stride())
-	first := m.viewport.Place(cursor, len(rows), m.page, headerRows)
-	shown := max(0, min(len(rows), first+m.page)-first)
-	if m.stride() > 1 && shown > 0 {
-		m.viewport.SetLines(shown*m.stride() - 1)
+	heights := make([]int, len(rows))
+	for i, r := range rows {
+		heights[i] = m.height(r, p)
 	}
+	first, shown := m.viewport.PlaceRows(cursor, heights, m.gapLines(), height-headerRows, headerRows)
+	m.page = max(1, shown)
 	for i := first; i < first+shown; i++ {
-		if i > first && m.stride() > 1 {
+		if i > first && m.gapLines() > 0 {
 			lines = append(lines, m.rule(p, false))
+			m.rowAt = append(m.rowAt, -1)
 		}
 		lit := i == cursor && focused
-		line := m.line(rows[i], p, i == cursor, focused)
-		switch {
-		case lit:
-			line = widget.Highlight(line, width)
-		case m.env.Dividers == widget.DividersStripes && i%2 == 1:
-			line = widget.Stripe(line, width)
+		rl := m.rowLines(rows[i], p, heights[i], i == cursor, focused)
+		for k, line := range rl[:min(len(rl), max(0, height-len(lines)))] {
+			switch {
+			case lit:
+				line = widget.Highlight(line, width)
+			case m.env.Dividers == widget.DividersStripes && i%2 == 1:
+				line = widget.Stripe(line, width)
+			}
+			if m.env.Dividers == widget.DividersUnderline && i < len(rows)-1 && k == len(rl)-1 {
+				line = widget.Underline(line, width)
+			}
+			lines = append(lines, line)
+			m.rowAt = append(m.rowAt, i)
 		}
-		if m.env.Dividers == widget.DividersUnderline && i < len(rows)-1 {
-			line = widget.Underline(line, width)
-		}
-		lines = append(lines, line)
 	}
 	m.bottom = headerRows - 1
 	if shown > 0 {
-		m.bottom = m.lineOf(shown - 1)
+		m.bottom = len(lines) - 1
 	}
 	body := widget.Block(lines, width, height)
 
@@ -125,9 +129,10 @@ func (m *Model) View(width, height int, focused bool) string {
 	case m.picker != nil:
 		// Below the cell being picked, or above it when there's no room.
 		box, col = m.picker.view(), m.picker.col
-		by = m.lineOf(cursor-first) + 1
+		top, end := m.linesOf(cursor)
+		by = end
 		if by+lipgloss.Height(box) > height {
-			by = max(0, by-1-lipgloss.Height(box))
+			by = max(0, top-lipgloss.Height(box))
 		}
 	default:
 		return body
@@ -137,6 +142,28 @@ func (m *Model) View(width, height int, focused bool) string {
 		lipgloss.NewLayer(body),
 		lipgloss.NewLayer(box).X(bx).Y(by),
 	).Render()
+}
+
+// linesOf returns the body lines row i was last drawn on, from top to
+// end (exclusive), or the line under the header when it wasn't drawn.
+func (m *Model) linesOf(i int) (top, end int) {
+	top = slices.Index(m.rowAt, i)
+	if top < 0 {
+		return headerRows, headerRows
+	}
+	end = top
+	for end < len(m.rowAt) && m.rowAt[end] == i {
+		end++
+	}
+	return top, end
+}
+
+// rowOf returns the row drawn on body line y, if any.
+func (m *Model) rowOf(y int) (int, bool) {
+	if y < 0 || y >= len(m.rowAt) || m.rowAt[y] < 0 {
+		return 0, false
+	}
+	return m.rowAt[y], true
 }
 
 // header renders the column names, with the ‹N and N› markers when
@@ -216,37 +243,85 @@ func (m *Model) lit(i int) bool {
 	return i == m.hover || (m.mode && i == m.col)
 }
 
-// line renders one row. In a focused widget the cursor cell is marked (the
-// caller highlights the row); otherwise the cursor row is marked with a
-// faint ›. Rows the view's check marks done are faint, with the title
-// struck through. A cell being edited shows the field.
-func (m *Model) line(r row, p placement, cursor, focused bool) string {
-	lead := " "
-	if cursor && !focused {
-		lead = widget.Faint.Render("›")
+// wrap returns how column c wraps its values: off unless its type wraps
+// and the view wraps it.
+func (m *Model) wrap(c column) todo.Wrap {
+	if !c.typ().Wraps() {
+		return todo.WrapOff
 	}
+	return m.view.Wrap(c.custom.ID)
+}
+
+// cellLines returns column i's cell of task t as drawn width cells wide:
+// one line, cut short with …, unless the column wraps, when a Text
+// value's line breaks show too.
+func (m *Model) cellLines(c column, t todo.Task, width int) []string {
+	w := m.wrap(c)
+	if w == todo.WrapOff {
+		return []string{c.text(t)}
+	}
+	return textfield.WrapUpTo(c.full(t), width, w.Lines())
+}
+
+// height is how many lines row r takes: as many as its tallest cell,
+// counting every column, scrolled out of view or not, so that scrolling
+// sideways doesn't change it. A cell being edited counts as its value.
+func (m *Model) height(r row, p placement) int {
+	h := 1
+	for i, c := range m.columns {
+		if m.wrap(c) != todo.WrapOff {
+			h = max(h, len(m.cellLines(c, r.task, p.widths[i])))
+		}
+	}
+	return h
+}
+
+// rowLines renders row r on lines lines. In a focused widget the cursor
+// cell is marked (the caller highlights the row); otherwise the cursor
+// row is marked with a faint ›. Rows the view's check marks done are
+// faint, with the title struck through. A cell being edited shows the
+// field on the row's first line.
+func (m *Model) rowLines(r row, p placement, lines int, cursor, focused bool) []string {
 	checked := m.checks().Checked(r.task)
-	return m.cells(p, lead, func(i int, c column) string {
-		if m.editingCell(r, i) {
-			if pv := m.datePreview(); pv != "" && p.widths[i] > ansi.StringWidth(pv)+1 {
-				w := p.widths[i] - ansi.StringWidth(pv) - 1
-				return m.edit.field.View(w) + " " + widget.Faint.Render(pv)
+	cells := make([][]string, len(m.columns))
+	for i, c := range m.columns {
+		if !m.editingCell(r, i) && p.widths[i] > 0 {
+			cells[i] = m.cellLines(c, r.task, p.widths[i])
+		}
+	}
+	out := make([]string, lines)
+	for k := range out {
+		lead := " "
+		if k == 0 && cursor && !focused {
+			lead = widget.Faint.Render("›")
+		}
+		out[k] = m.cells(p, lead, func(i int, c column) string {
+			if k == 0 && m.editingCell(r, i) {
+				if pv := m.datePreview(); pv != "" && p.widths[i] > ansi.StringWidth(pv)+1 {
+					w := p.widths[i] - ansi.StringWidth(pv) - 1
+					return m.edit.field.View(w) + " " + widget.Faint.Render(pv)
+				}
+				return m.edit.field.View(p.widths[i])
 			}
-			return m.edit.field.View(p.widths[i])
-		}
-		style := lipgloss.NewStyle()
-		if checked {
-			style = widget.Faint
-			if c.kind == titleColumn {
-				style = widget.Done
+			text := ""
+			if k < len(cells[i]) {
+				text = cells[i][k]
 			}
-		}
-		if cursor && focused && i == m.col {
-			style = style.Inherit(widget.CursorCell)
-		}
-		// Style each cell on its own: a style inside another breaks.
-		return style.Render(align(c.text(r.task), p.widths[i], c.rightAligned()))
-	}, m.gapOn(true), false)
+			style := lipgloss.NewStyle()
+			if checked {
+				style = widget.Faint
+				if c.kind == titleColumn {
+					style = widget.Done
+				}
+			}
+			if cursor && focused && i == m.col {
+				style = style.Inherit(widget.CursorCell)
+			}
+			// Style each cell on its own: a style inside another breaks.
+			return style.Render(align(text, p.widths[i], c.rightAligned()))
+		}, m.gapOn(true), false)
+	}
+	return out
 }
 
 // cells lays out one line: lead in the margin, then the pinned columns

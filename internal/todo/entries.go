@@ -1,14 +1,18 @@
 package todo
 
-import "slices"
+import (
+	"fmt"
+	"slices"
+)
 
 // A ColumnEntry is one column's place in a view: the order of a view's
-// entries is the order of its columns, Hidden hides one from a Table, and
-// Width sizes it. Entries are keyed by column ID, so renaming a column
-// keeps its place. Custom columns and Created and Updated have entries.
-// A custom column with no entry is shown; Created or Updated with no
-// entry is hidden. Title is always shown, first: its entry, if any,
-// carries only a Width, and its place in the list means nothing.
+// entries is the order of its columns, Hidden hides one from a Table,
+// Width sizes it and Wrap wraps its values. Entries are keyed by column
+// ID, so renaming a column keeps its place. Custom columns and Created
+// and Updated have entries. A custom column with no entry is shown;
+// Created or Updated with no entry is hidden. Title is always shown,
+// first: its entry, if any, carries only a Width and a Wrap, and its
+// place in the list means nothing.
 type ColumnEntry struct {
 	Column ColumnID
 	Hidden bool
@@ -16,6 +20,60 @@ type ColumnEntry struct {
 	// automatic, otherwise at least [MinColumnWidth]. Title's is the
 	// least it takes; it also takes any spare space.
 	Width int
+	// Wrap is how the column's long values wrap in a Table, for a column
+	// whose type wraps (see [ColumnType.Wraps]); the zero value cuts them
+	// short. Title's also wraps a Checklist's titles.
+	Wrap Wrap
+}
+
+// Wrap is how a column's long values show: [WrapOff], the zero value,
+// cuts them short with …; [WrapFull] wraps them onto as many lines as
+// they take; and a number of lines from [MinWrapLines] to [MaxWrapLines]
+// wraps them onto at most that many, cut short with … past the last.
+type Wrap int
+
+const (
+	WrapOff  Wrap = 0
+	WrapFull Wrap = -1
+	// MinWrapLines and MaxWrapLines bound a Wrap of a number of lines.
+	MinWrapLines = 2
+	MaxWrapLines = 20
+)
+
+// Valid reports whether w is off, full, or a number of lines within
+// [MinWrapLines] and [MaxWrapLines].
+func (w Wrap) Valid() bool {
+	return w == WrapOff || w == WrapFull || (w >= MinWrapLines && w <= MaxWrapLines)
+}
+
+// Lines is the most lines a value wrapped by w takes: 1 when w is off, 0
+// for no limit.
+func (w Wrap) Lines() int {
+	switch {
+	case w == WrapFull:
+		return 0
+	case w <= WrapOff:
+		return 1
+	}
+	return int(w)
+}
+
+// String returns how w is shown to the user: "Off", "Full" or "Up to 3
+// lines".
+func (w Wrap) String() string {
+	switch w {
+	case WrapOff:
+		return "Off"
+	case WrapFull:
+		return "Full"
+	}
+	return fmt.Sprintf("Up to %d lines", int(w))
+}
+
+// Wraps reports whether a column of type t can wrap its values: Text and
+// Multi-select (and Title, which is Text).
+func (t ColumnType) Wraps() bool {
+	return t == TypeText || t == TypeMultiSelect
 }
 
 // MinColumnWidth is the narrowest a column can be set to, in cells: a
@@ -35,17 +93,43 @@ func (v View) Width(id ColumnID) int {
 // WithWidth returns v with the column with the given ID set to width w
 // (zero for automatic). An unlisted column gets an entry at the end,
 // which may move it after other unlisted columns: [View.Arrange] first
-// keeps the order. Title's entry goes when its width is automatic.
+// keeps the order. Title's entry goes when it no longer sets anything.
 func (v View) WithWidth(id ColumnID, w int) View {
+	return v.withEntry(id, w != 0, func(e *ColumnEntry) { e.Width = w })
+}
+
+// Wrap returns how v's column entries wrap the column with the given ID.
+func (v View) Wrap(id ColumnID) Wrap {
+	i := slices.IndexFunc(v.Columns, func(e ColumnEntry) bool { return e.Column == id })
+	if i < 0 {
+		return WrapOff
+	}
+	return v.Columns[i].Wrap
+}
+
+// WithWrap returns v with the column with the given ID wrapped as w. An
+// unlisted column gets an entry at the end, as with [View.WithWidth];
+// Title's entry goes when it no longer sets anything.
+func (v View) WithWrap(id ColumnID, w Wrap) View {
+	return v.withEntry(id, w != WrapOff, func(e *ColumnEntry) { e.Wrap = w })
+}
+
+// withEntry returns v with set applied to the entry of the column with
+// the given ID. An unlisted column gets one only when set sets something
+// (some); Title's goes when it is left setting nothing.
+func (v View) withEntry(id ColumnID, some bool, set func(*ColumnEntry)) View {
 	v.Columns = slices.Clone(v.Columns)
 	i := slices.IndexFunc(v.Columns, func(e ColumnEntry) bool { return e.Column == id })
 	switch {
-	case i < 0 && w != 0:
-		v.Columns = append(v.Columns, ColumnEntry{Column: id, Hidden: IsStamp(id), Width: w})
-	case i >= 0 && w == 0 && id == TitleColumnID:
-		v.Columns = slices.Delete(v.Columns, i, i+1)
+	case i < 0 && some:
+		e := ColumnEntry{Column: id, Hidden: IsStamp(id)}
+		set(&e)
+		v.Columns = append(v.Columns, e)
 	case i >= 0:
-		v.Columns[i].Width = w
+		set(&v.Columns[i])
+		if e := v.Columns[i]; id == TitleColumnID && e.Width == 0 && e.Wrap == WrapOff {
+			v.Columns = slices.Delete(v.Columns, i, i+1)
+		}
 	}
 	return v
 }
@@ -77,18 +161,17 @@ func (v View) WithHidden(id ColumnID, hidden bool) View {
 // columns come in the order of cols, hidden as each one's Hidden flag
 // says. cols is typically a [ViewResult]'s Columns, reordered or with
 // flags changed. Entries naming none of cols are kept, after the others.
-// Widths are kept.
+// Widths and wraps are kept.
 func (v View) Arrange(cols []ViewColumn) View {
 	old := v.Columns
-	width := func(id ColumnID) int {
-		if i := slices.IndexFunc(old, func(e ColumnEntry) bool { return e.Column == id }); i >= 0 {
-			return old[i].Width
-		}
-		return 0
-	}
 	var entries []ColumnEntry
 	for _, c := range cols {
-		entries = append(entries, ColumnEntry{Column: c.ID, Hidden: c.Hidden, Width: width(c.ID)})
+		e := ColumnEntry{Column: c.ID}
+		if i := slices.IndexFunc(old, func(e ColumnEntry) bool { return e.Column == c.ID }); i >= 0 {
+			e = old[i]
+		}
+		e.Hidden = c.Hidden
+		entries = append(entries, e)
 	}
 	for _, e := range old {
 		if !slices.ContainsFunc(entries, func(n ColumnEntry) bool { return n.Column == e.Column }) {

@@ -51,10 +51,12 @@ type Model struct {
 	// result arrives: a task just added.
 	follow todo.TaskID
 
-	// viewport is the scroll position, and page the number of rows that fit
-	// as last drawn. Clicks and paging use them.
+	// viewport is the scroll position, page the number of rows shown and
+	// rowAt the row drawn on each body line, as last drawn. Clicks and
+	// paging use them.
 	viewport widget.Viewport
 	page     int
+	rowAt    []int
 
 	// edit is the open title field, if any.
 	edit *editor
@@ -315,10 +317,10 @@ func (m *Model) Click(x, y int) tea.Cmd {
 	if m.edit != nil || !m.loaded {
 		return nil
 	}
-	i := m.viewport.First() + y
-	if y < 0 || i >= len(m.tasks) {
+	if y < 0 || y >= len(m.rowAt) || m.rowAt[y] >= len(m.tasks) {
 		return nil
 	}
+	i := m.rowAt[y]
 	m.cursor = i
 	if x >= boxStart && x < boxEnd && m.boxed() {
 		m.clicks = widget.Clicks{}
@@ -448,7 +450,8 @@ func (m *Model) rows() ([]row, int) {
 
 // View implements [widget.Widget]. It scrolls so that the cursor row is
 // shown, and remembers the scroll position and page size for clicks and
-// paging.
+// paging. When the view wraps titles (Title's [todo.View.Wrap]), a row is
+// as tall as its title; the rows still scroll one at a time.
 func (m *Model) View(width, height int, focused bool) string {
 	if !m.loaded {
 		return widget.Block(nil, width, height)
@@ -462,18 +465,42 @@ func (m *Model) View(width, height int, focused bool) string {
 		return widget.Nothing(m.env.KeyFor(keymap.AddTask, widget.Stack(m)), width, height)
 	}
 
-	m.page = max(1, height)
-	first := m.viewport.Place(cursor, len(rows), m.page, 0)
-	lines := make([]string, 0, m.page)
-	for i := first; i < min(len(rows), first+m.page); i++ {
-		lines = append(lines, m.line(rows[i], i == cursor, focused, width))
+	room := max(0, width-m.titleStart())
+	titles := make([][]string, len(rows))
+	heights := make([]int, len(rows))
+	for i, r := range rows {
+		titles[i] = m.titleLines(r, room)
+		heights[i] = len(titles[i])
+	}
+	first, shown := m.viewport.PlaceRows(cursor, heights, 0, height, 0)
+	m.page = max(1, shown)
+	lines := make([]string, 0, height)
+	m.rowAt = m.rowAt[:0]
+	for i := first; i < first+shown; i++ {
+		for k, title := range titles[i][:min(heights[i], height-len(lines))] {
+			lines = append(lines, m.line(rows[i], k, title, i == cursor, focused, width))
+			m.rowAt = append(m.rowAt, i)
+		}
 	}
 	return widget.Block(lines, width, height)
 }
 
-// line renders one row. The cursor row is highlighted in a focused widget
-// and marked with a faint › otherwise; a row being edited shows the field.
-func (m *Model) line(r row, cursor, focused bool, width int) string {
+// titleLines returns row r's title as drawn room cells wide: one line,
+// cut short with …, unless the view wraps titles. A row being edited
+// takes one line, for the field.
+func (m *Model) titleLines(r row, room int) []string {
+	w := m.view.Wrap(todo.TitleColumnID)
+	if r.draft || (m.edit != nil && m.edit.task == r.task.ID) || w == todo.WrapOff {
+		return []string{ansi.Truncate(r.task.Title, room, "…")}
+	}
+	return textfield.WrapUpTo(r.task.Title, room, w.Lines())
+}
+
+// line renders line k of a row, showing title: the box and the cursor
+// marker go on its first line, and the rest line up under the title. The
+// cursor row is highlighted in a focused widget and marked with a faint ›
+// otherwise; a row being edited shows the field.
+func (m *Model) line(r row, k int, title string, cursor, focused bool, width int) string {
 	checked := m.checks().Checked(r.task)
 	box := ""
 	if m.boxed() {
@@ -488,16 +515,17 @@ func (m *Model) line(r row, cursor, focused bool, width int) string {
 	}
 
 	margin, boxStyle, titleStyle := " ", lipgloss.NewStyle(), lipgloss.NewStyle()
-	if cursor && !focused {
+	if cursor && !focused && k == 0 {
 		margin = widget.Faint.Render("›")
 	}
 	if checked {
 		boxStyle, titleStyle = lipgloss.NewStyle().Foreground(widget.ColorDone), widget.Done
 	}
-	room := max(0, width-start)
-	title := ansi.Truncate(r.task.Title, room, "…")
 	line := margin
-	if box != "" {
+	switch {
+	case box != "" && k > 0:
+		line += strings.Repeat(" ", len(box))
+	case box != "":
 		line += boxStyle.Render(strings.TrimSuffix(box, " ")) + " "
 	}
 	line += titleStyle.Render(title)

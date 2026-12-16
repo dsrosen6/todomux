@@ -25,7 +25,7 @@ The built-in columns showing when a task was created and when its title or value
 _Avoid_: Created time, last edited, modified, timestamp
 
 **Text**:
-A column type whose value is free text, which may run to several lines. A Table cell shows its first line; the task page shows and edits every line.
+A column type whose value is free text, which may run to several lines. A Table cell shows its first line, or every line when its column wraps; the task page shows and edits every line.
 _Avoid_: String, note, description
 
 **Done**:
@@ -77,6 +77,10 @@ _Avoid_: Border, separator, gridline
 **Pinned columns**:
 A leading run of a Table view's columns, Title first, kept at its left edge while the rest scroll sideways, behind a heavier divider. Pinning a column pins every column to its left too; unpinning clears the run. They take at most half the pane.
 _Avoid_: Frozen, locked, sticky, fixed columns
+
+**Wrap**:
+How a Table view's Title, Text or Multi-select column shows values too long for it, or how a Checklist view shows long titles: Off (cut short with …), Full (onto as many lines as they take), or Up to N lines. A row is as tall as its tallest wrapped cell.
+_Avoid_: Word wrap, overflow, multi-line mode
 
 **Resize mode**:
 A Table mode, entered on a column with an optional binding, in which the arrow keys move the column's right border and tab moves to the next column.

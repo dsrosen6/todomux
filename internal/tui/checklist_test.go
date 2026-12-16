@@ -432,3 +432,46 @@ func TestGoldenChecklistConfirmDelete(t *testing.T) {
 		h.press("down", "d")
 	})
 }
+
+// A Checklist wraps its titles as View settings' Wrap row says: turning
+// it on picks Full, and a long title then takes as many lines as it
+// needs, lined up under its first; clicking any of them picks the task.
+func TestChecklistWrapsTitles(t *testing.T) {
+	test(t, func(t *testing.T) {
+		long := "Oat milk, " + strings.Repeat("the kind in the blue carton ", 4) + "end"
+		h, v := checklistApp(t, long, "Eggs")
+		h.wantScreen("Oat milk, the kind in the blue carton the kind in the blue carton the … │")
+		h.press("v")
+		// Show as, Name, Collection, + Add condition, + Add sort…, Done
+		// when, then Wrap.
+		h.press("down", "down", "down", "down", "down", "down")
+		h.wantScreen("Wrap        Off")
+		h.press("enter")
+		h.wantScreen("Wrap Title", "Up to N lines…")
+		h.press("enter")
+		h.wantScreen("Wrap        Full")
+		if got := h.view(v.ID).Wrap(todo.TitleColumnID); got != todo.WrapFull {
+			t.Errorf("Title wrap = %v, want Full", got)
+		}
+		h.press("esc")
+		for y, want := range map[int]string{1: " [ ] Oat milk,", 2: "     kind in the blue carton the kind in the blue carton end", 3: " [ ] Eggs"} {
+			if line := screenLine(h.screen(), y); !strings.Contains(line, want) {
+				t.Errorf("line %d = %q, want %q in it:\n%s", y, line, want, h.screen())
+			}
+		}
+		h.click(10, 2)
+		h.wantCursor(long)
+		h.click(10, 3)
+		h.wantCursor("Eggs")
+	})
+}
+
+func TestGoldenChecklistWrapped(t *testing.T) {
+	golden(t, "checklist-wrapped", func(t *testing.T, svc todo.Service) {
+		v := arrangeChecklist(t, svc,
+			"Call the plumber about the kitchen sink, the one that drips all night, and ask whether Tuesday works",
+			"x Buy stamps",
+			"Renew the passport before the trip in March: photos, the old passport and the form from the post office, signed")
+		mustSaveView(t, svc, v.WithWrap(todo.TitleColumnID, 2))
+	}, nil)
+}

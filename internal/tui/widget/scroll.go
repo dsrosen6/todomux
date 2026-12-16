@@ -107,6 +107,16 @@ type Viewport struct {
 	cursor int
 	// free is set while the list is scrolled away from the cursor.
 	free bool
+	// rows is set by [Viewport.PlaceRows]: see [rows].
+	rows *rows
+}
+
+// rows is where a list of rows taller than a line was last placed: the
+// line each row starts on (counting no gaps), the first row shown, and
+// the furthest the list scrolls.
+type rows struct {
+	starts      []int
+	first, last int
 }
 
 // Place lays out a list of total lines in room lines, starting top lines
@@ -114,6 +124,7 @@ type Viewport struct {
 // the first line to draw. Call it as the list draws. With no room, no
 // line shows.
 func (v *Viewport) Place(cursor, total, room, top int) int {
+	v.rows = nil
 	if cursor != v.cursor {
 		v.cursor, v.free = cursor, false
 	}
@@ -134,6 +145,71 @@ func (v *Viewport) Place(cursor, total, room, top int) int {
 	return first
 }
 
+// PlaceRows is [Viewport.Place] for a list whose rows may take more than
+// a line: row i takes heights[i] lines, with gap lines between two rows
+// (a grid Table's rule). It scrolls and follows the cursor row a row at a
+// time, showing the cursor row whole when it fits, but its [Scroll]
+// counts lines (not the gaps), so the scrollbar and position say how much
+// of the list shows. It returns the first row to draw and how many rows
+// show, the last of them perhaps cut short at the bottom. With no room,
+// no row shows.
+func (v *Viewport) PlaceRows(cursor int, heights []int, gap, room, top int) (first, shown int) {
+	if cursor != v.cursor {
+		v.cursor, v.free = cursor, false
+	}
+	n := len(heights)
+	r := &rows{starts: make([]int, n+1)}
+	for i, h := range heights {
+		r.starts[i+1] = r.starts[i] + h
+	}
+	// lines is how many body lines rows a to b (exclusive) take.
+	lines := func(a, b int) int { return r.starts[b] - r.starts[a] + gap*max(0, b-a-1) }
+	r.last = max(0, n-1)
+	for i := range n {
+		if lines(i, n) <= room {
+			r.last = i
+			break
+		}
+	}
+	first = 0
+	if v.rows != nil {
+		first = v.rows.first
+	}
+	first = max(0, min(first, r.last))
+	if !v.free && cursor >= 0 && cursor < n {
+		if cursor < first {
+			first = cursor
+		}
+		for first < cursor && lines(first, cursor+1) > room {
+			first++
+		}
+	}
+	r.first = first
+	v.rows = r
+	s := Scroll{Total: r.starts[n], Top: top}
+	if n > 0 {
+		s.First = r.starts[first]
+	}
+	used := 0
+	for i := first; i < n && room > 0; i++ {
+		if i > first {
+			used += gap
+		}
+		if used >= room {
+			break
+		}
+		h := min(heights[i], room-used)
+		used += h
+		s.Shown += h
+		shown++
+	}
+	if used != s.Shown {
+		s.Lines = used
+	}
+	v.scroll = s
+	return first, shown
+}
+
 // SetLines records how many body lines the lines placed take, when that
 // isn't one each: see [Scroll.Lines]. Call it after Place.
 func (v *Viewport) SetLines(n int) { v.scroll.Lines = n }
@@ -144,11 +220,26 @@ func (v *Viewport) First() int { return v.scroll.First }
 // Scroll implements [Scroller].
 func (v *Viewport) Scroll() Scroll { return v.scroll }
 
-// ScrollTo implements [Scroller].
+// ScrollTo implements [Scroller]. A list placed by
+// [Viewport.PlaceRows] scrolls to the row line first falls in, or to the
+// next row when that is no further down than it was, so a line's
+// scroll down always moves a row.
 func (v *Viewport) ScrollTo(first int) {
 	s := &v.scroll
-	s.First = max(0, min(first, s.Total-s.Shown))
 	v.free = true
+	if r := v.rows; r != nil && len(r.starts) > 1 {
+		i := 0
+		for i+1 < len(r.starts)-1 && r.starts[i+1] <= first {
+			i++
+		}
+		if first > s.First && i <= r.first {
+			i = r.first + 1
+		}
+		r.first = max(0, min(i, r.last))
+		s.First = r.starts[r.first]
+		return
+	}
+	s.First = max(0, min(first, s.Total-s.Shown))
 }
 
 // Follow makes the list show the cursor again when it next draws, as a

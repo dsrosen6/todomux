@@ -107,7 +107,8 @@ type Service interface {
 	// column and check that refer to it go, as [Service.DeleteColumn]
 	// does.
 	// Column entries keep it where it was in each view, and a pin on it
-	// stays. The column's own
+	// stays; their wrap turns off when the new type doesn't wrap (see
+	// [ColumnType.Wraps]). The column's own
 	// type is [ErrInvalid] (UpdateColumn changes its settings). A missing
 	// column is [ErrNotFound].
 	ChangeColumnType(ctx context.Context, c Column) (Column, error)
@@ -156,8 +157,10 @@ type Service interface {
 	// [View.DropRefs]), so a view may change its collection; a check that
 	// doesn't fit its column (see [Check.Fits]), such as a check with
 	// Created or Updated, is [ErrInvalid]. A column entry for an unknown
-	// built-in ID, a hidden Title entry, or a width that is negative or
-	// between 0 and [MinColumnWidth] is [ErrInvalid]; repeated entries
+	// built-in ID, a hidden Title entry, a width that is negative or
+	// between 0 and [MinColumnWidth], a [Wrap] that isn't valid, or a
+	// wrap of a column whose type doesn't wrap (Title wraps; see
+	// [ColumnType.Wraps]) is [ErrInvalid]; repeated entries
 	// keep the first. A pin (see [View.Pin]) on an unknown built-in ID is
 	// [ErrInvalid]; one on a column not in the collection moves back as
 	// [View.DropRefs] says. A new view (ID 0) with no check gets its

@@ -516,6 +516,12 @@ func (s *Service) ChangeColumnType(ctx context.Context, c todo.Column) (todo.Col
 		if views, err = unref(ctx, tx, old, true); err != nil {
 			return err
 		}
+		// unref has already saved the views it changed: re-read.
+		unwrapped, err := unwrap(ctx, tx, c)
+		if err != nil {
+			return err
+		}
+		views = uniq(append(views, unwrapped...))
 		if err := dropDefault(ctx, tx, old); err != nil {
 			return err
 		}

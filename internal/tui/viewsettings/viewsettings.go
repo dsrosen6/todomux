@@ -1,7 +1,8 @@
 // Package viewsettings is the View settings overlay: a form for one view,
 // opened with `v` from any widget showing it, or by clicking the view type
 // tag in a widget's top border. It switches how the view shows (its type),
-// renames it, changes its collection, shows, hides, orders and pins a Table's columns,
+// renames it, changes its collection, shows, hides, orders, pins and
+// wraps a Table's columns, wraps a Checklist's titles,
 // says how many widgets on how many canvases show it, and duplicates or
 // deletes it.
 //
@@ -159,7 +160,7 @@ func (m *Model) sections() [][]row {
 		m.collection(),
 		m.filter(),
 		m.sorts(),
-		m.check(),
+		append(m.check(), m.titleWrap()...),
 		m.columnRows(),
 		m.number(),
 		m.usage(),

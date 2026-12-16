@@ -2,6 +2,7 @@ package demo_test
 
 import (
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -89,6 +90,14 @@ func TestSeedQueriesEveryView(t *testing.T) {
 	}
 	if want := []string{"Task", "Status"}; !reflect.DeepEqual(pinned, want) {
 		t.Errorf("All work pins %v, want %v", pinned, want)
+	}
+
+	// A wrapped Table column and a Checklist with wrapped titles.
+	if w := all.View.Wrap(all.Columns[slices.IndexFunc(all.Columns, func(c todo.ViewColumn) bool { return c.Name == "Notes" })].ID); w != 3 {
+		t.Errorf("All work wraps Notes %v, want up to 3 lines", w)
+	}
+	if w := results["Open work"].View.Wrap(todo.TitleColumnID); w != todo.WrapFull {
+		t.Errorf("Open work wraps titles %v, want Full", w)
 	}
 
 	// A Text value of several lines, for the task page.

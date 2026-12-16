@@ -13,7 +13,8 @@ import (
 // Select and Status operands are labels, so:
 //   - deleting a column drops every reference to it;
 //   - changing a column's type drops the references that depend on its
-//     type (all but column entries and the pin);
+//     type (all but column entries and the pin), and the entries' wrap
+//     when the new type doesn't wrap;
 //   - renaming an option, status or category renames the label in
 //     conditions on its column, and deleting one removes the label
 //     (dropping a condition left with none); deleting a status or
@@ -48,6 +49,30 @@ func unref(ctx context.Context, tx Store, c todo.Column, keepEntry bool) ([]todo
 			continue
 		}
 		if err := tx.UpdateView(ctx, nv); err != nil {
+			return nil, err
+		}
+		changed = append(changed, v.ID)
+	}
+	return changed, nil
+}
+
+// unwrap turns wrapping off for column c in every view of c's
+// collection, when c's type (as now saved) doesn't wrap. It returns the
+// views it changed.
+func unwrap(ctx context.Context, tx Store, c todo.Column) ([]todo.ViewID, error) {
+	if c.Type.Wraps() {
+		return nil, nil
+	}
+	views, err := tx.ListViews(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var changed []todo.ViewID
+	for _, v := range views {
+		if v.Collection != c.CollectionID || v.Wrap(c.ID) == todo.WrapOff {
+			continue
+		}
+		if err := tx.UpdateView(ctx, v.WithWrap(c.ID, todo.WrapOff)); err != nil {
 			return nil, err
 		}
 		changed = append(changed, v.ID)

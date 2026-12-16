@@ -93,8 +93,8 @@ func TestTableColumnMenuSort(t *testing.T) {
 		h.wantCell("Milk", "Qty")
 
 		// A sort from the menu becomes the first key; others stay after
-		// it to break ties.
-		h.press("left", "left", "left", "m", "end", "up", "up", "enter")
+		// it to break ties. (On Title, Wrap comes after Pin.)
+		h.press("left", "left", "left", "m", "end", "up", "up", "up", "enter")
 		h.wantSorts(v, todo.Sort{Column: todo.TitleColumnID}, todo.Sort{Column: qty, Desc: true})
 		h.wantRows(v, "Bread|[ ]|Bakery on Main Street|0.5|[ ]", "Eggs|[x]||12|[x]", "Milk|[ ]|Aldi|2|[ ]")
 

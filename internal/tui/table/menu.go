@@ -21,7 +21,9 @@ import (
 // name; deleting asks to confirm. A Date column can turn its time of day
 // on and off, a Select or Multi-select column opens its option list,
 // where options are added, renamed, moved and deleted, and a Status
-// column opens its status editor (see [statusedit]).
+// column opens its status editor (see [statusedit]). A Title, Text or
+// Multi-select column chooses how it wraps: off, full, or up to a number
+// of lines, typed.
 //
 // It lives inside the widget rather than as a canvas overlay: everything
 // it does is about this table, and it closes before anything else happens.
@@ -44,6 +46,8 @@ type menu struct {
 	// and whether it can be pinned or unpinned: see [Model.pinnable].
 	left, right      bool
 	pinned, pinnable bool
+	// wrap is how the view wraps the column.
+	wrap todo.Wrap
 	// status edits a Status column's statuses, in the statuses stage.
 	status *statusedit.Editor
 }
@@ -56,6 +60,7 @@ const (
 	typing                // choosing a new column's type
 	options               // the column's options
 	statuses              // a Status column's categories and statuses
+	wrapping              // how the column wraps
 )
 
 type purpose int
@@ -65,6 +70,7 @@ const (
 	columnName
 	newOption
 	optionName
+	wrapLines
 )
 
 // item is an entry of the choosing stage.
@@ -79,6 +85,7 @@ const (
 	sortAscItem
 	sortDescItem
 	pinItem
+	wrapItem
 	leftItem
 	rightItem
 	hideItem
@@ -98,7 +105,11 @@ func (mu *menu) items() []item {
 	if mu.col.sortable() {
 		items = append(items, sortAscItem, sortDescItem)
 	}
-	return append(items, pinItem, leftItem, rightItem, hideItem)
+	items = append(items, pinItem)
+	if mu.col.typ().Wraps() {
+		items = append(items, wrapItem)
+	}
+	return append(items, leftItem, rightItem, hideItem)
 }
 
 func (mu *menu) label(it item) string {
@@ -126,6 +137,8 @@ func (mu *menu) label(it item) string {
 			return "Unpin columns"
 		}
 		return "Pin up to here"
+	case wrapItem:
+		return "Wrap: " + strings.ToLower(mu.wrap.String())
 	case leftItem:
 		return "Move left"
 	case rightItem:
@@ -221,6 +234,9 @@ func (mu *menu) size() int {
 		return len(columnTypes)
 	case options:
 		return len(mu.member.Options) + 1 // and "+ New option…"
+	case wrapping:
+		choices, _ := widget.WrapChoices(mu.wrap)
+		return len(choices)
 	}
 	return len(mu.items())
 }
@@ -253,9 +269,12 @@ func (m *Model) menuAction(a keymap.Action) (tea.Cmd, bool) {
 		case keymap.SaveEdit, keymap.SaveEditNext:
 			return m.submitName(), true
 		case keymap.CancelEdit:
-			if mu.purpose == newOption || mu.purpose == optionName {
+			switch mu.purpose {
+			case newOption, optionName:
 				mu.stage = options
-			} else {
+			case wrapLines:
+				mu.stage, mu.cursor = wrapping, 2
+			default:
 				m.menu = nil
 			}
 		case keymap.DeleteWord:
@@ -299,6 +318,12 @@ func (m *Model) choose() tea.Cmd {
 	case typing:
 		mu.busy = true
 		return m.addColumn(mu.name, columnTypes[mu.cursor])
+	case wrapping:
+		if w, ok := widget.WrapChosen(mu.cursor); ok {
+			return m.setWrap(mu.col, w)
+		}
+		mu.stage, mu.purpose, mu.field = naming, wrapLines, textfield.New(widget.WrapLinesText(mu.wrap))
+		return nil
 	case options:
 		if mu.onNewOption() {
 			mu.stage, mu.purpose, mu.field = naming, newOption, textfield.Field{}
@@ -332,6 +357,9 @@ func (m *Model) choose() tea.Cmd {
 	case pinItem:
 		mu.busy = true
 		return m.pin(mu.col)
+	case wrapItem:
+		_, mu.cursor = widget.WrapChoices(mu.wrap)
+		mu.stage = wrapping
 	case leftItem, rightItem, hideItem:
 		cmd := m.arrange(mu.col, mu.items()[mu.cursor])
 		mu.busy = cmd != nil
@@ -353,6 +381,12 @@ func (m *Model) submitName() tea.Cmd {
 	case newColumn:
 		mu.stage, mu.name, mu.cursor = typing, name, 0
 		return nil
+	case wrapLines:
+		w, err := widget.ParseWrapLines(name)
+		if err != nil {
+			return widget.ErrorCmd(err) // the field stays open
+		}
+		return m.setWrap(mu.col, w)
 	case newOption:
 		opts := append(slices.Clone(mu.member.Options), todo.Option{Label: name})
 		return m.saveOptions(opts, len(opts)-1)
@@ -438,6 +472,22 @@ func (m *Model) sortBy(c column, desc bool) tea.Cmd {
 	}
 }
 
+// setWrap wraps column c as w, saving the view's column entries as the
+// table shows them so a new entry doesn't move an unlisted column. The
+// menu closes once it is saved.
+func (m *Model) setWrap(c column, w todo.Wrap) tea.Cmd {
+	m.menu.busy = true
+	if w == m.view.Wrap(c.custom.ID) {
+		m.menu = nil
+		return nil
+	}
+	env, v := m.env, m.view.Arrange(m.all).WithWrap(c.custom.ID, w)
+	return func() tea.Msg {
+		_, err := env.Service.SaveView(env.Ctx, v)
+		return columnSavedMsg{err: err}
+	}
+}
+
 // deletePrompt asks to delete column c, saying how many values go with it.
 func (m *Model) deletePrompt(c column) string {
 	n := 0
@@ -482,12 +532,17 @@ func (mu *menu) view() string {
 			title = fmt.Sprintf("New option for %q", mu.col.name())
 		case optionName:
 			title = fmt.Sprintf("Rename %q", mu.member.Options[mu.cursor].Label)
+		case wrapLines:
+			title = fmt.Sprintf("Lines, %d–%d", todo.MinWrapLines, todo.MaxWrapLines)
 		}
 	case typing:
 		title = fmt.Sprintf("Type of %q", mu.name)
 		for _, t := range columnTypes {
 			entries = append(entries, t.String())
 		}
+	case wrapping:
+		title = fmt.Sprintf("Wrap %q", mu.col.name())
+		entries, _ = widget.WrapChoices(mu.wrap)
 	case statuses:
 		title = fmt.Sprintf("Statuses of %q", mu.col.name())
 		entries = nil

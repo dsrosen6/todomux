@@ -49,6 +49,7 @@ func (m *Model) placeMenu() {
 	mu := m.menu
 	mu.left, mu.right = m.movable(mu.col)
 	mu.pinned, mu.pinnable = m.pinnable(mu.col)
+	mu.wrap = m.wrap(mu.col)
 }
 
 // arrange carries out menu item it (move left, move right or hide) on

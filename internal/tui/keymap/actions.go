@@ -94,6 +94,9 @@ const (
 	// ColumnPin pins the run of columns up to the one under the cursor
 	// in View settings, or unpins them when it is already pinned.
 	ColumnPin Action = "column.pin"
+	// ColumnWrap chooses how the column under the cursor in View settings
+	// wraps its values: off, full or up to a number of lines.
+	ColumnWrap Action = "column.wrap"
 )
 
 // Collection settings actions, on a column.
@@ -186,6 +189,7 @@ var actions = []struct {
 	{ColumnWidenMore, "widen by 5"},
 	{ColumnResizeDone, "done resizing"},
 	{ColumnPin, "pin or unpin"},
+	{ColumnWrap, "wrap"},
 	{ChangeType, "change type"},
 	{EditOptions, "edit options"},
 
