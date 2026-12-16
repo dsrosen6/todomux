@@ -97,3 +97,8 @@ Kept up to date by the coordinator after each merge. Read this before coding.
 - Config: `keymap` (`oneOf` over `keymap.Presets()`), `keys` (file only, `noEnv`). Viper uses `KeyDelimiter("::")` because action names contain dots. `Config.Bindings` is the resolved keymap → `tui.WithKeymap`.
 - Settings menu (ticket 20): hide `keymap` until a second preset exists; `keys` is file-only.
 - `Resolver.PendingKeys()` lists next keys for a pending sequence.
+
+## From ticket 17
+- `View.Sorts []todo.Sort{Column ColumnID, Desc}`. Reserved IDs `todo.TitleColumnID = -2`, `todo.DoneColumnID = -1`. Shared `todo.FindColumn(columns, id)` resolves a member ID (or built-in) to its aligned column — filters and Number use the same scheme.
+- `sortTasks(v.Sorts, r.Columns, r.Tasks)` in `local/sort.go`, before `aggregate`; filters must run before it. `ColumnType.Sortable()`; `todo.SortFirst`.
+- Column delete (ticket 18): drop sorts on the deleted member, or repoint to a surviving member of the aligned column.

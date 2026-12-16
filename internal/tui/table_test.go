@@ -418,13 +418,16 @@ func TestTableColumnMenuDelete(t *testing.T) {
 func TestTableColumnMenuOnBuiltins(t *testing.T) {
 	test(t, func(t *testing.T) {
 		h, _ := tableApp(t, groceries[:1]...)
-		// Title can't be renamed or deleted: the cursor can't reach
-		// those items, and skips from Add column to Sort ascending.
+		// Title can't be renamed, deleted, moved or hidden: the cursor
+		// can't reach those items, and skips from Add column to Sort
+		// ascending.
 		h.press("right", "m", "down", "up", "enter")
 		h.wantScreen("New column name")
 		h.press("esc")
-		h.press("left", "m", "end", "up", "up", "enter")
-		h.wantScreen("New column name")
+		// Done can be hidden, the last item.
+		h.press("left", "m", "end", "enter")
+		h.noScreen("Done", "[ ]  Milk")
+		h.wantCell("Milk", "Title")
 	})
 }
 

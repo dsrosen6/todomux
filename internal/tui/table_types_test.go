@@ -180,7 +180,7 @@ func TestTableDateEntry(t *testing.T) {
 		h.typeText("someday")
 		h.press("enter")
 		h.wantScreen(`"someday" isn't a date like 12/15/2026 or 2026-12-15`)
-		h.wantScreen("Taxes                  someday") // still typing
+		h.wantScreen("Taxes                 someday") // still typing
 		// A time in a date-only column is refused too.
 		h.press("ctrl+w", "ctrl+w")
 		h.typeText("1/2/2027 9am")

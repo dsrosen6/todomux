@@ -1,6 +1,7 @@
 package local
 
 import (
+	"cmp"
 	"slices"
 	"strings"
 	"time"
@@ -14,7 +15,9 @@ import (
 //
 // yagni: no filters yet. now and weekStart are for relative dates.
 func computeView(v todo.View, columns []todo.Column, tasks []todo.Task, now time.Time, weekStart time.Weekday) todo.ViewResult {
-	r := todo.ViewResult{View: v, Columns: align(v.Sources, columns), Tasks: tasks}
+	// Hidden columns stay in r.Columns, flagged, so sorts (and filters)
+	// still work on them.
+	r := todo.ViewResult{View: v, Columns: arrange(align(v.Sources, columns), v.Columns), Tasks: tasks}
 	sortTasks(v.Sorts, r.Columns, r.Tasks)
 	if v.Type == todo.ViewNumber {
 		r.Number = aggregate(v.Number, r.Columns, r.Tasks)
@@ -73,10 +76,8 @@ func numberColumn(columns []todo.ViewColumn, id todo.ColumnID) (todo.ViewColumn,
 // align lines up the sources' columns: columns of different sources with
 // the same name (ignoring case) and type become one view column. Columns
 // come in source order, and within a source in their own order; an aligned
-// column sits where its first member does.
-//
-// yagni: order and visibility from the view's column entries arrive with
-// ticket 12.
+// column sits where its first member does. [arrange] then applies the
+// view's column entries.
 func align(sources []todo.CollectionID, columns []todo.Column) []todo.ViewColumn {
 	var out []todo.ViewColumn
 	for _, src := range sources {
@@ -107,4 +108,32 @@ func indexAligned(vcs []todo.ViewColumn, c todo.Column) int {
 		}
 	}
 	return -1
+}
+
+// arrange orders view columns by the view's column entries and flags the
+// hidden ones. A column takes its place and Hidden flag from the first of
+// its members listed; columns with no member listed follow, in the order
+// align gave them.
+func arrange(cols []todo.ViewColumn, entries []todo.ColumnEntry) []todo.ViewColumn {
+	if len(entries) == 0 {
+		return cols
+	}
+	unlisted := len(entries)
+	place := func(c todo.ViewColumn) int {
+		at := unlisted
+		for _, m := range c.Members {
+			if i := slices.IndexFunc(entries, func(e todo.ColumnEntry) bool { return e.Column == m.ID }); i >= 0 {
+				at = min(at, i)
+			}
+		}
+		return at
+	}
+	out := slices.Clone(cols)
+	for i := range out {
+		if p := place(out[i]); p < unlisted {
+			out[i].Hidden = entries[p].Hidden
+		}
+	}
+	slices.SortStableFunc(out, func(a, b todo.ViewColumn) int { return cmp.Compare(place(a), place(b)) })
+	return out
 }

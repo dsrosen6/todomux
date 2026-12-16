@@ -38,6 +38,9 @@ type menu struct {
 	name string
 	// busy is set while a change runs; the menu closes when it succeeds.
 	busy bool
+	// left and right report whether the column can move that way: see
+	// [Model.movable].
+	left, right bool
 }
 
 type stage int
@@ -69,6 +72,9 @@ const (
 	deleteItem
 	sortAscItem
 	sortDescItem
+	leftItem
+	rightItem
+	hideItem
 )
 
 // items lists the menu's entries for its column.
@@ -85,7 +91,7 @@ func (mu *menu) items() []item {
 	if mu.col.typ().Sortable() {
 		items = append(items, sortAscItem, sortDescItem)
 	}
-	return items
+	return append(items, leftItem, rightItem, hideItem)
 }
 
 func (mu *menu) label(it item) string {
@@ -105,6 +111,12 @@ func (mu *menu) label(it item) string {
 		return "Sort ascending"
 	case sortDescItem:
 		return "Sort descending"
+	case leftItem:
+		return "Move left"
+	case rightItem:
+		return "Move right"
+	case hideItem:
+		return "Hide column"
 	}
 	return "Delete column"
 }
@@ -160,10 +172,20 @@ func (mu *menu) hints() []keymap.Action {
 }
 
 // enabled reports whether entry i of the choosing stage can be chosen:
-// Done and Title can't be renamed or deleted.
+// Done and Title can't be renamed, deleted or moved, and Title can't be
+// hidden. A column at the edge can't move past it. Every column sorts.
 func (mu *menu) enabled(i int) bool {
-	it := mu.items()[i]
-	return (it != renameItem && it != deleteItem) || !mu.col.builtin()
+	switch mu.items()[i] {
+	case leftItem:
+		return mu.left
+	case rightItem:
+		return mu.right
+	case hideItem:
+		return mu.col.kind != titleColumn
+	case renameItem, deleteItem:
+		return !mu.col.builtin()
+	}
+	return true
 }
 
 // move puts the cursor on the first enabled entry after from in the
@@ -278,6 +300,10 @@ func (m *Model) choose() tea.Cmd {
 	case sortAscItem, sortDescItem:
 		mu.busy = true
 		return m.sortBy(mu.col, mu.items()[mu.cursor] == sortDescItem)
+	case leftItem, rightItem, hideItem:
+		cmd := m.arrange(mu.col, mu.items()[mu.cursor])
+		mu.busy = cmd != nil
+		return cmd
 	}
 	return nil
 }

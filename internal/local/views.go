@@ -26,6 +26,9 @@ func (s *Service) SaveView(ctx context.Context, v todo.View) (todo.View, error) 
 	if len(v.Sources) == 0 {
 		return todo.View{}, fmt.Errorf("view %q has no sources: %w", v.Name, todo.ErrInvalid)
 	}
+	if v.Columns, err = cleanEntries(v.Columns); err != nil {
+		return todo.View{}, fmt.Errorf("view %q: %w", v.Name, err)
+	}
 
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -193,6 +196,31 @@ func (s *Service) QueryView(ctx context.Context, id todo.ViewID, opts todo.Query
 		return todo.ViewResult{}, err
 	}
 	return computeView(v, columns, tasks, s.now(), opts.WeekStart), nil
+}
+
+// cleanEntries checks a view's column entries and drops repeats, keeping
+// the first entry for each column. Entries for columns that don't exist
+// (deleted, or in a collection that isn't a source) are kept: they are
+// ignored, and keep the column's place should it come back.
+//
+// yagni: Width is reserved; only automatic widths (0) are accepted.
+func cleanEntries(entries []todo.ColumnEntry) ([]todo.ColumnEntry, error) {
+	var out []todo.ColumnEntry
+	for _, e := range entries {
+		switch {
+		// Title (TitleColumnID) has no entry: it can't be hidden or moved.
+		// yagni: ticket 13's virtual Collection column needs its own
+		// reserved ID (-3; -1 and -2 are Done and Title) allowed here.
+		case e.Column <= 0 && e.Column != todo.DoneColumnID:
+			return nil, fmt.Errorf("column entry for column %d: %w", e.Column, todo.ErrInvalid)
+		case e.Width != 0:
+			return nil, fmt.Errorf("column entry for column %d: width %d: %w", e.Column, e.Width, todo.ErrInvalid)
+		}
+		if !slices.ContainsFunc(out, func(o todo.ColumnEntry) bool { return o.Column == e.Column }) {
+			out = append(out, e)
+		}
+	}
+	return out, nil
 }
 
 // uniq returns ids without repeats, keeping the first of each.

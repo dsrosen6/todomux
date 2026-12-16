@@ -81,10 +81,11 @@ func TestTableColumnMenuSort(t *testing.T) {
 		h, v := tableApp(t, groceries...)
 		qty := h.query(v).Columns[1].Members[0].ID
 
-		// On Qty: Add, Rename, Delete, Sort ascending, Sort descending.
+		// On Qty: Add, Rename, Delete, Sort ascending, Sort descending,
+		// then Move left, Move right and Hide column.
 		h.press("right", "right", "right", "m")
 		h.wantScreen("Sort ascending", "Sort descending")
-		h.press("end", "enter")
+		h.press("end", "up", "up", "up", "enter")
 		h.noScreen("Sort descending")
 		h.wantSorts(v, todo.Sort{Column: qty, Desc: true})
 		h.wantRows(v, "[x]|Eggs||12|[x]", "[ ]|Milk|Aldi|2|[ ]", "[ ]|Bread|Bakery on Main Street|0.5|[ ]")
@@ -98,7 +99,7 @@ func TestTableColumnMenuSort(t *testing.T) {
 		h.wantRows(v, "[ ]|Bread|Bakery on Main Street|0.5|[ ]", "[x]|Eggs||12|[x]", "[ ]|Milk|Aldi|2|[ ]")
 
 		// Sorting by a column already sorted by replaces that sort.
-		h.press("right", "right", "m", "end", "up", "enter")
+		h.press("right", "right", "m", "end", "up", "up", "up", "up", "enter")
 		h.wantSorts(v, todo.Sort{Column: qty}, todo.Sort{Column: todo.TitleColumnID})
 	})
 }

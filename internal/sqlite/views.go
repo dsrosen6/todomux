@@ -15,6 +15,7 @@ import (
 type viewDefinition struct {
 	Sources []todo.CollectionID `json:"sources"`
 	Sorts   []sortDefinition    `json:"sorts,omitempty"`
+	Columns []columnEntry       `json:"columns,omitempty"`
 	Number  numberDefinition    `json:"number,omitzero"`
 }
 
@@ -22,6 +23,13 @@ type viewDefinition struct {
 type sortDefinition struct {
 	Column todo.ColumnID `json:"column"`
 	Desc   bool          `json:"desc,omitzero"`
+}
+
+// columnEntry is a [todo.ColumnEntry] in a view definition.
+type columnEntry struct {
+	Column todo.ColumnID `json:"column"`
+	Hidden bool          `json:"hidden,omitzero"`
+	Width  int           `json:"width,omitzero"`
 }
 
 // numberDefinition is a view's [todo.NumberSettings].
@@ -108,6 +116,9 @@ func encodeView(v todo.View) (string, error) {
 	for _, s := range v.Sorts {
 		def.Sorts = append(def.Sorts, sortDefinition(s))
 	}
+	for _, e := range v.Columns {
+		def.Columns = append(def.Columns, columnEntry(e))
+	}
 	b, err := json.Marshal(def)
 	if err != nil {
 		return "", fmt.Errorf("encoding view %q: %w", v.Name, err)
@@ -129,6 +140,9 @@ func decodeView(r sqlcgen.View) (todo.View, error) {
 	}
 	for _, s := range def.Sorts {
 		v.Sorts = append(v.Sorts, todo.Sort(s))
+	}
+	for _, e := range def.Columns {
+		v.Columns = append(v.Columns, todo.ColumnEntry(e))
 	}
 	return v, nil
 }

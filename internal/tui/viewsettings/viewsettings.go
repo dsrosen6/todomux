@@ -1,13 +1,14 @@
 // Package viewsettings is the View settings overlay: a form for one view,
 // opened with `v` from any widget showing it. It renames the view, changes
-// its type and its sources, says how many widgets on how many canvases
-// show it, and duplicates or deletes it.
+// its type and its sources, shows, hides and orders a Table's columns,
+// says how many widgets on how many canvases show it, and duplicates or
+// deletes it.
 //
 // Every change is saved at once, so every widget showing the view follows
 // it. The form is a list of sections (see [Model.sections]); each section
 // is a method returning its rows, and each row carries out the actions
-// pressed on it. Number views also get their Number settings. Filter and
-// Columns are later sections.
+// pressed on it. Table views also get their Columns and Number views
+// their Number settings. Filter is a later section.
 package viewsettings
 
 import (
@@ -48,7 +49,8 @@ type Model struct {
 	view        todo.View
 	collections []todo.Collection
 	canvases    []todo.Canvas
-	// columns are the view's aligned columns, as its last query gave them.
+	// columns are the view's aligned columns, hidden ones included, in
+	// the view's order, as its last query gave them.
 	columns []todo.ViewColumn
 	loaded  bool
 
@@ -102,12 +104,12 @@ type savedMsg struct {
 	err error
 }
 
-// Init loads the view, the collections it may draw from, the canvases
-// that may show it and its aligned columns.
+// Init loads the view and its aligned columns, the collections it may
+// draw from, and the canvases that may show it.
 func (m *Model) Init() tea.Cmd {
 	env, id := m.env, m.id
 	return func() tea.Msg {
-		v, err := env.Service.GetView(env.Ctx, id)
+		r, err := env.Service.QueryView(env.Ctx, id, env.QueryOptions)
 		if errors.Is(err, todo.ErrNotFound) {
 			return widget.CloseMsg{} // deleted meanwhile
 		}
@@ -122,11 +124,7 @@ func (m *Model) Init() tea.Cmd {
 		if err != nil {
 			return widget.ErrorMsg{Err: err}
 		}
-		r, err := env.Service.QueryView(env.Ctx, id, env.QueryOptions)
-		if err != nil {
-			return widget.ErrorMsg{Err: err}
-		}
-		return loadedMsg{view: v, collections: collections, canvases: canvases, columns: r.Columns}
+		return loadedMsg{view: r.View, collections: collections, canvases: canvases, columns: r.Columns}
 	}
 }
 
@@ -151,8 +149,9 @@ func (m *Model) sections() [][]row {
 		m.general(),
 		m.sources(),
 		// Later sections go here, each a method like sources:
-		//   Filter (ticket 15) and Columns (ticket 12).
+		//   Filter (ticket 15).
 		m.sorts(),
+		m.columnRows(),
 		m.number(),
 		m.usage(),
 		m.manage(),

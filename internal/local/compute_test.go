@@ -57,6 +57,61 @@ func TestAlign(t *testing.T) {
 	}
 }
 
+func TestArrange(t *testing.T) {
+	const home, work = todo.CollectionID(1), todo.CollectionID(2)
+	col := func(id todo.ColumnID, coll todo.CollectionID, name string) todo.Column {
+		return todo.Column{ID: id, CollectionID: coll, Name: name, Type: todo.TypeText}
+	}
+	a, b, c := col(1, home, "A"), col(2, home, "B"), col(3, home, "C")
+	workB := col(4, work, "b")
+	columns := []todo.Column{a, b, c, workB}
+	sources := []todo.CollectionID{home, work}
+	vc := func(hidden bool, members ...todo.Column) todo.ViewColumn {
+		return todo.ViewColumn{Name: members[0].Name, Type: todo.TypeText, Members: members, Hidden: hidden}
+	}
+
+	tests := []struct {
+		name    string
+		entries []todo.ColumnEntry
+		want    []todo.ViewColumn
+	}{
+		{"NoEntries", nil, []todo.ViewColumn{vc(false, a), vc(false, b, workB), vc(false, c)}},
+		{
+			"Reordered",
+			[]todo.ColumnEntry{{Column: 3}, {Column: 1}, {Column: 2}},
+			[]todo.ViewColumn{vc(false, c), vc(false, a), vc(false, b, workB)},
+		},
+		{
+			"UnlistedGoLastShown",
+			[]todo.ColumnEntry{{Column: 3, Hidden: true}},
+			[]todo.ViewColumn{vc(true, c), vc(false, a), vc(false, b, workB)},
+		},
+		{
+			// An aligned column takes its place and flag from the first
+			// of its members listed, whichever collection it is in.
+			"AlignedFirstMemberListed",
+			[]todo.ColumnEntry{{Column: 4, Hidden: true}, {Column: 1}, {Column: 2}},
+			[]todo.ViewColumn{vc(true, b, workB), vc(false, a), vc(false, c)},
+		},
+		{
+			// Entries for Done and for columns that don't exist are
+			// ignored.
+			"IgnoresOthers",
+			[]todo.ColumnEntry{{Column: todo.DoneColumnID, Hidden: true}, {Column: 99}, {Column: 2}},
+			[]todo.ViewColumn{vc(false, b, workB), vc(false, a), vc(false, c)},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			v := todo.View{Sources: sources, Columns: tt.entries}
+			got := computeView(v, columns, nil, time.Time{}, time.Monday).Columns
+			if !reflect.DeepEqual(got, tt.want) {
+				t.Errorf("columns = %+v, want %+v", got, tt.want)
+			}
+		})
+	}
+}
+
 func TestComputeNumber(t *testing.T) {
 	const home, work = todo.CollectionID(1), todo.CollectionID(2)
 	homeEst := todo.Column{ID: 1, CollectionID: home, Name: "Est", Type: todo.TypeNumber}

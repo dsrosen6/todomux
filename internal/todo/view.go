@@ -38,6 +38,10 @@ type View struct {
 	// Sorts order the view's tasks, first key first. With none, tasks
 	// keep creation order.
 	Sorts []Sort
+	// Columns place the view's columns in a table: their order and which
+	// are hidden. Columns not listed come after the listed ones, shown.
+	// See [ColumnEntry].
+	Columns []ColumnEntry
 	// Number holds a Number view's settings. Other view types keep them,
 	// so switching the type back and forth loses nothing.
 	Number NumberSettings
@@ -115,9 +119,11 @@ type QueryOptions struct {
 // the client.
 type ViewResult struct {
 	View View
-	// Columns are the custom columns the view shows, in order, each
-	// aligned across the view's sources. Title and Done are not listed:
-	// every view has them.
+	// Columns are the view's custom columns, each aligned across the
+	// view's sources, in the order its column entries give. Hidden
+	// columns are listed too, flagged: they still work in filters and
+	// sorts. Title and Done are not listed: every view has them, and
+	// whether Done is hidden is [View.Hidden] of [DoneColumnID].
 	Columns []ViewColumn
 	// Tasks are the view's tasks after filtering and sorting. With no
 	// sorts they are in creation order.
@@ -138,6 +144,9 @@ type ViewColumn struct {
 	// Members are the aligned columns, at most one per source collection,
 	// in source order. A source with no member shows the column blank.
 	Members []Column
+	// Hidden is set when the view's column entries hide the column: a
+	// Table doesn't show it.
+	Hidden bool
 }
 
 // Member returns the column's member in the given collection.

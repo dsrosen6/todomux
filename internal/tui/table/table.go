@@ -26,8 +26,12 @@ var (
 
 // Model is a Table widget. It implements [widget.Widget].
 type Model struct {
-	env     widget.Env
-	view    todo.View
+	env  widget.Env
+	view todo.View
+	// all are the view's custom columns, hidden ones included, as the
+	// service ordered them; columns are those shown, Done and Title
+	// included.
+	all     []todo.ViewColumn
 	columns []column
 	tasks   []todo.Task
 	loaded  bool
@@ -45,6 +49,9 @@ type Model struct {
 	// and paging use them.
 	offset, page int
 	spans        []span
+	// scroll is the first scrolling column shown, as last drawn: see
+	// [place].
+	scroll int
 
 	// edit is the cell being typed into, if any.
 	edit *editor
@@ -129,6 +136,7 @@ func (m *Model) Action(a keymap.Action, count int) (tea.Cmd, bool) {
 	case keymap.ColumnMenu:
 		t, ok := m.current()
 		m.menu = newMenu(m.columns[m.col], t, ok)
+		m.menu.left, m.menu.right = m.movable(m.menu.col)
 	default:
 		return nil, false
 	}
@@ -154,7 +162,8 @@ func (m *Model) index(id todo.TaskID) int {
 }
 
 // toggle flips the checkbox under the cursor. On any other cell it flips
-// the task's Done state, as space does in a Checklist.
+// the task's Done state, as space does in a Checklist, unless the view
+// hides Done: then it does nothing.
 func (m *Model) toggle() tea.Cmd {
 	t, ok := m.current()
 	if !ok {
@@ -162,7 +171,10 @@ func (m *Model) toggle() tea.Cmd {
 	}
 	c := m.columns[m.col]
 	if !c.toggled(t) {
-		c = m.columns[0] // Done
+		if m.columns[0].kind != doneColumn {
+			return nil
+		}
+		c = m.columns[0]
 	}
 	return m.flip(c, t)
 }
@@ -315,7 +327,8 @@ func (m *Model) load(r todo.ViewResult) {
 		editCol = m.columns[m.edit.col].key()
 	}
 
-	m.view, m.tasks, m.columns, m.loaded = r.View, r.Tasks, columnsOf(r, m.env.Dates), true
+	m.view, m.tasks, m.loaded = r.View, r.Tasks, true
+	m.all, m.columns = r.Columns, columnsOf(r, m.env.Dates)
 	if i := m.index(want); want != 0 && i >= 0 {
 		m.row = i
 	} else {
@@ -414,8 +427,8 @@ func (m *Model) add() {
 	if at > 0 {
 		collection = m.tasks[at-1].CollectionID
 	}
-	m.col = 1 // Title
-	m.edit = &editor{col: 1, draft: &draft{task: todo.Task{CollectionID: collection}, at: at}}
+	m.col = pinned(m.columns) - 1 // Title
+	m.edit = &editor{col: m.col, draft: &draft{task: todo.Task{CollectionID: collection}, at: at}}
 }
 
 // editCell starts editing the cell under the cursor: typing for Title,

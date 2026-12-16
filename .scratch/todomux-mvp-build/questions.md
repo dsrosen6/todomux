@@ -106,3 +106,10 @@ Recorded during the autonomous MVP build. Each entry gives the ticket, the quest
 - **`keys` from an environment variable?** → Ignored (`TODOMUX_KEYS`); env vars cover single values only, per the spec.
 - **Action-name case in `keys`?** → `"Task.Add"` is accepted as `task.add`, because viper lowercases nested keys. Strict case checking would need re-reading the raw JSON.
 - **Pending `ctrl+w` hint order?** → Split, close, zoom, manager, picker, new canvas and settings first; the rest truncate.
+
+## 17 Sorts
+
+- **Sorting from the Table `m` menu?** → The column becomes the first sort key; earlier keys stay after it as tie-breakers.
+- **A sort on a column the view no longer has?** → Kept and ignored; View settings shows it faintly as "missing column".
+- **Select order across collections?** → The option's position in each task's own column, then label ignoring case.
+- **Checkbox sort?** → Unchecked first; only a collection without the column counts as empty (last).

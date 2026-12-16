@@ -3,10 +3,9 @@ package table
 import (
 	"fmt"
 	"math"
+	"slices"
 	"strconv"
 	"strings"
-
-	"github.com/charmbracelet/x/ansi"
 
 	"github.com/dsrosen6/todomux/internal/todo"
 	"github.com/dsrosen6/todomux/internal/tui/datefmt"
@@ -28,16 +27,30 @@ const (
 	customColumn
 )
 
-// columnsOf lists the columns a view result shows: Done, Title, then its
-// custom columns.
+// columnsOf lists the columns a view result shows: Done unless the view
+// hides it, Title, then the custom columns that aren't hidden, in the
+// order the service gave them. Done and Title are pinned: see [place].
 //
-// yagni: hidden columns and the view's column order arrive with ticket 12.
+// yagni: ticket 13's virtual Collection column goes in here, a custom-like
+// column that takes its place from the view's entries.
 func columnsOf(r todo.ViewResult, dates datefmt.Format) []column {
-	cols := []column{{kind: doneColumn}, {kind: titleColumn}}
+	var cols []column
+	if !r.View.Hidden(todo.DoneColumnID) {
+		cols = append(cols, column{kind: doneColumn})
+	}
+	cols = append(cols, column{kind: titleColumn})
 	for _, vc := range r.Columns {
-		cols = append(cols, column{kind: customColumn, custom: vc, dates: dates})
+		if !vc.Hidden {
+			cols = append(cols, column{kind: customColumn, custom: vc, dates: dates})
+		}
 	}
 	return cols
+}
+
+// pinned returns how many of cols are pinned on the left: Done, when
+// shown, and Title. Title is the last of them.
+func pinned(cols []column) int {
+	return slices.IndexFunc(cols, func(c column) bool { return c.kind == titleColumn }) + 1
 }
 
 // key identifies a column across reloads, so the cursor stays on it when
@@ -237,67 +250,6 @@ func parse(t todo.ColumnType, s string) (todo.Value, error) {
 		return todo.Number(f), nil
 	}
 	return nil, fmt.Errorf("%s cells can't be typed into", t)
-}
-
-// Column widths. Custom columns fit their header and every value in the
-// result, up to a cap per type; Title takes what is left, at least
-// minTitle.
-//
-// yagni: these are ticket 12's ranges without its horizontal scrolling. A
-// table wider than its widget is cut off on the right for now.
-const (
-	boxWidth  = 3
-	minTitle  = 20
-	maxNumber = 12
-	maxText   = 30
-	maxSelect = 16
-	// maxDate fits the longest date, "2026-12-15 12:30 PM".
-	maxDate = 19
-)
-
-// widths returns the width of each column in a body width cells wide,
-// given the tasks shown. gap cells separate columns and a margin cell
-// starts each line.
-func widths(cols []column, tasks []todo.Task, width int) []int {
-	ws := make([]int, len(cols))
-	used := margin
-	title := -1
-	for i, c := range cols {
-		switch c.kind {
-		case doneColumn:
-			ws[i] = ansi.StringWidth(c.name()) // the header is wider than a box
-		case titleColumn:
-			title = i
-			continue
-		default:
-			ws[i] = customWidth(c, tasks)
-		}
-		used += ws[i]
-	}
-	used += gap * (len(cols) - 1)
-	if title >= 0 {
-		ws[title] = max(minTitle, width-used)
-	}
-	return ws
-}
-
-func customWidth(c column, tasks []todo.Task) int {
-	limit := maxText
-	switch c.custom.Type {
-	case todo.TypeNumber:
-		limit = maxNumber
-	case todo.TypeSelect:
-		limit = maxSelect
-	case todo.TypeDate:
-		limit = maxDate
-	case todo.TypeCheckbox:
-		limit = max(boxWidth, min(ansi.StringWidth(c.name()), maxNumber))
-	}
-	w := max(boxWidth, ansi.StringWidth(c.name()))
-	for _, t := range tasks {
-		w = max(w, ansi.StringWidth(c.text(t)))
-	}
-	return min(w, limit)
 }
 
 // parseDate reads text typed into a Date cell of column c, whose member

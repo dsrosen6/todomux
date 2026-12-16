@@ -57,15 +57,10 @@ func (m *Model) View(width, height int, focused bool) string {
 	for i, r := range rows {
 		tasks[i] = r.task
 	}
-	ws := widths(m.columns, tasks, width)
-	m.spans = m.spans[:0]
-	x := margin
-	for _, w := range ws {
-		m.spans = append(m.spans, span{x, x + w})
-		x += w + gap
-	}
+	p := place(naturalWidths(m.columns, tasks), pinned(m.columns), width, m.scroll, m.col)
+	m.scroll, m.spans = p.first, p.spans
 
-	lines := []string{m.header(ws)}
+	lines := []string{m.header(p)}
 	if len(rows) == 0 {
 		msg := "No tasks yet"
 		if key := m.env.KeyFor(keymap.AddTask, widget.Stack(m)); key != "" {
@@ -82,7 +77,7 @@ func (m *Model) View(width, height int, focused bool) string {
 		m.offset = cursor - m.page + 1
 	}
 	for i := m.offset; i < min(len(rows), m.offset+m.page); i++ {
-		lines = append(lines, m.line(rows[i], ws, i == cursor, focused))
+		lines = append(lines, m.line(rows[i], p, i == cursor, focused))
 	}
 	body := widget.Block(lines, width, height)
 
@@ -108,37 +103,25 @@ func (m *Model) View(width, height int, focused bool) string {
 	).Render()
 }
 
-// header renders the column names.
-func (m *Model) header(ws []int) string {
-	var b strings.Builder
-	b.WriteString(strings.Repeat(" ", margin))
-	for i, c := range m.columns {
-		if i > 0 {
-			b.WriteString(strings.Repeat(" ", gap))
-		}
-		b.WriteString(widget.Bold.Render(align(c.name(), ws[i], c.rightAligned())))
-	}
-	return b.String()
+// header renders the column names, with the ‹N and +N› markers when
+// columns are scrolled off-screen.
+func (m *Model) header(p placement) string {
+	return m.cells(p, " ", func(i int, c column) string {
+		return widget.Bold.Render(align(c.name(), p.widths[i], c.rightAligned()))
+	}, func(s string) string { return widget.Faint.Render(s) })
 }
 
 // line renders one row. In a focused widget the cursor cell is reversed;
 // otherwise the cursor row is marked with a faint ›. Done rows are faint,
 // with the title struck through. A cell being edited shows the field.
-func (m *Model) line(r row, ws []int, cursor, focused bool) string {
-	var b strings.Builder
-	switch {
-	case cursor && !focused:
-		b.WriteString(widget.Faint.Render("›"))
-	default:
-		b.WriteString(strings.Repeat(" ", margin))
+func (m *Model) line(r row, p placement, cursor, focused bool) string {
+	lead := " "
+	if cursor && !focused {
+		lead = widget.Faint.Render("›")
 	}
-	for i, c := range m.columns {
-		if i > 0 {
-			b.WriteString(strings.Repeat(" ", gap))
-		}
+	return m.cells(p, lead, func(i int, c column) string {
 		if m.editingCell(r, i) {
-			b.WriteString(m.edit.field.View(ws[i]))
-			continue
+			return m.edit.field.View(p.widths[i])
 		}
 		style := lipgloss.NewStyle()
 		if r.task.Done {
@@ -151,7 +134,38 @@ func (m *Model) line(r row, ws []int, cursor, focused bool) string {
 			style = style.Inherit(widget.Cursor)
 		}
 		// Style each cell on its own: nesting styles breaks reverse video.
-		b.WriteString(style.Render(align(c.text(r.task), ws[i], c.rightAligned())))
+		return style.Render(align(c.text(r.task), p.widths[i], c.rightAligned()))
+	}, func(s string) string { return strings.Repeat(" ", ansi.StringWidth(s)) })
+}
+
+// cells lays out one line: lead in the margin, then each column shown,
+// drawn by cell, a gap apart, with the scroll markers drawn by marker in
+// their places.
+func (m *Model) cells(p placement, lead string, cell func(i int, c column) string, marker func(s string) string) string {
+	var b strings.Builder
+	b.WriteString(lead)
+	x := margin
+	to := func(at int) {
+		b.WriteString(strings.Repeat(" ", max(0, at-x)))
+		x = at
+	}
+	draw := func(at span, s string) {
+		to(at.start)
+		b.WriteString(s)
+		x = at.end
+	}
+	pin := pinned(m.columns)
+	for i := range pin {
+		draw(p.spans[i], cell(i, m.columns[i]))
+	}
+	if p.before > 0 {
+		draw(p.left, marker(leftMarker(p.before)))
+	}
+	for i := p.first; i < p.last; i++ {
+		draw(p.spans[i], cell(i, m.columns[i]))
+	}
+	if p.after > 0 {
+		draw(p.right, marker(rightMarker(p.after)))
 	}
 	return b.String()
 }
