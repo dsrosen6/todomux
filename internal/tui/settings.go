@@ -50,6 +50,7 @@ func (m *Model) reconfigure(opts []Option) tea.Cmd {
 	for _, opt := range opts {
 		opt(&m.opts)
 	}
+	m.chrome = newChrome(m.opts)
 	before := m.env
 	m.env.QueryOptions = m.opts.query
 	m.env.Dates = m.opts.dates
@@ -80,6 +81,7 @@ type settingsMenu struct {
 	settings Settings
 	list     []Setting
 	cursor   int
+	viewport widget.Viewport
 	// saving is set while a change is being saved; further changes wait
 	// for it, so each cycles from the saved value.
 	saving bool
@@ -95,7 +97,21 @@ func (s *settingsMenu) Contexts() []keymap.Context {
 	return []keymap.Context{keymap.SettingsMenu, keymap.List}
 }
 
-func (s *settingsMenu) Action(a keymap.Action, _ int) (tea.Cmd, bool) {
+// Action handles an action, showing the cursor row again if the list was
+// scrolled away from it.
+func (s *settingsMenu) Action(a keymap.Action, count int) (tea.Cmd, bool) {
+	cmd, ok := s.action(a, count)
+	if ok {
+		s.viewport.Follow()
+	}
+	return cmd, ok
+}
+
+// Scroll and ScrollTo implement [widget.Scroller].
+func (s *settingsMenu) Scroll() widget.Scroll { return s.viewport.Scroll() }
+func (s *settingsMenu) ScrollTo(first int)    { s.viewport.ScrollTo(first) }
+
+func (s *settingsMenu) action(a keymap.Action, _ int) (tea.Cmd, bool) {
 	last := len(s.list) - 1
 	switch a {
 	case keymap.CursorUp:
@@ -159,10 +175,9 @@ func (s *settingsMenu) View(width, maxHeight int) string {
 	for _, st := range s.list {
 		keyWidth = max(keyWidth, ansi.StringWidth(st.Key))
 	}
-	height := min(len(s.list), maxHeight)
-	top := max(0, s.cursor-height+1)
+	top := s.viewport.Place(s.cursor, len(s.list), maxHeight, 0)
 	var lines []string
-	for i := top; i < top+height; i++ {
+	for i := top; i < top+s.viewport.Scroll().Shown; i++ {
 		st := s.list[i]
 		text := widget.Fit(st.Key, keyWidth+2) + st.Value
 		var note string

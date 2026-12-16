@@ -48,6 +48,12 @@ type Config struct {
 	Mouse bool `mapstructure:"mouse"`
 	// DimUnfocused dims the content of every widget but the focused one.
 	DimUnfocused bool `mapstructure:"dim_unfocused"`
+	// ScrollbarSize is how thick every scrollbar's thumb is: thin or
+	// large.
+	ScrollbarSize string `mapstructure:"scrollbar_size"`
+	// ScrollIndicator is what shows that a list is longer than its space:
+	// both (the scrollbar and the position), scrollbar or position.
+	ScrollIndicator string `mapstructure:"scroll_indicator"`
 
 	// Bindings is the active keymap: the preset with Keys applied.
 	Bindings keymap.Keymap `mapstructure:"-"`
@@ -100,6 +106,8 @@ var settings = []setting{
 	oneOf("time_format", "24h", "12h"),
 	boolean("dim_unfocused", false),
 	oneOf("number_style", "big", "plain"),
+	oneOf("scrollbar_size", "thin", "large"),
+	oneOf("scroll_indicator", "both", "scrollbar", "position"),
 }
 
 // lookupSetting returns the setting with key.

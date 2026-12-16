@@ -1,16 +1,16 @@
 ╭─ Groceries · checklist ▾ ─── 1 task ─╮╭─ Everything · table ▾ ────── 1 task ─╮
 │  [ ] Milk                            ││  Title                Done Store Qty │
-│       ╭─ Groceries · collection settings ────────────────────────────╮i    2 │
-│       │                                                              │       │
-│       │   Name      Groceries                                        │       │
-│       │                                                              │       │
-│       │   COLUMNS                                                    │       │
-│       │ › Aa  Title                   built-in                       │       │
-│       │   ◷   Created                 built-in                       │       │
-│       │   ◷   Updated                 built-in                       │       │
-│       │   ☑   Done                    Checkbox                       │       │
-│       │   Aa  Store                   Text                           │       │
-│       │   #   Qty                     Number                         │       │
+│       ╭─ Groceries · collection settings ─────────────── 1–15 of 22 ─╮i    2 │
+│       │                                                              ┃       │
+│       │   Name      Groceries                                        ┃       │
+│       │                                                              ┃       │
+│       │   COLUMNS                                                    ┃       │
+│       │ › Aa  Title                   built-in                       ┃       │
+│       │   ◷   Created                 built-in                       ┃       │
+│       │   ◷   Updated                 built-in                       ┃       │
+│       │   ☑   Done                    Checkbox                       ┃       │
+│       │   Aa  Store                   Text                           ┃       │
+│       │   #   Qty                     Number                         ┃       │
 │       │   + Add column                                               │       │
 │       │                                                              │       │
 │       │   NEW TASKS START WITH                                       │       │

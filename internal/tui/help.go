@@ -2,7 +2,6 @@ package tui
 
 import (
 	"cmp"
-	"fmt"
 	"slices"
 	"strings"
 
@@ -11,6 +10,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/dsrosen6/todomux/internal/tui/keymap"
+	"github.com/dsrosen6/todomux/internal/tui/layout"
 	"github.com/dsrosen6/todomux/internal/tui/widget"
 )
 
@@ -22,12 +22,11 @@ import (
 // in as many columns as fit and scrolls what is still too tall.
 type help struct {
 	sections []helpSection
-	// offset is the first content row shown, when the content is taller
-	// than the box.
-	offset int
-	// rows and shown are the content's height and how much of it the last
-	// render showed.
-	rows, shown int
+	// rows scroll when the content is taller than the box. Help has no
+	// cursor: keys scroll it as the wheel does.
+	rows widget.Viewport
+	// box is where help was last drawn, for the mouse.
+	box layout.Rect
 }
 
 // helpStack is the keymap context stack while help is open: rows scroll
@@ -170,35 +169,33 @@ func (h *help) Action(keymap.Action, int) (tea.Cmd, bool) { return nil, false }
 func (h *help) Text(tea.KeyPressMsg) tea.Cmd              { return nil }
 func (h *help) Update(tea.Msg) tea.Cmd                    { return nil }
 func (h *help) Hints() []keymap.Action                    { return []keymap.Action{keymap.Cancel} }
-func (h *help) maxOffset() int                            { return max(0, h.rows-h.shown) }
+func (h *help) Title() string                             { return "Help" }
 func (h *help) lines() ([]string, map[int]bool)           { return helpLines(h.sections) }
+
+// Scroll and ScrollTo implement [widget.Scroller].
+func (h *help) Scroll() widget.Scroll { return h.rows.Scroll() }
+func (h *help) ScrollTo(first int)    { h.rows.ScrollTo(first) }
 
 // scroll moves the shown rows for a row action.
 func (h *help) scroll(a keymap.Action, count int) {
 	step := max(1, count)
+	s := h.rows.Scroll()
+	first := s.First
 	switch a {
 	case keymap.CursorDown:
-		h.offset += step
+		first += step
 	case keymap.CursorUp:
-		h.offset -= step
+		first -= step
 	case keymap.CursorPageDown:
-		h.offset += max(1, h.shown-1) * step
+		first += max(1, s.Shown-1) * step
 	case keymap.CursorPageUp:
-		h.offset -= max(1, h.shown-1) * step
+		first -= max(1, s.Shown-1) * step
 	case keymap.CursorTop:
-		h.offset = 0
+		first = 0
 	case keymap.CursorBottom:
-		h.offset = h.maxOffset()
+		first = s.Total
 	}
-	h.offset = max(0, min(h.offset, h.maxOffset()))
-}
-
-// Title implements [overlay], with the scroll position when not all fits.
-func (h *help) Title() string {
-	if h.shown >= h.rows {
-		return "Help"
-	}
-	return fmt.Sprintf("Help · %d–%d of %d", h.offset+1, h.offset+h.shown, h.rows)
+	h.rows.ScrollTo(first)
 }
 
 // BodyWidth implements [wideOverlay]: as wide as the columns help needs.
@@ -228,11 +225,10 @@ func (h *help) columns(maxWidth, maxHeight int) (cols [][]string, colW int) {
 // View implements [overlay].
 func (h *help) View(width, maxHeight int) string {
 	cols, colW := h.columns(width, maxHeight)
-	h.rows = colRows(cols)
-	h.shown = min(h.rows, max(1, maxHeight))
-	h.offset = max(0, min(h.offset, h.maxOffset()))
-	body := make([]string, 0, h.shown)
-	for r := h.offset; r < h.offset+h.shown; r++ {
+	first := h.rows.Place(-1, colRows(cols), maxHeight, 0)
+	shown := h.rows.Scroll().Shown
+	body := make([]string, 0, shown)
+	for r := first; r < first+shown; r++ {
 		parts := make([]string, len(cols))
 		for i, col := range cols {
 			var l string

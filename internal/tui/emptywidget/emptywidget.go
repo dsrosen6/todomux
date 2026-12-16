@@ -55,6 +55,8 @@ type Model struct {
 	// menuCursor, typeCursor and collectionCursor keep the cursor of
 	// earlier steps, for going back.
 	menuCursor, typeCursor, collectionCursor int
+	// viewport is the current step's list's scroll position.
+	viewport widget.Viewport
 
 	// name is the new collection's name while naming.
 	name textfield.Field
@@ -62,7 +64,10 @@ type Model struct {
 	busy bool
 }
 
-var _ widget.Widget = (*Model)(nil)
+var (
+	_ widget.Widget   = (*Model)(nil)
+	_ widget.Scroller = (*Model)(nil)
+)
 
 // New returns an empty widget. Its menu loads in Init.
 func New(env widget.Env) *Model {
@@ -140,8 +145,29 @@ func (m *Model) Contexts() []keymap.Context {
 	return []keymap.Context{keymap.List}
 }
 
-// Action implements [widget.Widget].
-func (m *Model) Action(a keymap.Action, _ int) (tea.Cmd, bool) {
+// Action implements [widget.Widget]. An action it handles shows the
+// cursor row again if the list was scrolled away from it.
+func (m *Model) Action(a keymap.Action, count int) (tea.Cmd, bool) {
+	cmd, ok := m.action(a, count)
+	if ok {
+		m.viewport.Follow()
+	}
+	return cmd, ok
+}
+
+// Scroll implements [widget.Scroller]: the current step's list, if it
+// has one.
+func (m *Model) Scroll() widget.Scroll {
+	if m.step == naming || !m.loaded {
+		return widget.Scroll{}
+	}
+	return m.viewport.Scroll()
+}
+
+// ScrollTo implements [widget.Scroller].
+func (m *Model) ScrollTo(first int) { m.viewport.ScrollTo(first) }
+
+func (m *Model) action(a keymap.Action, _ int) (tea.Cmd, bool) {
 	if m.step == naming {
 		return m.namingAction(a)
 	}
@@ -295,7 +321,7 @@ func (m *Model) Click(_, y int) tea.Cmd {
 	if m.step == naming || !m.loaded {
 		return nil
 	}
-	if i := y - menuTop; i >= 0 && i < m.rows() {
+	if i := m.viewport.First() + y - menuTop; y >= menuTop && i < m.rows() {
 		m.cursor = i
 	}
 	return nil
@@ -365,25 +391,25 @@ func (m *Model) View(width, height int, focused bool) string {
 			label + m.name.View(width-len(label)-1),
 		}, width, height)
 	case choosingType:
-		lines := []string{" " + widget.Bold.Render("New view: choose a type"), ""}
+		var rows []string
 		for i, t := range viewTypes {
-			lines = append(lines, menuRow(widget.TypeName(t), "", i == m.cursor, focused, width))
+			rows = append(rows, menuRow(widget.TypeName(t), "", i == m.cursor, focused, width))
 		}
-		return widget.Block(lines, width, height)
+		return m.menu("New view: choose a type", rows, width, height)
 	case choosingCollection:
-		lines := []string{" " + widget.Bold.Render("New "+widget.TypeName(viewTypes[m.typeCursor])+" view: choose a collection"), ""}
+		var rows []string
 		for i, c := range m.collections {
-			lines = append(lines, menuRow(c.Name, "", i == m.cursor, focused, width))
+			rows = append(rows, menuRow(c.Name, "", i == m.cursor, focused, width))
 		}
-		lines = append(lines, menuRow(newCollectionLabel, "", m.onNewCollection(), focused, width))
-		return widget.Block(lines, width, height)
+		rows = append(rows, menuRow(newCollectionLabel, "", m.onNewCollection(), focused, width))
+		return m.menu("New "+widget.TypeName(viewTypes[m.typeCursor])+" view: choose a collection", rows, width, height)
 	}
 
 	heading := "Choose a view"
 	if len(m.views) == 0 {
 		heading = "No views yet"
 	}
-	lines := []string{" " + widget.Bold.Render(heading), ""} // menuTop rows
+	var rows []string
 	nameWidth := 0
 	for _, v := range m.views {
 		nameWidth = max(nameWidth, ansi.StringWidth(v.Name))
@@ -394,8 +420,17 @@ func (m *Model) View(width, height int, focused bool) string {
 			label = it.view.Name + strings.Repeat(" ", nameWidth-ansi.StringWidth(it.view.Name))
 			detail = widget.TypeName(it.view.Type)
 		}
-		lines = append(lines, menuRow(label, detail, i == m.cursor, focused, width))
+		rows = append(rows, menuRow(label, detail, i == m.cursor, focused, width))
 	}
+	return m.menu(heading, rows, width, height)
+}
+
+// menu draws a list under its heading and a blank line (menuTop rows),
+// scrolled so the cursor row shows.
+func (m *Model) menu(heading string, rows []string, width, height int) string {
+	lines := []string{" " + widget.Bold.Render(heading), ""}
+	first := m.viewport.Place(m.cursor, len(rows), height-menuTop, menuTop)
+	lines = append(lines, rows[first:first+m.viewport.Scroll().Shown]...)
 	return widget.Block(lines, width, height)
 }
 

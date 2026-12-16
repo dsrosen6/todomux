@@ -34,6 +34,8 @@ func newFakeSettings() *fakeSettings {
 		{Key: "time_format", Value: "24h", Values: []string{"24h", "12h"}},
 		{Key: "dim_unfocused", Value: "false", Values: []string{"true", "false"}},
 		{Key: "number_style", Value: "big", Values: []string{"big", "plain"}},
+		{Key: "scrollbar_size", Value: "thin", Values: []string{"thin", "large"}},
+		{Key: "scroll_indicator", Value: "both", Values: []string{"both", "scrollbar", "position"}},
 	}}
 }
 
@@ -67,6 +69,8 @@ func (f *fakeSettings) Set(key, value string) ([]tui.Option, error) {
 		tui.WithNumberStyle(widget.NumberStyle(f.value("number_style"))),
 		tui.WithMouse(f.value("mouse") == "true"),
 		tui.WithDimUnfocused(f.value("dim_unfocused") == "true"),
+		tui.WithScrollbarSize(tui.ScrollbarSize(f.value("scrollbar_size"))),
+		tui.WithScrollIndicator(tui.ScrollIndicator(f.value("scroll_indicator"))),
 	}, nil
 }
 
@@ -100,7 +104,7 @@ func TestSettingsCycleNumberStyleLive(t *testing.T) {
 		if !slices.Equal(f.saved, []string{"number_style=plain"}) {
 			t.Errorf("saved %q, want number_style=plain", f.saved)
 		}
-		h.wantScreen("number_style   plain")
+		h.wantScreen("number_style      plain")
 		h.press("esc")
 		h.wantScreen("7.5 h")
 
@@ -197,7 +201,7 @@ func TestSettingsSetByEnvIsReadOnly(t *testing.T) {
 		f := newFakeSettings().setBy("week_start", "TODOMUX_WEEK_START")
 		h := start(t, localtest.New(t), 80, 24, tui.WithSettings(f))
 		h.openSettings(f, "week_start")
-		h.wantScreen("week_start     monday  set by TODOMUX_WEEK_START")
+		h.wantScreen("week_start        monday  set by TODOMUX_WEEK_START")
 		h.press("enter")
 		h.wantScreen("week_start is set by TODOMUX_WEEK_START")
 		if len(f.saved) != 0 || f.value("week_start") != "monday" {
@@ -215,7 +219,7 @@ func TestSettingsSaveFailureKeepsValue(t *testing.T) {
 		h := start(t, svc, 80, 24, tui.WithSettings(f))
 		h.openSettings(f, "number_style")
 		h.press("enter")
-		h.wantScreen("permission denied", "number_style   big")
+		h.wantScreen("permission denied", "number_style      big")
 		h.press("esc")
 		h.noScreen("7.5 h") // still big digits
 	})

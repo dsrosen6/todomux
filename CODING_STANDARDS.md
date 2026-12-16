@@ -136,11 +136,19 @@ here updates the rule in the same commit, or doesn't break it.
   Show the change at once, send the latest when the running save ends, and keep the local value
   over results until then.
 - **An overlay implements `overlay` and opens with `m.openOverlay`**; an unhandled Cancel closes it,
-  and the mouse is ignored while it is open. A new keymap context needs entries in
-  `keymap/context.go` (`contexts`) and `help.go` (`contextTitles`).
+  and while it is open the mouse only scrolls it (wheel and scrollbar). A new keymap context needs
+  entries in `keymap/context.go` (`contexts`) and `help.go` (`contextTitles`).
+- **Every scrolling list uses the shared scrolling.** A widget or overlay whose list can be longer
+  than its space implements `widget.Scroller` with a `widget.Viewport`: `Place` as it draws,
+  `Follow` when it handles an action, and clicks offset by `First`. It never draws its own
+  scrollbar, position or scroll offset: the chrome draws both from its `widget.Scroll`, and the
+  canvas scrolls it with the wheel and the scrollbar without moving the cursor. A list inside a
+  list (a picker in an overlay) reports the open one's `Scroll`. A horizontal bar on the frame's
+  bottom edge reuses `Scroll.Thumb` and `FirstAt` and the `scrollbar_size` glyphs.
 - **Client settings are copied into `widget.Env` when widgets are built** (dates, number style,
   query options), so a Settings change rebuilds every widget (`settings.go`). A new client setting
-  joins that path.
+  joins that path, unless only the chrome draws it (`scrollbar_size`, `scroll_indicator`): those
+  live in the chrome, rebuilt by `reconfigure` without touching widgets.
 - **Text entry uses `internal/tui/textfield`**, not bubbles: no blinking cursor keeps goldens
   stable. Status columns are edited through the shared `statusedit.Editor`.
 
@@ -220,7 +228,15 @@ Product rules Danny chose or approved. Change one only with his say-so.
 - **A Settings change is written before it applies, and rebuilds every widget** (cursors reset).
   Other running processes pick it up only on restart.
 - **Zoom is never saved**; focus moves, splits and closes end it, and resize does nothing while
-  zoomed. The mouse wheel scrolls the widget under the pointer without focusing it.
+  zoomed.
+- **Scrolling**: a list that overflows shows a scrollbar in its frame's right edge and its position
+  ("11–61 of 120") in the top-right corner, per `scroll_indicator` (default both) and
+  `scrollbar_size` (default thin); neither shows while it fits. The wheel scrolls the widget under
+  the pointer (or the open overlay or help, wherever the pointer is) a line at a time, without
+  focusing it or moving its cursor; keys move the cursor and the list follows it. Dragging the
+  thumb or clicking the track scrolls too, without focusing; on a border shared with a neighbour
+  the scrollbar wins over the divider, which the neighbour's side still grabs. When the top edge is
+  short the position goes after the detail and zoom flag, before the type tag.
 - **The last canvas is remembered by name in the state file**, not by ID and not in the database;
   a broken state file is ignored.
 - **Two windows on one canvas stay in step**; the last save wins, except that a divider drag in

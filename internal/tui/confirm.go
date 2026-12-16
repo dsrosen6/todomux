@@ -6,6 +6,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/dsrosen6/todomux/internal/tui/keymap"
+	"github.com/dsrosen6/todomux/internal/tui/widget"
 )
 
 // confirmation is a yes/no question shown in a modal. While one is
@@ -68,7 +69,7 @@ func (m *Model) confirmLayer() *lipgloss.Layer {
 	if len(answers) > 0 {
 		body += "\n\n" + hintText(answers)
 	}
-	box := m.chrome.modal(confirmTitle, body, w)
+	box := m.chrome.modal(confirmTitle, body, w, widget.Scroll{})
 	x := area.X + (area.W-w)/2
 	y := area.Y + max(0, (area.H-lipgloss.Height(box))/2)
 	return lipgloss.NewLayer(box).X(x).Y(y)

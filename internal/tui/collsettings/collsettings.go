@@ -95,9 +95,10 @@ type Model struct {
 	canvases []todo.Canvas
 	loaded   bool
 
-	// cursor is the index of the selected item (see items); offset is the
-	// first line shown, as last drawn.
-	cursor, offset int
+	// cursor is the index of the selected item (see items); viewport is
+	// the page's scroll position.
+	cursor   int
+	viewport widget.Viewport
 	// follow is a column the cursor moves to once it is loaded.
 	follow todo.ColumnID
 
@@ -323,8 +324,24 @@ func (m *Model) Title() string {
 }
 
 // Action handles an action. Cancel with nothing open is left to the
-// canvas, which closes the overlay.
+// canvas, which closes the overlay. An action it handles shows the cursor
+// row again if the page was scrolled away from it.
 func (m *Model) Action(a keymap.Action, count int) (tea.Cmd, bool) {
+	cmd, ok := m.action(a, count)
+	if ok {
+		m.viewport.Follow()
+	}
+	return cmd, ok
+}
+
+// Scroll implements [widget.Scroller]. The key hints pinned below the
+// page don't scroll.
+func (m *Model) Scroll() widget.Scroll { return m.viewport.Scroll() }
+
+// ScrollTo implements [widget.Scroller].
+func (m *Model) ScrollTo(first int) { m.viewport.ScrollTo(first) }
+
+func (m *Model) action(a keymap.Action, count int) (tea.Cmd, bool) {
 	switch {
 	case m.status != nil:
 		if cmd, ok := m.status.Action(a, count); ok {
@@ -984,14 +1001,8 @@ func (m *Model) View(width, maxHeight int) string {
 	if maxHeight < len(foot)+2 {
 		foot, room = nil, max(1, maxHeight) // too short: drop the hints
 	}
-	height := min(len(lines), room)
-	m.offset = max(0, min(m.offset, len(lines)-height))
-	if cursorLine < m.offset {
-		m.offset = cursorLine
-	} else if cursorLine >= m.offset+height {
-		m.offset = cursorLine - height + 1
-	}
-	out := slices.Concat(lines[m.offset:m.offset+height], foot)
+	first := m.viewport.Place(cursorLine, len(lines), room, 0)
+	out := slices.Concat(lines[first:first+m.viewport.Scroll().Shown], foot)
 	return widget.Block(out, width, len(out))
 }
 

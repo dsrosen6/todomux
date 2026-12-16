@@ -35,31 +35,36 @@ func TestConfigShow(t *testing.T) {
 					"date_format    iso  (default)\n" +
 					"time_format    24h  (default)\n" +
 					"dim_unfocused  false  (default)\n" +
-					"number_style   big  (default)\n"
+					"number_style   big  (default)\n" +
+					"scrollbar_size  thin  (default)\n" +
+					"scroll_indicator  both  (default)\n"
 			},
 			loose: true,
 		},
 		{
 			name: "file, env and flag",
-			file: `{"db": "/file/my.db", "week_start": "sunday", "keys": {"task.add": ["n"]}, "mouse": false, "number_style": "plain"}`,
+			file: `{"db": "/file/my.db", "week_start": "sunday", "keys": {"task.add": ["n"]}, "mouse": false, "number_style": "plain", "scroll_indicator": "position"}`,
 			env: map[string]string{
-				"TODOMUX_DB":           "/env/my.db",
-				"TODOMUX_NUMBER_STYLE": "big",
-				"TODOMUX_DATE_FORMAT":  "eu",
-				"TODOMUX_KEYS":         `{"app.quit": ["x"]}`, // env doesn't set keys
+				"TODOMUX_DB":             "/env/my.db",
+				"TODOMUX_NUMBER_STYLE":   "big",
+				"TODOMUX_DATE_FORMAT":    "eu",
+				"TODOMUX_SCROLLBAR_SIZE": "large",
+				"TODOMUX_KEYS":           `{"app.quit": ["x"]}`, // env doesn't set keys
 			},
 			args: []string{"--db", "/flag/my.db"},
 			want: func(string) string {
 				return "" +
-					"db             /flag/my.db         (flag --db)\n" +
-					"week_start     sunday              (file)\n" +
-					"keymap         standard            (default)\n" +
-					"keys           {\"task.add\":[\"n\"]}  (file)\n" +
-					"mouse          false               (file)\n" +
-					"date_format    eu                  (env TODOMUX_DATE_FORMAT)\n" +
-					"time_format    24h                 (default)\n" +
-					"dim_unfocused  false               (default)\n" +
-					"number_style   big                 (env TODOMUX_NUMBER_STYLE)\n"
+					"db                /flag/my.db         (flag --db)\n" +
+					"week_start        sunday              (file)\n" +
+					"keymap            standard            (default)\n" +
+					"keys              {\"task.add\":[\"n\"]}  (file)\n" +
+					"mouse             false               (file)\n" +
+					"date_format       eu                  (env TODOMUX_DATE_FORMAT)\n" +
+					"time_format       24h                 (default)\n" +
+					"dim_unfocused     false               (default)\n" +
+					"number_style      big                 (env TODOMUX_NUMBER_STYLE)\n" +
+					"scrollbar_size    large               (env TODOMUX_SCROLLBAR_SIZE)\n" +
+					"scroll_indicator  position            (file)\n"
 			},
 		},
 		{
@@ -68,21 +73,33 @@ func TestConfigShow(t *testing.T) {
 			env:  map[string]string{"TODOMUX_DB": "/env/my.db", "TODOMUX_MOUSE": "0"},
 			want: func(string) string {
 				return "" +
-					"db             /env/my.db  (env TODOMUX_DB)\n" +
-					"week_start     monday      (default)\n" +
-					"keymap         standard    (default)\n" +
-					"keys           {}          (default)\n" +
-					"mouse          false       (env TODOMUX_MOUSE)\n" +
-					"date_format    iso         (default)\n" +
-					"time_format    24h         (default)\n" +
-					"dim_unfocused  true        (file)\n" +
-					"number_style   big         (default)\n"
+					"db                /env/my.db  (env TODOMUX_DB)\n" +
+					"week_start        monday      (default)\n" +
+					"keymap            standard    (default)\n" +
+					"keys              {}          (default)\n" +
+					"mouse             false       (env TODOMUX_MOUSE)\n" +
+					"date_format       iso         (default)\n" +
+					"time_format       24h         (default)\n" +
+					"dim_unfocused     true        (file)\n" +
+					"number_style      big         (default)\n" +
+					"scrollbar_size    thin        (default)\n" +
+					"scroll_indicator  both        (default)\n"
 			},
 		},
 		{
 			name:    "bad bool from env",
 			env:     map[string]string{"TODOMUX_DIM_UNFOCUSED": "maybe"},
 			wantErr: `environment variable TODOMUX_DIM_UNFOCUSED: key "dim_unfocused": got "maybe", want true or false`,
+		},
+		{
+			name:    "bad scrollbar size in file",
+			file:    `{"scrollbar_size": "huge"}`,
+			wantErr: `key "scrollbar_size": got "huge", want one of thin, large`,
+		},
+		{
+			name:    "bad scroll indicator from env",
+			env:     map[string]string{"TODOMUX_SCROLL_INDICATOR": "markers"},
+			wantErr: `environment variable TODOMUX_SCROLL_INDICATOR: key "scroll_indicator": got "markers", want one of both, scrollbar, position`,
 		},
 		{
 			name:    "bad bool in file",
@@ -148,6 +165,8 @@ func TestSettingsList(t *testing.T) {
 		{Key: "time_format", Value: "24h", Values: []string{"24h", "12h"}},
 		{Key: "dim_unfocused", Value: "false", Values: []string{"true", "false"}},
 		{Key: "number_style", Value: "plain", Values: []string{"big", "plain"}},
+		{Key: "scrollbar_size", Value: "thin", Values: []string{"thin", "large"}},
+		{Key: "scroll_indicator", Value: "both", Values: []string{"both", "scrollbar", "position"}},
 	}
 	got := s.List()
 	if !slices.EqualFunc(got, want, func(a, b cli.SettingInfo) bool {
@@ -195,6 +214,28 @@ func TestSettingsSetWritesOneKey(t *testing.T) {
 	wantSuccess(t, h2.run())
 	if c := h2.tuiOpts.Config; c.WeekStart != "sunday" || !c.DimUnfocused {
 		t.Errorf("relaunched with %+v", c)
+	}
+}
+
+func TestSettingsSetScrolling(t *testing.T) {
+	h := newHarness(t)
+	s := settingsOf(t, h, "")
+	if cfg := h.tuiOpts.Config; cfg.ScrollbarSize != "thin" || cfg.ScrollIndicator != "both" {
+		t.Errorf("started with scrollbar_size %q and scroll_indicator %q, want thin and both", cfg.ScrollbarSize, cfg.ScrollIndicator)
+	}
+	if _, err := s.Set("scrollbar_size", "large"); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := s.Set("scroll_indicator", "scrollbar")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.ScrollbarSize != "large" || cfg.ScrollIndicator != "scrollbar" {
+		t.Errorf("config after the changes has scrollbar_size %q and scroll_indicator %q, want large and scrollbar", cfg.ScrollbarSize, cfg.ScrollIndicator)
+	}
+	want := "{\n  \"scrollbar_size\": \"large\",\n  \"scroll_indicator\": \"scrollbar\"\n}\n"
+	if got := readFile(t, filepath.Join(h.home, ".config", "todomux", "config.json")); got != want {
+		t.Errorf("config file = %q, want %q", got, want)
 	}
 }
 

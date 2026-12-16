@@ -1,23 +1,23 @@
-╭─ Help · 1–21 of 23 ──────────────────────────────────────────────────────────╮
-│ Checklist                             Canvas · ctrl+w, then                  │
-│   a          add task                   up           focus up                │
-│   d, delete  delete task                down         focus down              │
-│   space      toggle done                shift+left   resize left             │
-│   enter, e   edit title                 shift+right  resize right            │
-│                                         shift+up     resize up               │
-│ Rows                                    shift+down   resize down             │
-│   up, k    up                           x            close widget            │
-│   down, j  down                         z            zoom widget             │
-│   home     top                          c            new canvas              │
-│   end      bottom                       n            next canvas             │
-│   pgup     page up                      p            previous canvas         │
-│   pgdown   page down                    s            canvas picker           │
-│                                         r            rename canvas           │
-│ Every view                              m            views and collections   │
-│   v  view settings                      ,            settings                │
-│   C  collection settings                                                     │
-│                                       Everywhere                             │
-│ Canvas · ctrl+w, then                   q, ctrl+c  quit                      │
+╭─ Help ────────────────────────────────────────────────────────── 1–21 of 23 ─╮
+│ Checklist                             Canvas · ctrl+w, then                  ┃
+│   a          add task                   up           focus up                ┃
+│   d, delete  delete task                down         focus down              ┃
+│   space      toggle done                shift+left   resize left             ┃
+│   enter, e   edit title                 shift+right  resize right            ┃
+│                                         shift+up     resize up               ┃
+│ Rows                                    shift+down   resize down             ┃
+│   up, k    up                           x            close widget            ┃
+│   down, j  down                         z            zoom widget             ┃
+│   home     top                          c            new canvas              ┃
+│   end      bottom                       n            next canvas             ┃
+│   pgup     page up                      p            previous canvas         ┃
+│   pgdown   page down                    s            canvas picker           ┃
+│                                         r            rename canvas           ┃
+│ Every view                              m            views and collections   ┃
+│   v  view settings                      ,            settings                ┃
+│   C  collection settings                                                     ┃
+│                                       Everywhere                             ┃
+│ Canvas · ctrl+w, then                   q, ctrl+c  quit                      ┃
 │   |            split right              esc        cancel                    │
 │   -            split below              ?          help                      │
 ╰──────────────────────────────────────────────────────────────────────────────╯

@@ -20,6 +20,8 @@ type picker struct {
 	title   string
 	choices []string
 	cursor  int
+	// viewport is the choices' scroll position.
+	viewport widget.Viewport
 	// chosen is called with the index of the entry chosen, after the
 	// picker closes.
 	chosen func(i int) tea.Cmd
@@ -157,11 +159,10 @@ func (m *Model) pickAction(a keymap.Action) (tea.Cmd, bool) {
 // view renders the list, scrolled so that the cursor shows.
 func (p *picker) view(width, maxHeight int) string {
 	lines := []string{widget.Bold.Render(widget.Fit(p.title, width))}
-	height := max(1, maxHeight-1)
-	offset := max(0, p.cursor-height+1)
-	for i, c := range p.choices[offset:min(len(p.choices), offset+height)] {
+	first := p.viewport.Place(p.cursor, len(p.choices), maxHeight-1, len(lines))
+	for i, c := range p.choices[first : first+p.viewport.Scroll().Shown] {
 		s := "  " + c
-		if offset+i == p.cursor {
+		if first+i == p.cursor {
 			s = widget.Highlight(widget.Accent.Render("›")+" "+c, width)
 		}
 		lines = append(lines, s)

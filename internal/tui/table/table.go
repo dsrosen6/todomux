@@ -48,13 +48,14 @@ type Model struct {
 	follow    todo.TaskID
 	followCol todo.ColumnID
 
-	// offset is the first row shown and page the number of rows that fit,
-	// both as last drawn; spans are where each column was drawn, and
+	// viewport is the rows' scroll position and page the number of rows
+	// that fit, as last drawn; spans are where each column was drawn, and
 	// natural the widths the columns asked for (Title's the least it
 	// takes). Clicks, paging and resizing use them.
-	offset, page int
-	spans        []span
-	natural      []int
+	viewport widget.Viewport
+	page     int
+	spans    []span
+	natural  []int
 	// scroll is the first scrolling column shown, as last drawn: see
 	// [place].
 	scroll int
@@ -70,8 +71,9 @@ type Model struct {
 }
 
 var (
-	_ widget.Widget  = (*Model)(nil)
-	_ widget.Dragger = (*Model)(nil)
+	_ widget.Widget   = (*Model)(nil)
+	_ widget.Dragger  = (*Model)(nil)
+	_ widget.Scroller = (*Model)(nil)
 )
 
 // New returns a Table showing v. Its data loads in Init.
@@ -102,8 +104,23 @@ func (m *Model) Contexts() []keymap.Context {
 	return contexts
 }
 
-// Action implements [widget.Widget].
+// Action implements [widget.Widget]. An action it handles shows the
+// cursor row again if the rows were scrolled away from it.
 func (m *Model) Action(a keymap.Action, count int) (tea.Cmd, bool) {
+	cmd, ok := m.action(a, count)
+	if ok {
+		m.viewport.Follow()
+	}
+	return cmd, ok
+}
+
+// Scroll implements [widget.Scroller].
+func (m *Model) Scroll() widget.Scroll { return m.viewport.Scroll() }
+
+// ScrollTo implements [widget.Scroller].
+func (m *Model) ScrollTo(first int) { m.viewport.ScrollTo(first) }
+
+func (m *Model) action(a keymap.Action, count int) (tea.Cmd, bool) {
 	switch {
 	case m.menu != nil:
 		return m.menuAction(a)
@@ -255,7 +272,7 @@ func (m *Model) Click(x, y int) tea.Cmd {
 	if y < headerRows && m.startDrag(x) {
 		return nil
 	}
-	i := m.offset + y - headerRows
+	i := m.viewport.First() + y - headerRows
 	if y < headerRows || i >= len(m.tasks) {
 		return nil
 	}

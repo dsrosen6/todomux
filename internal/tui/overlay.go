@@ -14,7 +14,8 @@ import (
 // View settings. While one is open it sits in front of the widgets: keys
 // resolve against its contexts and then Global, every action goes to it
 // alone (Cancel, if it doesn't handle it, closes it; Quit quits), and
-// mouse input is ignored. A confirm can still open on top of it.
+// the mouse only scrolls it, if it is a [widget.Scroller]: the wheel and
+// its scrollbar. A confirm can still open on top of it.
 //
 // Its commands' results come back to it through Update, as do service
 // events and pastes. It asks the canvas for things with the widget
@@ -68,6 +69,8 @@ type openOverlay struct {
 	// gen tells this overlay's results from those of overlays closed
 	// before it opened, which are dropped.
 	gen int
+	// box is where its box was last drawn, for the mouse.
+	box layout.Rect
 }
 
 // overlayMsg is a message produced by an overlay's command, tagged with
@@ -162,11 +165,14 @@ func (m *Model) overlayAction(a keymap.Action, count int) tea.Cmd {
 
 // overlayLayer draws the open overlay in a box centred on the canvas.
 func (m *Model) overlayLayer() *lipgloss.Layer {
-	return m.overlayBox(m.overlay.overlay)
+	l, box := m.overlayBox(m.overlay.overlay)
+	m.overlay.box = box
+	return l
 }
 
-// overlayBox draws o in a box centred on the canvas.
-func (m *Model) overlayBox(o overlay) *lipgloss.Layer {
+// overlayBox draws o in a box centred on the canvas, and returns where
+// the box is.
+func (m *Model) overlayBox(o overlay) (*lipgloss.Layer, layout.Rect) {
 	area := m.canvasArea()
 	w := min(overlayWidth, area.W-2*overlayMargin)
 	maxBody := area.H - 2*overlayMargin - 2 // less the borders
@@ -182,8 +188,18 @@ func (m *Model) overlayBox(o overlay) *lipgloss.Layer {
 	if w < 8 || maxBody < 1 {
 		w, maxBody = area.W, max(1, area.H-2) // tiny screens: use it all
 	}
-	box := m.chrome.modal(o.Title(), o.View(w-4, maxBody), w)
+	body := o.View(w-4, maxBody) // before scrollOf: it places the list
+	box := m.chrome.modal(o.Title(), body, w, scrollOf(o))
 	x := area.X + (area.W-w)/2
 	y := area.Y + max(0, (area.H-lipgloss.Height(box))/2)
-	return lipgloss.NewLayer(box).X(x).Y(y)
+	return lipgloss.NewLayer(box).X(x).Y(y), layout.Rect{X: x, Y: y, W: w, H: lipgloss.Height(box)}
+}
+
+// scrollOf is what of its list v showed when it last drew, if it is a
+// [widget.Scroller].
+func scrollOf(v any) widget.Scroll {
+	if s, ok := v.(widget.Scroller); ok {
+		return s.Scroll()
+	}
+	return widget.Scroll{}
 }

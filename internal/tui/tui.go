@@ -32,6 +32,8 @@ type options struct {
 	numberStyle  widget.NumberStyle
 	mouse        bool
 	dimUnfocused bool
+	scrollbar    ScrollbarSize
+	indicator    ScrollIndicator
 	settings     Settings
 }
 
@@ -83,6 +85,63 @@ func WithDimUnfocused(on bool) Option {
 	return func(o *options) { o.dimUnfocused = on }
 }
 
+// WithScrollbarSize sets how thick every scrollbar's thumb is. The
+// default is [ScrollbarThin].
+func WithScrollbarSize(s ScrollbarSize) Option {
+	return func(o *options) { o.scrollbar = s }
+}
+
+// WithScrollIndicator sets what shows that a list is longer than its
+// space. The default is [ScrollBoth].
+func WithScrollIndicator(i ScrollIndicator) Option {
+	return func(o *options) { o.indicator = i }
+}
+
+// ScrollbarSize is how thick scrollbar thumbs are drawn.
+type ScrollbarSize string
+
+const (
+	// ScrollbarThin draws thumbs as heavy lines: ┃ vertically, ━
+	// horizontally.
+	ScrollbarThin ScrollbarSize = "thin"
+	// ScrollbarLarge draws thumbs as half blocks: ▌ vertically, ▀
+	// horizontally.
+	ScrollbarLarge ScrollbarSize = "large"
+)
+
+// thumbGlyphs are the cells a scrollbar's thumb is drawn with.
+type thumbGlyphs struct {
+	vertical, horizontal string
+}
+
+// thumbs returns the size's thumb glyphs; an unknown size is thin.
+func (s ScrollbarSize) thumbs() thumbGlyphs {
+	if s == ScrollbarLarge {
+		return thumbGlyphs{vertical: "▌", horizontal: "▀"}
+	}
+	return thumbGlyphs{vertical: "┃", horizontal: "━"}
+}
+
+// ScrollIndicator is what a list longer than its space shows in its
+// frame.
+type ScrollIndicator string
+
+const (
+	// ScrollBoth shows the scrollbar and the position.
+	ScrollBoth ScrollIndicator = "both"
+	// ScrollScrollbar shows only the scrollbar.
+	ScrollScrollbar ScrollIndicator = "scrollbar"
+	// ScrollPosition shows only the position, such as "11–61 of 120".
+	ScrollPosition ScrollIndicator = "position"
+)
+
+// scrollbar reports whether the indicator includes the scrollbar; an
+// unknown one shows both.
+func (i ScrollIndicator) scrollbar() bool { return i != ScrollPosition }
+
+// position reports whether the indicator includes the position.
+func (i ScrollIndicator) position() bool { return i != ScrollScrollbar }
+
 // WithSettings gives the Settings menu (ctrl+w , in the standard keymap)
 // the client settings to show and change. Without it the menu doesn't
 // open.
@@ -131,5 +190,7 @@ func defaultOptions() options {
 		query:       todo.QueryOptions{WeekStart: time.Monday},
 		numberStyle: widget.NumberBig,
 		mouse:       true,
+		scrollbar:   ScrollbarThin,
+		indicator:   ScrollBoth,
 	}
 }

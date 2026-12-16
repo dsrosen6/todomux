@@ -3,7 +3,6 @@ package tui
 import (
 	tea "charm.land/bubbletea/v2"
 
-	"github.com/dsrosen6/todomux/internal/tui/keymap"
 	"github.com/dsrosen6/todomux/internal/tui/layout"
 	"github.com/dsrosen6/todomux/internal/tui/widget"
 )
@@ -23,15 +22,21 @@ func (m *Model) mouse(msg tea.MouseMsg) tea.Cmd {
 	return nil
 }
 
-// click handles a mouse click. A left click on a canvas tab in the footer
-// opens that canvas. A left click on a divider starts dragging it. A left
-// click on a widget focuses it; on the view type tag in its top border it
-// also opens View settings, and a click inside its body goes to the
-// widget with coordinates relative to the body (and, for a
-// [widget.Dragger], so do the mouse's moves until the button is
-// released). Clicks are ignored while a confirm or an overlay is open.
+// click handles a mouse click. A left click on a scrollbar grabs its
+// thumb, or scrolls there and grabs it, without focusing anything. A left
+// click on a canvas tab in the footer opens that canvas. A left click on
+// a divider starts dragging it. A left click on a widget focuses it; on
+// the view type tag in its top border it also opens View settings, and a
+// click inside its body goes to the widget with coordinates relative to
+// the body (and, for a [widget.Dragger], so do the mouse's moves until
+// the button is released). While a confirm is open clicks are ignored,
+// and while help or an overlay is open only its scrollbar takes them.
 func (m *Model) click(ms tea.Mouse) tea.Cmd {
-	if ms.Button != tea.MouseLeft || m.confirm != nil || m.overlay != nil {
+	if ms.Button != tea.MouseLeft || m.confirm != nil {
+		return nil
+	}
+	if m.help != nil || m.overlay != nil {
+		m.grabThumb(0, ms.X, ms.Y)
 		return nil
 	}
 	if ms.Y == m.height-1 {
@@ -44,6 +49,11 @@ func (m *Model) click(ms tea.Mouse) tea.Cmd {
 		return nil
 	}
 	t := m.tiling()
+	// A scrollbar on a border shared with a neighbour wins over the
+	// divider there; the neighbour's side of the border still grabs it.
+	if id, ok := t.LeafAt(ms.X, ms.Y); ok && m.grabThumb(id, ms.X, ms.Y) {
+		return nil
+	}
 	if h, ok := m.chrome.dividerAt(t, ms.X, ms.Y); ok {
 		m.drag = &h
 		return nil
@@ -77,6 +87,10 @@ func (m *Model) mouseOn() bool {
 // dragTo moves the divider being dragged to the mouse, or tells the
 // widget held that the mouse moved.
 func (m *Model) dragTo(ms tea.Mouse) tea.Cmd {
+	if m.thumb != nil {
+		m.dragThumb(ms.Y)
+		return nil
+	}
 	if m.canvas == nil {
 		return nil
 	}
@@ -113,6 +127,10 @@ func (m *Model) dragger() (layout.LeafID, widget.Dragger, bool) {
 // release ends a divider drag, saving the canvas, or tells the widget
 // held that the button was released.
 func (m *Model) release() tea.Cmd {
+	if m.thumb != nil {
+		m.thumb = nil
+		return nil
+	}
 	if id, d, ok := m.dragger(); ok {
 		m.held = 0
 		return m.toLeaf(id, d.Release())
@@ -128,25 +146,107 @@ func (m *Model) release() tea.Cmd {
 	return m.saveCanvas()
 }
 
-// wheel scrolls the widget under the mouse by moving its cursor, without
-// focusing it.
+// wheel scrolls a list a line without moving its cursor: open help's or
+// overlay's, wherever the mouse is, or else the widget's under the mouse,
+// without focusing it. It does nothing while a confirm is open.
 func (m *Model) wheel(ms tea.Mouse) tea.Cmd {
-	if !m.mouseOn() {
-		return nil
-	}
-	var a keymap.Action
+	var step int
 	switch ms.Button {
 	case tea.MouseWheelUp:
-		a = keymap.CursorUp
+		step = -1
 	case tea.MouseWheelDown:
-		a = keymap.CursorDown
+		step = 1
 	default:
 		return nil
 	}
-	id, ok := m.tiling().LeafAt(ms.X, ms.Y)
-	if !ok {
+	var leaf layout.LeafID
+	switch {
+	case m.confirm != nil:
 		return nil
+	case m.help == nil && m.overlay == nil:
+		if !m.mouseOn() {
+			return nil
+		}
+		id, ok := m.tiling().LeafAt(ms.X, ms.Y)
+		if !ok {
+			return nil
+		}
+		leaf = id
 	}
-	cmd, _ := m.canvas.leaves[id].widget.Action(a, 1)
-	return m.toLeaf(id, cmd)
+	if s, _, ok := m.scroller(leaf); ok {
+		s.ScrollTo(s.Scroll().First + step)
+	}
+	return nil
+}
+
+// thumbGrab is a scrollbar thumb held with the mouse.
+type thumbGrab struct {
+	// leaf is the widget whose scrollbar it is, or 0 for the open help
+	// or overlay's.
+	leaf layout.LeafID
+	// at is the cell of the thumb held, counted from its top.
+	at int
+}
+
+// scroller returns the list the mouse scrolls and the frame it is drawn
+// in: leaf's widget's, or for leaf 0 open help's or else the open
+// overlay's. false when that isn't a [widget.Scroller] or isn't shown.
+func (m *Model) scroller(leaf layout.LeafID) (widget.Scroller, layout.Rect, bool) {
+	var v any
+	var r layout.Rect
+	switch {
+	case leaf != 0:
+		if m.canvas == nil {
+			return nil, r, false
+		}
+		l, ok := m.canvas.leaves[leaf]
+		if r, ok = m.tiling().Leaves[leaf]; !ok || l == nil {
+			return nil, r, false
+		}
+		v = l.widget
+	case m.help != nil:
+		v, r = m.help, m.help.box
+	case m.overlay != nil:
+		v, r = m.overlay.overlay, m.overlay.box
+	}
+	s, ok := v.(widget.Scroller)
+	return s, r, ok
+}
+
+// grabThumb holds the thumb of leaf's scrollbar (see [Model.scroller])
+// if the cell (x, y) is on the scrollbar. A click on the track off the
+// thumb first scrolls so that the thumb's middle is there. It reports
+// whether (x, y) was on the scrollbar.
+func (m *Model) grabThumb(leaf layout.LeafID, x, y int) bool {
+	s, r, ok := m.scroller(leaf)
+	if !ok {
+		return false
+	}
+	sc := s.Scroll()
+	track, ok := m.chrome.scrollTrack(r, sc)
+	if !ok || !track.Contains(x, y) {
+		return false
+	}
+	pos := y - track.Y
+	start, size := sc.Thumb(track.H)
+	at := pos - start
+	if at < 0 || at >= size {
+		at = size / 2
+		s.ScrollTo(sc.FirstAt(track.H, pos-at))
+	}
+	m.thumb = &thumbGrab{leaf: leaf, at: at}
+	return true
+}
+
+// dragThumb scrolls the list whose thumb is held so the thumb follows the
+// mouse to row y.
+func (m *Model) dragThumb(y int) {
+	s, r, ok := m.scroller(m.thumb.leaf)
+	if !ok {
+		return
+	}
+	sc := s.Scroll()
+	if track, ok := m.chrome.scrollTrack(r, sc); ok {
+		s.ScrollTo(sc.FirstAt(track.H, y-track.Y-m.thumb.at))
+	}
 }

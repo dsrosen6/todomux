@@ -52,6 +52,8 @@ func clientOptions(cfg cli.Config) []tui.Option {
 		tui.WithQueryOptions(todo.QueryOptions{WeekStart: cfg.Weekday()}),
 		tui.WithMouse(cfg.Mouse),
 		tui.WithDimUnfocused(cfg.DimUnfocused),
+		tui.WithScrollbarSize(tui.ScrollbarSize(cfg.ScrollbarSize)),
+		tui.WithScrollIndicator(tui.ScrollIndicator(cfg.ScrollIndicator)),
 	}
 }
 

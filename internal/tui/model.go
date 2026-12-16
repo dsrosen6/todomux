@@ -45,6 +45,8 @@ type Model struct {
 	// held is the widget a left click went into while the button is
 	// held, if it is a [widget.Dragger]; 0 otherwise.
 	held layout.LeafID
+	// thumb is the scrollbar thumb being dragged, if any.
+	thumb *thumbGrab
 
 	// saving is set while a canvas save runs. queued holds the saves
 	// waiting for it, at most one per canvas, and afterSaves what waits
@@ -90,7 +92,7 @@ func New(ctx context.Context, svc todo.Service, opts ...Option) *Model {
 			NumberStyle:  o.numberStyle,
 		},
 		resolver:     keymap.NewResolver(o.keymap),
-		chrome:       roundedChrome{},
+		chrome:       newChrome(o),
 		start:        canvasTarget{name: o.canvas},
 		canvasOpened: o.canvasOpened,
 	}
@@ -373,7 +375,9 @@ func (m *Model) render() string {
 		layers = append(layers, m.overlayLayer())
 	}
 	if m.help != nil {
-		layers = append(layers, m.overlayBox(m.help))
+		l, box := m.overlayBox(m.help)
+		m.help.box = box
+		layers = append(layers, l)
 	}
 	if m.confirm != nil {
 		layers = append(layers, m.confirmLayer())
@@ -426,7 +430,7 @@ func (m *Model) canvasLayers(area layout.Rect, dimmed bool) []*lipgloss.Layer {
 		if m.opts.dimUnfocused && !focused {
 			body = dim(body, widget.Faint)
 		}
-		s := m.chrome.widget(r, w.Title(), body, frame{focused: focused, zoomed: c.zoomed})
+		s := m.chrome.widget(r, w.Title(), body, frame{focused: focused, zoomed: c.zoomed, scroll: scrollOf(w)})
 		if dimmed {
 			s = dim(s, widget.Fainter)
 		}

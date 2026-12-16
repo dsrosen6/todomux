@@ -299,14 +299,20 @@ func TestWheelScrollsWidgetUnderMouse(t *testing.T) {
 			t.Fatal(err)
 		}
 		mustSaveCanvas(t, svc, todo.Canvas{Name: "Main", Root: v.threeWidgets()})
-		h := start(t, svc, 80, 24)
+		h := start(t, svc, 80, 7)
 
-		h.send(tea.MouseWheelMsg{X: 60, Y: 18, Button: tea.MouseWheelDown})
+		// C has room for one row at 80×7: the wheel scrolls it, and
+		// leaves its cursor and the focus where they were.
+		c := 4 // C's body row
+		h.wantLine(c, "Task C ")
+		h.send(tea.MouseWheelMsg{X: 60, Y: c, Button: tea.MouseWheelDown})
+		h.wantLine(c, "Task C2")
 		h.wantFocus("Task A") // the wheel doesn't focus
 		h.press("ctrl+w", "right", "ctrl+w", "down")
-		h.wantFocus("Task C2")
-		h.send(tea.MouseWheelMsg{X: 60, Y: 18, Button: tea.MouseWheelUp})
-		h.wantFocus("Task C")
+		h.wantFocus("Task C") // nor move the cursor
+		h.send(tea.MouseWheelMsg{X: 60, Y: c, Button: tea.MouseWheelDown})
+		h.send(tea.MouseWheelMsg{X: 60, Y: c, Button: tea.MouseWheelUp})
+		h.wantLine(c, "Task C ")
 	})
 }
 
@@ -451,6 +457,14 @@ func TestEmptyWidgetListsNewViews(t *testing.T) {
 		h.settle()
 		h.wantScreen("Choose a view", "› Chores", "+ New view…")
 	})
+}
+
+// wantLine fails the test unless row y of the screen contains want.
+func (h *harness) wantLine(y int, want string) {
+	h.t.Helper()
+	if got := screenLine(h.screen(), y); !strings.Contains(got, want) {
+		h.t.Errorf("screen row %d is %q, want it to contain %q:\n%s", y, got, want, h.screen())
+	}
 }
 
 // screenLine returns row y of a plain screen.

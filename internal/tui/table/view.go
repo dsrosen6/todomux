@@ -73,13 +73,8 @@ func (m *Model) View(width, height int, focused bool) string {
 	}
 
 	m.page = max(1, height-headerRows)
-	m.offset = max(0, min(m.offset, len(rows)-m.page))
-	if cursor < m.offset {
-		m.offset = cursor
-	} else if cursor >= m.offset+m.page {
-		m.offset = cursor - m.page + 1
-	}
-	for i := m.offset; i < min(len(rows), m.offset+m.page); i++ {
+	first := m.viewport.Place(cursor, len(rows), m.page, headerRows)
+	for i := first; i < min(len(rows), first+m.page); i++ {
 		line := m.line(rows[i], p, i == cursor, focused)
 		if i == cursor && focused {
 			line = widget.Highlight(line, width)
@@ -96,7 +91,7 @@ func (m *Model) View(width, height int, focused bool) string {
 	case m.picker != nil:
 		// Below the cell being picked, or above it when there's no room.
 		box, col = m.picker.view(), m.picker.col
-		by = headerRows + cursor - m.offset + 1
+		by = headerRows + cursor - first + 1
 		if by+lipgloss.Height(box) > height {
 			by = max(0, by-1-lipgloss.Height(box))
 		}

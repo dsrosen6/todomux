@@ -57,8 +57,9 @@ type Model struct {
 	loaded  bool
 
 	// cursor is the index of the row under the cursor among the rows
-	// that take actions. offset is the first line shown, as last drawn.
-	cursor, offset int
+	// that take actions. viewport is the form's scroll position.
+	cursor   int
+	viewport widget.Viewport
 
 	// edit is the open text field, if any.
 	edit *editor
@@ -537,8 +538,40 @@ func (m *Model) active() []row {
 
 // Action handles an action: the row under the cursor gets it first, then
 // the form moves the cursor. Cancel is left to the canvas, which closes
-// the overlay.
+// the overlay. An action it handles shows the cursor row again if the
+// form or picker was scrolled away from it.
 func (m *Model) Action(a keymap.Action, count int) (tea.Cmd, bool) {
+	cmd, ok := m.action(a, count)
+	if ok {
+		m.viewport.Follow()
+		if m.pick != nil {
+			m.pick.viewport.Follow()
+		}
+	}
+	return cmd, ok
+}
+
+// Scroll implements [widget.Scroller]: the open picker's, or the form's.
+func (m *Model) Scroll() widget.Scroll {
+	switch {
+	case !m.loaded:
+		return widget.Scroll{}
+	case m.pick != nil:
+		return m.pick.viewport.Scroll()
+	}
+	return m.viewport.Scroll()
+}
+
+// ScrollTo implements [widget.Scroller].
+func (m *Model) ScrollTo(first int) {
+	if m.pick != nil {
+		m.pick.viewport.ScrollTo(first)
+		return
+	}
+	m.viewport.ScrollTo(first)
+}
+
+func (m *Model) action(a keymap.Action, count int) (tea.Cmd, bool) {
 	if m.edit != nil {
 		return m.editAction(a)
 	}
@@ -677,14 +710,9 @@ func (m *Model) View(width, maxHeight int) string {
 		}
 	}
 
-	height := min(len(lines), max(1, maxHeight))
-	m.offset = max(0, min(m.offset, len(lines)-height))
-	if cursorLine < m.offset {
-		m.offset = cursorLine
-	} else if cursorLine >= m.offset+height {
-		m.offset = cursorLine - height + 1
-	}
-	return widget.Block(lines[m.offset:m.offset+height], width, height)
+	first := m.viewport.Place(cursorLine, len(lines), maxHeight, 0)
+	shown := m.viewport.Scroll().Shown
+	return widget.Block(lines[first:first+shown], width, shown)
 }
 
 // line renders one row: the cursor marker, the label column, then the

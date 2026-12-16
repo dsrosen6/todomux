@@ -1,0 +1,24 @@
+╭─ Groceries · checklist ▾ ────────────╮╭─ All · table ▾ ───────── 1–20 of 40 ─╮
+│  [ ] Task 4                          ││  Title                          Done │
+│  [ ] Task 5                          ││ ›Task 1                         [ ]  ┃
+│  [ ] Task 6                          ┃│  Task 2                         [ ]  ┃
+│  [ ] Task 7                          ┃│  Task 3                         [ ]  ┃
+│  [ ] Task 8                          ┃│  Task 4                         [ ]  ┃
+│  [ ] Task 9                          ┃│  Task 5                         [ ]  ┃
+│  [ ] Task 10                         ┃│  Task 6                         [ ]  ┃
+│  [ ] Task 11                         ┃│  Task 7                         [ ]  ┃
+│  [ ] Task 12                         ┃│  Task 8                         [ ]  ┃
+│  [ ] Task 13                         ┃│  Task 9                         [ ]  ┃
+│  [ ] Task 14                         ┃│  Task 10                        [ ]  ┃
+│  [ ] Task 15                         ┃│  Task 11                        [ ]  │
+│  [ ] Task 16                         ┃│  Task 12                        [ ]  │
+│  [ ] Task 17                         ││  Task 13                        [ ]  │
+│  [ ] Task 18                         ││  Task 14                        [ ]  │
+│  [ ] Task 19                         ││  Task 15                        [ ]  │
+│  [ ] Task 20                         ││  Task 16                        [ ]  │
+│  [ ] Task 21                         ││  Task 17                        [ ]  │
+│  [ ] Task 22                         ││  Task 18                        [ ]  │
+│  [ ] Task 23                         ││  Task 19                        [ ]  │
+│  [ ] Task 24                         ││  Task 20                        [ ]  │
+╰──────────────────────────────────────╯╰──────────────────────────────────────╯
+ ◆ Main                 space toggle Done · a add task · d delete task · ? help

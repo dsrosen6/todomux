@@ -15,8 +15,9 @@ import (
 // or delete it. It shows the root's live list of canvases.
 type canvasPicker struct {
 	// list returns every canvas and the open one's index, or -1.
-	list   func() ([]canvasRef, int)
-	cursor int
+	list     func() ([]canvasRef, int)
+	cursor   int
+	viewport widget.Viewport
 }
 
 func newCanvasPicker(list func() ([]canvasRef, int)) *canvasPicker {
@@ -30,7 +31,21 @@ func (p *canvasPicker) Contexts() []keymap.Context {
 	return []keymap.Context{keymap.CanvasList, keymap.List}
 }
 
-func (p *canvasPicker) Action(a keymap.Action, _ int) (tea.Cmd, bool) {
+// Action handles an action, showing the cursor row again if the list was
+// scrolled away from it.
+func (p *canvasPicker) Action(a keymap.Action, count int) (tea.Cmd, bool) {
+	cmd, ok := p.action(a, count)
+	if ok {
+		p.viewport.Follow()
+	}
+	return cmd, ok
+}
+
+// Scroll and ScrollTo implement [widget.Scroller].
+func (p *canvasPicker) Scroll() widget.Scroll { return p.viewport.Scroll() }
+func (p *canvasPicker) ScrollTo(first int)    { p.viewport.ScrollTo(first) }
+
+func (p *canvasPicker) action(a keymap.Action, _ int) (tea.Cmd, bool) {
 	canvases, _ := p.list()
 	last := len(canvases) - 1
 	p.cursor = max(0, min(p.cursor, last))
@@ -75,10 +90,9 @@ func (p *canvasPicker) Hints() []keymap.Action {
 func (p *canvasPicker) View(width, maxHeight int) string {
 	canvases, current := p.list()
 	p.cursor = max(0, min(p.cursor, len(canvases)-1))
-	height := min(len(canvases), maxHeight)
-	top := max(0, p.cursor-height+1)
+	top := p.viewport.Place(p.cursor, len(canvases), maxHeight, 0)
 	var lines []string
-	for i := top; i < top+height; i++ {
+	for i := top; i < top+p.viewport.Scroll().Shown; i++ {
 		row := "  " + canvases[i].name
 		if i == current {
 			row = widget.Accent.Render("◆") + " " + canvases[i].name

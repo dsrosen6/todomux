@@ -44,9 +44,10 @@ type Model struct {
 	canvases    []todo.Canvas
 	loaded      bool
 
-	// cursor is the index of the selected item (see items); offset is the
-	// first line shown, as last drawn.
-	cursor, offset int
+	// cursor is the index of the selected item (see items); viewport is
+	// the lists' scroll position.
+	cursor   int
+	viewport widget.Viewport
 
 	// edit is the open text field, if any: a rename, or a new
 	// collection's name.
@@ -171,7 +172,30 @@ func (m *Model) Title() string { return "Views and collections" }
 
 // Action handles an action. Cancel with nothing open is left to the
 // canvas, which closes the overlay.
+//
+// An action it handles shows the cursor row again if the lists were
+// scrolled away from it.
 func (m *Model) Action(a keymap.Action, count int) (tea.Cmd, bool) {
+	cmd, ok := m.action(a, count)
+	if ok {
+		m.viewport.Follow()
+	}
+	return cmd, ok
+}
+
+// Scroll implements [widget.Scroller]: the lists', or nothing while the
+// typed-name confirm shows.
+func (m *Model) Scroll() widget.Scroll {
+	if m.typed != nil || !m.loaded {
+		return widget.Scroll{}
+	}
+	return m.viewport.Scroll()
+}
+
+// ScrollTo implements [widget.Scroller].
+func (m *Model) ScrollTo(first int) { m.viewport.ScrollTo(first) }
+
+func (m *Model) action(a keymap.Action, count int) (tea.Cmd, bool) {
 	switch {
 	case m.typed != nil:
 		return m.typedAction(a)
@@ -467,14 +491,9 @@ func (m *Model) View(width, maxHeight int) string {
 		}
 	}
 
-	height := min(len(lines), max(1, maxHeight))
-	m.offset = max(0, min(m.offset, len(lines)-height))
-	if cursorLine < m.offset {
-		m.offset = cursorLine
-	} else if cursorLine >= m.offset+height {
-		m.offset = cursorLine - height + 1
-	}
-	return widget.Block(lines[m.offset:m.offset+height], width, height)
+	first := m.viewport.Place(cursorLine, len(lines), maxHeight, 0)
+	shown := m.viewport.Scroll().Shown
+	return widget.Block(lines[first:first+shown], width, shown)
 }
 
 // line renders one item's row: its name in a column nameW wide and its

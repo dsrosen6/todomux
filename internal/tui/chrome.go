@@ -35,8 +35,13 @@ type chrome interface {
 	tabAt(s status, x int) (int, bool)
 	// modal draws a modal's box, width cells wide, around its body: a
 	// border with the title in its top edge and one cell of padding on
-	// each side, so the body is width-4 cells wide.
-	modal(title, body string, width int) string
+	// each side, so the body is width-4 cells wide. Like a widget's frame,
+	// it shows the scrollbar and position of a body that scrolls.
+	modal(title, body string, width int, s widget.Scroll) string
+	// scrollTrack returns the cells of the scrollbar drawn for s in the
+	// frame or modal box drawn in r, top to bottom; false when there is
+	// none.
+	scrollTrack(r layout.Rect, s widget.Scroll) (layout.Rect, bool)
 }
 
 // frame is the canvas's state of one widget, which its chrome shows.
@@ -44,6 +49,9 @@ type frame struct {
 	focused bool
 	// zoomed is set when the widget fills the canvas.
 	zoomed bool
+	// scroll is what of its list the widget shows, if it is a
+	// [widget.Scroller].
+	scroll widget.Scroll
 }
 
 // A handle is a divider grabbed with the mouse at some cell. Offset is
@@ -80,8 +88,18 @@ type hint struct {
 
 // roundedChrome draws each widget in its own rounded border, with the
 // title and view type in the top edge. Neighbouring borders touch, so
-// splits need no gutter.
-type roundedChrome struct{}
+// splits need no gutter. A list that overflows has its scrollbar in the
+// right edge, beside the list's lines, and its position at the right of
+// the top edge.
+type roundedChrome struct {
+	scrollbar ScrollbarSize
+	indicator ScrollIndicator
+}
+
+// newChrome returns the chrome the options ask for.
+func newChrome(o options) roundedChrome {
+	return roundedChrome{scrollbar: o.scrollbar, indicator: o.indicator}
+}
 
 // Chrome styles. Colours come from the widget package's palette.
 var (
@@ -109,16 +127,17 @@ func (c roundedChrome) widget(r layout.Rect, t widget.Title, body string, f fram
 	if f.focused {
 		bs, ts = focusedBorderStyle, focusedTitleStyle
 	}
-	lines := []string{topEdge(r.W, t, f.zoomed, bs, ts)}
+	lines := []string{topEdge(r.W, t, f.zoomed, c.position(f.scroll), bs, ts)}
 	b := c.body(r)
 	bodyLines := strings.Split(widget.Block(strings.Split(body, "\n"), b.W, b.H), "\n")
 	side := bs.Render("│")
+	right := c.rightEdge(r.H-2, f.scroll, side)
 	for i := range r.H - 2 {
 		inner := strings.Repeat(" ", r.W-2)
 		if b.W > 0 {
 			inner = " " + bodyLines[i] + " "
 		}
-		lines = append(lines, side+inner+side)
+		lines = append(lines, side+inner+right[i])
 	}
 	if r.H >= 2 {
 		lines = append(lines, bs.Render("╰"+strings.Repeat("─", r.W-2)+"╯"))
@@ -130,15 +149,16 @@ func (c roundedChrome) widget(r layout.Rect, t widget.Title, body string, f fram
 const zoomFlag = "zoomed"
 
 // topEdge draws a widget's top border, w cells wide:
-// "╭─ Name · type ▾ ───── detail ─╮". When there isn't room for
-// everything the detail goes first, then the zoom flag, then the type tag,
-// and then the name is cut short.
-func topEdge(w int, t widget.Title, zoomed bool, bs, ts lipgloss.Style) string {
+// "╭─ Name · type ▾ ───── detail · position ─╮", with the scroll
+// position pos ("" for none). When there isn't room for everything the
+// detail goes first, then the zoom flag, then the position, then the type
+// tag, and then the name is cut short.
+func topEdge(w int, t widget.Title, zoomed bool, pos string, bs, ts lipgloss.Style) string {
 	inner := w - 2
 	if inner < 3 {
 		return bs.Render("╭" + strings.Repeat("─", inner) + "╮")
 	}
-	name, tag, right := fitTitle(inner, t, zoomed)
+	name, tag, right := fitTitle(inner, t, zoomed, pos)
 
 	var b strings.Builder
 	b.WriteString(bs.Render("╭─ "))
@@ -151,9 +171,13 @@ func topEdge(w int, t widget.Title, zoomed bool, bs, ts lipgloss.Style) string {
 	var tail string
 	if len(right) > 0 {
 		parts := make([]string, len(right))
+		flag := len(right) - 1 // where the zoom flag is, before any position
+		if pos != "" {
+			flag--
+		}
 		for i, p := range right {
 			style := widget.Faint
-			if p == zoomFlag && zoomed && i == len(right)-1 {
+			if p == zoomFlag && zoomed && i == flag {
 				style = widget.Accent
 			}
 			parts[i] = style.Render(p)
@@ -179,8 +203,9 @@ func titleWidth(name, tag string) int {
 
 // fitTitle returns what of a title fits in a top edge inner cells wide
 // (between the corners): the name, cut short if need be, the type tag
-// with its ▾ ("" when dropped), and the parts on the right.
-func fitTitle(inner int, t widget.Title, zoomed bool) (name, tag string, right []string) {
+// with its ▾ ("" when dropped), and the parts on the right, the scroll
+// position pos last.
+func fitTitle(inner int, t widget.Title, zoomed bool, pos string) (name, tag string, right []string) {
 	name = t.Name
 	if t.Type != "" {
 		tag = t.Type + " ▾"
@@ -191,6 +216,9 @@ func fitTitle(inner int, t widget.Title, zoomed bool) (name, tag string, right [
 	}
 	if zoomed {
 		right = append(right, zoomFlag)
+	}
+	if pos != "" {
+		right = append(right, pos)
 	}
 	for len(right) > 0 && head()+ansi.StringWidth(" "+strings.Join(right, separator)+" ─") > inner {
 		right = right[1:]
@@ -209,7 +237,7 @@ func (roundedChrome) typeTagAt(r layout.Rect, t widget.Title, f frame, x, y int)
 	if y != r.Y || r.W-2 < 3 {
 		return false
 	}
-	name, tag, _ := fitTitle(r.W-2, t, f.zoomed)
+	name, tag, _ := fitTitle(r.W-2, t, f.zoomed, "")
 	if tag == "" {
 		return false
 	}
@@ -320,25 +348,28 @@ func hintText(hints []hint) string {
 	return strings.Join(parts, widget.Fainter.Render(separator))
 }
 
-func (roundedChrome) modal(title, body string, width int) string {
+func (c roundedChrome) modal(title, body string, width int, s widget.Scroll) string {
 	inner := width - 2
 	if inner < 2 {
 		return ""
 	}
 	bs := focusedBorderStyle
-	lines := []string{modalTop(title, inner, bs)}
+	lines := []string{modalTop(title, c.position(s), inner, bs)}
 	side := bs.Render("│")
-	for l := range strings.SplitSeq(body, "\n") {
-		lines = append(lines, side+" "+widget.Fit(l, inner-2)+" "+side)
+	body = strings.TrimSuffix(body, "\n")
+	right := c.rightEdge(strings.Count(body, "\n")+1, s, side)
+	for i, l := range strings.Split(body, "\n") {
+		lines = append(lines, side+" "+widget.Fit(l, inner-2)+" "+right[i])
 	}
 	lines = append(lines, bs.Render("╰"+strings.Repeat("─", inner)+"╯"))
 	return strings.Join(lines, "\n")
 }
 
-// modalTop draws a modal's top border with its title. A title in parts,
-// such as "Inbox · collection settings", has its first part bold and the
-// rest muted.
-func modalTop(title string, inner int, bs lipgloss.Style) string {
+// modalTop draws a modal's top border with its title, and the scroll
+// position pos at the right ("" for none; it is dropped when the title
+// needs the room). A title in parts, such as "Inbox · collection
+// settings", has its first part bold and the rest muted.
+func modalTop(title, pos string, inner int, bs lipgloss.Style) string {
 	if ansi.StringWidth("─ "+title+" ") > inner {
 		title = ansi.Truncate(title, max(0, inner-3), "…")
 	}
@@ -350,6 +381,54 @@ func modalTop(title string, inner int, bs lipgloss.Style) string {
 	for _, p := range parts[1:] {
 		styled += widget.Fainter.Render(separator) + widget.Faint.Render(p)
 	}
-	fill := max(0, inner-ansi.StringWidth("─ "+title+" "))
-	return bs.Render("╭─ ") + styled + " " + bs.Render(strings.Repeat("─", fill)+"╮")
+	var tail string
+	if pos != "" {
+		tail = " " + widget.Faint.Render(pos) + " " + bs.Render("─")
+		if ansi.StringWidth("─ "+title+" ")+ansi.StringWidth(tail) > inner {
+			tail = ""
+		}
+	}
+	fill := max(0, inner-ansi.StringWidth("─ "+title+" ")-ansi.StringWidth(tail))
+	return bs.Render("╭─ ") + styled + " " + bs.Render(strings.Repeat("─", fill)) + tail + bs.Render("╮")
+}
+
+// position is the scroll position the top edge shows for s, or "" when
+// the list fits or the setting leaves it out.
+func (c roundedChrome) position(s widget.Scroll) string {
+	if !s.Overflows() || !c.indicator.position() {
+		return ""
+	}
+	return s.Position()
+}
+
+// rightEdge returns the right edge beside n body lines: the border side,
+// with the scrollbar's thumb in it beside the list's lines while s
+// overflows and the setting shows the scrollbar.
+func (c roundedChrome) rightEdge(n int, s widget.Scroll, side string) []string {
+	edge := make([]string, max(n, 0))
+	for i := range edge {
+		edge[i] = side
+	}
+	if !s.Overflows() || !c.indicator.scrollbar() {
+		return edge
+	}
+	start, size := s.Thumb(s.Shown)
+	thumb := widget.Accent.Render(c.scrollbar.thumbs().vertical)
+	for i := start; i < start+size; i++ {
+		if y := s.Top + i; y >= 0 && y < n {
+			edge[y] = thumb
+		}
+	}
+	return edge
+}
+
+// scrollTrack implements [chrome]: the track runs down the right edge,
+// beside the list's lines.
+func (c roundedChrome) scrollTrack(r layout.Rect, s widget.Scroll) (layout.Rect, bool) {
+	if !s.Overflows() || !c.indicator.scrollbar() {
+		return layout.Rect{}, false
+	}
+	track := layout.Rect{X: r.X + r.W - 1, Y: r.Y + 1 + s.Top, W: 1, H: s.Shown}
+	track.H = min(track.H, r.Y+r.H-1-track.Y) // above the bottom edge
+	return track, track.H > 0 && r.W >= 2
 }

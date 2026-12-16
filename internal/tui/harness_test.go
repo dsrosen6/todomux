@@ -125,19 +125,27 @@ func (h *harness) screen() string {
 }
 
 // content returns the screen with one widget border peeled off each line:
-// a leading "│ " and a trailing " │". With one widget filling the canvas,
-// that leaves its body as it was drawn, so patterns can span body lines.
+// a leading "│ " and a trailing " │" (or scrollbar thumb). With one
+// widget filling the canvas, that leaves its body as it was drawn, so
+// patterns can span body lines.
 func (h *harness) content() string {
 	lines := strings.Split(h.screen(), "\n")
 	for i, l := range lines {
 		l = strings.TrimPrefix(l, "│ ")
-		if trimmed, ok := strings.CutSuffix(l, " │"); ok {
-			l = strings.TrimRight(trimmed, " ")
+		for _, edge := range rightEdges {
+			if trimmed, ok := strings.CutSuffix(l, " "+string(edge)); ok {
+				l = strings.TrimRight(trimmed, " ")
+				break
+			}
 		}
 		lines[i] = l
 	}
 	return strings.Join(lines, "\n")
 }
+
+// rightEdges are what a frame's right edge is drawn with: the border, and
+// the scrollbar thumbs of each scrollbar_size.
+const rightEdges = "│┃▌"
 
 // wantScreen fails the test unless the screen contains each of want, as
 // drawn or with a full-width widget's border peeled off (see content).
@@ -180,7 +188,7 @@ func (h *harness) modal(title string) string {
 				break
 			}
 			end := x + 1
-			for end < len(r) && r[end] != '│' {
+			for end < len(r) && !strings.ContainsRune(rightEdges, r[end]) {
 				end++
 			}
 			text = append(text, string(r[x+1:end]))

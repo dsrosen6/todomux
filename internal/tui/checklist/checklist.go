@@ -51,9 +51,10 @@ type Model struct {
 	// result arrives: a task just added.
 	follow todo.TaskID
 
-	// offset is the first row shown and page the number of rows that fit,
-	// both as last drawn. Clicks and paging use them.
-	offset, page int
+	// viewport is the scroll position, and page the number of rows that fit
+	// as last drawn. Clicks and paging use them.
+	viewport widget.Viewport
+	page     int
 
 	// edit is the open title field, if any.
 	edit *editor
@@ -72,7 +73,10 @@ type editor struct {
 	after bool
 }
 
-var _ widget.Widget = (*Model)(nil)
+var (
+	_ widget.Widget   = (*Model)(nil)
+	_ widget.Scroller = (*Model)(nil)
+)
 
 // New returns a Checklist showing v. Its data loads in Init.
 func New(env widget.Env, v todo.View) *Model {
@@ -97,8 +101,23 @@ func (m *Model) Contexts() []keymap.Context {
 	return contexts
 }
 
-// Action implements [widget.Widget].
+// Action implements [widget.Widget]. An action it handles shows the
+// cursor row again if the list was scrolled away from it.
 func (m *Model) Action(a keymap.Action, count int) (tea.Cmd, bool) {
+	cmd, ok := m.action(a, count)
+	if ok {
+		m.viewport.Follow()
+	}
+	return cmd, ok
+}
+
+// Scroll implements [widget.Scroller].
+func (m *Model) Scroll() widget.Scroll { return m.viewport.Scroll() }
+
+// ScrollTo implements [widget.Scroller].
+func (m *Model) ScrollTo(first int) { m.viewport.ScrollTo(first) }
+
+func (m *Model) action(a keymap.Action, count int) (tea.Cmd, bool) {
 	if m.edit != nil {
 		return m.editAction(a)
 	}
@@ -290,7 +309,7 @@ func (m *Model) Click(x, y int) tea.Cmd {
 	if m.edit != nil || !m.loaded {
 		return nil
 	}
-	i := m.offset + y
+	i := m.viewport.First() + y
 	if y < 0 || i >= len(m.tasks) {
 		return nil
 	}
@@ -434,15 +453,9 @@ func (m *Model) View(width, height int, focused bool) string {
 	}
 
 	m.page = max(1, height)
-	m.offset = max(0, min(m.offset, len(rows)-m.page))
-	if cursor < m.offset {
-		m.offset = cursor
-	} else if cursor >= m.offset+m.page {
-		m.offset = cursor - m.page + 1
-	}
-
+	first := m.viewport.Place(cursor, len(rows), m.page, 0)
 	lines := make([]string, 0, m.page)
-	for i := m.offset; i < min(len(rows), m.offset+m.page); i++ {
+	for i := first; i < min(len(rows), first+m.page); i++ {
 		lines = append(lines, m.line(rows[i], i == cursor, focused, width))
 	}
 	return widget.Block(lines, width, height)
