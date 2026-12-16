@@ -6,7 +6,7 @@ Spec: [todomux MVP](../../todomux-mvp/spec.md)
 
 **Blocked by:** 06
 
-**Status:** in-progress
+**Status:** done
 
 - [ ] Golden snapshots: help overlay for Checklist, Table and canvas contexts; footer hints in each state
 - [ ] A test shows that remapping an action changes both the binding and the help/hint text

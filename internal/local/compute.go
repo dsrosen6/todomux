@@ -12,10 +12,10 @@ import (
 // sources (tasks in creation order), at now with weeks starting on
 // weekStart. It is pure, so view logic is tested without a database.
 //
-// yagni: no filters or sorts yet; tasks keep creation order. now and
-// weekStart are for relative dates.
+// yagni: no filters yet. now and weekStart are for relative dates.
 func computeView(v todo.View, columns []todo.Column, tasks []todo.Task, now time.Time, weekStart time.Weekday) todo.ViewResult {
 	r := todo.ViewResult{View: v, Columns: align(v.Sources, columns), Tasks: tasks}
+	sortTasks(v.Sorts, r.Columns, r.Tasks)
 	if v.Type == todo.ViewNumber {
 		r.Number = aggregate(v.Number, r.Columns, r.Tasks)
 	}

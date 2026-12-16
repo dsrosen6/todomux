@@ -407,7 +407,7 @@ func TestTableColumnMenuDelete(t *testing.T) {
 		h.wantScreen(`Delete column "Store"? 2 tasks lose their value. y/n`)
 		h.press("n")
 		h.wantRows(v, "[ ]|Milk|Aldi|2|[ ]", "[x]|Eggs||12|[x]", "[ ]|Bread|Bakery on Main Street|0.5|[ ]")
-		h.press("m", "end", "enter", "y")
+		h.press("m", "down", "down", "enter", "y")
 		h.noScreen("Store", "Aldi")
 		h.wantRows(v, "[ ]|Milk|2|[ ]", "[x]|Eggs|12|[x]", "[ ]|Bread|0.5|[ ]")
 		// The cursor keeps its place, now on the next column.
@@ -419,11 +419,11 @@ func TestTableColumnMenuOnBuiltins(t *testing.T) {
 	test(t, func(t *testing.T) {
 		h, _ := tableApp(t, groceries[:1]...)
 		// Title can't be renamed or deleted: the cursor can't reach
-		// those items.
-		h.press("right", "m", "down", "down", "enter")
+		// those items, and skips from Add column to Sort ascending.
+		h.press("right", "m", "down", "up", "enter")
 		h.wantScreen("New column name")
 		h.press("esc")
-		h.press("left", "m", "end", "enter")
+		h.press("left", "m", "end", "up", "up", "enter")
 		h.wantScreen("New column name")
 	})
 }

@@ -5,9 +5,9 @@
  [ ]  Bread                                     │ Add column             │[ ]
                                                 │ Rename column          │
                                                 │ Delete column          │
+                                                │ Sort ascending         │
+                                                │ Sort descending        │
                                                 └────────────────────────┘
-
-
 
 
 

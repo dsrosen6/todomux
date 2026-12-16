@@ -10,7 +10,6 @@
                                                             │
                                                             │
                                                             │
-                                                            │
                             ╭─ View settings ──────────────────────────────────────────────╮
                             │ › Name      Groceries                                        │
                             │   Type      Checklist                                        │
@@ -18,12 +17,13 @@
                             │   Sources   [x] Groceries                                    │
                             │             [ ] Work                                         │
                             │                                                              │
+                            │   Sort      + Add sort…                                      │
+                            │                                                              │
                             │             Shown in 2 widgets on 1 canvas                   │
                             │                                                              │
                             │             Duplicate view                                   │
                             │             Delete view…                                     │
                             ╰──────────────────────────────────────────────────────────────╯
-                                                            │
                                                             │
                                                             │
                                                             │

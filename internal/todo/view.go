@@ -35,6 +35,9 @@ type View struct {
 	// Sources are the collections the view draws tasks from, in the order
 	// the user chose them. A view always has at least one.
 	Sources []CollectionID
+	// Sorts order the view's tasks, first key first. With none, tasks
+	// keep creation order.
+	Sorts []Sort
 	// Number holds a Number view's settings. Other view types keep them,
 	// so switching the type back and forth loses nothing.
 	Number NumberSettings

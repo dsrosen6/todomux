@@ -99,3 +99,10 @@ Recorded during the autonomous MVP build. Each entry gives the ticket, the quest
 - **Prefix and suffix spacing?** → Kept exactly as typed (`" h"` gives "14 h", `"$"` gives "$120").
 - **Aggregate column?** → Stored as one member column's ID, so it survives renames. A stale ID isn't an error; the number just has no values.
 - **Switching to sum/avg/min/max?** → Picks the first Number column automatically.
+
+## 19 Help, hints and key remapping
+
+- **Help over View settings or the canvas picker?** → Works; help sits above the open overlay and closing it returns there.
+- **`keys` from an environment variable?** → Ignored (`TODOMUX_KEYS`); env vars cover single values only, per the spec.
+- **Action-name case in `keys`?** → `"Task.Add"` is accepted as `task.add`, because viper lowercases nested keys. Strict case checking would need re-reading the raw JSON.
+- **Pending `ctrl+w` hint order?** → Split, close, zoom, manager, picker, new canvas and settings first; the rest truncate.

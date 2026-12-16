@@ -67,6 +67,8 @@ const (
 	optionsItem
 	timeItem
 	deleteItem
+	sortAscItem
+	sortDescItem
 )
 
 // items lists the menu's entries for its column.
@@ -79,7 +81,11 @@ func (mu *menu) items() []item {
 	case mu.col.typ() == todo.TypeDate:
 		items = append(items, timeItem)
 	}
-	return append(items, deleteItem)
+	items = append(items, deleteItem)
+	if mu.col.typ().Sortable() {
+		items = append(items, sortAscItem, sortDescItem)
+	}
+	return items
 }
 
 func (mu *menu) label(it item) string {
@@ -95,6 +101,10 @@ func (mu *menu) label(it item) string {
 			return "Time of day: on"
 		}
 		return "Time of day: off"
+	case sortAscItem:
+		return "Sort ascending"
+	case sortDescItem:
+		return "Sort descending"
 	}
 	return "Delete column"
 }
@@ -152,7 +162,8 @@ func (mu *menu) hints() []keymap.Action {
 // enabled reports whether entry i of the choosing stage can be chosen:
 // Done and Title can't be renamed or deleted.
 func (mu *menu) enabled(i int) bool {
-	return mu.items()[i] == addItem || !mu.col.builtin()
+	it := mu.items()[i]
+	return (it != renameItem && it != deleteItem) || !mu.col.builtin()
 }
 
 // move puts the cursor on the first enabled entry after from in the
@@ -264,6 +275,9 @@ func (m *Model) choose() tea.Cmd {
 	case deleteItem:
 		m.menu = nil
 		return widget.Confirm(m.deletePrompt(mu.col), m.deleteColumn(mu.col))
+	case sortAscItem, sortDescItem:
+		mu.busy = true
+		return m.sortBy(mu.col, mu.items()[mu.cursor] == sortDescItem)
 	}
 	return nil
 }
@@ -358,6 +372,18 @@ func (m *Model) deleteColumn(c column) tea.Cmd {
 			}
 		}
 		return columnSavedMsg{}
+	}
+}
+
+// sortBy makes column c the view's first sort key, in the given
+// direction. Its other sorts stay, after it, to break ties; an earlier
+// sort by c is dropped.
+func (m *Model) sortBy(c column, desc bool) tea.Cmd {
+	env, v := m.env, m.view
+	v.Sorts = todo.SortFirst(v.Sorts, c.sortID(), desc, c.custom.Members)
+	return func() tea.Msg {
+		_, err := env.Service.SaveView(env.Ctx, v)
+		return columnSavedMsg{err: err}
 	}
 }
 

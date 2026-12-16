@@ -90,3 +90,10 @@ Kept up to date by the coordinator after each merge. Read this before coding.
 - `todo.View.Number` is `NumberSettings{Aggregate, Column, Title, Prefix, Suffix}`; `ViewResult.Number *float64`. A pure `aggregate()` in `local.computeView` runs over `r.Tasks`, so filters applied before it are reflected automatically.
 - `NumberSettings.Column` is a member column ID: include it in column-delete cleanup (ticket 18).
 - `number_style` → `widget.Env.NumberStyle`, copied at construction; a live Settings change must rebuild widgets (like `Dates`). Widget package `internal/tui/number`.
+
+## From ticket 19
+- Help (`internal/tui/help.go`) is its own root field `m.help`: confirm > help > overlay > widget. Overlays get "? help" for free; implement `Hints()`. New contexts need a heading in `contextTitles`.
+- Optional `wideOverlay` interface (`BodyWidth(maxW, maxH)`) lets an overlay use the full canvas.
+- Config: `keymap` (`oneOf` over `keymap.Presets()`), `keys` (file only, `noEnv`). Viper uses `KeyDelimiter("::")` because action names contain dots. `Config.Bindings` is the resolved keymap → `tui.WithKeymap`.
+- Settings menu (ticket 20): hide `keymap` until a second preset exists; `keys` is file-only.
+- `Resolver.PendingKeys()` lists next keys for a pending sequence.

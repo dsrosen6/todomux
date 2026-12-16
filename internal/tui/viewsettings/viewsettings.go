@@ -6,8 +6,8 @@
 // Every change is saved at once, so every widget showing the view follows
 // it. The form is a list of sections (see [Model.sections]); each section
 // is a method returning its rows, and each row carries out the actions
-// pressed on it. Number views also get their Number settings. Filter,
-// Sort and Columns are later sections.
+// pressed on it. Number views also get their Number settings. Filter and
+// Columns are later sections.
 package viewsettings
 
 import (
@@ -58,6 +58,8 @@ type Model struct {
 
 	// edit is the open text field, if any.
 	edit *editor
+	// sortPick is the open list of columns for a new sort, if any.
+	sortPick *sortPicker
 }
 
 // editor is a text field open in the form. done is called with the text
@@ -130,8 +132,11 @@ func (m *Model) Init() tea.Cmd {
 
 // Contexts returns the overlay's keymap contexts.
 func (m *Model) Contexts() []keymap.Context {
-	if m.edit != nil {
+	switch {
+	case m.edit != nil:
 		return editingContexts
+	case m.sortPick != nil:
+		return pickContexts
 	}
 	return contexts
 }
@@ -146,7 +151,8 @@ func (m *Model) sections() [][]row {
 		m.general(),
 		m.sources(),
 		// Later sections go here, each a method like sources:
-		//   Filter (ticket 15), Sort (ticket 17) and Columns (ticket 12).
+		//   Filter (ticket 15) and Columns (ticket 12).
+		m.sorts(),
 		m.number(),
 		m.usage(),
 		m.manage(),
@@ -448,6 +454,9 @@ func (m *Model) Action(a keymap.Action, count int) (tea.Cmd, bool) {
 	if m.edit != nil {
 		return m.editAction(a)
 	}
+	if m.sortPick != nil {
+		return m.sortPickAction(a)
+	}
 	if !m.loaded {
 		return nil, false
 	}
@@ -511,7 +520,7 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 			return tea.Batch(widget.ErrorCmd(msg.err), m.Init())
 		}
 	case duplicatedMsg:
-		m.id, m.view, m.edit = msg.view.ID, msg.view, nil
+		m.id, m.view, m.edit, m.sortPick = msg.view.ID, msg.view, nil, nil
 		return func() tea.Msg { return widget.AssignViewMsg{View: msg.view} }
 	case todo.Event:
 		switch {
@@ -535,6 +544,9 @@ func (m *Model) Hints() []keymap.Action {
 	if m.edit != nil {
 		return []keymap.Action{keymap.SaveEdit, keymap.CancelEdit}
 	}
+	if m.sortPick != nil {
+		return []keymap.Action{keymap.Select, keymap.Cancel}
+	}
 	var hints []keymap.Action
 	if rows := m.active(); m.cursor < len(rows) {
 		hints = rows[m.cursor].hints
@@ -546,6 +558,9 @@ func (m *Model) Hints() []keymap.Action {
 func (m *Model) View(width, maxHeight int) string {
 	if !m.loaded {
 		return widget.Block([]string{widget.Faint.Render("Loading…")}, width, 1)
+	}
+	if m.sortPick != nil {
+		return m.sortPick.view(width, maxHeight)
 	}
 	var lines []string
 	cursorLine, n := 0, 0

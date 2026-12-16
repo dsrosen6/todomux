@@ -88,6 +88,18 @@ func (c column) typ() todo.ColumnType {
 	return c.custom.Type
 }
 
+// sortID is the ID a view's sorts name the column by: a built-in's
+// reserved ID, or a custom column's first member.
+func (c column) sortID() todo.ColumnID {
+	switch c.kind {
+	case doneColumn:
+		return todo.DoneColumnID
+	case titleColumn:
+		return todo.TitleColumnID
+	}
+	return c.custom.Members[0].ID
+}
+
 // builtin reports whether the column is Done or Title, which can't be
 // renamed or deleted.
 func (c column) builtin() bool { return c.kind != customColumn }

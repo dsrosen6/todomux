@@ -14,7 +14,14 @@ import (
 // added here without a migration.
 type viewDefinition struct {
 	Sources []todo.CollectionID `json:"sources"`
+	Sorts   []sortDefinition    `json:"sorts,omitempty"`
 	Number  numberDefinition    `json:"number,omitzero"`
+}
+
+// sortDefinition is one of a view's [todo.Sort] keys.
+type sortDefinition struct {
+	Column todo.ColumnID `json:"column"`
+	Desc   bool          `json:"desc,omitzero"`
 }
 
 // numberDefinition is a view's [todo.NumberSettings].
@@ -97,7 +104,11 @@ func (s *Store) DeleteView(ctx context.Context, id todo.ViewID) error {
 }
 
 func encodeView(v todo.View) (string, error) {
-	b, err := json.Marshal(viewDefinition{Sources: v.Sources, Number: numberDefinition(v.Number)})
+	def := viewDefinition{Sources: v.Sources, Number: numberDefinition(v.Number)}
+	for _, s := range v.Sorts {
+		def.Sorts = append(def.Sorts, sortDefinition(s))
+	}
+	b, err := json.Marshal(def)
 	if err != nil {
 		return "", fmt.Errorf("encoding view %q: %w", v.Name, err)
 	}
@@ -109,11 +120,15 @@ func decodeView(r sqlcgen.View) (todo.View, error) {
 	if err := json.Unmarshal([]byte(r.Definition), &def); err != nil {
 		return todo.View{}, fmt.Errorf("decoding view %d: %w", r.ID, err)
 	}
-	return todo.View{
+	v := todo.View{
 		ID:      todo.ViewID(r.ID),
 		Name:    r.Name,
 		Type:    todo.ViewType(r.Type),
 		Sources: def.Sources,
 		Number:  todo.NumberSettings(def.Number),
-	}, nil
+	}
+	for _, s := range def.Sorts {
+		v.Sorts = append(v.Sorts, todo.Sort(s))
+	}
+	return v, nil
 }

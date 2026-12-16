@@ -39,6 +39,9 @@ func (s *Service) SaveView(ctx context.Context, v todo.View) (todo.View, error) 
 			return todo.View{}, fmt.Errorf("view source collection %d: %w", src, todo.ErrNotFound)
 		}
 	}
+	if err := s.checkSorts(ctx, v); err != nil {
+		return todo.View{}, err
+	}
 	views, err := s.store.ListViews(ctx)
 	if err != nil {
 		return todo.View{}, err
@@ -60,6 +63,33 @@ func (s *Service) SaveView(ctx context.Context, v todo.View) (todo.View, error) 
 	}
 	s.events.publish(todo.Event{Kind: kind, ViewID: v.ID})
 	return v, nil
+}
+
+// checkSorts rejects a sort by a Multi-select column of v's sources, or by
+// no column at all. A sort by a column the sources lack is kept: it sorts
+// nothing, and it applies again if the column's collection becomes a
+// source once more.
+func (s *Service) checkSorts(ctx context.Context, v todo.View) error {
+	if len(v.Sorts) == 0 {
+		return nil
+	}
+	columns, err := s.store.ListColumns(ctx, v.Sources)
+	if err != nil {
+		return err
+	}
+	for _, sort := range v.Sorts {
+		switch sort.Column {
+		case 0:
+			return fmt.Errorf("view %q sorts by no column: %w", v.Name, todo.ErrInvalid)
+		case todo.TitleColumnID, todo.DoneColumnID:
+			continue
+		}
+		i := slices.IndexFunc(columns, func(c todo.Column) bool { return c.ID == sort.Column })
+		if i >= 0 && !columns[i].Type.Sortable() {
+			return fmt.Errorf("view %q can't sort by %s column %q: %w", v.Name, columns[i].Type, columns[i].Name, todo.ErrInvalid)
+		}
+	}
+	return nil
 }
 
 // GetView implements [todo.Service].
