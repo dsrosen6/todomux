@@ -104,7 +104,7 @@ func TestFooterHints(t *testing.T) {
 		{
 			name:    "table",
 			arrange: func(t *testing.T, svc todo.Service) { arrangeTable(t, svc, groceries...) },
-			want:    "enter edit cell · a add task · m column menu · ? help",
+			want:    "enter edit cell · a add task · m column menu · < narrow · ? help",
 		},
 		{
 			name:    "prefix pending",

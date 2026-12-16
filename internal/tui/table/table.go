@@ -49,10 +49,12 @@ type Model struct {
 	followCol todo.ColumnID
 
 	// offset is the first row shown and page the number of rows that fit,
-	// both as last drawn; spans are where each column was drawn. Clicks
-	// and paging use them.
+	// both as last drawn; spans are where each column was drawn, and
+	// natural the widths the columns asked for (Title's the least it
+	// takes). Clicks, paging and resizing use them.
 	offset, page int
 	spans        []span
+	natural      []int
 	// scroll is the first scrolling column shown, as last drawn: see
 	// [place].
 	scroll int
@@ -63,9 +65,14 @@ type Model struct {
 	menu *menu
 	// picker is the open option picker, if any.
 	picker *picker
+
+	resizing resizing
 }
 
-var _ widget.Widget = (*Model)(nil)
+var (
+	_ widget.Widget  = (*Model)(nil)
+	_ widget.Dragger = (*Model)(nil)
+)
 
 // New returns a Table showing v. Its data loads in Init.
 func New(env widget.Env, v todo.View) *Model {
@@ -140,6 +147,12 @@ func (m *Model) Action(a keymap.Action, count int) (tea.Cmd, bool) {
 	case keymap.ColumnMenu:
 		m.menu = newMenu(m.columns[m.col])
 		m.menu.left, m.menu.right = m.movable(m.menu.col)
+	case keymap.ColumnNarrow:
+		return m.resize(m.col, -steps), true
+	case keymap.ColumnWiden:
+		return m.resize(m.col, steps), true
+	case keymap.ColumnAutoWidth:
+		return m.setWidth(m.columns[m.col], 0), true
 	default:
 		return nil, false
 	}
@@ -231,10 +244,15 @@ func (m *Model) Text(msg tea.KeyPressMsg) tea.Cmd {
 }
 
 // Click implements [widget.Widget]. Clicking a cell moves the cursor to
-// it; clicking a checkbox also toggles it. Clicks are ignored while a cell
-// is being edited or the column menu or a picker is open.
+// it; clicking a checkbox also toggles it. Pressing on the gap between two
+// headers starts dragging the border: see [Model.Drag]. Clicks are
+// ignored while a cell is being edited or the column menu or a picker is
+// open.
 func (m *Model) Click(x, y int) tea.Cmd {
 	if m.edit != nil || m.menu != nil || m.picker != nil || !m.loaded {
+		return nil
+	}
+	if y < headerRows && m.startDrag(x) {
 		return nil
 	}
 	i := m.offset + y - headerRows
@@ -280,6 +298,8 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 		return m.env.Query(m.view.ID)
 	case columnSavedMsg:
 		return m.columnSaved(msg)
+	case widthSavedMsg:
+		return m.widthSaved(msg)
 	case optionAddedMsg:
 		return m.optionAdded(msg)
 	case optionsSavedMsg:
@@ -314,6 +334,9 @@ func (m *Model) load(r todo.ViewResult) {
 		editCol = m.columns[m.edit.col].key()
 	}
 
+	if m.resizing.busy() {
+		r.View = m.keepWidths(r)
+	}
 	m.view, m.collection, m.tasks, m.hidden, m.loaded = r.View, r.Collection, r.Tasks, r.Hidden, true
 	m.all, m.columns = r.Columns, columnsOf(r, m.env.Dates)
 	if i := m.index(want); want != 0 && i >= 0 {
@@ -374,8 +397,15 @@ func taskCount(n int) string {
 
 // HintLabel implements [widget.HintLabeler]: while a new task's draft is
 // open, saving opens the next task, the next-cell key only moves along
-// the draft, and cancelling stops adding.
+// the draft, and cancelling stops adding. Resizing is said briefly, the
+// column under the cursor being the one resized.
 func (m *Model) HintLabel(a keymap.Action) string {
+	switch a {
+	case keymap.ColumnNarrow:
+		return "narrow"
+	case keymap.ColumnWiden:
+		return "widen"
+	}
 	adding := m.menu == nil && m.picker == nil && m.edit != nil && m.edit.draft != nil
 	if adding && a == keymap.SaveEditNext {
 		return "next cell"
@@ -393,9 +423,9 @@ func (m *Model) Hints() []keymap.Action {
 	case m.edit != nil:
 		return []keymap.Action{keymap.SaveEdit, keymap.SaveEditNext, keymap.CancelEdit}
 	case len(m.tasks) > 0:
-		return []keymap.Action{keymap.EditCell, keymap.AddTask, keymap.ColumnMenu}
+		return []keymap.Action{keymap.EditCell, keymap.AddTask, keymap.ColumnMenu, keymap.ColumnNarrow, keymap.ColumnWiden}
 	}
-	return []keymap.Action{keymap.AddTask, keymap.ColumnMenu}
+	return []keymap.Action{keymap.AddTask, keymap.ColumnMenu, keymap.ColumnNarrow, keymap.ColumnWiden}
 }
 
 // editor is a cell being typed into, of a task or of the draft of a new

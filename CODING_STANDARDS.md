@@ -61,6 +61,9 @@ here updates the rule in the same commit, or doesn't break it.
   [ADR 0006](docs/adr/0006-created-and-updated-are-built-in.md)). Column IDs ≤ 0 are reserved. Test
   with `todo.IsBuiltIn` / `todo.IsStamp` and reach them through `Collection.BuiltIns`, `BuiltIn`,
   `Created`, `Updated`, `Stamps` (`internal/todo/stamps.go`); never compare against literals.
+- **Title's column entry carries only a `Width`**: it can't be hidden and its place in the list
+  means nothing. Set widths with `View.WithWidth` after `View.Arrange`, so an unlisted column's
+  new entry doesn't move it.
 - **Built-ins are renamed through `Service.RenameBuiltIn`** (Store `RenameBuiltIns`), never deleted
   or retyped. Their names live on the collection.
 - **Created and Updated are read-only Date-with-time values**, to the minute, with no defaults;
@@ -125,6 +128,13 @@ here updates the rule in the same commit, or doesn't break it.
   `tea.BatchMsg` survive.
 - **A command that blocks must return when its ctx is cancelled**, or the synctest bubble in TUI
   tests deadlocks.
+- **A widget with something to drag implements `widget.Dragger`**: after a left click in its body
+  the canvas sends it the mouse's moves until release, and the widget decides from the click
+  whether a drag began. Save on release, as a divider drag does.
+- **A view change that key repeat can fire saves one at a time** (the Table's widths,
+  `table/resize.go`): commands run side by side, so saves sent together can land out of order.
+  Show the change at once, send the latest when the running save ends, and keep the local value
+  over results until then.
 - **An overlay implements `overlay` and opens with `m.openOverlay`**; an unhandled Cancel closes it,
   and the mouse is ignored while it is open. A new keymap context needs entries in
   `keymap/context.go` (`contexts`) and `help.go` (`contextTitles`).
@@ -148,6 +158,8 @@ here updates the rule in the same commit, or doesn't break it.
 
 - **Every operation is a named action**; keys, mouse clicks and help resolve to actions, never to
   code directly.
+- **A widget lists its footer hints most useful first**: hints that don't fit are dropped from
+  the end, keeping `? help` (a pending sequence's hints are cut short instead).
 - **Key names on screen come from the active keymap** (`Env.KeyFor`, `Keymap.KeysFor`,
   `Keymap.Effective`), never hard-coded, so remapped keys show correctly in hints, empty states and
   help.
@@ -224,6 +236,12 @@ Product rules Danny chose or approved. Change one only with his say-so.
   on the column, after a warning.
 - **Column order belongs to each view**, not the collection; the collection settings page lists
   columns in creation order.
+- **Column widths belong to each view** and save as they change. `<` and `>` change the cursor's
+  column by one cell and `=` makes it automatic; dragging a header border changes the column to
+  its left by as far as the mouse moves. A width set by hand is at least 3 cells, with no upper
+  limit (the table scrolls). Title's is the least it takes: it still fills the spare space, so
+  while every column fits, a column grows or shrinks on its left. Automatic columns keep their
+  per-type ranges.
 - **Collection defaults are applied by the service**, so every client (Checklist, Table,
   `todomux add`) gets them. Relative date defaults are date-only.
 - **Status labels are unique across the whole column.** Filters name statuses by label; checks by

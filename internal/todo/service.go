@@ -149,9 +149,12 @@ type Service interface {
 	// column not in the view's collection are dropped (see
 	// [View.DropRefs]), so a view may change its collection; a check that
 	// doesn't fit its column (see [Check.Fits]), such as a check with
-	// Created or Updated, is [ErrInvalid]. A new view (ID 0) with
-	// no check gets its collection's [DefaultCheck]. A missing view or
-	// collection is [ErrNotFound].
+	// Created or Updated, is [ErrInvalid]. A column entry for an unknown
+	// built-in ID, a hidden Title entry, or a width that is negative or
+	// between 0 and [MinColumnWidth] is [ErrInvalid]; repeated entries
+	// keep the first. A new view (ID 0) with no check gets its
+	// collection's [DefaultCheck]. A missing view or collection is
+	// [ErrNotFound].
 	SaveView(ctx context.Context, v View) (View, error)
 	// GetView returns the view with the given ID.
 	GetView(ctx context.Context, id ViewID) (View, error)

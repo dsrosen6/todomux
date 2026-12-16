@@ -230,18 +230,19 @@ func (s *Service) QueryView(ctx context.Context, id todo.ViewID, opts todo.Query
 
 // cleanEntries checks a view's column entries and drops repeats, keeping
 // the first entry for each column.
-//
-// yagni: Width is reserved; only automatic widths (0) are accepted.
 func cleanEntries(entries []todo.ColumnEntry) ([]todo.ColumnEntry, error) {
 	var out []todo.ColumnEntry
 	for _, e := range entries {
 		switch {
-		// Title (TitleColumnID) has no entry: it can't be hidden or moved.
-		// Created and Updated have entries, like custom columns.
-		case e.Column <= 0 && !todo.IsStamp(e.Column):
+		// Title's entry carries only a width: it can't be hidden or
+		// moved. Created and Updated have entries, like custom columns.
+		case e.Column == todo.TitleColumnID && e.Hidden:
+			return nil, fmt.Errorf("column entry for Title: hidden: %w", todo.ErrInvalid)
+		case e.Column <= 0 && !todo.IsBuiltIn(e.Column):
 			return nil, fmt.Errorf("column entry for column %d: %w", e.Column, todo.ErrInvalid)
-		case e.Width != 0:
-			return nil, fmt.Errorf("column entry for column %d: width %d: %w", e.Column, e.Width, todo.ErrInvalid)
+		case e.Width < 0 || (e.Width > 0 && e.Width < todo.MinColumnWidth):
+			return nil, fmt.Errorf("column entry for column %d: width %d (want 0 for automatic, or at least %d): %w",
+				e.Column, e.Width, todo.MinColumnWidth, todo.ErrInvalid)
 		}
 		if !slices.ContainsFunc(out, func(o todo.ColumnEntry) bool { return o.Column == e.Column }) {
 			out = append(out, e)

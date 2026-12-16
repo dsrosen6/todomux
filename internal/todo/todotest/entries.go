@@ -70,6 +70,50 @@ func testColumnEntries(t *testing.T, newService func(t *testing.T) todo.Service)
 		}
 	})
 
+	t.Run("Widths", func(t *testing.T) {
+		svc := newService(t)
+		home := mustCreateCollection(t, svc, "Home")
+		notes := mustAddColumn(t, svc, home.ID, "Notes", todo.TypeText)
+		est := mustAddColumn(t, svc, home.ID, "Est", todo.TypeNumber)
+
+		// Widths are kept, Title's included; Title's entry places
+		// nothing.
+		entries := []todo.ColumnEntry{
+			{Column: todo.TitleColumnID, Width: 40},
+			{Column: est.ID, Width: todo.MinColumnWidth},
+			{Column: notes.ID, Width: 120},
+		}
+		v, err := svc.SaveView(t.Context(), todo.View{Name: "Home", Type: todo.ViewTable, Collection: home.ID, Columns: entries})
+		if err != nil {
+			t.Fatalf("SaveView: %v", err)
+		}
+		if got, err := svc.GetView(t.Context(), v.ID); err != nil || !reflect.DeepEqual(got.Columns, entries) {
+			t.Errorf("GetView entries = %+v, %v; want %+v", got.Columns, err, entries)
+		}
+		r := mustQuery(t, svc, v.ID)
+		if r.View.Width(todo.TitleColumnID) != 40 || r.View.Width(notes.ID) != 120 {
+			t.Errorf("QueryView view entries = %+v, want the widths", r.View.Columns)
+		}
+		if r.Columns[0].ID != est.ID || r.Columns[1].ID != notes.ID {
+			t.Errorf("QueryView columns = %+v, want Est then Notes", r.Columns)
+		}
+
+		// Two views of one collection keep their own widths.
+		other := mustSaveView(t, svc, todo.View{Name: "Other", Type: todo.ViewTable, Collection: home.ID})
+		if got := mustQuery(t, svc, other.ID).View.Width(notes.ID); got != 0 {
+			t.Errorf("another view's Notes width = %d, want 0 (automatic)", got)
+		}
+
+		// Deleting a column drops its entry, width and all.
+		if err := svc.DeleteColumn(t.Context(), notes.ID); err != nil {
+			t.Fatal(err)
+		}
+		got, err := svc.GetView(t.Context(), v.ID)
+		if want := entries[:2]; err != nil || !reflect.DeepEqual(got.Columns, want) {
+			t.Errorf("after deleting Notes, entries = %+v, %v; want %+v", got.Columns, err, want)
+		}
+	})
+
 	t.Run("Rejects", func(t *testing.T) {
 		svc := newService(t)
 		home := mustCreateCollection(t, svc, "Home")
@@ -80,7 +124,9 @@ func testColumnEntries(t *testing.T, newService func(t *testing.T) todo.Service)
 			{"ZeroID", todo.ColumnEntry{}},
 			{"UnknownVirtualID", todo.ColumnEntry{Column: -99}},
 			{"OldDoneID", todo.ColumnEntry{Column: -1}},
-			{"Width", todo.ColumnEntry{Column: mustDone(t, svc, home.ID).ID, Width: 12}},
+			{"HiddenTitle", todo.ColumnEntry{Column: todo.TitleColumnID, Hidden: true}},
+			{"NegativeWidth", todo.ColumnEntry{Column: mustDone(t, svc, home.ID).ID, Width: -1}},
+			{"NarrowWidth", todo.ColumnEntry{Column: mustDone(t, svc, home.ID).ID, Width: todo.MinColumnWidth - 1}},
 		}
 		for _, tt := range tests {
 			v := todo.View{Name: "X", Type: todo.ViewTable, Collection: home.ID, Columns: []todo.ColumnEntry{tt.entry}}

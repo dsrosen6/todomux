@@ -82,3 +82,40 @@ func TestViewDropRefs(t *testing.T) {
 		t.Errorf("DropRefs on a clean view dropped %d, want 0", n)
 	}
 }
+
+func TestViewWidth(t *testing.T) {
+	v := todo.View{Columns: []todo.ColumnEntry{{Column: 1, Hidden: true}}}
+	tests := []struct {
+		name string
+		id   todo.ColumnID
+		w    int
+		want []todo.ColumnEntry
+	}{
+		{"Listed", 1, 9, []todo.ColumnEntry{{Column: 1, Hidden: true, Width: 9}}},
+		{"ListedAutomatic", 1, 0, []todo.ColumnEntry{{Column: 1, Hidden: true}}},
+		{"Unlisted", 2, 9, []todo.ColumnEntry{{Column: 1, Hidden: true}, {Column: 2, Width: 9}}},
+		{"UnlistedAutomatic", 2, 0, []todo.ColumnEntry{{Column: 1, Hidden: true}}},
+		// Created and Updated are hidden until an entry shows them.
+		{"UnlistedStamp", todo.CreatedColumnID, 9, []todo.ColumnEntry{{Column: 1, Hidden: true}, {Column: todo.CreatedColumnID, Hidden: true, Width: 9}}},
+		{"Title", todo.TitleColumnID, 9, []todo.ColumnEntry{{Column: 1, Hidden: true}, {Column: todo.TitleColumnID, Width: 9}}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := v.WithWidth(tt.id, tt.w)
+			if !reflect.DeepEqual(got.Columns, tt.want) {
+				t.Errorf("WithWidth = %+v, want %+v", got.Columns, tt.want)
+			}
+			if got.Width(tt.id) != tt.w {
+				t.Errorf("Width = %d, want %d", got.Width(tt.id), tt.w)
+			}
+		})
+	}
+	// An automatic Title has no entry.
+	titled := v.WithWidth(todo.TitleColumnID, 9).WithWidth(todo.TitleColumnID, 0)
+	if !reflect.DeepEqual(titled.Columns, v.Columns) {
+		t.Errorf("Title back to automatic: entries = %+v, want %+v", titled.Columns, v.Columns)
+	}
+	if len(v.Columns) != 1 || v.Columns[0].Width != 0 {
+		t.Errorf("WithWidth changed the original view's entries: %+v", v.Columns)
+	}
+}

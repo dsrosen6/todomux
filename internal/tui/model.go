@@ -42,6 +42,9 @@ type Model struct {
 
 	// drag is the divider being dragged with the mouse, if any.
 	drag *handle
+	// held is the widget a left click went into while the button is
+	// held, if it is a [widget.Dragger]; 0 otherwise.
+	held layout.LeafID
 
 	// saving is set while a canvas save runs. queued holds the saves
 	// waiting for it, at most one per canvas, and afterSaves what waits

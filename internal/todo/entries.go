@@ -3,17 +3,51 @@ package todo
 import "slices"
 
 // A ColumnEntry is one column's place in a view: the order of a view's
-// entries is the order of its columns, and Hidden hides one from a Table.
-// Entries are keyed by column ID, so renaming a column keeps its place.
-// Custom columns and Created and Updated have entries: Title is always
-// shown, first ([TitleColumnID] is not a valid entry). A custom column
-// with no entry is shown; Created or Updated with no entry is hidden.
+// entries is the order of its columns, Hidden hides one from a Table, and
+// Width sizes it. Entries are keyed by column ID, so renaming a column
+// keeps its place. Custom columns and Created and Updated have entries.
+// A custom column with no entry is shown; Created or Updated with no
+// entry is hidden. Title is always shown, first: its entry, if any,
+// carries only a Width, and its place in the list means nothing.
 type ColumnEntry struct {
 	Column ColumnID
 	Hidden bool
-	// Width is reserved for user-set widths: zero means automatic, the
-	// only kind there is for now.
+	// Width is the column's width in a Table, in cells: zero means
+	// automatic, otherwise at least [MinColumnWidth]. Title's is the
+	// least it takes; it also takes any spare space.
 	Width int
+}
+
+// MinColumnWidth is the narrowest a column can be set to, in cells: a
+// checkbox.
+const MinColumnWidth = 3
+
+// Width returns the width v's column entries set for the column with the
+// given ID: zero for automatic.
+func (v View) Width(id ColumnID) int {
+	i := slices.IndexFunc(v.Columns, func(e ColumnEntry) bool { return e.Column == id })
+	if i < 0 {
+		return 0
+	}
+	return v.Columns[i].Width
+}
+
+// WithWidth returns v with the column with the given ID set to width w
+// (zero for automatic). An unlisted column gets an entry at the end,
+// which may move it after other unlisted columns: [View.Arrange] first
+// keeps the order. Title's entry goes when its width is automatic.
+func (v View) WithWidth(id ColumnID, w int) View {
+	v.Columns = slices.Clone(v.Columns)
+	i := slices.IndexFunc(v.Columns, func(e ColumnEntry) bool { return e.Column == id })
+	switch {
+	case i < 0 && w != 0:
+		v.Columns = append(v.Columns, ColumnEntry{Column: id, Hidden: IsStamp(id), Width: w})
+	case i >= 0 && w == 0 && id == TitleColumnID:
+		v.Columns = slices.Delete(v.Columns, i, i+1)
+	case i >= 0:
+		v.Columns[i].Width = w
+	}
+	return v
 }
 
 // Hidden reports whether v's column entries hide the column with the

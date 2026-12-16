@@ -3,33 +3,33 @@
 │  Milk                                                                          [ ]  Aldi                    2 [ ]    │
 │  Eggs                                                                          [x]                         12 [x]    │
 │  Bread                                                                         [ ]  Bakery on Main Street 0.5 [ ]    │
-│                                                                                                                      │
 │                    ╭─ Help ─────────────────────────────────────────────────────────────────────╮                    │
 │                    │ Table                                 Canvas · ctrl+w, then                │                    │
-│                    │   a          add task                   right        focus right           │                    │
-│                    │   d, delete  delete task                up           focus up              │                    │
-│                    │   left       left                       down         focus down            │                    │
-│                    │   right      right                      shift+left   resize left           │                    │
-│                    │   enter, e   edit cell                  shift+right  resize right          │                    │
-│                    │   space      toggle checkbox            shift+up     resize up             │                    │
-│                    │   m          column menu                shift+down   resize down           │                    │
-│                    │                                         x            close widget          │                    │
-│                    │ Rows                                    z            zoom widget           │                    │
-│                    │   up, k    up                           c            new canvas            │                    │
-│                    │   down, j  down                         n            next canvas           │                    │
-│                    │   home     top                          p            previous canvas       │                    │
-│                    │   end      bottom                       s            canvas picker         │                    │
-│                    │   pgup     page up                      r            rename canvas         │                    │
-│                    │   pgdown   page down                    m            views and collections │                    │
-│                    │                                         ,            settings              │                    │
-│                    │ Every view                                                                 │                    │
-│                    │   v  view settings                    Everywhere                           │                    │
-│                    │   C  collection settings                q, ctrl+c  quit                    │                    │
-│                    │                                         esc        cancel                  │                    │
-│                    │ Canvas · ctrl+w, then                   ?          help                    │                    │
-│                    │   |            split right              tab        focus next widget       │                    │
-│                    │   -            split below              shift+tab  focus previous widget   │                    │
-│                    │   left         focus left                                                  │                    │
+│                    │   a          add task                   -            split below           │                    │
+│                    │   d, delete  delete task                left         focus left            │                    │
+│                    │   left       left                       right        focus right           │                    │
+│                    │   right      right                      up           focus up              │                    │
+│                    │   enter, e   edit cell                  down         focus down            │                    │
+│                    │   space      toggle checkbox            shift+left   resize left           │                    │
+│                    │   m          column menu                shift+right  resize right          │                    │
+│                    │   <          narrow column              shift+up     resize up             │                    │
+│                    │   >          widen column               shift+down   resize down           │                    │
+│                    │   =          automatic width            x            close widget          │                    │
+│                    │                                         z            zoom widget           │                    │
+│                    │ Rows                                    c            new canvas            │                    │
+│                    │   up, k    up                           n            next canvas           │                    │
+│                    │   down, j  down                         p            previous canvas       │                    │
+│                    │   home     top                          s            canvas picker         │                    │
+│                    │   end      bottom                       r            rename canvas         │                    │
+│                    │   pgup     page up                      m            views and collections │                    │
+│                    │   pgdown   page down                    ,            settings              │                    │
+│                    │                                                                            │                    │
+│                    │ Every view                            Everywhere                           │                    │
+│                    │   v  view settings                      q, ctrl+c  quit                    │                    │
+│                    │   C  collection settings                esc        cancel                  │                    │
+│                    │                                         ?          help                    │                    │
+│                    │ Canvas · ctrl+w, then                   tab        focus next widget       │                    │
+│                    │   |            split right              shift+tab  focus previous widget   │                    │
 │                    ╰────────────────────────────────────────────────────────────────────────────╯                    │
 │                                                                                                                      │
 │                                                                                                                      │

@@ -57,7 +57,8 @@ func (m *Model) View(width, height int, focused bool) string {
 	for i, r := range rows {
 		tasks[i] = r.task
 	}
-	ws := naturalWidths(m.columns, tasks)
+	ws := naturalWidths(m.columns, tasks, m.view)
+	m.natural = slices.Clone(ws)
 	if pv := m.datePreview(); pv != "" {
 		// Room for the text, the caret, a space and the preview.
 		ws[m.edit.col] = max(ws[m.edit.col], ansi.StringWidth(m.edit.field.Value())+2+ansi.StringWidth(pv))

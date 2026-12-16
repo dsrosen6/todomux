@@ -55,6 +55,9 @@ var standardBindings = []struct {
 	{Table, AddTask, []string{"a"}},
 	{Table, DeleteTask, []string{"d", "delete"}},
 	{Table, ColumnMenu, []string{"m"}},
+	{Table, ColumnNarrow, []string{"<"}},
+	{Table, ColumnWiden, []string{">"}},
+	{Table, ColumnAutoWidth, []string{"="}},
 
 	// Rows and lists.
 	{List, CursorUp, []string{"up", "k"}},

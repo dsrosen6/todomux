@@ -99,7 +99,7 @@ func TestNaturalWidths(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := naturalWidths([]column{tt.col}, tt.tasks)[0]; got != tt.want {
+			if got := naturalWidths([]column{tt.col}, tt.tasks, todo.View{})[0]; got != tt.want {
 				t.Errorf("width = %d, want %d", got, tt.want)
 			}
 		})

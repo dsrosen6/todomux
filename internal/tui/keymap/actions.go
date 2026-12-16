@@ -69,6 +69,11 @@ const (
 	EditCell   Action = "cell.edit"
 	ToggleCell Action = "cell.toggle"
 	ColumnMenu Action = "column.menu"
+	// ColumnNarrow and ColumnWiden change the cursor's column's width by
+	// one cell; ColumnAutoWidth makes it automatic again.
+	ColumnNarrow    Action = "column.narrow"
+	ColumnWiden     Action = "column.widen"
+	ColumnAutoWidth Action = "column.auto-width"
 )
 
 // Collection settings actions, on a column.
@@ -151,6 +156,9 @@ var actions = []struct {
 	{EditCell, "edit cell"},
 	{ToggleCell, "toggle checkbox"},
 	{ColumnMenu, "column menu"},
+	{ColumnNarrow, "narrow column"},
+	{ColumnWiden, "widen column"},
+	{ColumnAutoWidth, "automatic width"},
 	{ChangeType, "change type"},
 	{EditOptions, "edit options"},
 

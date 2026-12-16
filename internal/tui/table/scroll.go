@@ -31,8 +31,8 @@ func rightMarker(n int) string { return fmt.Sprintf("+%d›", n) }
 
 // place lays out columns of the given natural widths in a body width
 // cells wide. The first pin columns are pinned, the last of them Title,
-// which takes the space left over (at least minTitle, unless the pinned
-// columns alone don't fit). first is the first scrolling column shown last
+// which takes the space left over (at least its natural width, unless the
+// pinned columns alone don't fit). first is the first scrolling column shown last
 // time, and cursor the column under the cursor: the result scrolls as
 // little as it can to show it.
 func place(natural []int, pin, width, first, cursor int) placement {
@@ -58,7 +58,7 @@ func place(natural []int, pin, width, first, cursor int) placement {
 	}
 
 	first = max(pin, min(first, n))
-	region := width - fixed - minTitle
+	region := width - fixed - natural[pin-1]
 	switch {
 	case need(pin, n) <= region:
 		first = pin // everything fits

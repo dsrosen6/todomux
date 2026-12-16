@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"slices"
 	"strings"
 
 	"charm.land/lipgloss/v2"
@@ -284,7 +285,7 @@ func (roundedChrome) footer(width int, s status) string {
 	case s.pending != "":
 		right = widget.Accent.Render(s.pending+" …") + "  " + hintText(s.hints)
 	default:
-		right = hintText(s.hints)
+		right = hintText(fitHints(s.hints, width-ansi.StringWidth(left)-2))
 	}
 	right += " "
 
@@ -297,6 +298,16 @@ func (roundedChrome) footer(width int, s status) string {
 		rw = ansi.StringWidth(right)
 	}
 	return left + strings.Repeat(" ", width-lw-rw) + right
+}
+
+// fitHints drops hints from the end, keeping the last ("? help"), until
+// they fit in room cells or one is left: a widget lists its hints most
+// useful first.
+func fitHints(hints []hint, room int) []hint {
+	for len(hints) > 1 && ansi.StringWidth(hintText(hints)) > room {
+		hints = slices.Delete(slices.Clone(hints), len(hints)-2, len(hints)-1)
+	}
+	return hints
 }
 
 // hintText lays hints out as "key desc · key desc", keys in the accent
