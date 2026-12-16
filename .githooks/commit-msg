@@ -6,7 +6,7 @@
 msg=$(grep -v '^#' "$1")
 subject=$(printf '%s\n' "$msg" | sed -n '1p')
 case "$subject" in
-Merge\ * | Merge:* | Revert\ * | fixup!\ * | squash!\ * | amend!\ *) exit 0 ;;
+Merge\ * | Revert\ * | fixup!\ * | squash!\ * | amend!\ *) exit 0 ;;
 esac
 fail() {
 	cat >&2 <<MSG
