@@ -21,6 +21,7 @@ func (p *placeholder) Init() tea.Cmd                             { return nil }
 func (p *placeholder) Contexts() []keymap.Context                { return []keymap.Context{keymap.Widget} }
 func (p *placeholder) Action(keymap.Action, int) (tea.Cmd, bool) { return nil, false }
 func (p *placeholder) Text(tea.KeyPressMsg) tea.Cmd              { return nil }
+func (p *placeholder) Click(int, int) tea.Cmd                    { return nil }
 func (p *placeholder) Update(tea.Msg) tea.Cmd                    { return nil }
 func (p *placeholder) Hints() []keymap.Action                    { return nil }
 

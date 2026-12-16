@@ -34,3 +34,14 @@ type Task struct {
 	// value is empty.
 	Values map[ColumnID]Value
 }
+
+// A TaskPatch changes some of a task's fields; nil or empty fields are left
+// unchanged.
+type TaskPatch struct {
+	Title *string
+	Done  *bool
+	// Set gives custom columns new values.
+	Set map[ColumnID]Value
+	// Clear empties custom columns.
+	Clear []ColumnID
+}

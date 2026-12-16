@@ -358,3 +358,22 @@ func mustListCanvases(t *testing.T, svc todo.Service) []todo.Canvas {
 	}
 	return cs
 }
+
+func TestClickEmptyWidgetMenu(t *testing.T) {
+	test(t, func(t *testing.T) {
+		svc := localtest.New(t)
+		home := mustCreateCollection(t, svc, "Home")
+		mustSaveView(t, svc, todo.View{Name: "Home", Type: todo.ViewChecklist, Sources: []todo.CollectionID{home.ID}})
+		chores := mustSaveView(t, svc, todo.View{Name: "Chores", Type: todo.ViewChecklist, Sources: []todo.CollectionID{home.ID}})
+		h := start(t, svc, 80, 24)
+
+		// Screen rows: the title bar, the heading, a blank line, then the
+		// menu.
+		h.click(5, 4)
+		h.wantScreen("› Chores")
+		h.press("enter")
+		if root := mustListCanvases(t, svc)[0].Root; !reflect.DeepEqual(root, todo.WidgetNode{ViewID: chores.ID}) {
+			t.Errorf("canvas root = %+v, want a widget showing Chores", root)
+		}
+	})
+}

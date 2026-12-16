@@ -56,6 +56,10 @@ type Widget interface {
 	// unbound: it is text for the widget's open text field.
 	Text(msg tea.KeyPressMsg) tea.Cmd
 
+	// Click handles a left click at (x, y), relative to the widget's
+	// body. The canvas has already focused the widget.
+	Click(x, y int) tea.Cmd
+
 	// Update receives every other message for the widget: the results of
 	// its own commands and, later, service events.
 	Update(msg tea.Msg) tea.Cmd
@@ -84,6 +88,23 @@ type Title struct {
 // saving the canvas.
 type AssignViewMsg struct {
 	View todo.View
+}
+
+// ConfirmMsg asks the canvas to put a yes/no question to the user in the
+// status bar. If the answer is yes, the canvas runs Yes for the widget that
+// asked, and Yes's result comes back to that widget; otherwise nothing
+// happens.
+type ConfirmMsg struct {
+	// Prompt is the question, such as `Delete task "Milk"?`. The canvas
+	// adds the keys that answer it.
+	Prompt string
+	Yes    tea.Cmd
+}
+
+// Confirm returns a command asking the canvas to confirm prompt before
+// running yes. See [ConfirmMsg].
+func Confirm(prompt string, yes tea.Cmd) tea.Cmd {
+	return func() tea.Msg { return ConfirmMsg{Prompt: prompt, Yes: yes} }
 }
 
 // ErrorMsg reports a failed command to the user in the status bar.

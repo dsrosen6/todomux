@@ -37,6 +37,43 @@ func (q *Queries) CreateTask(ctx context.Context, arg CreateTaskParams) (int64, 
 	return id, err
 }
 
+const deleteTask = `-- name: DeleteTask :execrows
+DELETE FROM tasks WHERE id = ?1
+`
+
+func (q *Queries) DeleteTask(ctx context.Context, id int64) (int64, error) {
+	result, err := q.db.ExecContext(ctx, deleteTask, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const getTask = `-- name: GetTask :one
+SELECT id, collection_id, title, done, data FROM tasks WHERE id = ?1
+`
+
+type GetTaskRow struct {
+	ID           int64
+	CollectionID int64
+	Title        string
+	Done         int64
+	Data         string
+}
+
+func (q *Queries) GetTask(ctx context.Context, id int64) (GetTaskRow, error) {
+	row := q.db.QueryRowContext(ctx, getTask, id)
+	var i GetTaskRow
+	err := row.Scan(
+		&i.ID,
+		&i.CollectionID,
+		&i.Title,
+		&i.Done,
+		&i.Data,
+	)
+	return i, err
+}
+
 const listTasks = `-- name: ListTasks :many
 SELECT id, collection_id, title, done, data
 FROM tasks
@@ -89,4 +126,29 @@ func (q *Queries) ListTasks(ctx context.Context, collectionIds []int64) ([]ListT
 		return nil, err
 	}
 	return items, nil
+}
+
+const updateTask = `-- name: UpdateTask :execrows
+UPDATE tasks SET title = ?1, done = ?2, updated_at = ?3
+WHERE id = ?4
+`
+
+type UpdateTaskParams struct {
+	Title     string
+	Done      int64
+	UpdatedAt string
+	ID        int64
+}
+
+func (q *Queries) UpdateTask(ctx context.Context, arg UpdateTaskParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, updateTask,
+		arg.Title,
+		arg.Done,
+		arg.UpdatedAt,
+		arg.ID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }

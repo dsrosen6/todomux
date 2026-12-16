@@ -229,6 +229,57 @@ func (s *Store) ListTasks(ctx context.Context, collections []todo.CollectionID) 
 	return tasks, nil
 }
 
+// GetTask returns the task with the given ID, or an error wrapping
+// [todo.ErrNotFound].
+func (s *Store) GetTask(ctx context.Context, id todo.TaskID) (todo.Task, error) {
+	r, err := s.q.GetTask(ctx, int64(id))
+	if err != nil {
+		return todo.Task{}, fmt.Errorf("task %d: %w", id, mapErr(err))
+	}
+	// yagni: tasks.data is decoded once columns exist.
+	return todo.Task{
+		ID:           todo.TaskID(r.ID),
+		CollectionID: todo.CollectionID(r.CollectionID),
+		Title:        r.Title,
+		Done:         r.Done != 0,
+	}, nil
+}
+
+// UpdateTask writes t's title and done state, updated at now. A missing
+// task gives an error wrapping [todo.ErrNotFound].
+func (s *Store) UpdateTask(ctx context.Context, t todo.Task, now time.Time) error {
+	if len(t.Values) > 0 {
+		// yagni: custom values arrive with columns.
+		return fmt.Errorf("storing custom values: %w", errors.ErrUnsupported)
+	}
+	n, err := s.q.UpdateTask(ctx, sqlcgen.UpdateTaskParams{
+		ID:        int64(t.ID),
+		Title:     t.Title,
+		Done:      boolInt(t.Done),
+		UpdatedAt: now.UTC().Format(time.RFC3339Nano),
+	})
+	if err != nil {
+		return fmt.Errorf("updating task %d: %w", t.ID, mapErr(err))
+	}
+	if n == 0 {
+		return fmt.Errorf("task %d: %w", t.ID, todo.ErrNotFound)
+	}
+	return nil
+}
+
+// DeleteTask deletes the task with the given ID. A missing task gives an
+// error wrapping [todo.ErrNotFound].
+func (s *Store) DeleteTask(ctx context.Context, id todo.TaskID) error {
+	n, err := s.q.DeleteTask(ctx, int64(id))
+	if err != nil {
+		return fmt.Errorf("deleting task %d: %w", id, err)
+	}
+	if n == 0 {
+		return fmt.Errorf("task %d: %w", id, todo.ErrNotFound)
+	}
+	return nil
+}
+
 // mapErr wraps a missing row and constraint violations in the matching todo
 // sentinel.
 func mapErr(err error) error {

@@ -30,3 +30,11 @@ Recorded during the autonomous MVP build. Each entry gives the ticket, the quest
   - Settings: `enter`/`space` cycle a value.
   - Confirm: `y`/`n`.
   - Manager: `r`, `d`. Canvas picker: `d`.
+
+## 04 First run
+
+- **Empty widget marker?** → `WidgetNode.ViewID == 0` means empty. → Store-assigned IDs are never 0.
+- **How views and canvases are stored?** → Views: `id`, `name` (UNIQUE NOCASE), `type`, plus a `definition` JSON column. Canvases: the layout tree as JSON. → Filters, sorts and column entries can be added later without a migration.
+- **First collection plus view?** → Two Service calls (CreateCollection, then SaveView), not atomic. If the view name is taken, the view becomes `<name> 2`, `<name> 3` and so on.
+- **Text input?** → A small in-repo `textfield` package instead of bubbles `textinput`. → A deterministic field with no blinking cursor keeps golden snapshots stable, and it avoids another dependency.
+- **`? help` hint while typing?** → Hidden while a text field is open, because `?` is typed text there.

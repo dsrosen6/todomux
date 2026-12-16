@@ -36,6 +36,9 @@ type status struct {
 	active int
 	// message is an error or notice; it replaces the hints while set.
 	message string
+	// confirm is an open yes/no question; it replaces everything else
+	// on the right.
+	confirm string
 	// pending is the key sequence waiting for its next key.
 	pending string
 	// hints are the contextual key hints, "? help" last.
@@ -132,6 +135,8 @@ func (tmuxChrome) statusBar(width int, s status) string {
 
 	var right []segment
 	switch {
+	case s.confirm != "":
+		right = []segment{{s.confirm, bold}}
 	case s.message != "":
 		right = []segment{{s.message, bold}}
 	case s.pending != "":

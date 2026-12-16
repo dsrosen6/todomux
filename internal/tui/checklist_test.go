@@ -1,0 +1,396 @@
+package tui_test
+
+import (
+	"fmt"
+	"reflect"
+	"strings"
+	"testing"
+
+	tea "charm.land/bubbletea/v2"
+
+	"github.com/dsrosen6/todomux/internal/local/localtest"
+	"github.com/dsrosen6/todomux/internal/todo"
+)
+
+// checklistApp starts the app at 80×24 on a canvas showing a Groceries
+// Checklist of the given tasks. A title starting with "x " makes a done
+// task.
+func checklistApp(t *testing.T, titles ...string) (*harness, todo.View) {
+	t.Helper()
+	svc := localtest.New(t)
+	v := arrangeChecklist(t, svc, titles...)
+	return start(t, svc, 80, 24), v
+}
+
+func arrangeChecklist(t *testing.T, svc todo.Service, titles ...string) todo.View {
+	t.Helper()
+	c := mustCreateCollection(t, svc, "Groceries")
+	for _, title := range titles {
+		task := todo.Task{CollectionID: c.ID, Title: title}
+		if rest, ok := strings.CutPrefix(title, "x "); ok {
+			task.Title, task.Done = rest, true
+		}
+		if _, err := svc.CreateTask(t.Context(), task); err != nil {
+			t.Fatal(err)
+		}
+	}
+	v := mustSaveView(t, svc, todo.View{Name: "Groceries", Type: todo.ViewChecklist, Sources: []todo.CollectionID{c.ID}})
+	mustSaveCanvas(t, svc, todo.Canvas{Name: "Main", Root: todo.WidgetNode{ViewID: v.ID}})
+	return v
+}
+
+// tasks returns the view's tasks as "title" or "x title" for a done task.
+func tasks(t *testing.T, svc todo.Service, v todo.View) []string {
+	t.Helper()
+	r, err := svc.QueryView(t.Context(), v.ID, todo.QueryOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := []string{}
+	for _, task := range r.Tasks {
+		if task.Done {
+			out = append(out, "x "+task.Title)
+		} else {
+			out = append(out, task.Title)
+		}
+	}
+	return out
+}
+
+func (h *harness) wantTasks(v todo.View, want ...string) {
+	h.t.Helper()
+	if want == nil {
+		want = []string{}
+	}
+	if got := tasks(h.t, h.svc, v); !reflect.DeepEqual(got, want) {
+		h.t.Errorf("tasks = %q, want %q", got, want)
+	}
+}
+
+// wantCursor checks which task the cursor is on, by asking to delete it
+// and reading the confirm, then answering no.
+func (h *harness) wantCursor(title string) {
+	h.t.Helper()
+	h.press("d")
+	h.wantScreen(fmt.Sprintf("Delete task %q? y/n", title))
+	h.press("n")
+}
+
+func TestChecklistAdd(t *testing.T) {
+	test(t, func(t *testing.T) {
+		h, v := checklistApp(t, "Milk", "Eggs")
+
+		// The new task's row opens below the cursor, ready for typing.
+		h.press("a")
+		h.wantScreen(" [ ] Milk\n [ ]\n [ ] Eggs", "enter save · esc cancel edit")
+		h.typeText("Bread and jam")
+		h.wantScreen(" [ ] Milk\n [ ] Bread and jam\n [ ] Eggs")
+		h.press("enter")
+
+		// Tasks keep creation order, so it lands at the end, and the
+		// cursor follows it.
+		h.wantTasks(v, "Milk", "Eggs", "Bread and jam")
+		h.wantScreen(" [ ] Milk\n [ ] Eggs\n [ ] Bread and jam", "Checklist · 3 tasks")
+		h.wantCursor("Bread and jam")
+	})
+}
+
+func TestChecklistAddToEmpty(t *testing.T) {
+	test(t, func(t *testing.T) {
+		h, v := checklistApp(t)
+		h.wantScreen("No tasks yet · a to add")
+		h.press("a")
+		h.typeText("Milk")
+		h.press("enter")
+		h.wantTasks(v, "Milk")
+		h.wantScreen(" [ ] Milk", "Checklist · 1 task")
+	})
+}
+
+func TestChecklistAddDiscardsEmpty(t *testing.T) {
+	for name, keys := range map[string][]string{
+		"enter":       {"a", "enter"},
+		"blank enter": {"a", "space", "space", "enter"},
+		"esc":         {"a", "M", "i", "esc"},
+		"tab":         {"a", "space", "tab"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			test(t, func(t *testing.T) {
+				h, v := checklistApp(t, "Milk")
+				h.press(keys...)
+				h.wantTasks(v, "Milk")
+				h.wantScreen("Checklist · 1 task", "space toggle done")
+				h.noScreen("[ ] Mi\n", "enter save")
+			})
+		})
+	}
+}
+
+func TestChecklistToggle(t *testing.T) {
+	test(t, func(t *testing.T) {
+		h, v := checklistApp(t, "Milk", "x Eggs")
+		h.press("space")
+		h.wantTasks(v, "x Milk", "x Eggs")
+		h.wantScreen(" [x] Milk\n [x] Eggs")
+
+		h.press("down", "space")
+		h.wantTasks(v, "x Milk", "Eggs")
+		h.wantScreen(" [x] Milk\n [ ] Eggs")
+	})
+}
+
+func TestChecklistDoneStyle(t *testing.T) {
+	test(t, func(t *testing.T) {
+		// The cursor is on Milk, so Eggs shows only the done style.
+		h, _ := checklistApp(t, "Milk", "x Eggs")
+		// SGR 2 is faint and 9 is strikethrough.
+		if raw := h.m.View().Content; !strings.Contains(raw, " [x] \x1b[2;9mEggs\x1b[m") {
+			t.Errorf("the done task is not faint and struck through:\n%q", raw)
+		}
+	})
+}
+
+func TestChecklistEdit(t *testing.T) {
+	for _, key := range []string{"enter", "e"} {
+		t.Run(key, func(t *testing.T) {
+			test(t, func(t *testing.T) {
+				h, v := checklistApp(t, "Milk", "Eggs")
+				h.press("down", key)
+				h.wantScreen(" [ ] Eggs", "enter save · esc cancel edit")
+				h.typeText(" x6")
+				h.press("enter")
+				h.wantTasks(v, "Milk", "Eggs x6")
+				h.wantScreen(" [ ] Eggs x6")
+				h.noScreen("enter save")
+				h.wantCursor("Eggs x6")
+			})
+		})
+	}
+}
+
+func TestChecklistEditKeys(t *testing.T) {
+	test(t, func(t *testing.T) {
+		h, v := checklistApp(t, "Free range eggs")
+
+		// ctrl+w deletes a word; printable keys are text, even q and
+		// space.
+		h.press("e", "ctrl+w", "ctrl+w")
+		h.wantScreen(" [ ] Free\n")
+		h.typeText("q eggs")
+		if h.quit {
+			t.Fatal("q quit while editing")
+		}
+		h.press("enter")
+		h.wantTasks(v, "Free q eggs")
+
+		// esc cancels.
+		h.press("e")
+		h.typeText(" nope")
+		h.press("esc")
+		h.wantTasks(v, "Free q eggs")
+		h.wantScreen(" [ ] Free q eggs\n")
+		h.noScreen("nope")
+
+		// A task can't lose its title: saving it empty leaves the field
+		// open.
+		h.press("e", "ctrl+w", "ctrl+w", "ctrl+w", "enter")
+		h.wantScreen("enter save · esc cancel edit")
+		h.press("esc")
+		h.wantTasks(v, "Free q eggs")
+		h.wantScreen(" [ ] Free q eggs\n")
+	})
+}
+
+func TestChecklistDelete(t *testing.T) {
+	for _, key := range []string{"d", "delete"} {
+		t.Run(key, func(t *testing.T) {
+			test(t, func(t *testing.T) {
+				h, v := checklistApp(t, "Milk", "Eggs", "Bread")
+				h.press("down", key)
+				h.wantScreen(`Delete task "Eggs"? y/n`)
+				h.noScreen("space toggle done")
+
+				// Keys that don't answer leave the question open.
+				h.press("j", "space", "a")
+				h.wantScreen(`Delete task "Eggs"? y/n`)
+				h.wantTasks(v, "Milk", "Eggs", "Bread")
+
+				h.press("y")
+				h.wantTasks(v, "Milk", "Bread")
+				h.wantScreen(" [ ] Milk\n [ ] Bread", "Checklist · 2 tasks")
+				h.noScreen("Delete task")
+				// The cursor keeps its row: now the next task.
+				h.wantCursor("Bread")
+			})
+		})
+	}
+}
+
+func TestChecklistDeleteDeclined(t *testing.T) {
+	for _, key := range []string{"n", "esc"} {
+		t.Run(key, func(t *testing.T) {
+			test(t, func(t *testing.T) {
+				h, v := checklistApp(t, "Milk")
+				h.press("d", key)
+				h.noScreen("Delete task")
+				h.wantTasks(v, "Milk")
+				if h.quit {
+					t.Error("answering the confirm quit")
+				}
+			})
+		})
+	}
+}
+
+func TestChecklistCursor(t *testing.T) {
+	titles := make([]string, 50)
+	for i := range titles {
+		titles[i] = fmt.Sprintf("Task %02d", i+1)
+	}
+	// The body is 22 rows: 24 less the title bar and the status bar.
+	tests := []struct {
+		keys []string
+		want string
+	}{
+		{[]string{"down"}, "Task 02"},
+		{[]string{"j", "j"}, "Task 03"},
+		{[]string{"j", "j", "up"}, "Task 02"},
+		{[]string{"j", "j", "k"}, "Task 02"},
+		{[]string{"up"}, "Task 01"},
+		{[]string{"3", "j"}, "Task 04"},
+		{[]string{"end"}, "Task 50"},
+		{[]string{"end", "down"}, "Task 50"},
+		{[]string{"end", "home"}, "Task 01"},
+		{[]string{"pgdown"}, "Task 23"},
+		{[]string{"pgdown", "pgdown", "pgdown"}, "Task 50"},
+		{[]string{"end", "pgup"}, "Task 28"},
+		{[]string{"end", "pgup", "pgup", "pgup"}, "Task 01"},
+	}
+	for _, tt := range tests {
+		t.Run(strings.Join(tt.keys, " "), func(t *testing.T) {
+			test(t, func(t *testing.T) {
+				h, _ := checklistApp(t, titles...)
+				h.press(tt.keys...)
+				h.wantCursor(tt.want)
+			})
+		})
+	}
+}
+
+func TestChecklistScrolls(t *testing.T) {
+	titles := make([]string, 30)
+	for i := range titles {
+		titles[i] = fmt.Sprintf("Task %02d", i+1)
+	}
+	test(t, func(t *testing.T) {
+		h, _ := checklistApp(t, titles...)
+		h.wantScreen("Task 01", "Task 22")
+		h.noScreen("Task 23")
+
+		// Moving past the bottom scrolls one row.
+		h.press("end", "home")
+		h.press("2", "2", "j")
+		h.wantScreen("Task 02", "Task 23")
+		h.noScreen("Task 01")
+
+		h.press("end")
+		h.wantScreen("Task 09", "Task 30")
+		h.noScreen("Task 08")
+
+		// Moving above the top scrolls back.
+		h.press("home")
+		h.wantScreen("Task 01", "Task 22")
+		h.noScreen("Task 23")
+
+		// Clicks land on the rows as scrolled.
+		h.press("end")
+		h.click(10, 1)
+		h.wantCursor("Task 09")
+	})
+}
+
+func TestChecklistClick(t *testing.T) {
+	test(t, func(t *testing.T) {
+		h, v := checklistApp(t, "Milk", "Eggs", "Bread")
+		// The widget's title bar is screen row 0; its rows start at 1.
+
+		// Clicking a title selects the row.
+		h.click(10, 2)
+		h.wantCursor("Eggs")
+		h.wantTasks(v, "Milk", "Eggs", "Bread")
+
+		// Clicking the box toggles the task too.
+		for _, x := range []int{1, 2, 3} {
+			h.click(x, 3)
+			h.wantCursor("Bread")
+		}
+		h.wantTasks(v, "Milk", "Eggs", "x Bread")
+
+		// Clicks below the last row or on the title bar do nothing.
+		h.click(2, 10)
+		h.click(2, 0)
+		h.wantCursor("Bread")
+		h.wantTasks(v, "Milk", "Eggs", "x Bread")
+
+		// Other buttons do nothing.
+		h.send(tea.MouseClickMsg{X: 2, Y: 1, Button: tea.MouseRight})
+		h.wantTasks(v, "Milk", "Eggs", "x Bread")
+	})
+}
+
+func TestChecklistClickDuringConfirmOrEdit(t *testing.T) {
+	test(t, func(t *testing.T) {
+		h, v := checklistApp(t, "Milk", "Eggs")
+		h.press("d")
+		h.click(2, 2)
+		h.wantScreen(`Delete task "Milk"? y/n`)
+		h.press("n")
+		h.wantTasks(v, "Milk", "Eggs")
+
+		h.press("e")
+		h.click(2, 2)
+		h.wantScreen("enter save")
+		h.press("esc")
+		h.wantTasks(v, "Milk", "Eggs")
+		h.wantCursor("Milk")
+	})
+}
+
+func TestChecklistFailedChangeIsUndone(t *testing.T) {
+	test(t, func(t *testing.T) {
+		svc := localtest.New(t)
+		v := arrangeChecklist(t, svc, "Milk", "Eggs")
+		h := start(t, svc, 80, 24)
+
+		// Another client deletes Milk; ticking it off here fails, and
+		// the list reloads.
+		r, err := svc.QueryView(t.Context(), v.ID, todo.QueryOptions{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := svc.DeleteTask(t.Context(), r.Tasks[0].ID); err != nil {
+			t.Fatal(err)
+		}
+		h.press("space")
+		h.wantScreen("not found", " [ ] Eggs")
+		h.noScreen("Milk")
+		h.wantTasks(v, "Eggs")
+	})
+}
+
+func TestGoldenChecklistAdding(t *testing.T) {
+	golden(t, "checklist-adding", func(t *testing.T, svc todo.Service) {
+		arrangeChecklist(t, svc, "Milk", "x Eggs", "Bread")
+	}, func(h *harness) {
+		h.press("a")
+		h.typeText("Butter")
+	})
+}
+
+func TestGoldenChecklistConfirmDelete(t *testing.T) {
+	golden(t, "checklist-confirm-delete", func(t *testing.T, svc todo.Service) {
+		arrangeChecklist(t, svc, "Milk", "x Eggs", "Bread")
+	}, func(h *harness) {
+		h.press("down", "d")
+	})
+}

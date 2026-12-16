@@ -13,8 +13,8 @@ import (
 )
 
 // harness drives the root model the way Bubble Tea does, without a
-// terminal: it sends messages to Update and runs the returned commands,
-// feeding their results back until the model is idle.
+// terminal: it sends messages to Update, renders, and runs the returned
+// commands, feeding their results back until the model is idle.
 //
 // It must be used inside a synctest bubble (see [test]). Commands run in
 // goroutines; settle waits with synctest.Wait until every one has either
@@ -68,6 +68,12 @@ func (h *harness) typeText(s string) {
 	}
 }
 
+// click clicks the left mouse button on the cell (x, y) of the screen.
+func (h *harness) click(x, y int) {
+	h.t.Helper()
+	h.send(tea.MouseClickMsg{X: x, Y: y, Button: tea.MouseLeft})
+}
+
 func (h *harness) handle(msg tea.Msg) {
 	switch msg := msg.(type) {
 	case nil:
@@ -79,6 +85,9 @@ func (h *harness) handle(msg tea.Msg) {
 		h.quit = true
 	default:
 		_, cmd := h.m.Update(msg)
+		// Bubble Tea renders after every update, and widgets size
+		// themselves (page length, scrolling) as they draw.
+		h.m.View()
 		h.run(cmd)
 	}
 }

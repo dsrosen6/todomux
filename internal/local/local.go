@@ -21,6 +21,10 @@ type Store interface {
 	CreateCollection(ctx context.Context, name string) (todo.Collection, error)
 	ListCollections(ctx context.Context) ([]todo.Collection, error)
 	CreateTask(ctx context.Context, t todo.Task, now time.Time) (todo.Task, error)
+	GetTask(ctx context.Context, id todo.TaskID) (todo.Task, error)
+	// UpdateTask writes t's fields over the task with t.ID.
+	UpdateTask(ctx context.Context, t todo.Task, now time.Time) error
+	DeleteTask(ctx context.Context, id todo.TaskID) error
 	// ListTasks returns every task in the given collections, in creation
 	// order.
 	ListTasks(ctx context.Context, collections []todo.CollectionID) ([]todo.Task, error)
@@ -108,6 +112,49 @@ func (s *Service) CreateTask(ctx context.Context, t todo.Task) (todo.Task, error
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.store.CreateTask(ctx, t, s.now())
+}
+
+// UpdateTask implements [todo.Service].
+func (s *Service) UpdateTask(ctx context.Context, id todo.TaskID, p todo.TaskPatch) (todo.Task, error) {
+	var title string
+	if p.Title != nil {
+		title = strings.TrimSpace(*p.Title)
+		if title == "" {
+			return todo.Task{}, fmt.Errorf("task title is empty: %w", todo.ErrInvalid)
+		}
+	}
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	t, err := s.store.GetTask(ctx, id)
+	if err != nil {
+		return todo.Task{}, err
+	}
+	// Columns don't exist yet, so any custom value names an unknown column.
+	for col := range p.Set {
+		return todo.Task{}, fmt.Errorf("column %d not in collection %d: %w", col, t.CollectionID, todo.ErrInvalid)
+	}
+	for _, col := range p.Clear {
+		return todo.Task{}, fmt.Errorf("column %d not in collection %d: %w", col, t.CollectionID, todo.ErrInvalid)
+	}
+	if p.Title != nil {
+		t.Title = title
+	}
+	if p.Done != nil {
+		t.Done = *p.Done
+	}
+	if err := s.store.UpdateTask(ctx, t, s.now()); err != nil {
+		return todo.Task{}, err
+	}
+	return t, nil
+}
+
+// DeleteTask implements [todo.Service].
+func (s *Service) DeleteTask(ctx context.Context, id todo.TaskID) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.store.DeleteTask(ctx, id)
 }
 
 // cleanName trims a user-supplied name and rejects an empty one. what names

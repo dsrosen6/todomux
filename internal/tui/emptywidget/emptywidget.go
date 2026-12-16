@@ -177,6 +177,22 @@ func (m *Model) Text(msg tea.KeyPressMsg) tea.Cmd {
 	return nil
 }
 
+// menuTop is the body row of the menu's first entry, below the heading
+// and a blank line.
+const menuTop = 2
+
+// Click implements [widget.Widget]. Clicking a menu entry moves the cursor
+// to it.
+func (m *Model) Click(_, y int) tea.Cmd {
+	if m.naming || !m.loaded {
+		return nil
+	}
+	if i := y - menuTop; i >= 0 && i < len(m.items()) {
+		m.cursor = i
+	}
+	return nil
+}
+
 // Update implements [widget.Widget].
 func (m *Model) Update(msg tea.Msg) tea.Cmd {
 	switch msg := msg.(type) {
@@ -228,7 +244,7 @@ func (m *Model) View(width, height int, focused bool) string {
 	if len(m.views) == 0 {
 		heading = "No views yet"
 	}
-	lines := []string{" " + widget.Bold.Render(heading), ""}
+	lines := []string{" " + widget.Bold.Render(heading), ""} // menuTop rows
 	nameWidth := 0
 	for _, v := range m.views {
 		nameWidth = max(nameWidth, ansi.StringWidth(v.Name))

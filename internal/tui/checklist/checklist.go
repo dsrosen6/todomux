@@ -1,19 +1,36 @@
 // Package checklist is the Checklist view type: a view's tasks as rows
-// with a Done box and a title.
+// with a Done box and a title, which the user adds, edits, ticks off and
+// deletes in place.
 package checklist
 
 import (
 	"fmt"
+	"slices"
+	"strings"
 
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/dsrosen6/todomux/internal/todo"
 	"github.com/dsrosen6/todomux/internal/tui/keymap"
+	"github.com/dsrosen6/todomux/internal/tui/textfield"
 	"github.com/dsrosen6/todomux/internal/tui/widget"
 )
 
-// contexts is the Checklist's keymap stack above Canvas and Global.
-var contexts = []keymap.Context{keymap.Checklist, keymap.List, keymap.Widget}
+// Keymap stacks above Canvas and Global: browsing, and editing a title.
+var (
+	contexts        = []keymap.Context{keymap.Checklist, keymap.List, keymap.Widget}
+	editingContexts = []keymap.Context{keymap.Editing, keymap.Checklist, keymap.List, keymap.Widget}
+)
+
+// Row layout: a one-cell margin (the unfocused cursor marker), the Done box,
+// a space, then the title.
+const (
+	boxStart   = 1
+	boxEnd     = 4 // exclusive
+	titleStart = 5
+)
 
 // Model is a Checklist widget. It implements [widget.Widget].
 type Model struct {
@@ -21,7 +38,28 @@ type Model struct {
 	view   todo.View
 	tasks  []todo.Task
 	loaded bool
-	cursor int
+
+	cursor int // index into tasks
+	// follow, when set, is the task the cursor moves to when the next
+	// result arrives: a task just added.
+	follow todo.TaskID
+
+	// offset is the first row shown and page the number of rows that fit,
+	// both as last drawn. Clicks and paging use them.
+	offset, page int
+
+	// edit is the open title field, if any.
+	edit *editor
+}
+
+// editor is a title being typed: a new task's or an existing one's.
+type editor struct {
+	field textfield.Field
+	// task is the task being renamed, or 0 for a new task.
+	task todo.TaskID
+	// at is where a new task's row is drawn: the index in tasks it is
+	// inserted before.
+	at int
 }
 
 var _ widget.Widget = (*Model)(nil)
@@ -31,29 +69,248 @@ func New(env widget.Env, v todo.View) *Model {
 	return &Model{env: env, view: v}
 }
 
+// savedMsg reports the end of a change to the service. focus, when set, is
+// the task the cursor should land on once the view reloads.
+type savedMsg struct {
+	focus todo.TaskID
+	err   error
+}
+
 // Init implements [widget.Widget].
 func (m *Model) Init() tea.Cmd { return m.env.Query(m.view.ID) }
 
 // Contexts implements [widget.Widget].
-func (m *Model) Contexts() []keymap.Context { return contexts }
+func (m *Model) Contexts() []keymap.Context {
+	if m.edit != nil {
+		return editingContexts
+	}
+	return contexts
+}
 
 // Action implements [widget.Widget].
-//
-// yagni: tasks are read-only until Checklist editing lands.
-func (m *Model) Action(keymap.Action, int) (tea.Cmd, bool) { return nil, false }
+func (m *Model) Action(a keymap.Action, count int) (tea.Cmd, bool) {
+	if m.edit != nil {
+		return m.editAction(a)
+	}
+	if !m.loaded {
+		return nil, false
+	}
+	steps := max(1, count)
+	switch a {
+	case keymap.CursorUp:
+		m.moveTo(m.cursor - steps)
+	case keymap.CursorDown:
+		m.moveTo(m.cursor + steps)
+	case keymap.CursorTop:
+		m.moveTo(0)
+	case keymap.CursorBottom:
+		m.moveTo(len(m.tasks) - 1)
+	case keymap.CursorPageUp:
+		m.moveTo(m.cursor - steps*max(1, m.page))
+	case keymap.CursorPageDown:
+		m.moveTo(m.cursor + steps*max(1, m.page))
+	case keymap.AddTask:
+		at := 0
+		if len(m.tasks) > 0 {
+			at = m.cursor + 1
+		}
+		m.edit = &editor{at: at}
+	case keymap.EditTask:
+		if t, ok := m.current(); ok && t.ID != 0 {
+			m.edit = &editor{field: textfield.New(t.Title), task: t.ID}
+		}
+	case keymap.ToggleDone:
+		return m.toggle(), true
+	case keymap.DeleteTask:
+		t, ok := m.current()
+		if !ok || t.ID == 0 {
+			return nil, true
+		}
+		return widget.Confirm(fmt.Sprintf("Delete task %q?", t.Title), m.delete(t.ID)), true
+	default:
+		return nil, false
+	}
+	return nil, true
+}
 
-// Text implements [widget.Widget]. A Checklist has no text field yet.
-func (m *Model) Text(tea.KeyPressMsg) tea.Cmd { return nil }
+// moveTo puts the cursor on row i, kept within the list.
+func (m *Model) moveTo(i int) {
+	m.cursor = max(0, min(i, len(m.tasks)-1))
+}
+
+// current returns the task under the cursor.
+func (m *Model) current() (todo.Task, bool) {
+	if m.cursor < 0 || m.cursor >= len(m.tasks) {
+		return todo.Task{}, false
+	}
+	return m.tasks[m.cursor], true
+}
+
+// editAction handles an action while a title field is open.
+func (m *Model) editAction(a keymap.Action) (tea.Cmd, bool) {
+	switch a {
+	case keymap.SaveEdit, keymap.SaveEditNext:
+		return m.save(), true
+	case keymap.CancelEdit:
+		m.edit = nil
+	case keymap.DeleteWord:
+		m.edit.field.DeleteWord()
+	default:
+		return nil, false
+	}
+	return nil, true
+}
+
+// save stores the open field's title. A new task with an empty title is
+// discarded. An existing task can't be given an empty title, so the field
+// stays open; an unchanged title just closes it.
+func (m *Model) save() tea.Cmd {
+	e := m.edit
+	title := strings.TrimSpace(e.field.Value())
+	if e.task == 0 {
+		m.edit = nil
+		if title == "" {
+			return nil
+		}
+		return m.create(title, e.at)
+	}
+	i := m.index(e.task)
+	switch {
+	case i < 0:
+		m.edit = nil // the task has gone
+		return nil
+	case title == "":
+		return nil
+	}
+	m.edit = nil
+	if title == m.tasks[i].Title {
+		return nil
+	}
+	m.tasks[i].Title = title
+	env, id := m.env, e.task
+	return func() tea.Msg {
+		_, err := env.Service.UpdateTask(env.Ctx, id, todo.TaskPatch{Title: &title})
+		return savedMsg{err: err}
+	}
+}
+
+// create adds a task titled title. It is shown at row at until the view
+// reloads, and then the cursor follows it to wherever the view puts it.
+//
+// A new task goes into the collection of the task above it, or the view's
+// first source.
+func (m *Model) create(title string, at int) tea.Cmd {
+	at = min(at, len(m.tasks))
+	collection := m.view.Sources[0]
+	if at > 0 {
+		collection = m.tasks[at-1].CollectionID
+	}
+	t := todo.Task{CollectionID: collection, Title: title}
+	m.tasks = slices.Insert(m.tasks, at, t)
+	m.cursor = at
+	env := m.env
+	return func() tea.Msg {
+		created, err := env.Service.CreateTask(env.Ctx, t)
+		return savedMsg{focus: created.ID, err: err}
+	}
+}
+
+// toggle flips the Done state of the task under the cursor.
+func (m *Model) toggle() tea.Cmd {
+	t, ok := m.current()
+	if !ok || t.ID == 0 {
+		return nil
+	}
+	done := !t.Done
+	m.tasks[m.cursor].Done = done
+	env := m.env
+	return func() tea.Msg {
+		_, err := env.Service.UpdateTask(env.Ctx, t.ID, todo.TaskPatch{Done: &done})
+		return savedMsg{err: err}
+	}
+}
+
+// delete returns a command deleting the task with the given ID.
+func (m *Model) delete(id todo.TaskID) tea.Cmd {
+	env := m.env
+	return func() tea.Msg {
+		return savedMsg{err: env.Service.DeleteTask(env.Ctx, id)}
+	}
+}
+
+// index returns the position of the task with the given ID, or -1.
+func (m *Model) index(id todo.TaskID) int {
+	return slices.IndexFunc(m.tasks, func(t todo.Task) bool { return t.ID == id })
+}
+
+// Text implements [widget.Widget].
+func (m *Model) Text(msg tea.KeyPressMsg) tea.Cmd {
+	if m.edit != nil {
+		m.edit.field.Key(msg)
+	}
+	return nil
+}
+
+// Click implements [widget.Widget]. Clicking a row moves the cursor to it;
+// clicking its Done box also toggles it. Clicks are ignored while a title
+// is being edited.
+func (m *Model) Click(x, y int) tea.Cmd {
+	if m.edit != nil || !m.loaded {
+		return nil
+	}
+	i := m.offset + y
+	if y < 0 || i >= len(m.tasks) {
+		return nil
+	}
+	m.cursor = i
+	if x >= boxStart && x < boxEnd {
+		cmd, _ := m.Action(keymap.ToggleDone, 0)
+		return cmd
+	}
+	return nil
+}
 
 // Update implements [widget.Widget].
 func (m *Model) Update(msg tea.Msg) tea.Cmd {
-	if msg, ok := msg.(widget.ResultMsg); ok && msg.Result.View.ID == m.view.ID {
-		m.view = msg.Result.View
-		m.tasks = msg.Result.Tasks
-		m.loaded = true
-		m.cursor = min(m.cursor, max(0, len(m.tasks)-1))
+	switch msg := msg.(type) {
+	case widget.ResultMsg:
+		if msg.Result.View.ID == m.view.ID {
+			m.load(msg.Result)
+		}
+	case savedMsg:
+		// Reload whatever happened: on failure, this undoes the change
+		// already shown.
+		if msg.err != nil {
+			return tea.Batch(widget.ErrorCmd(msg.err), m.env.Query(m.view.ID))
+		}
+		m.follow = msg.focus
+		return m.env.Query(m.view.ID)
+	case tea.PasteMsg:
+		if m.edit != nil {
+			m.edit.field.Paste(msg.Content)
+		}
 	}
 	return nil
+}
+
+// load shows a fresh result. The cursor stays on the task it was on (or
+// moves to the one being followed); if that task has gone, it keeps its
+// row.
+func (m *Model) load(r todo.ViewResult) {
+	want := m.follow
+	if t, ok := m.current(); ok && want == 0 {
+		want = t.ID
+	}
+	m.follow = 0
+	m.view, m.tasks, m.loaded = r.View, r.Tasks, true
+	if i := m.index(want); want != 0 && i >= 0 {
+		m.cursor = i
+	} else {
+		m.moveTo(m.cursor)
+	}
+	if m.edit != nil && m.edit.task != 0 && m.index(m.edit.task) < 0 {
+		m.edit = nil // the task being renamed has gone
+	}
 }
 
 // Title implements [widget.Widget].
@@ -73,40 +330,92 @@ func taskCount(n int) string {
 }
 
 // Hints implements [widget.Widget].
-func (m *Model) Hints() []keymap.Action { return nil }
+func (m *Model) Hints() []keymap.Action {
+	switch {
+	case m.edit != nil:
+		return []keymap.Action{keymap.SaveEdit, keymap.CancelEdit}
+	case len(m.tasks) > 0:
+		return []keymap.Action{keymap.ToggleDone, keymap.AddTask, keymap.DeleteTask}
+	}
+	return nil
+}
 
-// View implements [widget.Widget].
+// row is one line of the list: a task, or the draft of a new one.
+type row struct {
+	task  todo.Task
+	draft bool
+}
+
+// rows lists what the body shows, with a new task's draft in place, and
+// the index of the cursor row.
+func (m *Model) rows() ([]row, int) {
+	rows := make([]row, 0, len(m.tasks)+1)
+	for _, t := range m.tasks {
+		rows = append(rows, row{task: t})
+	}
+	if m.edit != nil && m.edit.task == 0 {
+		at := min(m.edit.at, len(rows))
+		return slices.Insert(rows, at, row{draft: true}), at
+	}
+	return rows, m.cursor
+}
+
+// View implements [widget.Widget]. It scrolls so that the cursor row is
+// shown, and remembers the scroll position and page size for clicks and
+// paging.
 func (m *Model) View(width, height int, focused bool) string {
 	if !m.loaded {
 		return widget.Block(nil, width, height)
 	}
-	if len(m.tasks) == 0 {
+	rows, cursor := m.rows()
+	if len(rows) == 0 {
 		msg := "No tasks yet"
 		if key := m.env.KeyFor(keymap.AddTask, widget.Stack(m)); key != "" {
 			msg += " · " + key + " to add"
 		}
 		return widget.Block([]string{" " + widget.Faint.Render(msg)}, width, height)
 	}
-	// yagni: scrolling arrives with cursor movement.
-	lines := make([]string, 0, min(len(m.tasks), height))
-	for i, t := range m.tasks[:min(len(m.tasks), height)] {
-		lines = append(lines, m.row(t, i == m.cursor, focused, width))
+
+	m.page = max(1, height)
+	m.offset = max(0, min(m.offset, len(rows)-m.page))
+	if cursor < m.offset {
+		m.offset = cursor
+	} else if cursor >= m.offset+m.page {
+		m.offset = cursor - m.page + 1
+	}
+
+	lines := make([]string, 0, m.page)
+	for i := m.offset; i < min(len(rows), m.offset+m.page); i++ {
+		lines = append(lines, m.line(rows[i], i == cursor, focused, width))
 	}
 	return widget.Block(lines, width, height)
 }
 
-// row renders one task. The cursor row is reversed in a focused widget and
-// marked with a faint › otherwise.
-func (m *Model) row(t todo.Task, cursor, focused bool, width int) string {
-	box, title := "[ ]", t.Title
-	if t.Done {
-		box, title = "[x]", widget.Done.Render(t.Title)
+// line renders one row. The cursor row is reversed in a focused widget and
+// marked with a faint › otherwise; a row being edited shows the field.
+func (m *Model) line(r row, cursor, focused bool, width int) string {
+	box := "[ ]"
+	if r.task.Done {
+		box = "[x]"
 	}
+	if r.draft || (m.edit != nil && m.edit.task == r.task.ID) {
+		return " " + box + " " + m.edit.field.View(width-titleStart)
+	}
+
+	margin, style := " ", lipgloss.NewStyle()
 	switch {
 	case cursor && focused:
-		return widget.Cursor.Render(widget.Fit(" "+box+" "+t.Title, width))
+		style = widget.Cursor
+		margin = style.Render(margin)
 	case cursor:
-		return widget.Faint.Render("›") + box + " " + title
+		margin = widget.Faint.Render("›")
 	}
-	return " " + box + " " + title
+	titleStyle := style
+	if r.task.Done {
+		titleStyle = titleStyle.Inherit(widget.Done)
+	}
+	// Style each part on its own: nesting styles breaks reverse video.
+	title := ansi.Truncate(r.task.Title, max(0, width-titleStart), "…")
+	pad := max(0, width-titleStart-ansi.StringWidth(title))
+	return margin + style.Render(box+" ") + titleStyle.Render(title) + style.Render(strings.Repeat(" ", pad))
 }

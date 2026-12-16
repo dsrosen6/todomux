@@ -17,6 +17,13 @@ type Service interface {
 	// assigned ID. t.ID is ignored. The title is trimmed and must not be
 	// empty.
 	CreateTask(ctx context.Context, t Task) (Task, error)
+	// UpdateTask applies p to the task with the given ID and returns the
+	// task as it now is. Fields p leaves nil are unchanged. A new title is
+	// trimmed and must not be empty. A missing task is [ErrNotFound].
+	UpdateTask(ctx context.Context, id TaskID, p TaskPatch) (Task, error)
+	// DeleteTask deletes the task with the given ID. A missing task is
+	// [ErrNotFound].
+	DeleteTask(ctx context.Context, id TaskID) error
 
 	// SaveView stores v as a whole: a new view when v.ID is 0, otherwise
 	// it replaces the view with that ID. The name is trimmed, must not be

@@ -29,6 +29,9 @@ type Model struct {
 	// when it finishes.
 	saving, saveAgain bool
 
+	// confirm is the open yes/no question, if any.
+	confirm *confirmation
+
 	// status is an error or notice for the status bar, cleared by the next
 	// key.
 	status string
@@ -81,6 +84,8 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.width, m.height = msg.Width, msg.Height
 	case tea.KeyPressMsg:
 		return m, m.key(msg)
+	case tea.MouseClickMsg:
+		return m, m.click(msg.Mouse())
 	case tea.PasteMsg:
 		if id, w := m.focused(); w != nil {
 			return m, m.toLeaf(id, w.Update(msg))
@@ -121,6 +126,9 @@ func (m *Model) leafMsg(msg leafMsg) tea.Cmd {
 		return m.assign(msg.leaf, inner.View)
 	case widget.ErrorMsg:
 		m.status = inner.Err.Error()
+		return nil
+	case widget.ConfirmMsg:
+		m.ask(inner.Prompt, m.toLeaf(msg.leaf, inner.Yes))
 		return nil
 	}
 	return m.toLeaf(msg.leaf, l.widget.Update(msg.msg))
@@ -165,8 +173,12 @@ func (m *Model) focused() (layout.LeafID, widget.Widget) {
 	return m.canvas.focus, m.canvas.leaves[m.canvas.focus].widget
 }
 
-// stack is the keymap context stack for the focused widget.
+// stack is the keymap context stack: an open confirm's, or the focused
+// widget's.
 func (m *Model) stack() []keymap.Context {
+	if m.confirm != nil {
+		return confirmStack
+	}
 	if _, w := m.focused(); w != nil {
 		return widget.Stack(w)
 	}
@@ -197,6 +209,9 @@ func (m *Model) key(msg tea.KeyPressMsg) tea.Cmd {
 // action carries out a resolved action: the focused widget gets it first,
 // then the canvas.
 func (m *Model) action(a keymap.Action, count int) tea.Cmd {
+	if m.confirm != nil {
+		return m.answer(a)
+	}
 	if id, w := m.focused(); w != nil {
 		if cmd, ok := w.Action(a, count); ok {
 			return m.toLeaf(id, cmd)
@@ -207,7 +222,7 @@ func (m *Model) action(a keymap.Action, count int) tea.Cmd {
 		return tea.Quit
 	case keymap.Cancel:
 		// esc never quits. The status message is already cleared by
-		// the key; overlays and confirms will close here.
+		// the key; overlays will close here.
 	}
 	return nil
 }
@@ -231,10 +246,20 @@ func (m *Model) render() string {
 	layers := []*lipgloss.Layer{
 		lipgloss.NewLayer(strings.TrimSuffix(strings.Repeat(blank+"\n", m.height), "\n")),
 	}
-	area := layout.Rect{W: m.width, H: m.height - 1}
-	layers = append(layers, m.canvasLayers(area)...)
+	layers = append(layers, m.canvasLayers(m.canvasArea())...)
 	layers = append(layers, lipgloss.NewLayer(m.chrome.statusBar(m.width, m.statusLine())).Y(m.height-1))
 	return lipgloss.NewCompositor(layers...).Render()
+}
+
+// canvasArea is the screen area the canvas fills: all but the status bar.
+func (m *Model) canvasArea() layout.Rect {
+	return layout.Rect{W: m.width, H: max(0, m.height-1)}
+}
+
+// tiling lays the open canvas out in its area. Drawing and mouse
+// hit-testing both use it.
+func (m *Model) tiling() layout.Tiling {
+	return layout.Tile(m.canvas.root, m.canvasArea(), m.chrome.gutter())
 }
 
 // canvasLayers draws the open canvas in area.
@@ -247,7 +272,7 @@ func (m *Model) canvasLayers(area layout.Rect) []*lipgloss.Layer {
 		return []*lipgloss.Layer{m.emptyCanvas(area)}
 	}
 	var layers []*lipgloss.Layer
-	tiling := layout.Tile(c.root, area, m.chrome.gutter())
+	tiling := m.tiling()
 	for _, id := range layout.Leaves(c.root) {
 		r := tiling.Leaves[id]
 		w := c.leaves[id].widget
@@ -276,6 +301,9 @@ func (m *Model) emptyCanvas(area layout.Rect) *lipgloss.Layer {
 // statusLine gathers what the status bar shows.
 func (m *Model) statusLine() status {
 	s := status{message: m.status, pending: m.resolver.Pending()}
+	if m.confirm != nil {
+		s.confirm = m.confirm.question(m.env)
+	}
 	if m.canvas != nil {
 		// yagni: one tab until there are several canvases.
 		s.tabs = []string{"0:" + m.canvas.name}

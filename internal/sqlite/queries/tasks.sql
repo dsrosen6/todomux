@@ -8,3 +8,13 @@ SELECT id, collection_id, title, done, data
 FROM tasks
 WHERE collection_id IN (sqlc.slice(collection_ids))
 ORDER BY id;
+
+-- name: GetTask :one
+SELECT id, collection_id, title, done, data FROM tasks WHERE id = @id;
+
+-- name: UpdateTask :execrows
+UPDATE tasks SET title = @title, done = @done, updated_at = @updated_at
+WHERE id = @id;
+
+-- name: DeleteTask :execrows
+DELETE FROM tasks WHERE id = @id;

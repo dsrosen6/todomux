@@ -6,7 +6,7 @@ Spec: [todomux MVP](../../todomux-mvp/spec.md)
 
 **Blocked by:** 04
 
-**Status:** ready-for-agent
+**Status:** in-progress
 
 - [ ] Each key and mouse behaviour above has a model-level `Update` test
 - [ ] Golden snapshot of a Checklist with open, done and cursor rows
