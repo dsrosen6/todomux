@@ -1,0 +1,302 @@
+package tui_test
+
+import (
+	"reflect"
+	"strings"
+	"testing"
+
+	"github.com/dsrosen6/todomux/internal/local/localtest"
+	"github.com/dsrosen6/todomux/internal/todo"
+	"github.com/dsrosen6/todomux/internal/tui"
+	"github.com/dsrosen6/todomux/internal/tui/keymap"
+)
+
+// stocked is a Groceries collection with a Text column Store and a
+// Number column Qty, and one task, Milk (Store "Aldi", Qty 2). It is
+// shown by the checklist Groceries and the table Shopping, and with Work
+// by the table Everything. Main shows Groceries beside Everything; the
+// canvas Work shows Everything; Shopping is on no canvas.
+type stocked struct {
+	groceries, work todo.Collection
+	store, qty      todo.Column
+	milk            todo.Task
+	view            todo.View
+}
+
+func arrangeStocked(t *testing.T, svc todo.Service) stocked {
+	t.Helper()
+	var s stocked
+	s.groceries = mustCreateCollection(t, svc, "Groceries")
+	s.work = mustCreateCollection(t, svc, "Work")
+	s.store = mustAddColumn(t, svc, s.groceries.ID, "Store", todo.TypeText)
+	s.qty = mustAddColumn(t, svc, s.groceries.ID, "Qty", todo.TypeNumber)
+	milk, err := svc.CreateTask(t.Context(), todo.Task{CollectionID: s.groceries.ID, Title: "Milk", Values: map[todo.ColumnID]todo.Value{
+		s.store.ID: todo.Text("Aldi"), s.qty.ID: todo.Number(2),
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.milk = milk
+	s.view = mustSaveView(t, svc, todo.View{Name: "Groceries", Type: todo.ViewChecklist, Sources: []todo.CollectionID{s.groceries.ID}})
+	mustSaveView(t, svc, todo.View{Name: "Shopping", Type: todo.ViewTable, Sources: []todo.CollectionID{s.groceries.ID}})
+	everything := mustSaveView(t, svc, todo.View{Name: "Everything", Type: todo.ViewTable, Sources: []todo.CollectionID{s.groceries.ID, s.work.ID}})
+	mustSaveCanvas(t, svc, todo.Canvas{Name: "Main", Root: todo.Split{
+		Dir: todo.LeftRight, Ratio: 0.5, A: todo.WidgetNode{ViewID: s.view.ID}, B: todo.WidgetNode{ViewID: everything.ID},
+	}})
+	mustSaveCanvas(t, svc, todo.Canvas{Name: "Work", Root: todo.WidgetNode{ViewID: everything.ID}})
+	return s
+}
+
+// startStocked starts the app over arrangeStocked and opens the
+// Groceries collection's settings with C.
+func startStocked(t *testing.T) (*harness, stocked) {
+	t.Helper()
+	svc := localtest.New(t)
+	s := arrangeStocked(t, svc)
+	h := start(t, svc, 120, 40)
+	h.press("C")
+	return h, s
+}
+
+// columns returns the collection's columns as the service has them.
+func (h *harness) columns(id todo.CollectionID) []todo.Column {
+	h.t.Helper()
+	cols, err := h.svc.ListColumns(h.t.Context(), id)
+	if err != nil {
+		h.t.Fatalf("ListColumns: %v", err)
+	}
+	return cols
+}
+
+// wantPage fails the test unless the settings page titled title (the
+// collection's name) reads want, whitespace collapsed.
+func (h *harness) wantPage(name, want string) {
+	h.t.Helper()
+	if got := h.modal(name + " · collection settings"); got != want {
+		h.t.Errorf("collection settings read\n%q\nwant\n%q\n%s", got, want, h.screen())
+	}
+}
+
+func TestGoldenCollectionSettings(t *testing.T) {
+	golden(t, "collection-settings", func(t *testing.T, svc todo.Service) { arrangeStocked(t, svc) }, func(h *harness) {
+		h.press("C", "down")
+	})
+}
+
+func TestCollectionSettingsShowsCollection(t *testing.T) {
+	test(t, func(t *testing.T) {
+		h, _ := startStocked(t)
+		h.wantPage("Groceries", "› Name Groceries "+
+			"COLUMNS Aa Title built-in ☑ Done built-in Aa Store Text # Qty Number + Add column "+
+			"SHOWN IN Groceries · checklist Main Shopping · table not on a canvas Everything · table Main, Work "+
+			"──────────────────────────────────────────────────────────── "+
+			"enter rename · esc close")
+		// The hints are in the box, not repeated in the footer.
+		h.wantFooter("? help")
+		if f := h.footer(); strings.Contains(f, "esc") {
+			t.Errorf("footer = %q, want only help", f)
+		}
+		h.press("esc")
+		h.noScreen("collection settings")
+	})
+}
+
+func TestCollectionSettingsBuiltinsReadOnly(t *testing.T) {
+	test(t, func(t *testing.T) {
+		h, s := startStocked(t)
+		// The cursor skips Title and Done: down from Name is Store.
+		h.press("down")
+		if got := h.modal("Groceries · collection settings"); !strings.Contains(got, "enter rename · t type · d delete · esc close") {
+			t.Errorf("on Store, hints read %q", got)
+		}
+		h.press("up", "t", "d")
+		h.noScreen("Confirm", "Multi-select")
+		if got := h.columns(s.groceries.ID); !reflect.DeepEqual(got, []todo.Column{s.store, s.qty}) {
+			t.Errorf("columns = %+v, want them unchanged", got)
+		}
+	})
+}
+
+func TestCollectionSettingsRenameCollection(t *testing.T) {
+	test(t, func(t *testing.T) {
+		h, s := startStocked(t)
+		h.press("enter", "ctrl+w")
+		h.typeText("Food")
+		h.press("enter")
+		h.wantScreen("Food · collection settings")
+		if got := mustListCollections(t, h.svc)[0].Name; got != "Food" {
+			t.Errorf("collection named %q, want Food", got)
+		}
+		// Views keep their names.
+		if got := h.view(s.view.ID).Name; got != "Groceries" {
+			t.Errorf("view renamed to %q", got)
+		}
+	})
+}
+
+func TestCollectionSettingsRenameColumn(t *testing.T) {
+	test(t, func(t *testing.T) {
+		h, s := startStocked(t)
+		h.press("down", "enter", "ctrl+w")
+		h.typeText("Shop")
+		h.press("enter")
+		want := s.store
+		want.Name = "Shop"
+		if got := h.columns(s.groceries.ID); !reflect.DeepEqual(got, []todo.Column{want, s.qty}) {
+			t.Errorf("columns = %+v", got)
+		}
+		h.wantScreen("Aa  Shop")
+	})
+}
+
+func TestCollectionSettingsAddColumn(t *testing.T) {
+	test(t, func(t *testing.T) {
+		h, s := startStocked(t)
+		h.press("a")
+		h.typeText("Due")
+		h.press("enter")
+		// The types, then for a Date whether it has a time.
+		h.wantScreen("Aa  Text", "#   Number", "◷   Date", "☑   Checkbox", "▾   Select", "≡   Multi-select")
+		h.press("down", "down", "enter")
+		h.wantScreen("Date only", "Date and time")
+		h.press("down", "enter")
+		cols := h.columns(s.groceries.ID)
+		if len(cols) != 3 || cols[2].Name != "Due" || cols[2].Type != todo.TypeDate || !cols[2].HasTime {
+			t.Fatalf("columns = %+v, want a Date column Due with a time", cols)
+		}
+		h.wantScreen("◷   Due", "Date · with time")
+		// The cursor is on the new column.
+		if got := h.modal("Groceries · collection settings"); !strings.Contains(got, "› ◷ Due") {
+			t.Errorf("page reads %q, want the cursor on Due", got)
+		}
+	})
+}
+
+func TestCollectionSettingsAddSelectColumn(t *testing.T) {
+	test(t, func(t *testing.T) {
+		h, s := startStocked(t)
+		h.press("end", "enter")
+		h.typeText("Aisle")
+		h.press("enter", "end", "up", "enter")
+		// A Select asks for its options at once.
+		h.wantScreen("+ New option…")
+		h.press("a")
+		h.typeText("Dairy")
+		h.press("enter", "a")
+		h.typeText("Bakery")
+		h.press("enter")
+		h.press("shift+up", "esc")
+		h.noScreen("+ New option…")
+		cols := h.columns(s.groceries.ID)
+		if len(cols) != 3 {
+			t.Fatalf("columns = %+v, want 3", cols)
+		}
+		want := todo.Column{ID: cols[2].ID, CollectionID: s.groceries.ID, Name: "Aisle", Type: todo.TypeSelect,
+			Options: []todo.Option{{ID: 2, Label: "Bakery"}, {ID: 1, Label: "Dairy"}}}
+		if !reflect.DeepEqual(cols[2], want) {
+			t.Errorf("new column = %+v, want %+v", cols[2], want)
+		}
+		h.wantScreen("▾   Aisle", "Select · 2 options")
+
+		// o opens the options again; d deletes one after a confirm.
+		h.press("o", "d")
+		h.wantConfirm(`Delete option "Bakery"?`)
+		h.press("y")
+		if got := h.columns(s.groceries.ID)[2].Options; !reflect.DeepEqual(got, []todo.Option{{ID: 1, Label: "Dairy"}}) {
+			t.Errorf("options = %+v, want Dairy", got)
+		}
+	})
+}
+
+func TestCollectionSettingsChangeType(t *testing.T) {
+	test(t, func(t *testing.T) {
+		h, s := startStocked(t)
+		// Qty: Number to Text, after a warning.
+		h.press("down", "down", "t", "up", "enter")
+		h.wantConfirm(`Change "Qty" from Number to Text? Its values go from every task, and filters and sorts on it are removed.`)
+		h.press("n")
+		if got := h.columns(s.groceries.ID)[1].Type; got != todo.TypeNumber {
+			t.Fatalf("after no, Qty is %s", got)
+		}
+		h.press("t", "up", "enter", "y")
+		want := s.qty
+		want.Type = todo.TypeText
+		if got := h.columns(s.groceries.ID); !reflect.DeepEqual(got, []todo.Column{s.store, want}) {
+			t.Errorf("columns = %+v", got)
+		}
+		r := h.query(s.view)
+		if want := map[todo.ColumnID]todo.Value{s.store.ID: todo.Text("Aldi")}; !reflect.DeepEqual(r.Tasks[0].Values, want) {
+			t.Errorf("Milk's values = %v, want %v", r.Tasks[0].Values, want)
+		}
+		h.wantScreen("Aa  Qty")
+
+		// Choosing the type it has changes nothing.
+		h.press("t", "enter")
+		h.noScreen("Confirm")
+	})
+}
+
+func TestCollectionSettingsDeleteColumn(t *testing.T) {
+	test(t, func(t *testing.T) {
+		h, s := startStocked(t)
+		h.press("down", "d")
+		h.wantConfirm(`Delete column "Store"? Its values go from every task in Groceries.`)
+		h.press("y")
+		if got := h.columns(s.groceries.ID); !reflect.DeepEqual(got, []todo.Column{s.qty}) {
+			t.Errorf("columns = %+v, want Qty only", got)
+		}
+		h.wantScreen("Groceries · collection settings")
+		h.noScreen("Store")
+	})
+}
+
+func TestCollectionSettingsAsksWhichSource(t *testing.T) {
+	test(t, func(t *testing.T) {
+		svc := localtest.New(t)
+		arrangeStocked(t, svc)
+		h := start(t, svc, 120, 40)
+		h.press("tab", "C") // Everything: Groceries and Work
+		if got := h.modal("Collection settings"); !strings.Contains(got, "Which one? › Groceries Work") {
+			t.Errorf("chooser reads %q", got)
+		}
+		h.press("down", "enter")
+		h.wantScreen("Work · collection settings")
+		h.wantPage("Work", "› Name Work "+
+			"COLUMNS Aa Title built-in ☑ Done built-in + Add column "+
+			"SHOWN IN Everything · table Main, Work "+
+			"──────────────────────────────────────────────────────────── "+
+			"enter rename · esc close")
+	})
+}
+
+func TestCollectionSettingsRebindable(t *testing.T) {
+	test(t, func(t *testing.T) {
+		k, err := keymap.Standard().WithOverrides(map[string][]string{"collection.settings": {"g"}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		svc := localtest.New(t)
+		arrangeStocked(t, svc)
+		h := start(t, svc, 120, 40, tui.WithKeymap(k))
+		h.press("C")
+		h.noScreen("collection settings")
+		h.press("g")
+		h.wantScreen("Groceries · collection settings")
+	})
+}
+
+func TestCollectionSettingsFollowsChanges(t *testing.T) {
+	test(t, func(t *testing.T) {
+		h, s := startStocked(t)
+		// A column added elsewhere shows up; deleting the collection
+		// closes the page.
+		mustAddColumn(t, h.svc, s.groceries.ID, "Price", todo.TypeNumber)
+		h.settle()
+		h.wantScreen("#   Price")
+		if err := h.svc.DeleteCollection(t.Context(), s.groceries.ID); err != nil {
+			t.Fatal(err)
+		}
+		h.settle()
+		h.noScreen("collection settings")
+	})
+}

@@ -61,9 +61,10 @@ func TestManagerAssign(t *testing.T) {
 		}
 		h.wantScreen("Nothing here yet")
 
-		// On a collection, enter does nothing.
+		// On a collection, enter opens its settings page.
 		h.press("ctrl+w", "m", "end", "up", "enter")
-		h.wantScreen("Views and collections")
+		h.noScreen("Views and collections")
+		h.wantScreen("Work · collection settings")
 	})
 }
 

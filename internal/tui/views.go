@@ -7,6 +7,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/dsrosen6/todomux/internal/todo"
+	"github.com/dsrosen6/todomux/internal/tui/collsettings"
 	"github.com/dsrosen6/todomux/internal/tui/layout"
 	"github.com/dsrosen6/todomux/internal/tui/manager"
 	"github.com/dsrosen6/todomux/internal/tui/viewsettings"
@@ -24,6 +25,21 @@ func (m *Model) openViewSettings() tea.Cmd {
 		return nil
 	}
 	return m.openOverlay(viewsettings.New(m.env, view), id)
+}
+
+// openCollectionSettings opens the settings page of the focused widget's
+// source collection, which asks which first when the view has several.
+// An empty widget has none.
+func (m *Model) openCollectionSettings() tea.Cmd {
+	id, w := m.focused()
+	if w == nil {
+		return nil
+	}
+	view := m.canvas.leaves[id].node.ViewID
+	if view == 0 {
+		return nil
+	}
+	return m.openOverlay(collsettings.ForView(m.env, view), id)
 }
 
 // openManager opens the manager. Its `enter` on a view fills the focused

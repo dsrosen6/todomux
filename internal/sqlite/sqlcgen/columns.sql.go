@@ -131,17 +131,23 @@ func (q *Queries) ListColumns(ctx context.Context, collectionIds []int64) ([]Col
 }
 
 const updateColumn = `-- name: UpdateColumn :execrows
-UPDATE columns SET name = ?1, config = ?2 WHERE id = ?3
+UPDATE columns SET name = ?1, type = ?2, config = ?3 WHERE id = ?4
 `
 
 type UpdateColumnParams struct {
 	Name   string
+	Type   string
 	Config string
 	ID     int64
 }
 
 func (q *Queries) UpdateColumn(ctx context.Context, arg UpdateColumnParams) (int64, error) {
-	result, err := q.db.ExecContext(ctx, updateColumn, arg.Name, arg.Config, arg.ID)
+	result, err := q.db.ExecContext(ctx, updateColumn,
+		arg.Name,
+		arg.Type,
+		arg.Config,
+		arg.ID,
+	)
 	if err != nil {
 		return 0, err
 	}

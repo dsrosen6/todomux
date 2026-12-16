@@ -23,7 +23,9 @@ const (
 	ManagerList  Context = "manager"
 	CanvasList   Context = "canvas-picker"
 	ViewForm     Context = "view-settings"
-	Picker       Context = "picker"
+	// CollectionForm is the collection settings page.
+	CollectionForm Context = "collection-settings"
+	Picker         Context = "picker"
 
 	// View types.
 	Checklist Context = "checklist"
@@ -45,7 +47,7 @@ const (
 )
 
 var contexts = []Context{
-	Editing, Confirm, SettingsMenu, ManagerList, CanvasList, ViewForm, Picker,
+	Editing, Confirm, SettingsMenu, ManagerList, CanvasList, ViewForm, CollectionForm, Picker,
 	Checklist, Table, Number, List, Widget, Canvas, Global,
 }
 

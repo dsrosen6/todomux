@@ -4,6 +4,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 
+	"github.com/dsrosen6/todomux/internal/tui/collsettings"
 	"github.com/dsrosen6/todomux/internal/tui/keymap"
 	"github.com/dsrosen6/todomux/internal/tui/layout"
 	"github.com/dsrosen6/todomux/internal/tui/widget"
@@ -19,8 +20,9 @@ import (
 // events and pastes. It asks the canvas for things with the widget
 // package's requests: [widget.ErrorMsg], [widget.ConfirmMsg],
 // [widget.AssignViewMsg] (for the widget it was opened from; once the
-// view is assigned, the overlay gets the message back through Update) and
-// [widget.CloseMsg].
+// view is assigned, the overlay gets the message back through Update),
+// [widget.CloseMsg] and [widget.CollectionSettingsMsg] (which replaces it
+// with that collection's settings page).
 type overlay interface {
 	// Init returns the overlay's first command, such as loading its data.
 	Init() tea.Cmd
@@ -125,6 +127,8 @@ func (m *Model) overlayMsg(msg overlayMsg) tea.Cmd {
 	case widget.CloseMsg:
 		m.closeOverlay()
 		return nil
+	case widget.CollectionSettingsMsg:
+		return m.openOverlay(collsettings.New(m.env, inner.Collection), o.leaf)
 	case openCanvasMsg, deleteCanvasMsg, createCanvasMsg, renameCanvasMsg:
 		return m.canvasRequest(inner)
 	case widget.AssignViewMsg:

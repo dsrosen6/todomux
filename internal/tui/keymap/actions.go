@@ -39,7 +39,8 @@ const (
 
 // Widget actions, available in every view type.
 const (
-	ViewSettings Action = "view.settings"
+	ViewSettings       Action = "view.settings"
+	CollectionSettings Action = "collection.settings"
 )
 
 // Cursor movement through rows of a Checklist, Table or any list.
@@ -68,6 +69,12 @@ const (
 	EditCell   Action = "cell.edit"
 	ToggleCell Action = "cell.toggle"
 	ColumnMenu Action = "column.menu"
+)
+
+// Collection settings actions, on a column.
+const (
+	ChangeType  Action = "column.change-type"
+	EditOptions Action = "column.options"
 )
 
 // Overlay item actions: the manager, canvas picker, View settings, option
@@ -124,6 +131,7 @@ var actions = []struct {
 	{Settings, "settings"},
 
 	{ViewSettings, "view settings"},
+	{CollectionSettings, "collection settings"},
 
 	{CursorUp, "up"},
 	{CursorDown, "down"},
@@ -143,6 +151,8 @@ var actions = []struct {
 	{EditCell, "edit cell"},
 	{ToggleCell, "toggle checkbox"},
 	{ColumnMenu, "column menu"},
+	{ChangeType, "change type"},
+	{EditOptions, "edit options"},
 
 	{RenameItem, "rename"},
 	{DeleteItem, "delete"},

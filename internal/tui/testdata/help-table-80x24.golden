@@ -1,4 +1,4 @@
-╭─ Help · 1–21 of 24 ──────────────────────────────────────────────────────────╮
+╭─ Help · 1–21 of 25 ──────────────────────────────────────────────────────────╮
 │ Table                                 Canvas · ctrl+w, then                  │
 │   a          add task                   right        focus right             │
 │   d, delete  delete task                up           focus up                │
@@ -18,7 +18,7 @@
 │                                         ,            settings                │
 │ Every view                                                                   │
 │   v  view settings                    Everywhere                             │
-│                                         q, ctrl+c  quit                      │
-│ Canvas · ctrl+w, then                   esc        cancel                    │
+│   C  collection settings                q, ctrl+c  quit                      │
+│                                         esc        cancel                    │
 ╰──────────────────────────────────────────────────────────────────────────────╯
  ◆ Main                                                     esc cancel · ? help

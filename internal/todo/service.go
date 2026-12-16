@@ -27,6 +27,9 @@ type Service interface {
 	// A missing collection is [ErrNotFound].
 	DeleteCollection(ctx context.Context, id CollectionID) error
 
+	// ListColumns returns the custom columns of the collection with the
+	// given ID, in creation order. A missing collection is [ErrNotFound].
+	ListColumns(ctx context.Context, id CollectionID) ([]Column, error)
 	// AddColumn adds a custom column to c.CollectionID, after its other
 	// columns, and returns it with its assigned ID. c.ID is ignored. The
 	// name is trimmed, must not be empty or a reserved name ([TitleColumn],
@@ -54,6 +57,20 @@ type Service interface {
 	// transaction, its value from every task and the references to it
 	// that DeleteColumns removes. A missing column is [ErrNotFound].
 	DeleteColumn(ctx context.Context, id ColumnID) error
+	// ChangeColumnType gives the column with c.ID the type c.Type, with
+	// c's type-specific settings (HasTime, Options) under AddColumn's
+	// rules: the given option IDs are ignored and new ones assigned. It
+	// returns the column as it now is. The column keeps its ID, name and
+	// collection; c.Name and c.CollectionID are ignored. Values are not
+	// converted: in the same transaction the column's value is cleared
+	// from every task, and every view's filter conditions, sorts and
+	// Number column that refer to it move to another member of its old
+	// aligned column in that view, or go when there is none, as
+	// [Service.DeleteColumns] does. Column entries keep it, and its old
+	// aligned column, where they were in each view. The column's own type
+	// is [ErrInvalid] (UpdateColumn changes its settings). A missing
+	// column is [ErrNotFound].
+	ChangeColumnType(ctx context.Context, c Column) (Column, error)
 
 	// Aligned columns: a column that several of a view's sources share
 	// (see [ViewColumn]) changes as one, all or nothing.

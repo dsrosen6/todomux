@@ -45,6 +45,22 @@ func testColumns(t *testing.T, newService func(t *testing.T) todo.Service) {
 		if cols := mustQuery(t, svc, v.ID).Columns; !reflect.DeepEqual(cols, wantCols) {
 			t.Errorf("QueryView columns = %+v, want %+v", cols, wantCols)
 		}
+		// So does ListColumns, with no other collection's.
+		other := mustCreateCollection(t, svc, "Hardware")
+		mustAddColumn(t, svc, other.ID, "Aisle", todo.TypeText)
+		if cols, err := svc.ListColumns(t.Context(), c.ID); err != nil || !reflect.DeepEqual(cols, []todo.Column{store, qty, got}) {
+			t.Errorf("ListColumns = %+v, %v; want %+v", cols, err, []todo.Column{store, qty, got})
+		}
+	})
+
+	t.Run("ListColumns", func(t *testing.T) {
+		svc, c, _ := setup(t)
+		if cols, err := svc.ListColumns(t.Context(), c.ID); err != nil || len(cols) != 0 {
+			t.Errorf("ListColumns of a new collection = %+v, %v; want none", cols, err)
+		}
+		if _, err := svc.ListColumns(t.Context(), 999); !errors.Is(err, todo.ErrNotFound) {
+			t.Errorf("ListColumns(999) error = %v, want ErrNotFound", err)
+		}
 	})
 
 	t.Run("AddRejects", func(t *testing.T) {

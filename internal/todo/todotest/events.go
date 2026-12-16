@@ -57,6 +57,10 @@ func testEvents(t *testing.T, newService func(t *testing.T) todo.Service) {
 			t.Fatalf("UpdateColumn: %v", err)
 		}
 		wantEvent(t, events, todo.Event{Kind: todo.ColumnUpdated, CollectionID: c.ID})
+		if _, err := svc.ChangeColumnType(ctx, todo.Column{ID: col.ID, Type: todo.TypeNumber}); err != nil {
+			t.Fatalf("ChangeColumnType: %v", err)
+		}
+		wantEvent(t, events, todo.Event{Kind: todo.ColumnUpdated, CollectionID: c.ID})
 		if err := svc.DeleteColumn(ctx, col.ID); err != nil {
 			t.Fatalf("DeleteColumn: %v", err)
 		}
@@ -180,6 +184,10 @@ func testEvents(t *testing.T, newService func(t *testing.T) todo.Service) {
 				return err
 			},
 			func() error { return svc.DeleteColumns(ctx, []todo.ColumnID{999}) },
+			func() error {
+				_, err := svc.ChangeColumnType(ctx, todo.Column{ID: 999, Type: todo.TypeText})
+				return err
+			},
 			func() error { _, err := svc.DuplicateView(ctx, 999); return err },
 			func() error { return svc.DeleteView(ctx, 999) },
 		}

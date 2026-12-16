@@ -12,6 +12,18 @@ import (
 	"github.com/dsrosen6/todomux/internal/todo"
 )
 
+// ListColumns implements [todo.Service].
+func (s *Service) ListColumns(ctx context.Context, id todo.CollectionID) ([]todo.Column, error) {
+	collections, err := s.store.ListCollections(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if !slices.ContainsFunc(collections, func(c todo.Collection) bool { return c.ID == id }) {
+		return nil, fmt.Errorf("collection %d: %w", id, todo.ErrNotFound)
+	}
+	return s.store.ListColumns(ctx, []todo.CollectionID{id})
+}
+
 // AddColumn implements [todo.Service].
 func (s *Service) AddColumn(ctx context.Context, c todo.Column) (todo.Column, error) {
 	if !c.Type.Valid() {
@@ -527,4 +539,50 @@ func nilIfEmpty[K comparable, V any](m map[K]V) map[K]V {
 		return nil
 	}
 	return m
+}
+
+// ChangeColumnType implements [todo.Service].
+func (s *Service) ChangeColumnType(ctx context.Context, c todo.Column) (todo.Column, error) {
+	if !c.Type.Valid() {
+		return todo.Column{}, fmt.Errorf("column type %q: %w", c.Type, todo.ErrInvalid)
+	}
+	c.Options = slices.Clone(c.Options)
+	for i := range c.Options {
+		c.Options[i].ID = 0
+	}
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	var views []todo.ViewID
+	err := s.store.InTx(ctx, func(tx Store) error {
+		old, err := tx.GetColumn(ctx, c.ID)
+		if err != nil {
+			return err
+		}
+		if c.Type == old.Type {
+			return fmt.Errorf("column %q is already %s: %w", old.Name, old.Type, todo.ErrInvalid)
+		}
+		c.Name, c.CollectionID = old.Name, old.CollectionID
+		if err := cleanColumn(&c, nil); err != nil {
+			return err
+		}
+		// Before the change, while c still lines up with its old aligned
+		// column's other members.
+		if views, err = retypeRefs(ctx, tx, old); err != nil {
+			return err
+		}
+		if err := tx.UpdateColumn(ctx, c); err != nil {
+			return err
+		}
+		return tx.ClearValues(ctx, c)
+	})
+	if err != nil {
+		return todo.Column{}, err
+	}
+	s.events.publish(todo.Event{Kind: todo.ColumnUpdated, CollectionID: c.CollectionID})
+	for _, id := range uniq(views) {
+		s.events.publish(todo.Event{Kind: todo.ViewUpdated, ViewID: id})
+	}
+	return c, nil
 }

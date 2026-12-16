@@ -30,8 +30,8 @@ type Store interface {
 	// ListColumns returns the columns of the given collections, ordered
 	// by collection ID and then position.
 	ListColumns(ctx context.Context, collections []todo.CollectionID) ([]todo.Column, error)
-	// UpdateColumn writes c's name and type-specific settings over the
-	// column with c.ID.
+	// UpdateColumn writes c's name, type and type-specific settings over
+	// the column with c.ID.
 	UpdateColumn(ctx context.Context, c todo.Column) error
 	// DeleteColumn deletes a column but not its values (see ClearValues).
 	DeleteColumn(ctx context.Context, id todo.ColumnID) error

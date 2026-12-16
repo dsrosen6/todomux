@@ -56,14 +56,14 @@ func (s *Store) ListColumns(ctx context.Context, collections []todo.CollectionID
 	return cols, nil
 }
 
-// UpdateColumn writes c's name and type-specific settings over the column
-// with c.ID. A missing column gives an error wrapping [todo.ErrNotFound].
+// UpdateColumn writes c's name, type and type-specific settings over the
+// column with c.ID. A missing column gives an error wrapping [todo.ErrNotFound].
 func (s *Store) UpdateColumn(ctx context.Context, c todo.Column) error {
 	cfg, err := encodeConfig(c)
 	if err != nil {
 		return err
 	}
-	n, err := s.q.UpdateColumn(ctx, sqlcgen.UpdateColumnParams{ID: int64(c.ID), Name: c.Name, Config: cfg})
+	n, err := s.q.UpdateColumn(ctx, sqlcgen.UpdateColumnParams{ID: int64(c.ID), Name: c.Name, Type: string(c.Type), Config: cfg})
 	if err != nil {
 		return fmt.Errorf("updating column %d: %w", c.ID, mapErr(err))
 	}

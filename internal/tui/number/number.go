@@ -100,7 +100,7 @@ func (m *Model) describe() string {
 
 // Hints implements [widget.Widget]: a Number is changed in View settings.
 func (m *Model) Hints() []keymap.Action {
-	return []keymap.Action{keymap.ViewSettings}
+	return []keymap.Action{keymap.ViewSettings, keymap.CollectionSettings}
 }
 
 // View implements [widget.Widget]. The number sits in the middle of the

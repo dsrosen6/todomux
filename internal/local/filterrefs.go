@@ -95,6 +95,71 @@ func unrefColumn(ctx context.Context, tx Store, c todo.Column) ([]todo.ViewID, e
 	return changed, nil
 }
 
+// retypeRefs updates every view drawing on column c, whose type is about
+// to change, leaving the aligned column it was a member of: its filter
+// conditions, sorts and Number column move to another member of that
+// aligned column, or go when c was the only one, as [unrefColumn] does.
+// Column entries keep both where they were: when the aligned column had
+// an entry, c gets one right after it, and an entry that was c's own
+// stays for the members that remain. It must run before the change, and
+// returns the views it changed.
+func retypeRefs(ctx context.Context, tx Store, c todo.Column) ([]todo.ViewID, error) {
+	views, err := tx.ListViews(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var changed []todo.ViewID
+	for _, v := range views {
+		if !slices.Contains(v.Sources, c.CollectionID) {
+			continue
+		}
+		vc, _, err := alignedWith(ctx, tx, v, c.ID)
+		if err != nil {
+			return nil, err
+		}
+		var other todo.ColumnID
+		if i := slices.IndexFunc(vc.Members, func(m todo.Column) bool { return m.ID != c.ID }); i >= 0 {
+			other = vc.Members[i].ID
+		}
+		entries, moved := splitEntry(v.Columns, vc, c.ID, other)
+		if !moved && !refersTo(todo.View{Filter: v.Filter, Sorts: v.Sorts, Number: v.Number}, c.ID) {
+			continue
+		}
+		v = repoint(v, c.ID, other)
+		v.Columns = entries
+		if err := tx.UpdateView(ctx, v); err != nil {
+			return nil, err
+		}
+		changed = append(changed, v.ID)
+	}
+	return changed, nil
+}
+
+// splitEntry returns entries with column id taken out of aligned column
+// vc, keeping its place: where vc's first entry was, there is now one for
+// the remaining member other and then one for id, both hidden if it was.
+// Later entries for either go. With no other member, or no entry for vc,
+// entries are returned as they are. changed reports whether they changed.
+func splitEntry(entries []todo.ColumnEntry, vc todo.ViewColumn, id, other todo.ColumnID) (out []todo.ColumnEntry, changed bool) {
+	p := slices.IndexFunc(entries, func(e todo.ColumnEntry) bool {
+		return slices.ContainsFunc(vc.Members, func(m todo.Column) bool { return m.ID == e.Column })
+	})
+	if other == 0 || p < 0 {
+		return entries, false
+	}
+	first := entries[p]
+	if first.Column == id {
+		first.Column = other
+	}
+	out = append(slices.Clone(entries[:p]), first, todo.ColumnEntry{Column: id, Hidden: first.Hidden})
+	for _, e := range entries[p+1:] {
+		if e.Column != id && e.Column != first.Column {
+			out = append(out, e)
+		}
+	}
+	return out, !slices.Equal(out, entries)
+}
+
 // refersTo reports whether v's filter, sorts, column entries or Number
 // column refer to the column with the given ID.
 func refersTo(v todo.View, id todo.ColumnID) bool {

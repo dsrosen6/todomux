@@ -36,6 +36,10 @@ var standardBindings = []struct {
 	{ViewForm, MoveItemUp, []string{"shift+up"}},
 	{ViewForm, MoveItemDown, []string{"shift+down"}},
 	{Picker, ToggleItem, []string{"space"}},
+	{CollectionForm, ChangeType, []string{"t"}},
+	{CollectionForm, EditOptions, []string{"o"}},
+	{CollectionForm, AddItem, []string{"a"}},
+	{CollectionForm, DeleteItem, []string{"d"}},
 
 	// Checklist.
 	{Checklist, ToggleDone, []string{"space"}},
@@ -63,6 +67,7 @@ var standardBindings = []struct {
 
 	// Every view type.
 	{Widget, ViewSettings, []string{"v"}},
+	{Widget, CollectionSettings, []string{"C"}},
 
 	// Canvas, behind the prefix.
 	{Canvas, SplitRight, []string{Prefix + " |"}},

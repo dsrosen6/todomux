@@ -9,8 +9,8 @@
 // ([AssignViewMsg], [ConfirmMsg], [ErrorMsg]) on the widget's behalf.
 //
 // Overlays (View settings, and later the manager, pickers and help) send
-// the same requests, plus [CloseMsg]. An overlay's AssignViewMsg is for
-// the widget it was opened from.
+// the same requests, plus [CloseMsg] and [CollectionSettingsMsg]. An
+// overlay's AssignViewMsg is for the widget it was opened from.
 package widget
 
 import (
@@ -150,6 +150,12 @@ type CloseMsg struct{}
 // Close is a command asking the canvas to close the overlay that runs it.
 // See [CloseMsg].
 func Close() tea.Msg { return CloseMsg{} }
+
+// CollectionSettingsMsg asks the canvas to open the settings page of
+// the collection with the given ID, in place of the overlay that sent it.
+type CollectionSettingsMsg struct {
+	Collection todo.CollectionID
+}
 
 // ErrorMsg reports a failed command to the user in the footer.
 type ErrorMsg struct {

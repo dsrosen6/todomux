@@ -2,8 +2,9 @@
 // every collection, to find and tidy them. A view row shows the view's
 // type, its sources and how many widgets show it ("unused" when none);
 // a collection row shows its task count. Views and collections are
-// renamed and deleted here, a collection can be created, and a view can
-// be put in the widget the manager was opened from.
+// renamed and deleted here, a collection can be created, a view can be
+// put in the widget the manager was opened from, and `enter` on a
+// collection opens its settings page.
 //
 // Deletes confirm first, stating their consequences with counts. Deleting
 // a collection that has tasks needs its name typed; an empty one gets a
@@ -203,7 +204,8 @@ func (m *Model) Action(a keymap.Action, count int) (tea.Cmd, bool) {
 }
 
 // choose acts on `enter`: a view goes in the widget the manager was
-// opened from, and the new-collection row asks for a name.
+// opened from, a collection opens its settings page, and the
+// new-collection row asks for a name.
 func (m *Model) choose(it item) tea.Cmd {
 	switch it.kind {
 	case viewItem:
@@ -212,6 +214,9 @@ func (m *Model) choose(it item) tea.Cmd {
 		}
 		v := it.view
 		return func() tea.Msg { return widget.AssignViewMsg{View: v} }
+	case collectionItem:
+		id := it.collection.ID
+		return func() tea.Msg { return widget.CollectionSettingsMsg{Collection: id} }
 	case newCollectionItem:
 		env := m.env
 		m.edit = &editor{field: textfield.New(""), on: it.id(), done: func(name string) tea.Cmd {
@@ -405,7 +410,7 @@ func (m *Model) Hints() []keymap.Action {
 		}
 		hints = append(hints, keymap.RenameItem, keymap.DeleteItem)
 	case collectionItem:
-		hints = append(hints, keymap.RenameItem, keymap.DeleteItem)
+		hints = append(hints, keymap.Select, keymap.RenameItem, keymap.DeleteItem)
 	case newCollectionItem:
 		hints = append(hints, keymap.Select)
 	}

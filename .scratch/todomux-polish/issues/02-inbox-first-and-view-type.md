@@ -11,7 +11,7 @@ Context: [README](../README.md). Reference behaviour: the prototype's scene 1 (`
 
 **Blocked by:** 01 (header tag and footer hints come from the new chrome)
 
-**Status:** in-progress
+**Status:** done
 
 - [ ] A fresh database opens to an empty Inbox checklist on a canvas, ready for `a`
 - [ ] An empty widget offers existing views and `+ New view…` (type, then sources, including `+ New collection…`)

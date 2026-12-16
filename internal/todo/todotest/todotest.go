@@ -33,6 +33,7 @@ func Run(t *testing.T, newService func(t *testing.T) todo.Service) {
 	t.Run("Sorts", func(t *testing.T) { testSorts(t, newService) })
 	t.Run("ColumnEntries", func(t *testing.T) { testColumnEntries(t, newService) })
 	t.Run("ColumnRefs", func(t *testing.T) { testColumnRefs(t, newService) })
+	t.Run("ChangeColumnType", func(t *testing.T) { testChangeColumnType(t, newService) })
 	t.Run("Aligned", func(t *testing.T) { testAligned(t, newService) })
 	t.Run("Canvases", func(t *testing.T) { testCanvases(t, newService) })
 	t.Run("Events", func(t *testing.T) { testEvents(t, newService) })

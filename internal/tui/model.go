@@ -311,6 +311,8 @@ func (m *Model) action(a keymap.Action, count int) tea.Cmd {
 		return nil
 	case keymap.ViewSettings:
 		return m.openViewSettings()
+	case keymap.CollectionSettings:
+		return m.openCollectionSettings()
 	case keymap.Settings:
 		return m.openSettings()
 	}

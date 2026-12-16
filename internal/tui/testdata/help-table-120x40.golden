@@ -24,13 +24,13 @@
 │                    │                                         ,            settings              │                    │
 │                    │ Every view                                                                 │                    │
 │                    │   v  view settings                    Everywhere                           │                    │
-│                    │                                         q, ctrl+c  quit                    │                    │
-│                    │ Canvas · ctrl+w, then                   esc        cancel                  │                    │
-│                    │   |            split right              ?          help                    │                    │
-│                    │   -            split below              tab        focus next widget       │                    │
-│                    │   left         focus left               shift+tab  focus previous widget   │                    │
+│                    │   C  collection settings                q, ctrl+c  quit                    │                    │
+│                    │                                         esc        cancel                  │                    │
+│                    │ Canvas · ctrl+w, then                   ?          help                    │                    │
+│                    │   |            split right              tab        focus next widget       │                    │
+│                    │   -            split below              shift+tab  focus previous widget   │                    │
+│                    │   left         focus left                                                  │                    │
 │                    ╰────────────────────────────────────────────────────────────────────────────╯                    │
-│                                                                                                                      │
 │                                                                                                                      │
 │                                                                                                                      │
 │                                                                                                                      │

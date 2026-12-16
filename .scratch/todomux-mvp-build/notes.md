@@ -140,3 +140,12 @@ Kept up to date by the coordinator after each merge. Read this before coding.
 - Overlays go through `m.openOverlay` → `overlayBox` (`overlay.go`) → `chrome.modal`. Confirms: `m.confirmLayer()` in `confirm.go`. The canvas dims whenever an overlay, help or confirm is open. `m.hints()` returns `[]hint{key, desc}`.
 - Test helpers: `h.wantConfirm(prompt)`, `h.modal(title)`, `h.content()` (screen without a full-width widget's border), `h.rawLine(y)` and `cells(line)` in `chrome_test.go`. In an 80×24 single-widget layout, body row 0 is screen row 1 and body column 0 is screen column 2.
 
+## From polish ticket 02 (Inbox-first, Show as, continuous add)
+
+- First launch: `createFirstCanvas`/`createInbox` in `internal/tui/canvas.go`. Tests needing an empty widget use `arrangeEmptyWidget(t, svc)` (`tui_test.go`); a fresh `localtest.New` service opens on the Inbox checklist.
+- Optional `widget.HintLabeler` (`HintLabel(a) string`) rewords hints for the focused widget; shared wording in `widget.AddingHint`. `widget.Nothing(addKey, w, h)` is the centred empty state; `widget.Primary` is the text-colour style.
+- `chrome.typeTagAt(r, title, frame, x, y)`, `fitTitle`, `titleWidth` in `chrome.go`.
+- View settings sections: Show as, Name, Sources, Filter, Sort, Columns, Number, usage, manage. It opens on Show as (press `down` for Name).
+- Empty widget: sources list has `len(collections)+1` rows (`onNewCollection()`); `createView(extra *todo.Collection)`.
+- Continuous-add drafts carry `after: true`; `load()` places them below the followed task.
+

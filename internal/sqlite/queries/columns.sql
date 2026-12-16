@@ -17,7 +17,7 @@ WHERE collection_id IN (sqlc.slice(collection_ids))
 ORDER BY collection_id, position, id;
 
 -- name: UpdateColumn :execrows
-UPDATE columns SET name = @name, config = @config WHERE id = @id;
+UPDATE columns SET name = @name, type = @type, config = @config WHERE id = @id;
 
 -- name: DeleteColumn :execrows
 DELETE FROM columns WHERE id = @id;

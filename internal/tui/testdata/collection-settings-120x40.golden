@@ -1,0 +1,40 @@
+╭─ Groceries · checklist ▾ ─────────────────────── 1 task ─╮╭─ Everything · table ▾ ────────────────────────── 1 task ─╮
+│  [ ] Milk                                                ││  Done Title                         Collection Store Qty │
+│                                                          ││ ›[ ]  Milk                          Groceries  Aldi    2 │
+│                                                          ││                                                          │
+│                                                          ││                                                          │
+│                                                          ││                                                          │
+│                                                          ││                                                          │
+│                                                          ││                                                          │
+│                                                          ││                                                          │
+│                                                          ││                                                          │
+│                           ╭─ Groceries · collection settings ────────────────────────────╮                           │
+│                           │                                                              │                           │
+│                           │   Name      Groceries                                        │                           │
+│                           │                                                              │                           │
+│                           │   COLUMNS                                                    │                           │
+│                           │   Aa  Title                   built-in                       │                           │
+│                           │   ☑   Done                    built-in                       │                           │
+│                           │ › Aa  Store                   Text                           │                           │
+│                           │   #   Qty                     Number                         │                           │
+│                           │   + Add column                                               │                           │
+│                           │                                                              │                           │
+│                           │   SHOWN IN                                                   │                           │
+│                           │   Groceries · checklist         Main                         │                           │
+│                           │   Shopping · table              not on a canvas              │                           │
+│                           │   Everything · table            Main, Work                   │                           │
+│                           │                                                              │                           │
+│                           │ ──────────────────────────────────────────────────────────── │                           │
+│                           │ enter rename · t type · d delete · esc close                 │                           │
+│                           ╰──────────────────────────────────────────────────────────────╯                           │
+│                                                          ││                                                          │
+│                                                          ││                                                          │
+│                                                          ││                                                          │
+│                                                          ││                                                          │
+│                                                          ││                                                          │
+│                                                          ││                                                          │
+│                                                          ││                                                          │
+│                                                          ││                                                          │
+│                                                          ││                                                          │
+╰──────────────────────────────────────────────────────────╯╰──────────────────────────────────────────────────────────╯
+ ◆ Main  Work                                                                                                    ? help

@@ -191,3 +191,12 @@ Decided with Danny in conversation (the five calls below approved by Danny on 20
 - **Table popups?** → The table's column menu and option picker stay small popups inside the table, now with rounded borders.
 - **Done tasks?** → The `[x]` of a done task is green.
 
+### Polish 02 Inbox-first launch, Show as, continuous add
+
+- **Switching back to Number?** → Keeps earlier Number settings (a Sum stays a Sum); a view that never had any starts on the count. → Cycling through types shouldn't lose settings.
+- **How "Show as" works?** → A row showing all three types with the current one marked; `space`/`enter` cycles to the next. Clicking the `▾` tag opens View settings on that row.
+- **After naming a new collection in the sources list?** → The view is created right away over it plus any ticked collections.
+- **`tab` while adding?** → Also continues (in a Table it moves cells first). `enter` on an empty draft stops adding.
+- **Empty Table?** → Keeps its one-line message under the header; only the Checklist gets "Nothing here yet".
+- **Collections exist but no canvas?** → Main opens with an empty widget (no Inbox is made). Deleting the last canvas with no collections left re-creates the Inbox.
+

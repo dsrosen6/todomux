@@ -70,20 +70,21 @@ type helpEntry struct {
 
 // contextTitles name contexts as help headings.
 var contextTitles = map[keymap.Context]string{
-	keymap.Editing:      "Editing",
-	keymap.Confirm:      "Confirm",
-	keymap.SettingsMenu: "Settings",
-	keymap.ManagerList:  "Views and collections",
-	keymap.CanvasList:   "Canvases",
-	keymap.ViewForm:     "View settings",
-	keymap.Picker:       "Options",
-	keymap.Checklist:    "Checklist",
-	keymap.Table:        "Table",
-	keymap.Number:       "Number",
-	keymap.List:         "Rows",
-	keymap.Widget:       "Every view",
-	keymap.Canvas:       "Canvas",
-	keymap.Global:       "Everywhere",
+	keymap.Editing:        "Editing",
+	keymap.Confirm:        "Confirm",
+	keymap.SettingsMenu:   "Settings",
+	keymap.ManagerList:    "Views and collections",
+	keymap.CanvasList:     "Canvases",
+	keymap.ViewForm:       "View settings",
+	keymap.CollectionForm: "Collection settings",
+	keymap.Picker:         "Options",
+	keymap.Checklist:      "Checklist",
+	keymap.Table:          "Table",
+	keymap.Number:         "Number",
+	keymap.List:           "Rows",
+	keymap.Widget:         "Every view",
+	keymap.Canvas:         "Canvas",
+	keymap.Global:         "Everywhere",
 }
 
 // helpSections groups the bindings reachable from stack by context, most
