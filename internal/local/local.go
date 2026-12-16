@@ -52,6 +52,7 @@ type Store interface {
 
 	CreateCanvas(ctx context.Context, c todo.Canvas) (todo.Canvas, error)
 	UpdateCanvas(ctx context.Context, c todo.Canvas) error
+	DeleteCanvas(ctx context.Context, id todo.CanvasID) error
 	GetCanvas(ctx context.Context, id todo.CanvasID) (todo.Canvas, error)
 	ListCanvases(ctx context.Context) ([]todo.Canvas, error)
 

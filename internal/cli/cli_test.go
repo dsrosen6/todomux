@@ -25,8 +25,12 @@ type harness struct {
 	t    *testing.T
 	home string
 	env  map[string]string
-	// tuiRan reports whether the TUI runner was called.
-	tuiRan bool
+	// tuiRan reports whether the TUI runner was called, and tuiOpts
+	// what it was given.
+	tuiRan  bool
+	tuiOpts cli.TUIOptions
+	// inTUI, if set, runs as the TUI.
+	inTUI func(cli.TUIOptions)
 }
 
 func newHarness(t *testing.T) *harness {
@@ -46,8 +50,11 @@ func (h *harness) run(args ...string) result {
 		Stdout: &stdout,
 		Stderr: &stderr,
 	}
-	runTUI := func(context.Context, todo.Service) error {
-		h.tuiRan = true
+	runTUI := func(_ context.Context, _ todo.Service, opts cli.TUIOptions) error {
+		h.tuiRan, h.tuiOpts = true, opts
+		if h.inTUI != nil {
+			h.inTUI(opts)
+		}
 		return nil
 	}
 	code := cli.Execute(h.t.Context(), env, runTUI)

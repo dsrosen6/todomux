@@ -8,6 +8,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"strings"
 
 	"github.com/spf13/cobra"
 
@@ -30,7 +31,18 @@ type Environment struct {
 }
 
 // A TUIRunner runs the interactive app over svc until the user quits.
-type TUIRunner func(ctx context.Context, svc todo.Service) error
+type TUIRunner func(ctx context.Context, svc todo.Service, opts TUIOptions) error
+
+// TUIOptions are what the command line tells the interactive app.
+type TUIOptions struct {
+	// Canvas is the name of the canvas to open: the one --canvas names,
+	// or else the last one used. Empty, or a name no canvas has, opens
+	// the first canvas.
+	Canvas string
+	// RememberCanvas records name in the state file as the last-used
+	// canvas, for the next launch.
+	RememberCanvas func(name string) error
+}
 
 // Execute runs the command line and returns the process exit code. An
 // error is printed once to env.Stderr.
@@ -52,11 +64,27 @@ func NewRootCmd(env Environment, runTUI TUIRunner) *cobra.Command {
 		SilenceUsage:  true,
 		SilenceErrors: true,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			return withService(cmd, env, func(svc todo.Service) error {
-				return runTUI(cmd.Context(), svc)
+			return withService(cmd, env, func(svc todo.Service, paths Paths) error {
+				opts := TUIOptions{
+					RememberCanvas: func(name string) error {
+						return updateState(paths.State, func(s *state) { s.LastCanvas = name })
+					},
+				}
+				if cmd.Flags().Changed("canvas") {
+					name, _ := cmd.Flags().GetString("canvas")
+					c, err := findCanvas(cmd.Context(), svc, name)
+					if err != nil {
+						return err
+					}
+					opts.Canvas = c.Name
+				} else {
+					opts.Canvas = readState(paths.State).LastCanvas
+				}
+				return runTUI(cmd.Context(), svc, opts)
 			})
 		},
 	}
+	root.Flags().String("canvas", "", "open the canvas with this name (default: the last one used)")
 	root.PersistentFlags().String("config", "", "config file (default $XDG_CONFIG_HOME/todomux/config.json)")
 	root.PersistentFlags().String("db", "", "database file (default $XDG_DATA_HOME/todomux/todomux.db)")
 
@@ -75,8 +103,8 @@ func NewRootCmd(env Environment, runTUI TUIRunner) *cobra.Command {
 
 // withService loads the configuration, opens the database and calls fn with
 // a service over it, closing the database afterwards.
-func withService(cmd *cobra.Command, env Environment, fn func(todo.Service) error) (err error) {
-	cfg, _, err := loadConfig(env, cmd)
+func withService(cmd *cobra.Command, env Environment, fn func(todo.Service, Paths) error) (err error) {
+	cfg, paths, err := loadConfig(env, cmd)
 	if err != nil {
 		return err
 	}
@@ -91,5 +119,25 @@ func withService(cmd *cobra.Command, env Environment, fn func(todo.Service) erro
 	}()
 	svc := local.New(store)
 	defer svc.Close() // before the store closes: deferred calls run last-in first-out
-	return fn(svc)
+	return fn(svc, paths)
+}
+
+// findCanvas returns the canvas called name, ignoring case. An unknown
+// name is an error listing the canvases there are.
+func findCanvas(ctx context.Context, svc todo.Service, name string) (todo.Canvas, error) {
+	canvases, err := svc.ListCanvases(ctx)
+	if err != nil {
+		return todo.Canvas{}, err
+	}
+	names := make([]string, len(canvases))
+	for i, c := range canvases {
+		if strings.EqualFold(c.Name, strings.TrimSpace(name)) {
+			return c, nil
+		}
+		names[i] = c.Name
+	}
+	if len(names) == 0 {
+		return todo.Canvas{}, fmt.Errorf("no canvas named %q: there are no canvases yet (run todomux to create one)", name)
+	}
+	return todo.Canvas{}, fmt.Errorf("no canvas named %q (canvases: %s)", name, strings.Join(names, ", "))
 }

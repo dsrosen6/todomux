@@ -28,6 +28,9 @@ type chrome interface {
 	dividerAt(t layout.Tiling, x, y int) (layout.Divider, bool)
 	// statusBar draws the bottom line.
 	statusBar(width int, s status) string
+	// tabAt returns the index of the canvas tab drawn at column x of the
+	// status bar.
+	tabAt(s status, x int) (int, bool)
 	// overlay draws an overlay's box, width cells wide, around its body:
 	// a border with the title in its top edge and one cell of padding on
 	// each side, so the body is width-4 cells wide.
@@ -142,18 +145,43 @@ func (tmuxChrome) dividerAt(t layout.Tiling, x, y int) (layout.Divider, bool) {
 	return layout.Divider{}, false
 }
 
+// statusLabel starts the status bar, before the canvas tabs.
+const statusLabel = " [todomux] "
+
+// tabText is how a canvas tab reads: its label, with the active one
+// marked.
+func tabText(s status, i int) string {
+	if i == s.active {
+		return s.tabs[i] + "*"
+	}
+	return s.tabs[i]
+}
+
+func (tmuxChrome) tabAt(s status, x int) (int, bool) {
+	start := ansi.StringWidth(statusLabel)
+	for i := range s.tabs {
+		// Each tab owns the space after it.
+		end := start + ansi.StringWidth(tabText(s, i)) + 1
+		if x >= start && x < end {
+			return i, true
+		}
+		start = end
+	}
+	return 0, false
+}
+
 func (tmuxChrome) statusBar(width int, s status) string {
 	bold := statusStyle.Bold(true)
 	type segment struct {
 		text  string
 		style lipgloss.Style
 	}
-	segs := []segment{{" [todomux] ", statusStyle}}
-	for i, name := range s.tabs {
+	segs := []segment{{statusLabel, statusStyle}}
+	for i := range s.tabs {
 		if i == s.active {
-			segs = append(segs, segment{name + "*", bold}, segment{" ", statusStyle})
+			segs = append(segs, segment{tabText(s, i), bold}, segment{" ", statusStyle})
 		} else {
-			segs = append(segs, segment{name + " ", statusStyle})
+			segs = append(segs, segment{tabText(s, i) + " ", statusStyle})
 		}
 	}
 

@@ -26,6 +26,18 @@ func (q *Queries) CreateCanvas(ctx context.Context, arg CreateCanvasParams) (int
 	return id, err
 }
 
+const deleteCanvas = `-- name: DeleteCanvas :execrows
+DELETE FROM canvases WHERE id = ?1
+`
+
+func (q *Queries) DeleteCanvas(ctx context.Context, id int64) (int64, error) {
+	result, err := q.db.ExecContext(ctx, deleteCanvas, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const getCanvas = `-- name: GetCanvas :one
 SELECT id, name, layout FROM canvases WHERE id = ?1
 `

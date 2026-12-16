@@ -1,0 +1,143 @@
+package tui
+
+import (
+	"fmt"
+	"strings"
+
+	tea "charm.land/bubbletea/v2"
+
+	"github.com/dsrosen6/todomux/internal/tui/keymap"
+	"github.com/dsrosen6/todomux/internal/tui/textfield"
+	"github.com/dsrosen6/todomux/internal/tui/widget"
+)
+
+// canvasPicker is the canvas picker overlay: every canvas, to open one
+// or delete it. It shows the root's live list of canvases.
+type canvasPicker struct {
+	// list returns every canvas and the open one's index, or -1.
+	list   func() ([]canvasRef, int)
+	cursor int
+}
+
+func newCanvasPicker(list func() ([]canvasRef, int)) *canvasPicker {
+	_, current := list()
+	return &canvasPicker{list: list, cursor: max(0, current)}
+}
+
+func (p *canvasPicker) Init() tea.Cmd { return nil }
+
+func (p *canvasPicker) Contexts() []keymap.Context {
+	return []keymap.Context{keymap.CanvasList, keymap.List}
+}
+
+func (p *canvasPicker) Action(a keymap.Action, _ int) (tea.Cmd, bool) {
+	canvases, _ := p.list()
+	last := len(canvases) - 1
+	p.cursor = max(0, min(p.cursor, last))
+	switch a {
+	case keymap.CursorUp:
+		p.cursor = max(0, p.cursor-1)
+	case keymap.CursorDown:
+		p.cursor = max(0, min(last, p.cursor+1))
+	case keymap.CursorTop, keymap.CursorPageUp:
+		p.cursor = 0
+	case keymap.CursorBottom, keymap.CursorPageDown:
+		p.cursor = max(0, last)
+	case keymap.Select:
+		if last < 0 {
+			return nil, true
+		}
+		c := canvases[p.cursor]
+		return func() tea.Msg { return openCanvasMsg{id: c.id} }, true
+	case keymap.DeleteItem:
+		if last < 0 {
+			return nil, true
+		}
+		c := canvases[p.cursor]
+		prompt := fmt.Sprintf("Delete canvas %q? Views are kept.", c.name)
+		return widget.Confirm(prompt, func() tea.Msg { return deleteCanvasMsg{id: c.id} }), true
+	default:
+		return nil, false
+	}
+	return nil, true
+}
+
+func (p *canvasPicker) Text(tea.KeyPressMsg) tea.Cmd { return nil }
+func (p *canvasPicker) Update(tea.Msg) tea.Cmd       { return nil }
+func (p *canvasPicker) Title() string                { return "Canvases" }
+
+func (p *canvasPicker) Hints() []keymap.Action {
+	return []keymap.Action{keymap.Select, keymap.DeleteItem, keymap.Cancel}
+}
+
+// View lists the canvases numbered as the tabs are, the open one marked
+// and the cursor row reversed, scrolled to keep the cursor in view.
+func (p *canvasPicker) View(width, maxHeight int) string {
+	canvases, current := p.list()
+	p.cursor = max(0, min(p.cursor, len(canvases)-1))
+	height := min(len(canvases), maxHeight)
+	top := max(0, p.cursor-height+1)
+	var lines []string
+	for i := top; i < top+height; i++ {
+		row := fmt.Sprintf("%d:%s", i, canvases[i].name)
+		if i == current {
+			row += "*"
+		}
+		row = widget.Fit(row, width)
+		if i == p.cursor {
+			row = widget.Cursor.Render(row)
+		}
+		lines = append(lines, row)
+	}
+	return strings.Join(lines, "\n")
+}
+
+// namePrompt is the overlay asking for a canvas's name, to create a
+// canvas or rename the open one.
+type namePrompt struct {
+	title string
+	field textfield.Field
+	// request is the message asking the root to use the trimmed,
+	// non-empty name.
+	request func(name string) tea.Msg
+}
+
+func (p *namePrompt) Init() tea.Cmd              { return nil }
+func (p *namePrompt) Contexts() []keymap.Context { return []keymap.Context{keymap.Editing} }
+
+func (p *namePrompt) Action(a keymap.Action, _ int) (tea.Cmd, bool) {
+	switch a {
+	case keymap.SaveEdit, keymap.SaveEditNext:
+		name := strings.TrimSpace(p.field.Value())
+		if name == "" {
+			return nil, true // a blank name keeps the prompt open
+		}
+		return func() tea.Msg { return p.request(name) }, true
+	case keymap.CancelEdit:
+		return widget.Close, true
+	case keymap.DeleteWord:
+		p.field.DeleteWord()
+		return nil, true
+	}
+	return nil, false
+}
+
+func (p *namePrompt) Text(msg tea.KeyPressMsg) tea.Cmd {
+	p.field.Key(msg)
+	return nil
+}
+
+func (p *namePrompt) Update(msg tea.Msg) tea.Cmd {
+	if paste, ok := msg.(tea.PasteMsg); ok {
+		p.field.Paste(paste.Content)
+	}
+	return nil
+}
+
+func (p *namePrompt) Title() string { return p.title }
+
+func (p *namePrompt) Hints() []keymap.Action {
+	return []keymap.Action{keymap.SaveEdit, keymap.CancelEdit}
+}
+
+func (p *namePrompt) View(width, _ int) string { return p.field.View(width) }

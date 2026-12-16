@@ -68,3 +68,10 @@ Recorded during the autonomous MVP build. Each entry gives the ticket, the quest
 
 - **When does the poller run?** → Only while the service has at least one subscriber; `Close()` stops it. → One-shot commands like `todomux add` never start a goroutine.
 - **Failed polls?** → Ignored and retried on the next tick.
+
+## 09 View settings overlay
+
+- **When are View settings changes saved?** → Immediately on each change, so every widget follows live. No Save button.
+- **"Duplicate view" in the UI?** → The widget you opened it from switches to the copy, and the form edits the copy. Other widgets keep the original.
+- **Mouse while an overlay is open?** → Ignored.
+- **Delete confirm for a view no widget shows?** → Plain `Delete view "X"? y/n`.

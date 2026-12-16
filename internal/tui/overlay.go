@@ -109,6 +109,8 @@ func (m *Model) overlayMsg(msg overlayMsg) tea.Cmd {
 	case widget.CloseMsg:
 		m.closeOverlay()
 		return nil
+	case openCanvasMsg, deleteCanvasMsg, createCanvasMsg, renameCanvasMsg:
+		return m.canvasRequest(inner)
 	case widget.AssignViewMsg:
 		if m.canvas == nil {
 			return nil

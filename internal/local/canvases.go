@@ -83,6 +83,17 @@ func checkNode(n todo.Node, views map[todo.ViewID]bool) error {
 	return fmt.Errorf("unknown layout node %T: %w", n, todo.ErrInvalid)
 }
 
+// DeleteCanvas implements [todo.Service].
+func (s *Service) DeleteCanvas(ctx context.Context, id todo.CanvasID) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := s.store.DeleteCanvas(ctx, id); err != nil {
+		return err
+	}
+	s.events.publish(todo.Event{Kind: todo.CanvasDeleted, CanvasID: id})
+	return nil
+}
+
 // GetCanvas implements [todo.Service].
 func (s *Service) GetCanvas(ctx context.Context, id todo.CanvasID) (todo.Canvas, error) {
 	return s.store.GetCanvas(ctx, id)

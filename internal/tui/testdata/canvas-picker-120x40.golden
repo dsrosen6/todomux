@@ -1,0 +1,40 @@
+ A                                       Checklist · 1 task │ B                                      Checklist · 1 task
+ [ ] Task A                                                 │›[ ] Task B
+                                                            │
+                                                            │
+                                                            │
+                                                            │
+                                                            │
+                                                            │
+                                                            │
+                                                            │
+                                                            │
+                                                            │
+                                                            │
+                                                            │
+                                                            │
+                                                            │
+                                                            │
+                            ╭─ Canvases ───────────────────────────────────────────────────╮
+                            │ 0:Main*                                                      │
+                            │ 1:Work                                                       │────────────────────────────
+                            ╰──────────────────────────────────────────────────────────────╯         Checklist · 1 task
+                                                            │›[ ] Task C
+                                                            │
+                                                            │
+                                                            │
+                                                            │
+                                                            │
+                                                            │
+                                                            │
+                                                            │
+                                                            │
+                                                            │
+                                                            │
+                                                            │
+                                                            │
+                                                            │
+                                                            │
+                                                            │
+                                                            │
+ [todomux] 0:Main* 1:Work                                                 enter select · d delete · esc cancel · ? help

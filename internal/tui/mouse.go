@@ -7,12 +7,22 @@ import (
 	"github.com/dsrosen6/todomux/internal/tui/layout"
 )
 
-// click handles a mouse click. A left click on a divider starts dragging
-// it. A left click on a widget focuses it, and a click inside its body
-// goes to the widget with coordinates relative to the body. Clicks are
-// ignored while a confirm or overlay is open.
+// click handles a mouse click. A left click on a canvas tab in the status
+// bar opens that canvas. A left click on a divider starts dragging it. A
+// left click on a widget focuses it, and a click inside its body goes to
+// the widget with coordinates relative to the body. Clicks are ignored
+// while a confirm or an overlay is open.
 func (m *Model) click(ms tea.Mouse) tea.Cmd {
-	if ms.Button != tea.MouseLeft || !m.mouseOn() {
+	if ms.Button != tea.MouseLeft || m.confirm != nil || m.overlay != nil {
+		return nil
+	}
+	if ms.Y == m.height-1 {
+		if i, ok := m.chrome.tabAt(m.statusLine(), ms.X); ok {
+			return m.switchTo(m.canvases[i].id)
+		}
+		return nil
+	}
+	if !m.mouseOn() {
 		return nil
 	}
 	t := m.tiling()

@@ -78,6 +78,11 @@ func testEvents(t *testing.T, newService func(t *testing.T) todo.Service) {
 			t.Fatalf("DeleteView: %v", err)
 		}
 		wantEvent(t, events, todo.Event{Kind: todo.ViewDeleted, ViewID: dup.ID})
+
+		if err := svc.DeleteCanvas(ctx, canvas.ID); err != nil {
+			t.Fatalf("DeleteCanvas: %v", err)
+		}
+		wantEvent(t, events, todo.Event{Kind: todo.CanvasDeleted, CanvasID: canvas.ID})
 	})
 
 	t.Run("NoneForFailedChanges", func(t *testing.T) {
@@ -92,6 +97,7 @@ func testEvents(t *testing.T, newService func(t *testing.T) todo.Service) {
 			func() error { _, err := svc.CreateTask(ctx, todo.Task{CollectionID: c.ID, Title: " "}); return err },
 			func() error { _, err := svc.UpdateTask(ctx, 999, todo.TaskPatch{Done: new(true)}); return err },
 			func() error { return svc.DeleteTask(ctx, 999) },
+			func() error { return svc.DeleteCanvas(ctx, 999) },
 			func() error {
 				_, err := svc.SaveView(ctx, todo.View{Name: "Bad", Type: todo.ViewChecklist})
 				return err

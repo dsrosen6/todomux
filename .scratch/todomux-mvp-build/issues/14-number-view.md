@@ -6,7 +6,7 @@ Spec: [todomux MVP](../../todomux-mvp/spec.md)
 
 **Blocked by:** 09
 
-**Status:** ready-for-agent
+**Status:** in-progress
 
 - [ ] Pure view-compute tests for each aggregate, including empty results and missing values
 - [ ] Golden snapshots: big digits, plain, a tiny widget falling back to plain, prefix/suffix

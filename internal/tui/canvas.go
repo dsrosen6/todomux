@@ -3,6 +3,8 @@ package tui
 import (
 	"errors"
 	"fmt"
+	"slices"
+	"strings"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -51,11 +53,50 @@ func (m *Model) empty(l *leaf) {
 	l.widget = emptywidget.New(m.env)
 }
 
-// canvasLoadedMsg carries the canvas to open and the views its widgets
-// show.
+// canvasRef is one canvas in the list of canvases: what the tabs and the
+// canvas picker show.
+type canvasRef struct {
+	id   todo.CanvasID
+	name string
+}
+
+// refs returns the list entries for canvases.
+func refs(canvases []todo.Canvas) []canvasRef {
+	out := make([]canvasRef, len(canvases))
+	for i, c := range canvases {
+		out[i] = canvasRef{id: c.ID, name: c.Name}
+	}
+	return out
+}
+
+// canvasTarget says which canvas to open: the one with id when set,
+// otherwise the one called name, ignoring case. When none matches, the
+// first canvas opens.
+type canvasTarget struct {
+	id   todo.CanvasID
+	name string
+}
+
+// pick returns the canvas target names, or the first. canvases must not
+// be empty.
+func (t canvasTarget) pick(canvases []todo.Canvas) todo.Canvas {
+	for _, c := range canvases {
+		if t.id != 0 && c.ID == t.id {
+			return c
+		}
+		if t.id == 0 && t.name != "" && strings.EqualFold(c.Name, t.name) {
+			return c
+		}
+	}
+	return canvases[0]
+}
+
+// canvasLoadedMsg carries the canvas to open, the views its widgets show
+// and the list of every canvas.
 type canvasLoadedMsg struct {
 	canvas todo.Canvas
 	views  map[todo.ViewID]todo.View
+	list   []canvasRef
 }
 
 // fatalMsg ends the app with an error.
@@ -68,26 +109,23 @@ type canvasSavedMsg struct {
 	err error
 }
 
-// loadCanvas returns a command that loads the canvas to open, creating
-// Main with one empty widget when no canvas exists.
-func (m *Model) loadCanvas() tea.Cmd {
+// loadCanvas returns a command that loads the canvas target names,
+// creating Main with one empty widget when no canvas exists.
+func (m *Model) loadCanvas(target canvasTarget) tea.Cmd {
 	env := m.env
 	return func() tea.Msg {
 		canvases, err := env.Service.ListCanvases(env.Ctx)
 		if err != nil {
 			return fatalMsg{fmt.Errorf("loading canvases: %w", err)}
 		}
-		// yagni: the last-used canvas comes from the state file once
-		// there are several.
-		var c todo.Canvas
-		if len(canvases) > 0 {
-			c = canvases[0]
-		} else {
-			c, err = env.Service.SaveCanvas(env.Ctx, todo.Canvas{Name: firstCanvasName, Root: todo.WidgetNode{}})
+		if len(canvases) == 0 {
+			c, err := createFirstCanvas(env)
 			if err != nil {
-				return fatalMsg{fmt.Errorf("creating canvas %s: %w", firstCanvasName, err)}
+				return fatalMsg{err}
 			}
+			canvases = []todo.Canvas{c}
 		}
+		c := target.pick(canvases)
 
 		views := map[todo.ViewID]todo.View{}
 		for _, id := range viewIDs(c.Root) {
@@ -100,8 +138,18 @@ func (m *Model) loadCanvas() tea.Cmd {
 			}
 			views[id] = v
 		}
-		return canvasLoadedMsg{canvas: c, views: views}
+		return canvasLoadedMsg{canvas: c, views: views, list: refs(canvases)}
 	}
+}
+
+// createFirstCanvas creates Main holding one empty widget: the canvas
+// there is when there is no other.
+func createFirstCanvas(env widget.Env) (todo.Canvas, error) {
+	c, err := env.Service.SaveCanvas(env.Ctx, todo.Canvas{Name: firstCanvasName, Root: todo.WidgetNode{}})
+	if err != nil {
+		return todo.Canvas{}, fmt.Errorf("creating canvas %s: %w", firstCanvasName, err)
+	}
+	return c, nil
 }
 
 // viewIDs lists the views shown in a layout tree.
@@ -118,13 +166,15 @@ func viewIDs(n todo.Node) []todo.ViewID {
 }
 
 // open makes msg's canvas the open one, focusing its first widget, and
-// returns the widgets' first commands.
+// returns the widgets' first commands. The canvas is remembered for the
+// next launch.
 func (m *Model) open(msg canvasLoadedMsg) tea.Cmd {
 	c := &canvas{id: msg.canvas.ID, name: msg.canvas.Name, leaves: map[layout.LeafID]*leaf{}}
 	c.root = m.fromTodo(c, msg.canvas.Root, msg.views)
 	m.canvas = c
+	m.setCanvases(msg.list)
 
-	var cmds []tea.Cmd
+	cmds := []tea.Cmd{m.remember(c.name)}
 	for _, id := range layout.Leaves(c.root) {
 		if c.focus == 0 {
 			c.focus = id
@@ -184,31 +234,55 @@ func (m *Model) assign(id layout.LeafID, v todo.View) tea.Cmd {
 	return tea.Batch(m.toLeaf(id, l.widget.Init()), m.saveCanvas())
 }
 
-// saveCanvas saves the open canvas. Saves never overlap: one asked for
-// while another runs happens when it finishes, with the latest layout.
+// saveCanvas saves the open canvas as it is now. Saves never overlap: one
+// asked for while another runs waits for it, and only the latest waiting
+// save of each canvas is kept.
 func (m *Model) saveCanvas() tea.Cmd {
-	if m.saving {
-		m.saveAgain = true
-		return nil
+	c := todo.Canvas{ID: m.canvas.id, Name: m.canvas.name, Root: m.canvas.toTodo(m.canvas.root)}
+	if !m.saving {
+		return m.startSave(c)
 	}
+	if i := slices.IndexFunc(m.queued, func(q todo.Canvas) bool { return q.ID == c.ID }); i >= 0 {
+		m.queued[i] = c
+	} else {
+		m.queued = append(m.queued, c)
+	}
+	return nil
+}
+
+func (m *Model) startSave(c todo.Canvas) tea.Cmd {
 	m.saving = true
 	env := m.env
-	c := todo.Canvas{ID: m.canvas.id, Name: m.canvas.name, Root: m.canvas.toTodo(m.canvas.root)}
 	return func() tea.Msg {
 		_, err := env.Service.SaveCanvas(env.Ctx, c)
 		return canvasSavedMsg{err: err}
 	}
 }
 
-// saved handles the end of a canvas save.
+// saved handles the end of a canvas save: it starts the next waiting
+// save, or, once none is left, what was waiting for saves to finish.
 func (m *Model) saved(msg canvasSavedMsg) tea.Cmd {
 	m.saving = false
 	if msg.err != nil {
 		m.status = fmt.Sprintf("saving canvas: %v", msg.err)
 	}
-	if m.saveAgain {
-		m.saveAgain = false
-		return m.saveCanvas()
+	if len(m.queued) > 0 {
+		c := m.queued[0]
+		m.queued = m.queued[1:]
+		return m.startSave(c)
 	}
+	cmds := m.afterSaves
+	m.afterSaves = nil
+	return tea.Batch(cmds...)
+}
+
+// whenSaved returns cmd if no canvas save is running. Otherwise it holds
+// cmd until every save has finished, so that cmd (loading or deleting a
+// canvas) sees the latest layouts.
+func (m *Model) whenSaved(cmd tea.Cmd) tea.Cmd {
+	if !m.saving {
+		return cmd
+	}
+	m.afterSaves = append(m.afterSaves, cmd)
 	return nil
 }

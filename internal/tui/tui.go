@@ -22,8 +22,23 @@ import (
 type Option func(*options)
 
 type options struct {
-	keymap keymap.Keymap
-	query  todo.QueryOptions
+	keymap       keymap.Keymap
+	query        todo.QueryOptions
+	canvas       string
+	canvasOpened func(name string) error
+}
+
+// WithCanvas opens the canvas called name, ignoring case, at launch. The
+// first canvas opens when none is called that, and by default.
+func WithCanvas(name string) Option {
+	return func(o *options) { o.canvas = name }
+}
+
+// WithCanvasOpened calls fn with the open canvas's name each time a canvas
+// opens or the open one is renamed, so that the next launch can reopen it
+// (see [WithCanvas]). An error fn returns shows in the status bar.
+func WithCanvasOpened(fn func(name string) error) Option {
+	return func(o *options) { o.canvasOpened = fn }
 }
 
 // WithKeymap sets the active keymap. The default is the standard keymap.

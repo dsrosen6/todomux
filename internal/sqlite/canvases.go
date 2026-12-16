@@ -60,6 +60,19 @@ func (s *Store) UpdateCanvas(ctx context.Context, c todo.Canvas) error {
 	return nil
 }
 
+// DeleteCanvas deletes the canvas with the given ID. A missing canvas
+// gives an error wrapping [todo.ErrNotFound].
+func (s *Store) DeleteCanvas(ctx context.Context, id todo.CanvasID) error {
+	n, err := s.q.DeleteCanvas(ctx, int64(id))
+	if err != nil {
+		return fmt.Errorf("deleting canvas %d: %w", id, err)
+	}
+	if n == 0 {
+		return fmt.Errorf("canvas %d: %w", id, todo.ErrNotFound)
+	}
+	return nil
+}
+
 // GetCanvas returns the canvas with the given ID, or an error wrapping
 // [todo.ErrNotFound].
 func (s *Store) GetCanvas(ctx context.Context, id todo.CanvasID) (todo.Canvas, error) {

@@ -34,6 +34,8 @@ const (
 	// set.
 	CanvasCreated EventKind = "canvas.created"
 	CanvasUpdated EventKind = "canvas.updated"
+	// CanvasDeleted: a canvas was deleted. CanvasID is set.
+	CanvasDeleted EventKind = "canvas.deleted"
 
 	// Resync means "anything may have changed": re-read everything shown.
 	// It replaces events a subscriber fell too far behind to receive, and

@@ -393,6 +393,44 @@ func testCanvases(t *testing.T, newService func(t *testing.T) todo.Service) {
 			t.Errorf("GetCanvas(999) error = %v, want ErrNotFound", err)
 		}
 	})
+
+	t.Run("Delete", func(t *testing.T) {
+		svc := newService(t)
+		home := mustCreateCollection(t, svc, "Home")
+		v := mustSaveView(t, svc, todo.View{Name: "Home", Type: todo.ViewChecklist, Sources: []todo.CollectionID{home.ID}})
+		main := mustSaveCanvas(t, svc, todo.Canvas{Name: "Main", Root: todo.WidgetNode{ViewID: v.ID}})
+		other := mustSaveCanvas(t, svc, todo.Canvas{Name: "Other"})
+
+		if err := svc.DeleteCanvas(t.Context(), main.ID); err != nil {
+			t.Fatalf("DeleteCanvas: %v", err)
+		}
+		if got := mustListCanvases(t, svc); !reflect.DeepEqual(got, []todo.Canvas{other}) {
+			t.Errorf("after delete, ListCanvases = %+v, want only %+v", got, other)
+		}
+		if _, err := svc.GetCanvas(t.Context(), main.ID); !errors.Is(err, todo.ErrNotFound) {
+			t.Errorf("GetCanvas(deleted) error = %v, want ErrNotFound", err)
+		}
+		// The canvas's views are kept.
+		if got := mustListViews(t, svc); len(got) != 1 || got[0].ID != v.ID {
+			t.Errorf("after delete, ListViews = %+v, want the view kept", got)
+		}
+		// Its name is free again.
+		again := mustSaveCanvas(t, svc, todo.Canvas{Name: "main"})
+
+		// The last canvas can be deleted too: keeping one is the client's
+		// job.
+		for _, id := range []todo.CanvasID{other.ID, again.ID} {
+			if err := svc.DeleteCanvas(t.Context(), id); err != nil {
+				t.Fatalf("DeleteCanvas(%d): %v", id, err)
+			}
+		}
+		if got := mustListCanvases(t, svc); len(got) != 0 {
+			t.Errorf("after deleting every canvas, ListCanvases = %+v, want none", got)
+		}
+		if err := svc.DeleteCanvas(t.Context(), main.ID); !errors.Is(err, todo.ErrNotFound) {
+			t.Errorf("DeleteCanvas(deleted) error = %v, want ErrNotFound", err)
+		}
+	})
 }
 
 func mustSaveView(t *testing.T, svc todo.Service, v todo.View) todo.View {

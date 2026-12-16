@@ -1,0 +1,272 @@
+package tui
+
+import (
+	"fmt"
+	"slices"
+	"strings"
+
+	tea "charm.land/bubbletea/v2"
+
+	"github.com/dsrosen6/todomux/internal/todo"
+	"github.com/dsrosen6/todomux/internal/tui/textfield"
+	"github.com/dsrosen6/todomux/internal/tui/widget"
+)
+
+// This file holds what spans canvases: the list of canvases behind the
+// tabs and the picker, switching, creating, renaming and deleting.
+
+// canvasListMsg carries a fresh list of every canvas.
+type canvasListMsg struct {
+	list []canvasRef
+}
+
+// canvasCreatedMsg reports the end of creating a canvas from the name
+// prompt.
+type canvasCreatedMsg struct {
+	canvas todo.Canvas
+	err    error
+}
+
+// Requests from the canvas picker and the name prompt, which the root
+// carries out (see [Model.canvasRequest]).
+type (
+	// openCanvasMsg opens a canvas and closes the picker.
+	openCanvasMsg struct{ id todo.CanvasID }
+	// deleteCanvasMsg deletes a canvas: the answer to its confirm.
+	deleteCanvasMsg struct{ id todo.CanvasID }
+	// createCanvasMsg creates a canvas with one empty widget and opens it.
+	createCanvasMsg struct{ name string }
+	// renameCanvasMsg renames the open canvas.
+	renameCanvasMsg struct{ name string }
+)
+
+// canvasRequest carries out a request from the picker or the name prompt.
+func (m *Model) canvasRequest(msg tea.Msg) tea.Cmd {
+	switch msg := msg.(type) {
+	case openCanvasMsg:
+		m.closeOverlay()
+		return m.switchTo(msg.id)
+	case deleteCanvasMsg:
+		return m.deleteCanvas(msg.id)
+	case createCanvasMsg:
+		return m.createCanvas(msg.name)
+	case renameCanvasMsg:
+		return m.renameCanvas(msg.name)
+	}
+	return nil
+}
+
+// canvasDeletedMsg reports the end of deleting a canvas.
+type canvasDeletedMsg struct {
+	id todo.CanvasID
+	// index is where the canvas was in the list.
+	index int
+	// list is every canvas left, including a fresh Main when the last
+	// was deleted.
+	list []canvasRef
+	err  error
+}
+
+// setCanvases replaces the list of canvases.
+func (m *Model) setCanvases(list []canvasRef) {
+	m.canvases = list
+}
+
+// canvasList returns every canvas and the open one's index: what the
+// canvas picker shows.
+func (m *Model) canvasList() ([]canvasRef, int) {
+	return m.canvases, m.canvasIndex()
+}
+
+// canvasIndex returns where the open canvas is in the list, or -1.
+func (m *Model) canvasIndex() int {
+	if m.canvas == nil {
+		return -1
+	}
+	return slices.IndexFunc(m.canvases, func(c canvasRef) bool { return c.id == m.canvas.id })
+}
+
+// listCanvases returns a command re-reading the list of canvases.
+func (m *Model) listCanvases() tea.Cmd {
+	env := m.env
+	return func() tea.Msg {
+		canvases, err := env.Service.ListCanvases(env.Ctx)
+		if err != nil {
+			return widget.ErrorMsg{Err: fmt.Errorf("listing canvases: %w", err)}
+		}
+		return canvasListMsg{list: refs(canvases)}
+	}
+}
+
+// canvasChanged reports whether e may change the list of canvases.
+func canvasChanged(e todo.Event) bool {
+	switch e.Kind {
+	case todo.CanvasCreated, todo.CanvasUpdated, todo.CanvasDeleted, todo.Resync:
+		return true
+	}
+	return false
+}
+
+// remember records name as the canvas to reopen at the next launch.
+func (m *Model) remember(name string) tea.Cmd {
+	fn := m.canvasOpened
+	if fn == nil {
+		return nil
+	}
+	return func() tea.Msg {
+		if err := fn(name); err != nil {
+			return widget.ErrorMsg{Err: fmt.Errorf("saving state: %w", err)}
+		}
+		return nil
+	}
+}
+
+// switchTo opens the canvas with the given ID, once pending saves of the
+// open one have finished.
+func (m *Model) switchTo(id todo.CanvasID) tea.Cmd {
+	if m.canvas != nil && m.canvas.id == id {
+		return nil
+	}
+	return m.whenSaved(m.loadCanvas(canvasTarget{id: id}))
+}
+
+// cycleCanvas opens the canvas step places along the list, wrapping
+// around.
+func (m *Model) cycleCanvas(step int) tea.Cmd {
+	n := len(m.canvases)
+	i := m.canvasIndex()
+	if n < 2 || i < 0 {
+		return nil
+	}
+	return m.switchTo(m.canvases[(i+step+n)%n].id)
+}
+
+// nameTaken reports whether another canvas than id is called name,
+// ignoring case.
+func (m *Model) nameTaken(name string, id todo.CanvasID) bool {
+	return slices.ContainsFunc(m.canvases, func(c canvasRef) bool {
+		return c.id != id && strings.EqualFold(c.name, name)
+	})
+}
+
+// askNewCanvas opens the prompt naming a new canvas.
+func (m *Model) askNewCanvas() tea.Cmd {
+	return m.openOverlay(&namePrompt{
+		title:   "New canvas",
+		request: func(name string) tea.Msg { return createCanvasMsg{name: name} },
+	}, 0)
+}
+
+// createCanvas creates a canvas called name holding one empty widget, and
+// opens it.
+func (m *Model) createCanvas(name string) tea.Cmd {
+	if m.nameTaken(name, 0) {
+		m.status = fmt.Sprintf("canvas %q already exists", name)
+		return nil
+	}
+	env := m.env
+	return func() tea.Msg {
+		c, err := env.Service.SaveCanvas(env.Ctx, todo.Canvas{Name: name, Root: todo.WidgetNode{}})
+		return canvasCreatedMsg{canvas: c, err: err}
+	}
+}
+
+// created handles the end of creating a canvas: on success the prompt
+// closes and the new canvas opens; on failure the prompt stays open.
+func (m *Model) created(msg canvasCreatedMsg) tea.Cmd {
+	if msg.err != nil {
+		m.status = fmt.Sprintf("creating canvas: %v", msg.err)
+		return nil
+	}
+	m.closePrompt()
+	return m.switchTo(msg.canvas.ID)
+}
+
+// closePrompt closes the name prompt if it is open.
+func (m *Model) closePrompt() {
+	if m.overlay == nil {
+		return
+	}
+	if _, ok := m.overlay.overlay.(*namePrompt); ok {
+		m.closeOverlay()
+	}
+}
+
+// askRenameCanvas opens the prompt renaming the open canvas.
+func (m *Model) askRenameCanvas() tea.Cmd {
+	if m.canvas == nil {
+		return nil
+	}
+	return m.openOverlay(&namePrompt{
+		title:   "Rename canvas",
+		field:   textfield.New(m.canvas.name),
+		request: func(name string) tea.Msg { return renameCanvasMsg{name: name} },
+	}, 0)
+}
+
+// renameCanvas renames the open canvas, saves it and remembers the new
+// name.
+func (m *Model) renameCanvas(name string) tea.Cmd {
+	c := m.canvas
+	if c == nil {
+		m.closePrompt()
+		return nil
+	}
+	if m.nameTaken(name, c.id) {
+		m.status = fmt.Sprintf("canvas %q already exists", name)
+		return nil
+	}
+	m.closePrompt()
+	c.name = name
+	if i := m.canvasIndex(); i >= 0 {
+		m.canvases[i].name = name
+	}
+	return tea.Batch(m.saveCanvas(), m.remember(name))
+}
+
+// deleteCanvas deletes a canvas, keeping its views, once pending saves
+// have finished. Deleting the last canvas leaves a fresh empty Main.
+func (m *Model) deleteCanvas(id todo.CanvasID) tea.Cmd {
+	index := slices.IndexFunc(m.canvases, func(c canvasRef) bool { return c.id == id })
+	if m.canvas != nil && m.canvas.id == id {
+		// Nothing more is saved to the canvas being deleted; the
+		// canvas that takes its place opens once the delete is done.
+		m.canvas = nil
+		m.drag = nil
+	}
+	env := m.env
+	return m.whenSaved(func() tea.Msg {
+		msg := canvasDeletedMsg{id: id, index: max(0, index)}
+		msg.err = env.Service.DeleteCanvas(env.Ctx, id)
+		canvases, err := env.Service.ListCanvases(env.Ctx)
+		if err != nil {
+			return fatalMsg{fmt.Errorf("listing canvases: %w", err)}
+		}
+		if len(canvases) == 0 {
+			c, err := createFirstCanvas(env)
+			if err != nil {
+				return fatalMsg{err}
+			}
+			canvases = []todo.Canvas{c}
+		}
+		msg.list = refs(canvases)
+		return msg
+	})
+}
+
+// deleted handles the end of deleting a canvas. When it was the open
+// canvas, the canvas now in its place in the list opens.
+func (m *Model) deleted(msg canvasDeletedMsg) tea.Cmd {
+	m.setCanvases(msg.list)
+	if msg.err != nil {
+		m.status = fmt.Sprintf("deleting canvas: %v", msg.err)
+	}
+	if m.canvas != nil {
+		return nil
+	}
+	target := canvasTarget{id: msg.list[min(msg.index, len(msg.list)-1)].id}
+	if msg.err != nil {
+		target.id = msg.id // still there: reopen it
+	}
+	return m.loadCanvas(target)
+}

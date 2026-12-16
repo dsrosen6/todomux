@@ -27,6 +27,6 @@ func main() {
 }
 
 // runTUI runs the interactive app.
-func runTUI(ctx context.Context, svc todo.Service) error {
-	return tui.Run(ctx, svc)
+func runTUI(ctx context.Context, svc todo.Service, opts cli.TUIOptions) error {
+	return tui.Run(ctx, svc, tui.WithCanvas(opts.Canvas), tui.WithCanvasOpened(opts.RememberCanvas))
 }

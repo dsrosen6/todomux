@@ -2,6 +2,7 @@ package tui
 
 import (
 	"context"
+	"fmt"
 	"slices"
 	"strings"
 	"time"
@@ -23,8 +24,15 @@ type Model struct {
 
 	width, height int
 
-	canvas   *canvas // nil until loaded
+	canvas   *canvas // nil until loaded, and while one replaces it
 	lastLeaf layout.LeafID
+	// canvases lists every canvas, in creation order, for the tabs and
+	// the picker.
+	canvases []canvasRef
+	// start is the canvas to open at launch.
+	start canvasTarget
+	// canvasOpened records the open canvas for the next launch.
+	canvasOpened func(name string) error
 
 	// events is the service's event channel, nil until subscribed.
 	events <-chan todo.Event
@@ -32,9 +40,12 @@ type Model struct {
 	// drag is the divider being dragged with the mouse, if any.
 	drag *layout.Divider
 
-	// saving is set while a canvas save runs; saveAgain asks for another
-	// when it finishes.
-	saving, saveAgain bool
+	// saving is set while a canvas save runs. queued holds the saves
+	// waiting for it, at most one per canvas, and afterSaves what waits
+	// for every save to finish.
+	saving     bool
+	queued     []todo.Canvas
+	afterSaves []tea.Cmd
 
 	// confirm is the open yes/no question, if any. It sits in front of
 	// an open overlay.
@@ -66,8 +77,10 @@ func New(ctx context.Context, svc todo.Service, opts ...Option) *Model {
 			Keymap:       o.keymap,
 			QueryOptions: o.query,
 		},
-		resolver: keymap.NewResolver(o.keymap),
-		chrome:   tmuxChrome{},
+		resolver:     keymap.NewResolver(o.keymap),
+		chrome:       tmuxChrome{},
+		start:        canvasTarget{name: o.canvas},
+		canvasOpened: o.canvasOpened,
 	}
 }
 
@@ -117,7 +130,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.resolver.Expire(time.Now())
 	case subscribedMsg:
 		m.events = msg.events
-		return m, tea.Batch(m.loadCanvas(), nextEvent(m.env.Ctx, m.events))
+		return m, tea.Batch(m.loadCanvas(m.start), nextEvent(m.env.Ctx, m.events))
 	case eventMsg:
 		return m, m.event(msg)
 	case canvasLoadedMsg:
@@ -137,6 +150,12 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.viewsChecked(msg)
 	case closeWidgetMsg:
 		return m, m.closeWidget(msg.leaf)
+	case canvasListMsg:
+		m.setCanvases(msg.list)
+	case canvasCreatedMsg:
+		return m, m.created(msg)
+	case canvasDeletedMsg:
+		return m, m.deleted(msg)
 	default:
 		return m, m.broadcast(msg)
 	}
@@ -219,10 +238,10 @@ func (m *Model) focused() (layout.LeafID, widget.Widget) {
 // stack is the keymap context stack: an open confirm's, an open
 // overlay's, or the focused widget's.
 func (m *Model) stack() []keymap.Context {
-	if m.confirm != nil {
+	switch {
+	case m.confirm != nil:
 		return confirmStack
-	}
-	if m.overlay != nil {
+	case m.overlay != nil:
 		return slices.Concat(m.overlay.Contexts(), []keymap.Context{keymap.Global})
 	}
 	if _, w := m.focused(); w != nil {
@@ -258,10 +277,10 @@ func (m *Model) key(msg tea.KeyPressMsg) tea.Cmd {
 // action carries out a resolved action: an open confirm or overlay takes
 // it alone; otherwise the focused widget gets it first, then the canvas.
 func (m *Model) action(a keymap.Action, count int) tea.Cmd {
-	if m.confirm != nil {
+	switch {
+	case m.confirm != nil:
 		return m.answer(a)
-	}
-	if m.overlay != nil {
+	case m.overlay != nil:
 		return m.overlayAction(a, count)
 	}
 	if id, w := m.focused(); w != nil {
@@ -278,6 +297,18 @@ func (m *Model) action(a keymap.Action, count int) tea.Cmd {
 		return nil
 	case keymap.ViewSettings:
 		return m.openViewSettings()
+	}
+	switch a {
+	case keymap.NewCanvas:
+		return m.askNewCanvas()
+	case keymap.NextCanvas:
+		return m.cycleCanvas(1)
+	case keymap.PrevCanvas:
+		return m.cycleCanvas(-1)
+	case keymap.CanvasPicker:
+		return m.openOverlay(newCanvasPicker(m.canvasList), 0)
+	case keymap.RenameCanvas:
+		return m.askRenameCanvas()
 	}
 	if m.canvas != nil {
 		return m.canvasAction(a)
@@ -373,9 +404,12 @@ func (m *Model) statusLine() status {
 	if m.confirm != nil {
 		s.confirm = m.confirm.question(m.env)
 	}
-	if m.canvas != nil {
-		// yagni: one tab until there are several canvases.
-		s.tabs = []string{"0:" + m.canvas.name}
+	s.active = -1
+	for i, c := range m.canvases {
+		if m.canvas != nil && c.id == m.canvas.id {
+			c.name, s.active = m.canvas.name, i
+		}
+		s.tabs = append(s.tabs, fmt.Sprintf("%d:%s", i, c.name))
 	}
 	s.hints = m.hints()
 	return s

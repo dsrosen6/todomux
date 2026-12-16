@@ -79,6 +79,10 @@ type Service interface {
 	GetCanvas(ctx context.Context, id CanvasID) (Canvas, error)
 	// ListCanvases returns every canvas in creation order.
 	ListCanvases(ctx context.Context) ([]Canvas, error)
+	// DeleteCanvas deletes the canvas with the given ID, keeping the
+	// views its widgets show. It may delete the last canvas: keeping one
+	// is the client's job. A missing canvas is [ErrNotFound].
+	DeleteCanvas(ctx context.Context, id CanvasID) error
 
 	// Subscribe returns a channel of [Event]s reporting every change made
 	// after it returns, by any client. Each subscriber has its own buffer:
