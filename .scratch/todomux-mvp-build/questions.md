@@ -54,3 +54,12 @@ Recorded during the autonomous MVP build. Each entry gives the ticket, the quest
 - **Does the TUI react to canvas events?** → No, not even from other processes. → Reloading on our own saves would fight the user. Cross-process canvas sync could be added later if wanted.
 - **Mouse wheel?** → Scrolls the widget under the pointer without focusing it.
 - **Event buffer size?** → 64 per subscriber. On overflow, the buffer is drained and replaced by one `Resync`.
+
+## 10 Table view with basic columns
+
+- **`space` on a non-checkbox cell?** → Toggles Done. → Ticket 12's "while Done is hidden, space does nothing" implies it works on any cell otherwise.
+- **`tab` while editing?** → Saves and moves to the next cell that takes typing, skipping checkboxes.
+- **Adding a task in a Table?** → A draft row collects values across cells, and the task is created with all of them in one call when editing ends.
+- **`m` column menu: overlay or inline?** → Inline inside the widget, since everything in it is about this table. Rename and delete are skipped (and drawn faint) on Done and Title.
+- **Interim widths:** a simple fit with Title taking the rest; ticket 12 replaces it.
+- **Layering:** `sqlite` imports `local` for the `Store`/`InTx` interface type. → Simplest way to type `InTx`. It inverts the usual direction (adapter depends on the core's port), which is common in Go "ports" layouts, but it could move to `todo` if you prefer.

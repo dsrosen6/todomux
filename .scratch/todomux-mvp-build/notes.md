@@ -54,3 +54,10 @@ Kept up to date by the coordinator after each merge. Read this before coding.
 - **Root canvas actions:** `internal/tui/arrange.go` (`canvasAction` runs when the focused widget declines an action). Zoom is applied in `m.tiling()`. `chrome.widget` takes `frame{focused, zoomed}`.
 - **Empty widget steps:** `choosing`, `naming`, `choosingType`, `choosingSources`. `saveNew` picks a unique name. Deleting views or collections needs the root to empty widgets whose view is gone (tickets 09, 18).
 - **Test helpers** (`canvas_test.go`): `arrangeThreeViews`/`startThree`, `h.wantFocus(title)`, `h.root()`, `screenLine`. Call `h.settle()` after changes made outside the TUI.
+
+## From ticket 10
+- **Columns:** `AddColumn`, `UpdateColumn` (whole column), `DeleteColumn` (one transaction, removes values). Events `column.created/updated/deleted` carry CollectionID. Date, Select and Multi-select are rejected in `local.cleanColumn` until ticket 11.
+- **Values:** encoding is in `internal/sqlite/values.go` (`encodeValues`/`decodeValue`). `todo.Value` has `Type()`. `todo.TitleColumn`/`DoneColumn` are the reserved names.
+- **QueryView** returns `ViewResult.Columns []todo.ViewColumn{Name, Type, Members}` with `Member(collectionID)` and `Value(task)`. Alignment is `local.align` in `compute.go` (ticket 12's ordering and hiding go there).
+- **Transactions:** `Store.InTx(ctx, func(local.Store) error)`. Inside it use only the tx Store: the database has one connection, so a call on the outer Store deadlocks. `DeleteColumn` has a `yagni` spot to remove filter, sort and column-entry references (ticket 18).
+- **Table widget** (`internal/tui/table`): `table.widths`/`customWidth`, `columnsOf(result)`, `table.parse`/`format`, `column.typed`, `menu.columnTypes`, `itemLabels`, `menu.enabled`. The `m` menu is inline inside the widget, not a root overlay. Multi-source add uses `view.Sources[0]`; rename and delete loop over members without a transaction (ticket 13 fixes this). Test helper `h.wantCell(title, column)`.

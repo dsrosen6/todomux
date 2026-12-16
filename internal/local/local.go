@@ -54,6 +54,11 @@ type Store interface {
 	GetCanvas(ctx context.Context, id todo.CanvasID) (todo.Canvas, error)
 	ListCanvases(ctx context.Context) ([]todo.Canvas, error)
 
+	// DataVersion returns a number that changes when another connection
+	// or process writes to the store, and stays the same for the store's
+	// own writes. The service polls it to notice other processes' changes.
+	DataVersion(ctx context.Context) (int64, error)
+
 	// InTx runs fn in a transaction: every call fn makes through the
 	// Store it is given commits together if fn returns nil, or not at all.
 	// fn must not use the outer Store.
@@ -71,6 +76,7 @@ type Service struct {
 	mu sync.Mutex
 
 	events broker
+	poller poller
 }
 
 var _ todo.Service = (*Service)(nil)
@@ -84,9 +90,12 @@ func WithClock(now func() time.Time) Option {
 	return func(s *Service) { s.now = now }
 }
 
-// New returns a service backed by store.
+// New returns a service backed by store. While it has subscribers, it
+// polls the store for other processes' writes; call [Service.Close] when
+// done with it.
 func New(store Store, opts ...Option) *Service {
 	s := &Service{store: store, now: time.Now}
+	s.poller.interval = defaultPollInterval
 	for _, opt := range opts {
 		opt(s)
 	}

@@ -11,7 +11,8 @@ import (
 	"github.com/dsrosen6/todomux/internal/sqlite"
 )
 
-// Open opens the database at path, closing it when the test ends.
+// Open opens the database at path, closing the service and the database
+// when the test ends.
 func Open(t testing.TB, path string, opts ...local.Option) *local.Service {
 	t.Helper()
 	store, err := sqlite.Open(t.Context(), path)
@@ -19,7 +20,9 @@ func Open(t testing.TB, path string, opts ...local.Option) *local.Service {
 		t.Fatalf("sqlite.Open: %v", err)
 	}
 	t.Cleanup(func() { store.Close() })
-	return local.New(store, opts...)
+	svc := local.New(store, opts...)
+	t.Cleanup(svc.Close) // runs before the store closes
+	return svc
 }
 
 // New returns a service over a fresh database in a temporary directory.

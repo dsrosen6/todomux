@@ -189,3 +189,46 @@ func TestOpenRefusesNewerDatabase(t *testing.T) {
 		t.Errorf("backups = %v, want none", got)
 	}
 }
+
+func TestDataVersionSeesOnlyOtherConnections(t *testing.T) {
+	ctx := t.Context()
+	path := filepath.Join(t.TempDir(), "todomux.db")
+	s, err := sqlite.Open(ctx, path)
+	if err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	defer s.Close()
+	other, err := sqlite.Open(ctx, path)
+	if err != nil {
+		t.Fatalf("second Open: %v", err)
+	}
+	defer other.Close()
+
+	version := func() int64 {
+		t.Helper()
+		v, err := s.DataVersion(ctx)
+		if err != nil {
+			t.Fatalf("DataVersion: %v", err)
+		}
+		return v
+	}
+
+	before := version()
+	if _, err := s.CreateCollection(ctx, "Groceries"); err != nil {
+		t.Fatalf("CreateCollection: %v", err)
+	}
+	if v := version(); v != before {
+		t.Errorf("after own write, data version = %d, want unchanged %d", v, before)
+	}
+
+	if _, err := other.CreateCollection(ctx, "Chores"); err != nil {
+		t.Fatalf("CreateCollection through other store: %v", err)
+	}
+	after := version()
+	if after == before {
+		t.Errorf("after another connection's write, data version still %d", after)
+	}
+	if v := version(); v != after {
+		t.Errorf("with no writes, data version moved from %d to %d", after, v)
+	}
+}

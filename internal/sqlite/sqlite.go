@@ -186,6 +186,23 @@ func (s *Store) Close() error {
 	return s.db.Close()
 }
 
+// DataVersion returns SQLite's PRAGMA data_version for the store's
+// connection. It changes when another connection (another Store, or
+// another process) commits a write, and never for the store's own writes.
+// Only compare values from the same Store. It is unsupported inside a
+// transaction, where nothing needs it.
+func (s *Store) DataVersion(ctx context.Context) (int64, error) {
+	if s.db == nil {
+		return 0, fmt.Errorf("reading data version in a transaction: %w", errors.ErrUnsupported)
+	}
+	// Not a sqlc query: sqlc skips PRAGMAs.
+	var v int64
+	if err := s.db.QueryRowContext(ctx, "PRAGMA data_version").Scan(&v); err != nil {
+		return 0, fmt.Errorf("reading data version: %w", err)
+	}
+	return v, nil
+}
+
 // CreateCollection inserts a collection. A name already taken (ignoring
 // ASCII case) gives an error wrapping [todo.ErrConflict].
 func (s *Store) CreateCollection(ctx context.Context, name string) (todo.Collection, error) {

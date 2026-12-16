@@ -65,6 +65,12 @@ func (b *broker) publish(e todo.Event) {
 }
 
 // Subscribe implements [todo.Service].
+//
+// While any subscription is open, the service also checks the store about
+// once a second (see [WithPollInterval]) and publishes a Resync when
+// another connection or process has written.
 func (s *Service) Subscribe(ctx context.Context) <-chan todo.Event {
-	return s.events.subscribe(ctx)
+	ch := s.events.subscribe(ctx)
+	s.watch(ctx)
+	return ch
 }

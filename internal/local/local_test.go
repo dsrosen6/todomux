@@ -19,6 +19,8 @@ func TestService(t *testing.T) {
 		}
 		t.Cleanup(func() { store.Close() })
 		now := time.Date(2026, 12, 15, 9, 0, 0, 0, time.UTC)
-		return local.New(store, local.WithClock(func() time.Time { return now }))
+		svc := local.New(store, local.WithClock(func() time.Time { return now }))
+		t.Cleanup(svc.Close)
+		return svc
 	})
 }
