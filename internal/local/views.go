@@ -105,7 +105,7 @@ func checkCheck(v todo.View, columns []todo.Column) error {
 	}
 	i := slices.IndexFunc(columns, func(c todo.Column) bool { return c.ID == v.Check.Column })
 	if i >= 0 && !v.Check.Fits(columns[i]) {
-		return fmt.Errorf("view %q can't check with %s column %q that way: %w", v.Name, columns[i].Type, columns[i].Name, todo.ErrInvalid)
+		return fmt.Errorf("view %q: \"Done when\" can't use %s column %q that way: %w", v.Name, columns[i].Type, columns[i].Name, todo.ErrInvalid)
 	}
 	return nil
 }

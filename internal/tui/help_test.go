@@ -146,7 +146,7 @@ func TestHelpOpensAndCloses(t *testing.T) {
 			test(t, func(t *testing.T) {
 				h, v := checklistApp(t, "Milk")
 				h.press("?")
-				h.wantScreen("─ Help ", "Checklist", "toggle check", "Rows")
+				h.wantScreen("─ Help ", "Checklist", "toggle done", "Rows")
 				h.noScreen("Table", "edit cell")
 
 				// Keys don't reach the widget while help is open.

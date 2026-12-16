@@ -143,7 +143,7 @@ var actions = []struct {
 
 	{AddTask, "add task"},
 	{DeleteTask, "delete task"},
-	{ToggleCheck, "toggle check"},
+	{ToggleCheck, "toggle done"},
 	{EditTask, "edit title"},
 
 	{CellLeft, "left"},

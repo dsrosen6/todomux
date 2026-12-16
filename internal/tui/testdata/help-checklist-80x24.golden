@@ -2,7 +2,7 @@
 │ Checklist                             Canvas · ctrl+w, then                  │
 │   a          add task                   up           focus up                │
 │   d, delete  delete task                down         focus down              │
-│   space      toggle check               shift+left   resize left             │
+│   space      toggle done                shift+left   resize left             │
 │   enter, e   edit title                 shift+right  resize right            │
 │                                         shift+up     resize up               │
 │ Rows                                    shift+down   resize down             │
