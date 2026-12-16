@@ -372,7 +372,7 @@ func TestNewView(t *testing.T) {
 		if got := h.root(); !reflect.DeepEqual(got, todo.Node(todo.WidgetNode{ViewID: want.ID})) {
 			t.Errorf("root = %+v, want the widget showing the new view", got)
 		}
-		h.wantScreen(" Home & Work Table", "Table views aren't supported yet")
+		h.wantScreen(" Home & Work Table", "Done Title", "No tasks yet")
 	})
 }
 

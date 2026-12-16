@@ -6,7 +6,7 @@ Spec: [todomux MVP](../../todomux-mvp/spec.md)
 
 **Blocked by:** 06
 
-**Status:** ready-for-agent
+**Status:** in-progress
 
 - [ ] A `testing/synctest` test shows a write through a second Store/connection produces one `Resync` within a poll interval, and no spurious events when idle
 - [ ] The poller stops when the service is closed or its ctx is cancelled (no goroutine leak)

@@ -75,11 +75,15 @@ func (s *Service) QueryView(ctx context.Context, id todo.ViewID, opts todo.Query
 	if err != nil {
 		return todo.ViewResult{}, err
 	}
+	columns, err := s.store.ListColumns(ctx, v.Sources)
+	if err != nil {
+		return todo.ViewResult{}, err
+	}
 	tasks, err := s.store.ListTasks(ctx, v.Sources)
 	if err != nil {
 		return todo.ViewResult{}, err
 	}
-	return computeView(v, tasks, s.now(), opts.WeekStart), nil
+	return computeView(v, columns, tasks, s.now(), opts.WeekStart), nil
 }
 
 // uniq returns ids without repeats, keeping the first of each.

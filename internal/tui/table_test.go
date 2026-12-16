@@ -1,0 +1,491 @@
+package tui_test
+
+import (
+	"reflect"
+	"strconv"
+	"strings"
+	"testing"
+
+	"github.com/charmbracelet/x/ansi"
+
+	"github.com/dsrosen6/todomux/internal/local/localtest"
+	"github.com/dsrosen6/todomux/internal/todo"
+)
+
+// tableRow is a task of the Groceries table: its Store, Qty and Urgent
+// values ("" and false for empty).
+type tableRow struct {
+	title  string
+	done   bool
+	store  string
+	qty    string
+	urgent bool
+}
+
+// arrangeTable creates Groceries with Store (Text), Qty (Number) and
+// Urgent (Checkbox) columns and the given tasks, and a canvas showing a
+// Table view of it.
+func arrangeTable(t *testing.T, svc todo.Service, rows ...tableRow) todo.View {
+	t.Helper()
+	c := mustCreateCollection(t, svc, "Groceries")
+	store := mustAddColumn(t, svc, c.ID, "Store", todo.TypeText)
+	qty := mustAddColumn(t, svc, c.ID, "Qty", todo.TypeNumber)
+	urgent := mustAddColumn(t, svc, c.ID, "Urgent", todo.TypeCheckbox)
+	for _, r := range rows {
+		task := todo.Task{CollectionID: c.ID, Title: r.title, Done: r.done, Values: map[todo.ColumnID]todo.Value{}}
+		if r.store != "" {
+			task.Values[store.ID] = todo.Text(r.store)
+		}
+		if r.qty != "" {
+			f, err := strconv.ParseFloat(r.qty, 64)
+			if err != nil {
+				t.Fatal(err)
+			}
+			task.Values[qty.ID] = todo.Number(f)
+		}
+		if r.urgent {
+			task.Values[urgent.ID] = todo.Checkbox(true)
+		}
+		if _, err := svc.CreateTask(t.Context(), task); err != nil {
+			t.Fatal(err)
+		}
+	}
+	v := mustSaveView(t, svc, todo.View{Name: "Groceries", Type: todo.ViewTable, Sources: []todo.CollectionID{c.ID}})
+	mustSaveCanvas(t, svc, todo.Canvas{Name: "Main", Root: todo.WidgetNode{ViewID: v.ID}})
+	return v
+}
+
+var groceries = []tableRow{
+	{title: "Milk", store: "Aldi", qty: "2"},
+	{title: "Eggs", done: true, qty: "12", urgent: true},
+	{title: "Bread", store: "Bakery on Main Street", qty: "0.5"},
+}
+
+// tableApp starts the app at 80×24 on a canvas showing the Groceries
+// Table with the given tasks.
+func tableApp(t *testing.T, rows ...tableRow) (*harness, todo.View) {
+	t.Helper()
+	svc := localtest.New(t)
+	v := arrangeTable(t, svc, rows...)
+	return start(t, svc, 80, 24), v
+}
+
+// wantRows checks the view's tasks, each written as its cells joined by
+// "|": Done, Title, then every custom column, such as "[ ]|Milk|Aldi|2|[ ]".
+func (h *harness) wantRows(v todo.View, want ...string) {
+	h.t.Helper()
+	r, err := h.svc.QueryView(h.t.Context(), v.ID, todo.QueryOptions{})
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	got := []string{}
+	for _, task := range r.Tasks {
+		cells := []string{box(task.Done), task.Title}
+		for _, c := range r.Columns {
+			val, ok := c.Value(task)
+			switch val := val.(type) {
+			case todo.Text:
+				cells = append(cells, string(val))
+			case todo.Number:
+				cells = append(cells, strconv.FormatFloat(float64(val), 'f', -1, 64))
+			case todo.Checkbox:
+				cells = append(cells, box(bool(val)))
+			default:
+				if c.Type == todo.TypeCheckbox {
+					cells = append(cells, box(ok))
+				} else {
+					cells = append(cells, "")
+				}
+			}
+		}
+		got = append(got, strings.Join(cells, "|"))
+	}
+	if want == nil {
+		want = []string{}
+	}
+	if !reflect.DeepEqual(got, want) {
+		h.t.Errorf("rows =\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+}
+
+func box(b bool) string {
+	if b {
+		return "[x]"
+	}
+	return "[ ]"
+}
+
+// wantCell checks the cell cursor: the task, by asking to delete it, and
+// the column, by opening the column menu, whose box is titled with it.
+func (h *harness) wantCell(title, column string) {
+	h.t.Helper()
+	h.wantCursor(title)
+	h.press("m")
+	h.wantScreen("│ " + column + " ")
+	h.press("esc")
+	h.noScreen("Add column")
+}
+
+func TestTableShowsColumnsAndValues(t *testing.T) {
+	test(t, func(t *testing.T) {
+		h, _ := tableApp(t, groceries...)
+		h.wantScreen(
+			"Groceries", "Table · 3 tasks",
+			"Done Title", "Store", "Qty Urgent",
+			"[ ]  Milk", "Aldi", "   2 [ ]",
+			"[x]  Eggs", "  12 [x]",
+			"Bakery on Main Street", " 0.5 [ ]",
+		)
+	})
+}
+
+func TestTableCellCursor(t *testing.T) {
+	test(t, func(t *testing.T) {
+		h, _ := tableApp(t, groceries...)
+		h.wantCell("Milk", "Done")
+		h.press("right")
+		h.wantCell("Milk", "Title")
+		h.press("right", "right", "down")
+		h.wantCell("Eggs", "Qty")
+		// The cursor stops at the edges.
+		h.press("right", "right", "right", "down", "down", "down")
+		h.wantCell("Bread", "Urgent")
+		h.press("left", "up", "k")
+		h.wantCell("Milk", "Qty")
+		h.press("left", "left", "left", "left", "left")
+		h.wantCell("Milk", "Done")
+		h.press("end")
+		h.wantCell("Bread", "Done")
+	})
+}
+
+func TestTableEditText(t *testing.T) {
+	test(t, func(t *testing.T) {
+		h, v := tableApp(t, groceries...)
+		h.press("right", "right", "enter")
+		h.wantScreen("enter save", "tab save and next")
+		h.press("ctrl+w")
+		h.typeText("Lidl")
+		h.press("enter")
+		h.wantRows(v, "[ ]|Milk|Lidl|2|[ ]", "[x]|Eggs||12|[x]", "[ ]|Bread|Bakery on Main Street|0.5|[ ]")
+
+		// Emptying a cell clears it; e edits too.
+		h.press("e", "ctrl+w")
+		h.press("enter")
+		h.wantRows(v, "[ ]|Milk||2|[ ]", "[x]|Eggs||12|[x]", "[ ]|Bread|Bakery on Main Street|0.5|[ ]")
+
+		// esc cancels.
+		h.press("down", "e")
+		h.typeText("Shop")
+		h.press("esc")
+		h.wantRows(v, "[ ]|Milk||2|[ ]", "[x]|Eggs||12|[x]", "[ ]|Bread|Bakery on Main Street|0.5|[ ]")
+		h.wantCell("Eggs", "Store")
+	})
+}
+
+func TestTableEditTitle(t *testing.T) {
+	test(t, func(t *testing.T) {
+		h, v := tableApp(t, groceries[:1]...)
+		h.press("right", "e", "ctrl+w")
+		h.typeText("Oat milk")
+		h.press("enter")
+		h.wantRows(v, "[ ]|Oat milk|Aldi|2|[ ]")
+
+		// A title can't be emptied: the field stays open.
+		h.press("e", "ctrl+w", "ctrl+w", "enter")
+		h.wantScreen("enter save")
+		h.press("esc")
+		h.wantRows(v, "[ ]|Oat milk|Aldi|2|[ ]")
+	})
+}
+
+func TestTableEditNumber(t *testing.T) {
+	test(t, func(t *testing.T) {
+		h, v := tableApp(t, groceries[:1]...)
+		h.press("right", "right", "right", "enter", "backspace")
+		h.typeText("1.5e3")
+		h.press("enter")
+		h.wantRows(v, "[ ]|Milk|Aldi|1500|[ ]")
+		h.wantScreen("1500 [ ]")
+
+		// Text that isn't a number is refused, and the field stays open.
+		h.press("enter", "ctrl+w")
+		h.typeText("lots")
+		h.press("enter")
+		h.wantScreen(`"lots" isn't a number`)
+		h.press("ctrl+w")
+		h.typeText("-3")
+		h.press("enter")
+		h.wantRows(v, "[ ]|Milk|Aldi|-3|[ ]")
+
+		// Emptying it clears it.
+		h.press("enter", "ctrl+w", "backspace", "enter")
+		h.wantRows(v, "[ ]|Milk|Aldi||[ ]")
+	})
+}
+
+func TestTableTabSavesAndMovesRight(t *testing.T) {
+	test(t, func(t *testing.T) {
+		h, v := tableApp(t, groceries[:1]...)
+		h.press("right", "enter", "ctrl+w")
+		h.typeText("Oat milk")
+		h.press("tab")
+		// Saved, and now typing in Store.
+		h.wantRows(v, "[ ]|Oat milk|Aldi|2|[ ]")
+		h.press("ctrl+w")
+		h.typeText("Lidl")
+		h.press("tab", "backspace")
+		h.typeText("4")
+		// tab skips the checkbox; with no typed cell left, it saves and
+		// stops.
+		h.press("tab")
+		h.wantRows(v, "[ ]|Oat milk|Lidl|4|[ ]")
+		h.noScreen("enter save")
+		h.wantCell("Oat milk", "Qty")
+	})
+}
+
+func TestTableToggle(t *testing.T) {
+	test(t, func(t *testing.T) {
+		h, v := tableApp(t, groceries[:2]...)
+		// space on a Checkbox cell toggles it.
+		h.press("right", "right", "right", "right", "space")
+		h.wantRows(v, "[ ]|Milk|Aldi|2|[x]", "[x]|Eggs||12|[x]")
+		h.press("down", "space")
+		h.wantRows(v, "[ ]|Milk|Aldi|2|[x]", "[x]|Eggs||12|[ ]")
+		// enter on a checkbox toggles it too.
+		h.press("enter")
+		h.wantRows(v, "[ ]|Milk|Aldi|2|[x]", "[x]|Eggs||12|[x]")
+
+		// On any other cell space toggles Done, as in a Checklist.
+		h.press("left", "space")
+		h.wantRows(v, "[ ]|Milk|Aldi|2|[x]", "[ ]|Eggs||12|[x]")
+		h.press("home", "left", "left", "left", "enter")
+		h.wantRows(v, "[x]|Milk|Aldi|2|[x]", "[ ]|Eggs||12|[x]")
+	})
+}
+
+func TestTableAdd(t *testing.T) {
+	test(t, func(t *testing.T) {
+		h, v := tableApp(t, groceries[:2]...)
+		// The draft row opens below the cursor, typing the title; tab
+		// fills in the row, and enter creates the task.
+		h.press("a")
+		h.typeText("Butter")
+		h.press("tab")
+		h.typeText("Lidl")
+		h.press("tab")
+		h.typeText("1")
+		h.wantScreen("Butter", "Lidl")
+		h.wantRows(v, "[ ]|Milk|Aldi|2|[ ]", "[x]|Eggs||12|[x]")
+		h.press("enter")
+		h.wantRows(v, "[ ]|Milk|Aldi|2|[ ]", "[x]|Eggs||12|[x]", "[ ]|Butter|Lidl|1|[ ]")
+		h.wantCell("Butter", "Qty")
+
+		// tab past the last typed cell creates it too.
+		h.press("a")
+		h.typeText("Jam")
+		h.press("tab", "tab", "tab")
+		h.wantRows(v, "[ ]|Milk|Aldi|2|[ ]", "[x]|Eggs||12|[x]", "[ ]|Butter|Lidl|1|[ ]", "[ ]|Jam|||[ ]")
+	})
+}
+
+func TestTableAddDiscards(t *testing.T) {
+	test(t, func(t *testing.T) {
+		h, v := tableApp(t)
+		h.wantScreen("Done Title", "No tasks yet · a to add")
+
+		// An empty title discards the draft, whatever else was typed.
+		h.press("a", "tab")
+		h.typeText("Lidl")
+		h.press("enter")
+		h.wantRows(v)
+
+		// esc discards it.
+		h.press("a")
+		h.typeText("Butter")
+		h.press("esc")
+		h.wantRows(v)
+		h.noScreen("Butter")
+
+		// A bad number keeps the draft open.
+		h.press("a")
+		h.typeText("Butter")
+		h.press("tab", "tab")
+		h.typeText("x")
+		h.press("enter")
+		h.wantScreen(`"x" isn't a number`)
+		h.press("backspace", "enter")
+		h.wantRows(v, "[ ]|Butter|||[ ]")
+	})
+}
+
+func TestTableDelete(t *testing.T) {
+	test(t, func(t *testing.T) {
+		h, v := tableApp(t, groceries...)
+		h.press("down", "d")
+		h.wantScreen(`Delete task "Eggs"? y/n`)
+		h.press("n")
+		h.wantRows(v, "[ ]|Milk|Aldi|2|[ ]", "[x]|Eggs||12|[x]", "[ ]|Bread|Bakery on Main Street|0.5|[ ]")
+		h.press("delete", "y")
+		h.wantRows(v, "[ ]|Milk|Aldi|2|[ ]", "[ ]|Bread|Bakery on Main Street|0.5|[ ]")
+		h.wantCursor("Bread")
+	})
+}
+
+func TestTableColumnMenuAdd(t *testing.T) {
+	test(t, func(t *testing.T) {
+		h, v := tableApp(t, groceries[:1]...)
+		h.press("m")
+		h.wantScreen("Add column", "Rename column", "Delete column", "enter select")
+		h.press("enter")
+		h.wantScreen("New column name")
+		h.typeText("Aisle")
+		h.press("enter")
+		h.wantScreen(`Type of "Aisle"`, "Text", "Number", "Checkbox")
+		h.press("down", "enter")
+		h.noScreen("Add column")
+		h.wantScreen("Aisle")
+		h.wantRows(v, "[ ]|Milk|Aldi|2|[ ]|")
+		// The cursor moves to the new column, ready to fill in.
+		h.wantCell("Milk", "Aisle")
+		h.press("enter")
+		h.typeText("7")
+		h.press("enter")
+		h.wantRows(v, "[ ]|Milk|Aldi|2|[ ]|7")
+	})
+}
+
+func TestTableColumnMenuAddRejectsName(t *testing.T) {
+	test(t, func(t *testing.T) {
+		h, v := tableApp(t, groceries[:1]...)
+		// A taken name: the error shows and the menu goes back to the
+		// name.
+		h.press("m", "enter")
+		h.typeText("qty")
+		h.press("enter", "enter")
+		h.wantScreen(`column "Qty" already exists`, "New column name")
+		h.press("backspace", "backspace", "backspace")
+		h.typeText("Done")
+		h.press("enter", "enter")
+		h.wantScreen(`"Done" is a built-in column`, "New column name")
+		h.press("esc")
+		h.noScreen("New column name")
+		h.wantRows(v, "[ ]|Milk|Aldi|2|[ ]")
+
+		// A blank name does nothing.
+		h.press("m", "enter", "space", "enter")
+		h.wantScreen("New column name")
+	})
+}
+
+func TestTableColumnMenuRename(t *testing.T) {
+	test(t, func(t *testing.T) {
+		h, v := tableApp(t, groceries[:1]...)
+		h.press("right", "right", "m", "down", "enter")
+		h.wantScreen(`Rename "Store"`)
+		h.press("ctrl+w")
+		h.typeText("Shop")
+		h.press("enter")
+		h.wantScreen("Shop")
+		h.noScreen("Store")
+		h.wantRows(v, "[ ]|Milk|Aldi|2|[ ]")
+		h.wantCell("Milk", "Shop")
+
+		// A taken name is refused and the field stays open.
+		h.press("m", "down", "enter", "ctrl+w")
+		h.typeText("Urgent")
+		h.press("enter")
+		h.wantScreen(`column "Urgent" already exists`, `Rename "Shop"`)
+	})
+}
+
+func TestTableColumnMenuDelete(t *testing.T) {
+	test(t, func(t *testing.T) {
+		h, v := tableApp(t, groceries...)
+		h.press("right", "right", "m", "down", "down", "enter")
+		h.wantScreen(`Delete column "Store"? 2 tasks lose their value. y/n`)
+		h.press("n")
+		h.wantRows(v, "[ ]|Milk|Aldi|2|[ ]", "[x]|Eggs||12|[x]", "[ ]|Bread|Bakery on Main Street|0.5|[ ]")
+		h.press("m", "end", "enter", "y")
+		h.noScreen("Store", "Aldi")
+		h.wantRows(v, "[ ]|Milk|2|[ ]", "[x]|Eggs|12|[x]", "[ ]|Bread|0.5|[ ]")
+		// The cursor keeps its place, now on the next column.
+		h.wantCell("Milk", "Qty")
+	})
+}
+
+func TestTableColumnMenuOnBuiltins(t *testing.T) {
+	test(t, func(t *testing.T) {
+		h, _ := tableApp(t, groceries[:1]...)
+		// Title can't be renamed or deleted: the cursor can't reach
+		// those items.
+		h.press("right", "m", "down", "down", "enter")
+		h.wantScreen("New column name")
+		h.press("esc")
+		h.press("left", "m", "end", "enter")
+		h.wantScreen("New column name")
+	})
+}
+
+func TestTableClick(t *testing.T) {
+	test(t, func(t *testing.T) {
+		h, v := tableApp(t, groceries[:2]...)
+		// The title bar is screen row 0, the header row 1 and the tasks
+		// start at row 2.
+		s := strings.Split(h.screen(), "\n")
+		qty := ansi.StringWidth(s[1][:strings.Index(s[1], "Qty")])
+		urgent := ansi.StringWidth(s[1][:strings.Index(s[1], "Urgent")])
+
+		h.click(qty+1, 3)
+		h.wantCell("Eggs", "Qty")
+		h.wantRows(v, "[ ]|Milk|Aldi|2|[ ]", "[x]|Eggs||12|[x]")
+
+		// Clicking a checkbox toggles it.
+		h.click(urgent, 2)
+		h.wantRows(v, "[ ]|Milk|Aldi|2|[x]", "[x]|Eggs||12|[x]")
+		h.click(2, 3)
+		h.wantRows(v, "[ ]|Milk|Aldi|2|[x]", "[ ]|Eggs||12|[x]")
+
+		// The header and the gaps between columns do nothing.
+		h.click(qty, 1)
+		h.click(qty-1, 2)
+		h.wantCell("Eggs", "Done")
+	})
+}
+
+func TestGoldenTable(t *testing.T) {
+	golden(t, "table", func(t *testing.T, svc todo.Service) {
+		arrangeTable(t, svc, groceries...)
+	}, func(h *harness) {
+		h.press("down", "right", "right", "right")
+	})
+}
+
+func TestGoldenTableColumnMenu(t *testing.T) {
+	golden(t, "table-column-menu", func(t *testing.T, svc todo.Service) {
+		arrangeTable(t, svc, groceries...)
+	}, func(h *harness) {
+		h.press("right", "right", "m")
+	})
+}
+
+func TestGoldenTableEditing(t *testing.T) {
+	golden(t, "table-adding", func(t *testing.T, svc todo.Service) {
+		arrangeTable(t, svc, groceries...)
+	}, func(h *harness) {
+		h.press("a")
+		h.typeText("Butter")
+		h.press("tab")
+		h.typeText("Lidl")
+	})
+}
+
+func mustAddColumn(t *testing.T, svc todo.Service, id todo.CollectionID, name string, typ todo.ColumnType) todo.Column {
+	t.Helper()
+	c, err := svc.AddColumn(t.Context(), todo.Column{CollectionID: id, Name: name, Type: typ})
+	if err != nil {
+		t.Fatalf("AddColumn(%q): %v", name, err)
+	}
+	return c
+}

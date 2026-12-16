@@ -13,13 +13,35 @@ type Service interface {
 	// creation order.
 	ListCollections(ctx context.Context) ([]Collection, error)
 
+	// AddColumn adds a custom column to c.CollectionID, after its other
+	// columns, and returns it with its assigned ID. c.ID is ignored. The
+	// name is trimmed, must not be empty or a reserved name ([TitleColumn],
+	// [DoneColumn]), and must be unique in the collection ignoring case
+	// ([ErrConflict]). HasTime is only for Date columns and Options only for
+	// Select and Multi-select. A missing collection is [ErrNotFound].
+	AddColumn(ctx context.Context, c Column) (Column, error)
+	// UpdateColumn changes the column with c.ID to match c and returns it
+	// as it now is: renaming it touches no values. The name rules are
+	// AddColumn's. A changed type is [ErrInvalid] (delete the column and
+	// add it again); c.CollectionID is ignored. A missing column is
+	// [ErrNotFound].
+	UpdateColumn(ctx context.Context, c Column) (Column, error)
+	// DeleteColumn deletes the column with the given ID and, in the same
+	// transaction, its value from every task. A missing column is
+	// [ErrNotFound].
+	DeleteColumn(ctx context.Context, id ColumnID) error
+
 	// CreateTask stores a new task in t.CollectionID and returns it with its
 	// assigned ID. t.ID is ignored. The title is trimmed and must not be
-	// empty.
+	// empty. Each custom value must belong to a column of the collection
+	// and match its type ([ErrInvalid]); empty values (an empty Text, an
+	// unchecked Checkbox) are dropped, and a Number must be finite.
 	CreateTask(ctx context.Context, t Task) (Task, error)
 	// UpdateTask applies p to the task with the given ID and returns the
 	// task as it now is. Fields p leaves nil are unchanged. A new title is
-	// trimmed and must not be empty. A missing task is [ErrNotFound].
+	// trimmed and must not be empty. Values in p.Set follow CreateTask's
+	// rules, and setting an empty value clears it. p.Clear must name
+	// columns of the task's collection. A missing task is [ErrNotFound].
 	UpdateTask(ctx context.Context, id TaskID, p TaskPatch) (Task, error)
 	// DeleteTask deletes the task with the given ID. A missing task is
 	// [ErrNotFound].

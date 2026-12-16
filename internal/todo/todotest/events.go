@@ -49,6 +49,18 @@ func testEvents(t *testing.T, newService func(t *testing.T) todo.Service) {
 			t.Fatalf("DeleteTask: %v", err)
 		}
 		wantEvent(t, events, todo.Event{Kind: todo.TaskDeleted, CollectionID: c.ID, TaskIDs: []todo.TaskID{milk.ID}})
+
+		col := mustAddColumn(t, svc, c.ID, "Store", todo.TypeText)
+		wantEvent(t, events, todo.Event{Kind: todo.ColumnCreated, CollectionID: c.ID})
+		col.Name = "Shop"
+		if _, err := svc.UpdateColumn(ctx, col); err != nil {
+			t.Fatalf("UpdateColumn: %v", err)
+		}
+		wantEvent(t, events, todo.Event{Kind: todo.ColumnUpdated, CollectionID: c.ID})
+		if err := svc.DeleteColumn(ctx, col.ID); err != nil {
+			t.Fatalf("DeleteColumn: %v", err)
+		}
+		wantEvent(t, events, todo.Event{Kind: todo.ColumnDeleted, CollectionID: c.ID})
 	})
 
 	t.Run("NoneForFailedChanges", func(t *testing.T) {
@@ -71,6 +83,15 @@ func testEvents(t *testing.T, newService func(t *testing.T) todo.Service) {
 				_, err := svc.SaveCanvas(ctx, todo.Canvas{Name: "Bad", Root: todo.WidgetNode{ViewID: 999}})
 				return err
 			},
+			func() error {
+				_, err := svc.AddColumn(ctx, todo.Column{CollectionID: c.ID, Name: "Title", Type: todo.TypeText})
+				return err
+			},
+			func() error {
+				_, err := svc.UpdateColumn(ctx, todo.Column{ID: 999, Name: "X", Type: todo.TypeText})
+				return err
+			},
+			func() error { return svc.DeleteColumn(ctx, 999) },
 		}
 		for i, fail := range failures {
 			if err := fail(); err == nil {

@@ -10,7 +10,7 @@ Spec: [todomux MVP](../../todomux-mvp/spec.md)
 
 **Blocked by:** 05
 
-**Status:** in-progress
+**Status:** done
 
 - [ ] Two widgets showing the same view: toggling a task in one updates the other (model test over real `local`)
 - [ ] `todotest` covers events for each mutation, `Resync` on overflow, and channel close on cancel

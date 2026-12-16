@@ -45,7 +45,44 @@ type QueryOptions struct {
 // the client.
 type ViewResult struct {
 	View View
+	// Columns are the custom columns the view shows, in order, each
+	// aligned across the view's sources. Title and Done are not listed:
+	// every view has them.
+	Columns []ViewColumn
 	// Tasks are the view's tasks after filtering and sorting. With no
 	// sorts they are in creation order.
 	Tasks []Task
+}
+
+// A ViewColumn is one custom column of a view's result: the columns of the
+// view's sources that share a name (ignoring case) and a type, lined up as
+// one. In a single-source view each has exactly one member.
+type ViewColumn struct {
+	// Name is the first member's name.
+	Name string
+	Type ColumnType
+	// Members are the aligned columns, at most one per source collection,
+	// in source order. A source with no member shows the column blank.
+	Members []Column
+}
+
+// Member returns the column's member in the given collection.
+func (c ViewColumn) Member(id CollectionID) (Column, bool) {
+	for _, m := range c.Members {
+		if m.CollectionID == id {
+			return m, true
+		}
+	}
+	return Column{}, false
+}
+
+// Value returns t's value in the column. ok is false when the value is
+// empty or t's collection has no member of the column.
+func (c ViewColumn) Value(t Task) (v Value, ok bool) {
+	m, ok := c.Member(t.CollectionID)
+	if !ok {
+		return nil, false
+	}
+	v, ok = t.Values[m.ID]
+	return v, ok
 }

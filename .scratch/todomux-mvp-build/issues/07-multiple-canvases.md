@@ -6,7 +6,7 @@ Spec: [todomux MVP](../../todomux-mvp/spec.md)
 
 **Blocked by:** 06
 
-**Status:** ready-for-agent
+**Status:** in-progress
 
 - [ ] Model tests for create, switch, rename, picker delete and the last-canvas rule
 - [ ] The state file records and restores the last-used canvas

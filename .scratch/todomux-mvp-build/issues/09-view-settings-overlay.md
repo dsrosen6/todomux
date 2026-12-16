@@ -6,7 +6,7 @@ Spec: [todomux MVP](../../todomux-mvp/spec.md)
 
 **Blocked by:** 06
 
-**Status:** ready-for-agent
+**Status:** in-progress
 
 - [ ] `todotest`: view name uniqueness, at least one source, duplicate naming, `DeleteView` empties widgets on all canvases and emits events
 - [ ] Model tests for rename, duplicate and delete through the overlay; golden snapshot of the overlay

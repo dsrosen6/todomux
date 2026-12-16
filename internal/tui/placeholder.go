@@ -10,7 +10,7 @@ import (
 
 // placeholder stands in for a view whose type has no widget yet.
 //
-// yagni: removed once Table and Number widgets exist.
+// yagni: removed once the Number widget exists.
 type placeholder struct {
 	view todo.View
 }

@@ -129,13 +129,14 @@ func (q *Queries) ListTasks(ctx context.Context, collectionIds []int64) ([]ListT
 }
 
 const updateTask = `-- name: UpdateTask :execrows
-UPDATE tasks SET title = ?1, done = ?2, updated_at = ?3
-WHERE id = ?4
+UPDATE tasks SET title = ?1, done = ?2, data = ?3, updated_at = ?4
+WHERE id = ?5
 `
 
 type UpdateTaskParams struct {
 	Title     string
 	Done      int64
+	Data      string
 	UpdatedAt string
 	ID        int64
 }
@@ -144,6 +145,7 @@ func (q *Queries) UpdateTask(ctx context.Context, arg UpdateTaskParams) (int64, 
 	result, err := q.db.ExecContext(ctx, updateTask,
 		arg.Title,
 		arg.Done,
+		arg.Data,
 		arg.UpdatedAt,
 		arg.ID,
 	)

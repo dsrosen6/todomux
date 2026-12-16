@@ -6,6 +6,7 @@ package local
 import (
 	"context"
 	"fmt"
+	"maps"
 	"strings"
 	"sync"
 	"time"
@@ -20,6 +21,20 @@ import (
 type Store interface {
 	CreateCollection(ctx context.Context, name string) (todo.Collection, error)
 	ListCollections(ctx context.Context) ([]todo.Collection, error)
+	// CreateColumn adds c after its collection's other columns.
+	CreateColumn(ctx context.Context, c todo.Column) (todo.Column, error)
+	GetColumn(ctx context.Context, id todo.ColumnID) (todo.Column, error)
+	// ListColumns returns the columns of the given collections, ordered
+	// by collection ID and then position.
+	ListColumns(ctx context.Context, collections []todo.CollectionID) ([]todo.Column, error)
+	// UpdateColumn writes c's name and type-specific settings over the
+	// column with c.ID.
+	UpdateColumn(ctx context.Context, c todo.Column) error
+	// DeleteColumn deletes a column but not its values (see ClearValues).
+	DeleteColumn(ctx context.Context, id todo.ColumnID) error
+	// ClearValues removes c's value from every task in its collection.
+	ClearValues(ctx context.Context, c todo.Column) error
+
 	CreateTask(ctx context.Context, t todo.Task, now time.Time) (todo.Task, error)
 	GetTask(ctx context.Context, id todo.TaskID) (todo.Task, error)
 	// UpdateTask writes t's fields over the task with t.ID.
@@ -38,6 +53,11 @@ type Store interface {
 	UpdateCanvas(ctx context.Context, c todo.Canvas) error
 	GetCanvas(ctx context.Context, id todo.CanvasID) (todo.Canvas, error)
 	ListCanvases(ctx context.Context) ([]todo.Canvas, error)
+
+	// InTx runs fn in a transaction: every call fn makes through the
+	// Store it is given commits together if fn returns nil, or not at all.
+	// fn must not use the outer Store.
+	InTx(ctx context.Context, fn func(Store) error) error
 }
 
 // Service is the local [todo.Service].
@@ -111,14 +131,23 @@ func (s *Service) CreateTask(ctx context.Context, t todo.Task) (todo.Task, error
 	if t.Title == "" {
 		return todo.Task{}, fmt.Errorf("task title is empty: %w", todo.ErrInvalid)
 	}
-	// Columns don't exist yet, so any custom value names an unknown column.
-	for id := range t.Values {
-		return todo.Task{}, fmt.Errorf("column %d not in collection %d: %w", id, t.CollectionID, todo.ErrInvalid)
-	}
 	t.ID = 0
 
 	s.mu.Lock()
 	defer s.mu.Unlock()
+
+	if len(t.Values) > 0 {
+		cols, err := s.columnsOf(ctx, t.CollectionID)
+		if err != nil {
+			return todo.Task{}, err
+		}
+		values := map[todo.ColumnID]todo.Value{}
+		if err := setValues(values, cols, t.Values); err != nil {
+			return todo.Task{}, err
+		}
+		t.Values = values
+	}
+	t.Values = nilIfEmpty(t.Values)
 	t, err := s.store.CreateTask(ctx, t, s.now())
 	if err != nil {
 		return todo.Task{}, err
@@ -144,12 +173,25 @@ func (s *Service) UpdateTask(ctx context.Context, id todo.TaskID, p todo.TaskPat
 	if err != nil {
 		return todo.Task{}, err
 	}
-	// Columns don't exist yet, so any custom value names an unknown column.
-	for col := range p.Set {
-		return todo.Task{}, fmt.Errorf("column %d not in collection %d: %w", col, t.CollectionID, todo.ErrInvalid)
-	}
-	for _, col := range p.Clear {
-		return todo.Task{}, fmt.Errorf("column %d not in collection %d: %w", col, t.CollectionID, todo.ErrInvalid)
+	if len(p.Set) > 0 || len(p.Clear) > 0 {
+		cols, err := s.columnsOf(ctx, t.CollectionID)
+		if err != nil {
+			return todo.Task{}, err
+		}
+		values := maps.Clone(t.Values)
+		if values == nil {
+			values = map[todo.ColumnID]todo.Value{}
+		}
+		for _, id := range p.Clear {
+			if _, ok := cols[id]; !ok {
+				return todo.Task{}, fmt.Errorf("column %d not in collection %d: %w", id, t.CollectionID, todo.ErrInvalid)
+			}
+			delete(values, id)
+		}
+		if err := setValues(values, cols, p.Set); err != nil {
+			return todo.Task{}, err
+		}
+		t.Values = nilIfEmpty(values)
 	}
 	if p.Title != nil {
 		t.Title = title

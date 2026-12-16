@@ -33,10 +33,47 @@ type Option struct {
 	Label string
 }
 
+// Valid reports whether t is a known column type.
+func (t ColumnType) Valid() bool {
+	switch t {
+	case TypeText, TypeNumber, TypeCheckbox, TypeDate, TypeSelect, TypeMultiSelect:
+		return true
+	}
+	return false
+}
+
+// String returns how the type is shown to the user, such as "Multi-select".
+func (t ColumnType) String() string {
+	switch t {
+	case TypeText:
+		return "Text"
+	case TypeNumber:
+		return "Number"
+	case TypeCheckbox:
+		return "Checkbox"
+	case TypeDate:
+		return "Date"
+	case TypeSelect:
+		return "Select"
+	case TypeMultiSelect:
+		return "Multi-select"
+	}
+	return string(t)
+}
+
+// Reserved column names: the built-in columns every collection has. No
+// custom column may use them, ignoring case.
+const (
+	TitleColumn = "Title"
+	DoneColumn  = "Done"
+)
+
 // A Value is a task's value for one custom column. There is one Value type
-// per [ColumnType]; the interface is sealed so that only this package can
-// add types.
+// per [ColumnType], and Type reports which; the interface is sealed so that
+// only this package can add types.
 type Value interface {
+	// Type is the type of column the value belongs in.
+	Type() ColumnType
 	isValue()
 }
 
@@ -63,6 +100,13 @@ type Select OptionID
 
 // MultiSelect is a Multi-select column value: the IDs of the chosen options.
 type MultiSelect []OptionID
+
+func (Text) Type() ColumnType        { return TypeText }
+func (Number) Type() ColumnType      { return TypeNumber }
+func (Checkbox) Type() ColumnType    { return TypeCheckbox }
+func (Date) Type() ColumnType        { return TypeDate }
+func (Select) Type() ColumnType      { return TypeSelect }
+func (MultiSelect) Type() ColumnType { return TypeMultiSelect }
 
 func (Text) isValue()        {}
 func (Number) isValue()      {}

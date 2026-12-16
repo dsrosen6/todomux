@@ -10,6 +10,13 @@ const (
 	// CollectionCreated: a collection was created. CollectionID is set.
 	CollectionCreated EventKind = "collection.created"
 
+	// ColumnCreated, ColumnUpdated and ColumnDeleted: a collection's
+	// columns changed. CollectionID is the collection. Deleting a column
+	// also empties its values, with no task events.
+	ColumnCreated EventKind = "column.created"
+	ColumnUpdated EventKind = "column.updated"
+	ColumnDeleted EventKind = "column.deleted"
+
 	// TaskCreated, TaskUpdated and TaskDeleted: tasks changed.
 	// CollectionID is the collection they are in, and TaskIDs lists them.
 	TaskCreated EventKind = "task.created"

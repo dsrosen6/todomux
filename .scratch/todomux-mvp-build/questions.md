@@ -45,3 +45,12 @@ Recorded during the autonomous MVP build. Each entry gives the ticket, the quest
 - **Which collection gets a new task in a multi-source view?** → The collection of the task above; otherwise the first source. Ticket 13 may refine this.
 - **Keys during a y/n confirm?** → Only yes, no, cancel and quit act; other keys are ignored. → Safer than the prototype, where any key cancelled.
 - **Saving an existing task with a blank title?** → The field stays open, and `esc` cancels.
+
+## 06 Splits, focus, live sync
+
+- **Zoom?** → Not saved. Tab, directional focus, split and close all end a zoom (as tmux does). Resize does nothing while zoomed.
+- **Name of a view made with "+ New view…"?** → The source names joined with " & ", plus " Table" or " Number" for those types (e.g. "Home & Work Table"). A taken name gets ` 2`, ` 3` and so on. Renamed in View settings (ticket 09).
+- **New-view flow?** → Pick a type, then multi-select source collections. "+ New collection…" stays in the main empty-widget menu rather than also appearing inside the source picker.
+- **Does the TUI react to canvas events?** → No, not even from other processes. → Reloading on our own saves would fight the user. Cross-process canvas sync could be added later if wanted.
+- **Mouse wheel?** → Scrolls the widget under the pointer without focusing it.
+- **Event buffer size?** → 64 per subscriber. On overflow, the buffer is drained and replaced by one `Resync`.

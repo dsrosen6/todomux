@@ -10,6 +10,7 @@ import (
 	"github.com/dsrosen6/todomux/internal/tui/checklist"
 	"github.com/dsrosen6/todomux/internal/tui/emptywidget"
 	"github.com/dsrosen6/todomux/internal/tui/layout"
+	"github.com/dsrosen6/todomux/internal/tui/table"
 	"github.com/dsrosen6/todomux/internal/tui/widget"
 )
 
@@ -156,6 +157,8 @@ func (m *Model) viewWidget(v todo.View) widget.Widget {
 	switch v.Type {
 	case todo.ViewChecklist:
 		return checklist.New(m.env, v)
+	case todo.ViewTable:
+		return table.New(m.env, v)
 	}
 	return newPlaceholder(v)
 }

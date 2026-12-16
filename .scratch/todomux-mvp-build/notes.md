@@ -46,3 +46,11 @@ Kept up to date by the coordinator after each merge. Read this before coding.
 - **Checklist:** reloads after each change (`savedMsg` → `env.Query`), and the cursor follows its task by ID when a `ResultMsg` arrives. No cross-widget sync yet.
 - **Service additions:** `UpdateTask(ctx, id, TaskPatch)` and `DeleteTask`. The Store's `UpdateTask` doesn't write `data` yet (ticket 10).
 - **Test helpers:** `h.click(x, y)`; with one widget at 80×24, body row 0 is screen row 1. `checklist_test.go` has `arrangeChecklist` (a title starting with `"x "` makes a done task), `h.wantTasks` and `h.wantCursor`. The harness calls `View()` after every `Update`.
+
+## From ticket 06
+- **Events:** `todo.Service.Subscribe(ctx)`; the broker is in `internal/local/events.go` (`s.events.publish(...)`). Every new mutation publishes after it succeeds, while holding `s.mu`; cascades publish one event per affected thing, or a Resync. Kinds are stable strings (`collection.created`, `task.created/updated/deleted`, `view.created/updated`, `canvas.created/updated`, `resync`); add new kinds for new mutations and cover them in `todotest/events.go`.
+- `todo.Event.Affects(v View)` decides whether a widget re-queries. Every view-type widget handles `case todo.Event:` in `Update`, like the checklist. The TUI bridge is `internal/tui/events.go` and broadcasts to every widget.
+- **Layout operations** (pure, `internal/tui/layout/edit.go`): `SplitLeaf`, `Remove`, `Resize`, `SetRatio`, `Divider.RatioAt`, `Tiling.Neighbor`, `ClampRatio`.
+- **Root canvas actions:** `internal/tui/arrange.go` (`canvasAction` runs when the focused widget declines an action). Zoom is applied in `m.tiling()`. `chrome.widget` takes `frame{focused, zoomed}`.
+- **Empty widget steps:** `choosing`, `naming`, `choosingType`, `choosingSources`. `saveNew` picks a unique name. Deleting views or collections needs the root to empty widgets whose view is gone (tickets 09, 18).
+- **Test helpers** (`canvas_test.go`): `arrangeThreeViews`/`startThree`, `h.wantFocus(title)`, `h.root()`, `screenLine`. Call `h.settle()` after changes made outside the TUI.

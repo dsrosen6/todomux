@@ -13,7 +13,7 @@ ORDER BY id;
 SELECT id, collection_id, title, done, data FROM tasks WHERE id = @id;
 
 -- name: UpdateTask :execrows
-UPDATE tasks SET title = @title, done = @done, updated_at = @updated_at
+UPDATE tasks SET title = @title, done = @done, data = @data, updated_at = @updated_at
 WHERE id = @id;
 
 -- name: DeleteTask :execrows

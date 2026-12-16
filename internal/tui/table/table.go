@@ -1,0 +1,543 @@
+// Package table is the Table view type: a view's tasks as rows and its
+// columns (Done, Title and the custom columns) as columns, with a cell
+// cursor. The user edits cells in place, adds and deletes tasks, and adds,
+// renames and deletes columns from the column menu.
+package table
+
+import (
+	"fmt"
+	"reflect"
+	"slices"
+	"strings"
+
+	tea "charm.land/bubbletea/v2"
+
+	"github.com/dsrosen6/todomux/internal/todo"
+	"github.com/dsrosen6/todomux/internal/tui/keymap"
+	"github.com/dsrosen6/todomux/internal/tui/textfield"
+	"github.com/dsrosen6/todomux/internal/tui/widget"
+)
+
+// Keymap stacks above Canvas and Global: browsing, and editing a cell.
+var (
+	contexts        = []keymap.Context{keymap.Table, keymap.List, keymap.Widget}
+	editingContexts = []keymap.Context{keymap.Editing, keymap.Table, keymap.List, keymap.Widget}
+)
+
+// Model is a Table widget. It implements [widget.Widget].
+type Model struct {
+	env     widget.Env
+	view    todo.View
+	columns []column
+	tasks   []todo.Task
+	loaded  bool
+
+	// row and col are the cell cursor: indexes into tasks and columns.
+	row, col int
+	// follow, when set, is the task the cursor moves to when the next
+	// result arrives: a task just added. followCol is the same for a
+	// column just added.
+	follow    todo.TaskID
+	followCol todo.ColumnID
+
+	// offset is the first row shown and page the number of rows that fit,
+	// both as last drawn; spans are where each column was drawn. Clicks
+	// and paging use them.
+	offset, page int
+	spans        []span
+
+	// edit is the cell being typed into, if any.
+	edit *editor
+	// menu is the open column menu, if any.
+	menu *menu
+}
+
+var _ widget.Widget = (*Model)(nil)
+
+// New returns a Table showing v. Its data loads in Init.
+func New(env widget.Env, v todo.View) *Model {
+	return &Model{env: env, view: v, columns: columnsOf(todo.ViewResult{})}
+}
+
+// savedMsg reports the end of a change to the service. focus, when set, is
+// the task the cursor should land on once the view reloads.
+type savedMsg struct {
+	focus todo.TaskID
+	err   error
+}
+
+// Init implements [widget.Widget].
+func (m *Model) Init() tea.Cmd { return m.env.Query(m.view.ID) }
+
+// Contexts implements [widget.Widget].
+func (m *Model) Contexts() []keymap.Context {
+	switch {
+	case m.menu != nil:
+		return m.menu.contexts()
+	case m.edit != nil:
+		return editingContexts
+	}
+	return contexts
+}
+
+// Action implements [widget.Widget].
+func (m *Model) Action(a keymap.Action, count int) (tea.Cmd, bool) {
+	switch {
+	case m.menu != nil:
+		return m.menuAction(a)
+	case m.edit != nil:
+		return m.editAction(a)
+	case !m.loaded:
+		return nil, false
+	}
+	steps := max(1, count)
+	switch a {
+	case keymap.CursorUp:
+		m.moveTo(m.row - steps)
+	case keymap.CursorDown:
+		m.moveTo(m.row + steps)
+	case keymap.CursorTop:
+		m.moveTo(0)
+	case keymap.CursorBottom:
+		m.moveTo(len(m.tasks) - 1)
+	case keymap.CursorPageUp:
+		m.moveTo(m.row - steps*max(1, m.page))
+	case keymap.CursorPageDown:
+		m.moveTo(m.row + steps*max(1, m.page))
+	case keymap.CellLeft:
+		m.col = max(0, m.col-steps)
+	case keymap.CellRight:
+		m.col = min(len(m.columns)-1, m.col+steps)
+	case keymap.EditCell:
+		return m.editCell(), true
+	case keymap.ToggleCell:
+		return m.toggle(), true
+	case keymap.AddTask:
+		m.add()
+	case keymap.DeleteTask:
+		t, ok := m.current()
+		if !ok {
+			return nil, true
+		}
+		return widget.Confirm(fmt.Sprintf("Delete task %q?", t.Title), m.delete(t.ID)), true
+	case keymap.ColumnMenu:
+		m.menu = newMenu(m.columns[m.col])
+	default:
+		return nil, false
+	}
+	return nil, true
+}
+
+// moveTo puts the cursor on row i, kept within the table.
+func (m *Model) moveTo(i int) {
+	m.row = max(0, min(i, len(m.tasks)-1))
+}
+
+// current returns the task under the cursor.
+func (m *Model) current() (todo.Task, bool) {
+	if m.row < 0 || m.row >= len(m.tasks) {
+		return todo.Task{}, false
+	}
+	return m.tasks[m.row], true
+}
+
+// index returns the position of the task with the given ID, or -1.
+func (m *Model) index(id todo.TaskID) int {
+	return slices.IndexFunc(m.tasks, func(t todo.Task) bool { return t.ID == id })
+}
+
+// toggle flips the checkbox under the cursor. On any other cell it flips
+// the task's Done state, as space does in a Checklist.
+func (m *Model) toggle() tea.Cmd {
+	t, ok := m.current()
+	if !ok {
+		return nil
+	}
+	c := m.columns[m.col]
+	if !c.toggled(t) {
+		c = m.columns[0] // Done
+	}
+	return m.flip(c, t)
+}
+
+// flip toggles column c's checkbox in task t.
+func (m *Model) flip(c column, t todo.Task) tea.Cmd {
+	var p todo.TaskPatch
+	if c.kind == doneColumn {
+		p.Done = new(!t.Done)
+	} else {
+		mem, _ := c.member(t)
+		if _, checked := t.Values[mem.ID]; checked {
+			p.Clear = []todo.ColumnID{mem.ID}
+		} else {
+			p.Set = map[todo.ColumnID]todo.Value{mem.ID: todo.Checkbox(true)}
+		}
+	}
+	return m.patch(t.ID, p)
+}
+
+// patch applies p to the task with the given ID: at once on screen, then
+// through the service.
+func (m *Model) patch(id todo.TaskID, p todo.TaskPatch) tea.Cmd {
+	if i := m.index(id); i >= 0 {
+		m.tasks[i] = applyPatch(m.tasks[i], p)
+	}
+	env := m.env
+	return func() tea.Msg {
+		_, err := env.Service.UpdateTask(env.Ctx, id, p)
+		return savedMsg{err: err}
+	}
+}
+
+// applyPatch returns t with p applied, as the service will store it.
+func applyPatch(t todo.Task, p todo.TaskPatch) todo.Task {
+	if p.Title != nil {
+		t.Title = *p.Title
+	}
+	if p.Done != nil {
+		t.Done = *p.Done
+	}
+	if len(p.Set) > 0 || len(p.Clear) > 0 {
+		values := make(map[todo.ColumnID]todo.Value, len(t.Values)+len(p.Set))
+		for id, v := range t.Values {
+			if !slices.Contains(p.Clear, id) {
+				values[id] = v
+			}
+		}
+		for id, v := range p.Set {
+			values[id] = v
+		}
+		t.Values = values
+	}
+	return t
+}
+
+// delete returns a command deleting the task with the given ID.
+func (m *Model) delete(id todo.TaskID) tea.Cmd {
+	env := m.env
+	return func() tea.Msg {
+		return savedMsg{err: env.Service.DeleteTask(env.Ctx, id)}
+	}
+}
+
+// Text implements [widget.Widget].
+func (m *Model) Text(msg tea.KeyPressMsg) tea.Cmd {
+	switch {
+	case m.menu != nil && m.menu.naming():
+		m.menu.field.Key(msg)
+	case m.edit != nil:
+		m.edit.field.Key(msg)
+	}
+	return nil
+}
+
+// Click implements [widget.Widget]. Clicking a cell moves the cursor to
+// it; clicking a checkbox also toggles it. Clicks are ignored while a cell
+// is being edited or the column menu is open.
+func (m *Model) Click(x, y int) tea.Cmd {
+	if m.edit != nil || m.menu != nil || !m.loaded {
+		return nil
+	}
+	i := m.offset + y - headerRows
+	if y < headerRows || i >= len(m.tasks) {
+		return nil
+	}
+	col := slices.IndexFunc(m.spans, func(s span) bool { return x >= s.start && x < s.end })
+	if col < 0 {
+		return nil
+	}
+	m.row, m.col = i, col
+	if t := m.tasks[i]; m.columns[col].toggled(t) {
+		return m.flip(m.columns[col], t)
+	}
+	return nil
+}
+
+// Update implements [widget.Widget].
+func (m *Model) Update(msg tea.Msg) tea.Cmd {
+	switch msg := msg.(type) {
+	case widget.ResultMsg:
+		if msg.Result.View.ID == m.view.ID {
+			m.load(msg.Result)
+		}
+	case todo.Event:
+		if msg.Affects(m.view) {
+			return m.env.Query(m.view.ID)
+		}
+	case savedMsg:
+		// Reload whatever happened: on failure, this undoes the change
+		// already shown.
+		if msg.err != nil {
+			return tea.Batch(widget.ErrorCmd(msg.err), m.env.Query(m.view.ID))
+		}
+		m.follow = msg.focus
+		return m.env.Query(m.view.ID)
+	case columnSavedMsg:
+		return m.columnSaved(msg)
+	case tea.PasteMsg:
+		switch {
+		case m.menu != nil && m.menu.naming():
+			m.menu.field.Paste(msg.Content)
+		case m.edit != nil:
+			m.edit.field.Paste(msg.Content)
+		}
+	}
+	return nil
+}
+
+// load shows a fresh result. The cursor stays on the task and column it
+// was on (or moves to those being followed); if one has gone, the cursor
+// keeps its place.
+func (m *Model) load(r todo.ViewResult) {
+	want := m.follow
+	if t, ok := m.current(); ok && want == 0 {
+		want = t.ID
+	}
+	m.follow = 0
+	wantCol := m.columns[m.col].key()
+	editCol := key{}
+	if m.edit != nil {
+		editCol = m.columns[m.edit.col].key()
+	}
+
+	m.view, m.tasks, m.columns, m.loaded = r.View, r.Tasks, columnsOf(r), true
+	if i := m.index(want); want != 0 && i >= 0 {
+		m.row = i
+	} else {
+		m.moveTo(m.row)
+	}
+	m.col = max(0, min(m.col, len(m.columns)-1))
+	if i := m.columnIndex(wantCol); i >= 0 {
+		m.col = i
+	}
+	if m.followCol != 0 {
+		if i := slices.IndexFunc(m.columns, func(c column) bool { return c.has(m.followCol) }); i >= 0 {
+			m.col = i
+		}
+		m.followCol = 0
+	}
+
+	if m.edit != nil {
+		i := m.columnIndex(editCol)
+		if i < 0 || (m.edit.draft == nil && m.index(m.edit.task) < 0) {
+			m.edit = nil // the cell being edited has gone
+		} else {
+			m.edit.col = i
+		}
+	}
+	if m.menu != nil && m.columnIndex(m.menu.col.key()) < 0 {
+		m.menu = nil // the column has gone
+	}
+}
+
+// columnIndex returns the position of the column with key k, or -1.
+func (m *Model) columnIndex(k key) int {
+	return slices.IndexFunc(m.columns, func(c column) bool { return c.key() == k })
+}
+
+// Title implements [widget.Widget].
+func (m *Model) Title() widget.Title {
+	t := widget.Title{Name: m.view.Name, Detail: widget.TypeName(todo.ViewTable)}
+	if m.loaded {
+		t.Detail += " · " + taskCount(len(m.tasks))
+	}
+	return t
+}
+
+func taskCount(n int) string {
+	if n == 1 {
+		return "1 task"
+	}
+	return fmt.Sprintf("%d tasks", n)
+}
+
+// Hints implements [widget.Widget].
+func (m *Model) Hints() []keymap.Action {
+	switch {
+	case m.menu != nil:
+		return m.menu.hints()
+	case m.edit != nil:
+		return []keymap.Action{keymap.SaveEdit, keymap.SaveEditNext, keymap.CancelEdit}
+	case len(m.tasks) > 0:
+		return []keymap.Action{keymap.EditCell, keymap.AddTask, keymap.ColumnMenu}
+	}
+	return []keymap.Action{keymap.AddTask, keymap.ColumnMenu}
+}
+
+// editor is a cell being typed into, of a task or of the draft of a new
+// one.
+type editor struct {
+	field textfield.Field
+	col   int // index into columns
+	// task is the task being edited; draft is set instead for a new task.
+	task  todo.TaskID
+	draft *draft
+}
+
+// draft is a new task being filled in. It is created when the user saves
+// its last cell; until then it is drawn at row at.
+type draft struct {
+	task todo.Task
+	at   int
+}
+
+// add starts a new task below the cursor, typing its title.
+//
+// A new task goes into the collection of the task above it, or the view's
+// first source.
+func (m *Model) add() {
+	at := 0
+	if len(m.tasks) > 0 {
+		at = m.row + 1
+	}
+	collection := m.view.Sources[0]
+	if at > 0 {
+		collection = m.tasks[at-1].CollectionID
+	}
+	m.col = 1 // Title
+	m.edit = &editor{col: 1, draft: &draft{task: todo.Task{CollectionID: collection}, at: at}}
+}
+
+// editCell starts editing the cell under the cursor: typing for Title,
+// Text and Number cells, toggling for checkboxes.
+func (m *Model) editCell() tea.Cmd {
+	t, ok := m.current()
+	if !ok {
+		return nil
+	}
+	c := m.columns[m.col]
+	switch {
+	case c.toggled(t):
+		return m.flip(c, t)
+	case c.typed(t):
+		m.edit = &editor{field: textfield.New(c.text(t)), col: m.col, task: t.ID}
+	}
+	return nil
+}
+
+// editing returns the task whose cell is being edited: the draft, or a
+// task in the table.
+func (m *Model) editing() (todo.Task, bool) {
+	if m.edit.draft != nil {
+		return m.edit.draft.task, true
+	}
+	i := m.index(m.edit.task)
+	if i < 0 {
+		return todo.Task{}, false
+	}
+	return m.tasks[i], true
+}
+
+// editAction handles an action while a cell is being edited.
+func (m *Model) editAction(a keymap.Action) (tea.Cmd, bool) {
+	switch a {
+	case keymap.SaveEdit:
+		return m.save(false), true
+	case keymap.SaveEditNext:
+		return m.save(true), true
+	case keymap.CancelEdit:
+		m.edit = nil // a draft is discarded with it
+	case keymap.DeleteWord:
+		m.edit.field.DeleteWord()
+	default:
+		return nil, false
+	}
+	return nil, true
+}
+
+// save stores the cell being edited. With next, it moves on to the next
+// cell to the right that takes typing and edits that; otherwise, or when
+// there is none, editing ends. A draft is created when editing ends, unless
+// its title is empty, which discards it.
+//
+// A value that doesn't parse, or an empty title for an existing task,
+// leaves the field open.
+func (m *Model) save(next bool) tea.Cmd {
+	e := m.edit
+	t, ok := m.editing()
+	if !ok {
+		m.edit = nil // the task has gone
+		return nil
+	}
+	c := m.columns[e.col]
+	p, err := cellPatch(c, t, e.field.Value())
+	if err != nil {
+		return widget.ErrorCmd(err)
+	}
+	if e.draft == nil && p.Title != nil && *p.Title == "" {
+		return nil
+	}
+
+	var cmd tea.Cmd
+	if e.draft != nil {
+		e.draft.task = applyPatch(t, p)
+	} else if changed(t, p) {
+		cmd = m.patch(t.ID, p)
+		t = applyPatch(t, p)
+	}
+
+	if next {
+		for i := e.col + 1; i < len(m.columns); i++ {
+			if m.columns[i].typed(t) {
+				m.col = i
+				m.edit = &editor{field: textfield.New(m.columns[i].text(t)), col: i, task: e.task, draft: e.draft}
+				return cmd
+			}
+		}
+	}
+	m.edit = nil
+	if e.draft != nil {
+		return m.create(e.draft)
+	}
+	return cmd
+}
+
+// cellPatch is the change that typing s into column c's cell makes to t.
+func cellPatch(c column, t todo.Task, s string) (todo.TaskPatch, error) {
+	if c.kind == titleColumn {
+		return todo.TaskPatch{Title: new(strings.TrimSpace(s))}, nil
+	}
+	mem, _ := c.member(t)
+	v, err := parse(c.custom.Type, s)
+	if err != nil {
+		return todo.TaskPatch{}, err
+	}
+	if v == nil {
+		return todo.TaskPatch{Clear: []todo.ColumnID{mem.ID}}, nil
+	}
+	return todo.TaskPatch{Set: map[todo.ColumnID]todo.Value{mem.ID: v}}, nil
+}
+
+// changed reports whether p changes t.
+func changed(t todo.Task, p todo.TaskPatch) bool {
+	if p.Title != nil && *p.Title != t.Title {
+		return true
+	}
+	for _, id := range p.Clear {
+		if _, ok := t.Values[id]; ok {
+			return true
+		}
+	}
+	for id, v := range p.Set {
+		if old, ok := t.Values[id]; !ok || !reflect.DeepEqual(old, v) {
+			return true
+		}
+	}
+	return false
+}
+
+// create adds a drafted task. The cursor follows it to wherever the view
+// puts it.
+func (m *Model) create(d *draft) tea.Cmd {
+	if d.task.Title == "" {
+		return nil
+	}
+	t := d.task
+	m.tasks = slices.Insert(m.tasks, min(d.at, len(m.tasks)), t)
+	m.row = min(d.at, len(m.tasks)-1)
+	env := m.env
+	return func() tea.Msg {
+		created, err := env.Service.CreateTask(env.Ctx, t)
+		return savedMsg{focus: created.ID, err: err}
+	}
+}

@@ -20,6 +20,7 @@ import (
 	"modernc.org/sqlite"
 	sqlite3 "modernc.org/sqlite/lib"
 
+	"github.com/dsrosen6/todomux/internal/local"
 	"github.com/dsrosen6/todomux/internal/sqlite/sqlcgen"
 	"github.com/dsrosen6/todomux/internal/todo"
 )
@@ -33,8 +34,33 @@ var migrations = must(fs.Sub(embedded, "migrations"))
 
 // Store is a todomux database file. It is safe for concurrent use.
 type Store struct {
-	db *sql.DB
+	db *sql.DB // nil inside a transaction
 	q  *sqlcgen.Queries
+}
+
+var _ local.Store = (*Store)(nil)
+
+// InTx runs fn in a transaction, passing it a Store whose every call is part
+// of the transaction. The transaction commits if fn returns nil and rolls
+// back otherwise. Inside a transaction, InTx just calls fn.
+//
+// fn must make all its calls through the Store it is given: the database
+// has one connection, so a call on the outer Store would wait forever.
+func (s *Store) InTx(ctx context.Context, fn func(local.Store) error) error {
+	if s.db == nil {
+		return fn(s)
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("starting transaction: %w", err)
+	}
+	if err := fn(&Store{q: s.q.WithTx(tx)}); err != nil {
+		return errors.Join(err, tx.Rollback())
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("committing transaction: %w", err)
+	}
+	return nil
 }
 
 // Open opens the database at path, creating the file and its directories if
@@ -187,15 +213,15 @@ func (s *Store) ListCollections(ctx context.Context) ([]todo.Collection, error) 
 // CreateTask inserts t, created at now, and returns it with its new ID. A
 // missing collection gives an error wrapping [todo.ErrNotFound].
 func (s *Store) CreateTask(ctx context.Context, t todo.Task, now time.Time) (todo.Task, error) {
-	if len(t.Values) > 0 {
-		// yagni: custom values arrive with columns.
-		return todo.Task{}, fmt.Errorf("storing custom values: %w", errors.ErrUnsupported)
+	data, err := encodeValues(t.Values)
+	if err != nil {
+		return todo.Task{}, err
 	}
 	id, err := s.q.CreateTask(ctx, sqlcgen.CreateTaskParams{
 		CollectionID: int64(t.CollectionID),
 		Title:        t.Title,
 		Done:         boolInt(t.Done),
-		Data:         "{}",
+		Data:         data,
 		CreatedAt:    now.UTC().Format(time.RFC3339Nano),
 	})
 	if err != nil {
@@ -208,22 +234,18 @@ func (s *Store) CreateTask(ctx context.Context, t todo.Task, now time.Time) (tod
 // ListTasks returns every task in the given collections, in creation
 // order.
 func (s *Store) ListTasks(ctx context.Context, collections []todo.CollectionID) ([]todo.Task, error) {
-	ids := make([]int64, len(collections))
-	for i, c := range collections {
-		ids[i] = int64(c)
+	types, err := s.columnTypes(ctx, collections)
+	if err != nil {
+		return nil, err
 	}
-	rows, err := s.q.ListTasks(ctx, ids)
+	rows, err := s.q.ListTasks(ctx, int64s(collections))
 	if err != nil {
 		return nil, fmt.Errorf("listing tasks: %w", err)
 	}
 	tasks := make([]todo.Task, len(rows))
 	for i, r := range rows {
-		// yagni: tasks.data is decoded once columns exist.
-		tasks[i] = todo.Task{
-			ID:           todo.TaskID(r.ID),
-			CollectionID: todo.CollectionID(r.CollectionID),
-			Title:        r.Title,
-			Done:         r.Done != 0,
+		if tasks[i], err = decodeTask(sqlcgen.GetTaskRow(r), types); err != nil {
+			return nil, err
 		}
 	}
 	return tasks, nil
@@ -236,26 +258,41 @@ func (s *Store) GetTask(ctx context.Context, id todo.TaskID) (todo.Task, error) 
 	if err != nil {
 		return todo.Task{}, fmt.Errorf("task %d: %w", id, mapErr(err))
 	}
-	// yagni: tasks.data is decoded once columns exist.
+	types, err := s.columnTypes(ctx, []todo.CollectionID{todo.CollectionID(r.CollectionID)})
+	if err != nil {
+		return todo.Task{}, err
+	}
+	return decodeTask(r, types)
+}
+
+// decodeTask converts a tasks row. types gives the type of each column in
+// the task's collection.
+func decodeTask(r sqlcgen.GetTaskRow, types map[todo.ColumnID]todo.ColumnType) (todo.Task, error) {
+	values, err := decodeValues(r.Data, types)
+	if err != nil {
+		return todo.Task{}, fmt.Errorf("task %d: %w", r.ID, err)
+	}
 	return todo.Task{
 		ID:           todo.TaskID(r.ID),
 		CollectionID: todo.CollectionID(r.CollectionID),
 		Title:        r.Title,
 		Done:         r.Done != 0,
+		Values:       values,
 	}, nil
 }
 
-// UpdateTask writes t's title and done state, updated at now. A missing
-// task gives an error wrapping [todo.ErrNotFound].
+// UpdateTask writes t's title, done state and custom values, updated at
+// now. A missing task gives an error wrapping [todo.ErrNotFound].
 func (s *Store) UpdateTask(ctx context.Context, t todo.Task, now time.Time) error {
-	if len(t.Values) > 0 {
-		// yagni: custom values arrive with columns.
-		return fmt.Errorf("storing custom values: %w", errors.ErrUnsupported)
+	data, err := encodeValues(t.Values)
+	if err != nil {
+		return err
 	}
 	n, err := s.q.UpdateTask(ctx, sqlcgen.UpdateTaskParams{
 		ID:        int64(t.ID),
 		Title:     t.Title,
 		Done:      boolInt(t.Done),
+		Data:      data,
 		UpdatedAt: now.UTC().Format(time.RFC3339Nano),
 	})
 	if err != nil {
