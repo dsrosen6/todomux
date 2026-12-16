@@ -5,9 +5,6 @@
 │                                                          ││                                                          │
 │                                                          ││                                                          │
 │                                                          ││                                                          │
-│                                                          ││                                                          │
-│                                                          ││                                                          │
-│                                                          ││                                                          │
 │                           ╭─ Groceries · collection settings ────────────────────────────╮                           │
 │                           │                                                              │                           │
 │                           │   Name      Groceries                                        │                           │
@@ -19,6 +16,11 @@
 │                           │   #   Qty                     Number                         │                           │
 │                           │   + Add column                                               │                           │
 │                           │                                                              │                           │
+│                           │   NEW TASKS START WITH                                       │                           │
+│                           │   ☑   Done                    [ ]                            │                           │
+│                           │   Aa  Store                   empty                          │                           │
+│                           │   #   Qty                     empty                          │                           │
+│                           │                                                              │                           │
 │                           │   SHOWN IN                                                   │                           │
 │                           │   Groceries · checklist         Main                         │                           │
 │                           │   Shopping · table              not on a canvas              │                           │
@@ -27,8 +29,6 @@
 │                           │ ──────────────────────────────────────────────────────────── │                           │
 │                           │ enter rename · esc close                                     │                           │
 │                           ╰──────────────────────────────────────────────────────────────╯                           │
-│                                                          ││                                                          │
-│                                                          ││                                                          │
 │                                                          ││                                                          │
 │                                                          ││                                                          │
 │                                                          ││                                                          │

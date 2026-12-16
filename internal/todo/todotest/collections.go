@@ -21,7 +21,7 @@ func testRenameCollection(t *testing.T, newService func(t *testing.T) todo.Servi
 			t.Fatalf("RenameCollection: %v", err)
 		}
 		want := todo.Collection{ID: work.ID, Name: "Job", TitleName: todo.TitleColumn, TaskCount: 1}
-		if got != want {
+		if !reflect.DeepEqual(got, want) {
 			t.Errorf("RenameCollection = %+v, want %+v", got, want)
 		}
 		if list := mustList(t, svc); !reflect.DeepEqual(list, []todo.Collection{want}) {

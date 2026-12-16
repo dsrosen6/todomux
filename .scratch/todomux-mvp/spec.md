@@ -319,7 +319,7 @@ Everything is stored in one SQLite file. A service interface separates the TUI f
 
 ### TUI: canvas, chrome and widgets
 
-From [Prototype: canvas and widgets](issues/09-prototype-canvas-widgets.md); the prototype is kept on the local `prototype/canvas-widgets` branch.
+From [Prototype: canvas and widgets](issues/09-prototype-canvas-widgets.md); the prototype is kept on the local `prototype/canvas-widgets` (deleted 2026-12-16, last commit 3861372) branch.
 
 - **Split tree**: our own tree of splits (direction, ratio) and widget leaves. It computes rectangles used for both rendering (Lip Gloss layers) and mouse hit-testing.
 - **Chrome is tmux style:**
@@ -479,4 +479,4 @@ Each item names where it plugs in later.
 - ADRs to respect: 0001 the service computes view results; 0002 events are invalidations with `Resync`; 0003 view logic runs in Go, not SQL.
 - Scale assumption: single user, a few thousand tasks. Loading whole collections per query is intended. Don't optimise into the Store without measuring.
 - Facts checked during planning (2026-12-15): Bubble Tea v2.3.0 / Lip Gloss v2.1.1 / Bubbles v2.2.2 need Go ≥ 1.26; Bubbles `table` is read-only; goose v3.30.2 works with `modernc.org/sqlite` and adds only `mfridman/interpolate` and `go.uber.org/multierr`; Rex (libghostty) drops OSC 66.
-- The canvas prototype lives on the local `prototype/canvas-widgets` branch. Look at it for feel, but rewrite rather than promote it.
+- The canvas prototype lives on the local `prototype/canvas-widgets` (deleted 2026-12-16, last commit 3861372) branch. Look at it for feel, but rewrite rather than promote it.

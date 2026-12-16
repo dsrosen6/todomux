@@ -10,6 +10,12 @@
 // Select or Multi-select column's options; and lists the views that show
 // the collection and the canvases they are on.
 //
+// A last section, "New tasks start with", sets the collection's default
+// task: what each custom column starts as in a new task, edited as a
+// Table cell is (typed, toggled or picked). A Date default typed as words
+// that follow the day ("today", "fri") stays relative and is resolved
+// when each task is created; other dates are fixed when typed.
+//
 // Column order belongs to each view, not the collection, so the page has
 // no reordering: that stays in View settings. Every change is saved at
 // once.
@@ -91,9 +97,10 @@ type Model struct {
 	follow todo.ColumnID
 
 	// At most one of these is open.
-	edit *editor
-	pick *typePicker
-	opts *optionList
+	edit   *editor
+	pick   *typePicker
+	opts   *optionList
+	choose *valuePicker
 }
 
 // New returns the settings page of the collection with the given ID. It
@@ -115,10 +122,13 @@ const (
 	titleItem
 	columnItem
 	addItem
+	// defaultItem is a custom column's default, in "New tasks start
+	// with".
+	defaultItem
 )
 
 // item is a selectable row: the Name row, the Title column, a custom
-// column, or "+ Add column".
+// column, "+ Add column", or a custom column's default.
 type item struct {
 	kind itemKind
 	col  todo.Column
@@ -133,8 +143,18 @@ func (m *Model) items() []item {
 	for _, c := range m.columns {
 		out = append(out, item{kind: columnItem, col: c})
 	}
-	return append(out, item{kind: addItem})
+	out = append(out, item{kind: addItem})
+	for _, c := range m.columns {
+		out = append(out, item{kind: defaultItem, col: c})
+	}
+	return out
 }
+
+// addIndex is the index in items of "+ Add column".
+func (m *Model) addIndex() int { return columnsStart + len(m.columns) }
+
+// defaultsStart is the index in items of the first column's default.
+func (m *Model) defaultsStart() int { return m.addIndex() + 1 }
 
 // selected returns the item under the cursor.
 func (m *Model) selected() item {
@@ -274,6 +294,8 @@ func (m *Model) Contexts() []keymap.Context {
 		return pickContexts
 	case m.opts != nil:
 		return optionContexts
+	case m.choose != nil:
+		return pickContexts
 	}
 	return contexts
 }
@@ -299,6 +321,8 @@ func (m *Model) Action(a keymap.Action, count int) (tea.Cmd, bool) {
 		return m.pickAction(a, count)
 	case m.opts != nil:
 		return m.optionAction(a, count)
+	case m.choose != nil:
+		return m.chooseAction(a, count)
 	case !m.loaded:
 		return nil, false
 	}
@@ -318,9 +342,11 @@ func (m *Model) Action(a keymap.Action, count int) (tea.Cmd, bool) {
 			m.edit = &editor{field: textfield.New(it.col.Name), on: target{kind: columnItem, col: it.col.ID}, done: m.renameColumn(it.col)}
 		case addItem:
 			m.startAdd()
+		case defaultItem:
+			return m.editDefault(it.col), true
 		}
 	case keymap.AddItem:
-		m.cursor = len(m.items()) - 1
+		m.cursor = m.addIndex()
 		m.startAdd()
 	case keymap.ChangeType:
 		if it.kind != columnItem {
@@ -333,10 +359,13 @@ func (m *Model) Action(a keymap.Action, count int) (tea.Cmd, bool) {
 		}
 		m.opts = &optionList{col: it.col}
 	case keymap.DeleteItem:
-		if it.kind != columnItem {
-			return nil, false
+		switch it.kind {
+		case columnItem:
+			return m.askDelete(it.col), true
+		case defaultItem:
+			return m.setDefault(it.col.ID, todo.Default{}), true
 		}
-		return m.askDelete(it.col), true
+		return nil, false
 	default:
 		return nil, false
 	}
@@ -718,7 +747,11 @@ func (m *Model) show(msg loadedMsg) {
 			m.cursor = i + columnsStart
 		}
 	case on.kind == addItem:
-		m.cursor = len(m.items()) - 1
+		m.cursor = m.addIndex()
+	case on.kind == defaultItem:
+		if _, i, ok := find(on.col.ID); ok {
+			m.cursor = m.defaultsStart() + i
+		}
 	}
 	m.selected() // clamps the cursor
 	if m.opts != nil {
@@ -729,12 +762,20 @@ func (m *Model) show(msg loadedMsg) {
 			m.opts = nil
 		}
 	}
+	if v := m.choose; v != nil {
+		if c, _, ok := find(v.col.ID); ok && hasOptions(c.Type) {
+			v.col = c
+			v.cursor = min(v.cursor, max(0, len(c.Options)-1))
+		} else {
+			m.choose = nil
+		}
+	}
 	if p := m.pick; p != nil && p.col.ID != 0 {
 		if _, _, ok := find(p.col.ID); !ok {
 			m.pick = nil
 		}
 	}
-	if e := m.edit; e != nil && e.on.kind == columnItem {
+	if e := m.edit; e != nil && (e.on.kind == columnItem || e.on.kind == defaultItem) {
 		if _, _, ok := find(e.on.col); !ok || (e.on.option != nil && m.opts == nil) {
 			m.edit = nil
 		}
@@ -763,6 +804,10 @@ func (m *Model) hints() []hint {
 	case m.opts != nil:
 		return []hint{{keymap.AddItem, "add"}, {keymap.Select, "rename"}, {keymap.DeleteItem, "delete"},
 			{keymap.MoveItemUp, "move"}, {keymap.Cancel, "done"}}
+	case m.choose != nil && m.choose.multi():
+		return []hint{{keymap.ToggleItem, "toggle"}, {keymap.Select, "save"}, {keymap.Cancel, "back"}}
+	case m.choose != nil:
+		return []hint{{keymap.Select, "choose"}, {keymap.Cancel, "back"}}
 	case !m.loaded:
 		return []hint{{keymap.Cancel, "close"}}
 	}
@@ -775,6 +820,15 @@ func (m *Model) hints() []hint {
 			out = append(out, hint{keymap.EditOptions, "options"})
 		}
 		return append(out, hint{keymap.DeleteItem, "delete"}, hint{keymap.Cancel, "close"})
+	case defaultItem:
+		set := "set"
+		switch {
+		case it.col.Type == todo.TypeCheckbox:
+			set = "toggle"
+		case hasOptions(it.col.Type):
+			set = "choose"
+		}
+		return []hint{{keymap.Select, set}, {keymap.DeleteItem, "clear"}, {keymap.Cancel, "close"}}
 	}
 	return []hint{{keymap.Select, "add column"}, {keymap.Cancel, "close"}}
 }
@@ -860,7 +914,7 @@ func (m *Model) View(width, maxHeight int) string {
 func (m *Model) page(width int) ([]string, int) {
 	nameW := min(22, max(8, width-28))
 	cur := m.selected()
-	browsing := m.pick == nil && m.opts == nil && m.edit == nil
+	browsing := m.pick == nil && m.opts == nil && m.edit == nil && m.choose == nil
 	var lines []string
 	cursorLine := 0
 	// row adds a selectable row, marked and highlighted under the cursor.
@@ -928,6 +982,26 @@ func (m *Model) page(width int) ([]string, int) {
 	if p := m.pick; p != nil && p.col.ID == 0 {
 		cursorLine = len(lines) + p.cursor
 		lines = append(lines, m.pickerView(p, width)...)
+	}
+
+	lines = append(lines, "", "  "+heading.Render("NEW TASKS START WITH"))
+	if len(m.columns) == 0 {
+		lines = append(lines, "  "+widget.Fainter.Render("Add a column to give new tasks a default"))
+	}
+	for _, c := range m.columns {
+		if f, ok := field(target{kind: defaultItem, col: c.ID}, width-nameW-8); ok {
+			cursorLine = len(lines)
+			lines = append(lines, "› "+widget.Accent.Render(pad(Icon(c.Type), 4))+pad(widget.Fit(c.Name, nameW), nameW+2)+f)
+			if c.Type == todo.TypeDate {
+				lines = append(lines, "      "+widget.Fainter.Render(widget.Fit("Words like today or fri follow each new task's day", width-6)))
+			}
+			continue
+		}
+		row(item{kind: defaultItem, col: c}, column(c.Type, c.Name, m.defaultView(c)))
+		if v := m.choose; v != nil && v.col.ID == c.ID {
+			cursorLine = len(lines) + v.cursor
+			lines = append(lines, m.chooseView(v, width)...)
+		}
 	}
 
 	lines = append(lines, "", "  "+heading.Render("SHOWN IN"))

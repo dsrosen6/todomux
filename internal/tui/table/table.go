@@ -9,6 +9,7 @@ import (
 	"reflect"
 	"slices"
 	"strings"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -28,6 +29,9 @@ var (
 type Model struct {
 	env  widget.Env
 	view todo.View
+	// collection is the view's collection, as last loaded: new tasks'
+	// drafts start with its defaults.
+	collection todo.Collection
 	// all are the view's custom columns, hidden ones included, as the
 	// service ordered them; columns are those shown, Title included.
 	all     []todo.ViewColumn
@@ -299,7 +303,7 @@ func (m *Model) load(r todo.ViewResult) {
 		editCol = m.columns[m.edit.col].key()
 	}
 
-	m.view, m.tasks, m.hidden, m.loaded = r.View, r.Tasks, r.Hidden, true
+	m.view, m.collection, m.tasks, m.hidden, m.loaded = r.View, r.Collection, r.Tasks, r.Hidden, true
 	m.all, m.columns = r.Columns, columnsOf(r, m.env.Dates)
 	if i := m.index(want); want != 0 && i >= 0 {
 		m.row = i
@@ -403,6 +407,13 @@ type draft struct {
 	after bool
 }
 
+// newDraft returns the draft of a new task at row at, starting with the
+// collection's defaults, resolved now, as the service would resolve them.
+func (m *Model) newDraft(at int, after bool) *draft {
+	values := m.collection.ResolveDefaults(time.Now(), m.env.QueryOptions.WeekStart)
+	return &draft{task: todo.Task{CollectionID: m.view.Collection, Values: values}, at: at, after: after}
+}
+
 // add starts a new task below the cursor, typing its title.
 func (m *Model) add() {
 	at := 0
@@ -410,7 +421,7 @@ func (m *Model) add() {
 		at = m.row + 1
 	}
 	m.col = pinned(m.columns) - 1 // Title
-	m.edit = &editor{col: m.col, draft: &draft{task: todo.Task{CollectionID: m.view.Collection}, at: at}}
+	m.edit = &editor{col: m.col, draft: m.newDraft(at, false)}
 }
 
 // editCell starts editing the cell under the cursor: typing for Title,
@@ -510,7 +521,7 @@ func (m *Model) save(next bool) tea.Cmd {
 		cmd := m.create(e.draft)
 		if cmd != nil {
 			m.col = pinned(m.columns) - 1 // Title
-			m.edit = &editor{col: m.col, draft: &draft{task: todo.Task{CollectionID: e.draft.task.CollectionID}, at: m.row + 1, after: true}}
+			m.edit = &editor{col: m.col, draft: m.newDraft(m.row+1, true)}
 		}
 		return cmd
 	}
@@ -560,9 +571,20 @@ func (m *Model) create(d *draft) tea.Cmd {
 	if d.task.Title == "" {
 		return nil
 	}
-	t := d.task
-	m.tasks = slices.Insert(m.tasks, min(d.at, len(m.tasks)), t)
+	m.tasks = slices.Insert(m.tasks, min(d.at, len(m.tasks)), d.task)
 	m.row = min(d.at, len(m.tasks)-1)
+	// The task is created as drafted: a column whose default was cleared
+	// is sent empty, so that the service doesn't apply it again, and a
+	// value of a column deleted meanwhile is dropped.
+	t := d.task
+	t.Values = map[todo.ColumnID]todo.Value{}
+	for _, c := range m.all {
+		if v, ok := d.task.Values[c.ID]; ok {
+			t.Values[c.ID] = v
+		} else if _, ok := m.collection.Defaults[c.ID]; ok {
+			t.Values[c.ID] = nil
+		}
+	}
 	env := m.env
 	return func() tea.Msg {
 		created, err := env.Service.CreateTask(env.Ctx, t)

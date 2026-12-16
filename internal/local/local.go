@@ -24,6 +24,8 @@ type Store interface {
 	RenameCollection(ctx context.Context, id todo.CollectionID, name string) error
 	// RenameTitle renames a collection's Title column.
 	RenameTitle(ctx context.Context, id todo.CollectionID, name string) error
+	// SetDefaults replaces a collection's defaults.
+	SetDefaults(ctx context.Context, id todo.CollectionID, defaults map[todo.ColumnID]todo.Default) error
 	// DeleteCollection deletes a collection with its columns and tasks.
 	DeleteCollection(ctx context.Context, id todo.CollectionID) error
 	// CreateColumn adds c after its collection's other columns.
@@ -76,6 +78,9 @@ type Store interface {
 type Service struct {
 	store Store
 	now   func() time.Time
+	// weekStart is the first day of the week for relative defaults such
+	// as "next week".
+	weekStart time.Weekday
 
 	// mu serialises writes, so that a check-then-write such as the
 	// unique-name rule can't race within one process. Events are published
@@ -97,11 +102,18 @@ func WithClock(now func() time.Time) Option {
 	return func(s *Service) { s.now = now }
 }
 
+// WithWeekStart makes weeks start on day, rather than Monday, when a
+// relative default such as "next week" is resolved for a new task.
+// Queries take theirs from [todo.QueryOptions].
+func WithWeekStart(day time.Weekday) Option {
+	return func(s *Service) { s.weekStart = day }
+}
+
 // New returns a service backed by store. While it has subscribers, it
 // polls the store for other processes' writes; call [Service.Close] when
 // done with it.
 func New(store Store, opts ...Option) *Service {
-	s := &Service{store: store, now: time.Now}
+	s := &Service{store: store, now: time.Now, weekStart: time.Monday}
 	s.poller.interval = defaultPollInterval
 	for _, opt := range opts {
 		opt(s)
@@ -159,19 +171,29 @@ func (s *Service) CreateTask(ctx context.Context, t todo.Task) (todo.Task, error
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	if len(t.Values) > 0 {
+	coll, err := collection(ctx, s.store, t.CollectionID)
+	if err != nil {
+		return todo.Task{}, err
+	}
+	given := s.applyDefaults(coll, t.Values)
+	t.Values = nil
+	if len(given) > 0 {
 		cols, err := s.columnsOf(ctx, t.CollectionID)
 		if err != nil {
 			return todo.Task{}, err
 		}
 		values := map[todo.ColumnID]todo.Value{}
-		if err := setValues(values, cols, t.Values); err != nil {
+		given = maps.Clone(given)
+		maps.DeleteFunc(given, func(id todo.ColumnID, v todo.Value) bool {
+			_, ok := cols[id]
+			return ok && v == nil // nil: no default, and nothing to store
+		})
+		if err := setValues(values, cols, given); err != nil {
 			return todo.Task{}, err
 		}
-		t.Values = values
+		t.Values = nilIfEmpty(values)
 	}
-	t.Values = nilIfEmpty(t.Values)
-	t, err := s.store.CreateTask(ctx, t, s.now())
+	t, err = s.store.CreateTask(ctx, t, s.now())
 	if err != nil {
 		return todo.Task{}, err
 	}

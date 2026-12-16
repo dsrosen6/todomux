@@ -14,7 +14,7 @@ How should the canvas and widgets look and behave: splitting, focus indication, 
 
 ## Answer
 
-**Prototype:** throwaway branch `prototype/canvas-widgets` (local only, never merged). To run it: `git worktree add /tmp/proto prototype/canvas-widgets && go -C /tmp/proto/internal/tui/canvasprototype run .`. It's a Bubble Tea v2 TUI with three chrome variants (A Boxed, B tmux panes, C Header bars), splitting, focus, mouse divider dragging, and Checklist/Table/Number widgets over shared in-memory tasks.
+**Prototype:** throwaway branch `prototype/canvas-widgets` (deleted 2026-12-16, last commit 3861372) (local only, never merged). To run it: `git worktree add /tmp/proto prototype/canvas-widgets && go -C /tmp/proto/internal/tui/canvasprototype run .`. It's a Bubble Tea v2 TUI with three chrome variants (A Boxed, B tmux panes, C Header bars), splitting, focus, mouse divider dragging, and Checklist/Table/Number widgets over shared in-memory tasks.
 
 ### Verdict
 

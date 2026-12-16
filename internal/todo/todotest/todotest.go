@@ -20,6 +20,7 @@ func Run(t *testing.T, newService func(t *testing.T) todo.Service) {
 	t.Run("DeleteCollection", func(t *testing.T) { testDeleteCollection(t, newService) })
 	t.Run("Columns", func(t *testing.T) { testColumns(t, newService) })
 	t.Run("TitleAndDone", func(t *testing.T) { testTitleAndDone(t, newService) })
+	t.Run("Defaults", func(t *testing.T) { testDefaults(t, newService) })
 	t.Run("Check", func(t *testing.T) { testCheck(t, newService) })
 	t.Run("Tasks", func(t *testing.T) { testTasks(t, newService) })
 	t.Run("Values", func(t *testing.T) { testValues(t, newService) })

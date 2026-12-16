@@ -23,7 +23,7 @@ func testTitleAndDone(t *testing.T, newService func(t *testing.T) todo.Service) 
 			t.Fatalf("RenameTitle: %v", err)
 		}
 		home.TitleName = "Name"
-		if got != home {
+		if !reflect.DeepEqual(got, home) {
 			t.Errorf("RenameTitle = %+v, want %+v", got, home)
 		}
 		if list := mustList(t, svc); !reflect.DeepEqual(list, []todo.Collection{home, work}) {

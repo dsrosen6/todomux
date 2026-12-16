@@ -189,3 +189,11 @@ Danny will squash every migration into a single `00001` when versioning starts. 
 - `CreateCollection` makes the `Done` column inside `InTx` (ticket 09's hook point). Test helpers without Done: `mustCreateBare` (todotest), `arrangeWide` (TUI).
 - Migration `00003_optional_done.sql`, tested by `TestMigrateOptionalDone`.
 
+## Collection defaults
+
+- `internal/todo/defaults.go`: `Default{Value; Day}`, `Collection.Defaults`, `Collection.ResolveDefaults(now, weekStart)`, `todo.RelativeDay(s)`. `Collection` is no longer comparable with `==`.
+- Service `SetDefault(ctx, columnID, Default)`; store `SetDefaults`; `local.WithWeekStart(day)`. `CreateTask` allows nil values (meaning "empty, ignore the default"); `UpdateTask` still rejects nil.
+- Column-change cleanup: `migrateValue`, `deletedOptions`, `migrateDefault` in `local/columns.go`.
+- Collection settings items: name, title, columns, add, defaults; use `addIndex()` / `defaultsStart()`. Editors in `collsettings/defaults.go` (`editDefault`, `defaultText`). Table new-task row: `newDraft`.
+- Migration `00004_collection_defaults.sql`.
+

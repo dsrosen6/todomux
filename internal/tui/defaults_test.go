@@ -1,0 +1,157 @@
+package tui_test
+
+import (
+	"reflect"
+	"strings"
+	"testing"
+
+	"github.com/dsrosen6/todomux/internal/local/localtest"
+	"github.com/dsrosen6/todomux/internal/todo"
+)
+
+// defaults returns the collection's defaults as the service has them.
+func (h *harness) defaults(id todo.CollectionID) map[todo.ColumnID]todo.Default {
+	h.t.Helper()
+	cs, err := h.svc.ListCollections(h.t.Context())
+	if err != nil {
+		h.t.Fatalf("ListCollections: %v", err)
+	}
+	for _, c := range cs {
+		if c.ID == id {
+			return c.Defaults
+		}
+	}
+	h.t.Fatalf("collection %d not listed", id)
+	return nil
+}
+
+// taskNamed returns the task of view v with the given title.
+func (h *harness) taskNamed(v todo.ViewID, title string) todo.Task {
+	h.t.Helper()
+	r, err := h.svc.QueryView(h.t.Context(), v, todo.QueryOptions{})
+	if err != nil {
+		h.t.Fatalf("QueryView: %v", err)
+	}
+	for _, t := range r.Tasks {
+		if t.Title == title {
+			return t
+		}
+	}
+	h.t.Fatalf("no task %q in %+v", title, r.Tasks)
+	return todo.Task{}
+}
+
+func TestCollectionSettingsSetsDefaults(t *testing.T) {
+	test(t, func(t *testing.T) {
+		h, s := startStocked(t)
+		// The defaults come last: Done, Store, Qty.
+		h.press("end", "up", "up", "enter") // Done: toggled at once
+		h.press("down", "enter")
+		h.typeText("Lidl")
+		h.press("enter", "down", "enter")
+		h.typeText("lots")
+		h.press("enter")
+		h.wantScreen(`"lots" isn't a number`)
+		h.press("ctrl+w")
+		h.typeText("3")
+		h.press("enter")
+		want := map[todo.ColumnID]todo.Default{
+			s.done.ID:  {Value: todo.Checkbox(true)},
+			s.store.ID: {Value: todo.Text("Lidl")},
+			s.qty.ID:   {Value: todo.Number(3)},
+		}
+		if got := h.defaults(s.groceries.ID); !reflect.DeepEqual(got, want) {
+			t.Errorf("defaults = %+v, want %+v", got, want)
+		}
+		if got := h.modal("Groceries · collection settings"); !strings.Contains(got, "NEW TASKS START WITH ☑ Done [x] Aa Store Lidl › # Qty 3 ") ||
+			!strings.Contains(got, "enter set · d clear · esc close") {
+			t.Errorf("page reads %q, want the defaults and their hints", got)
+		}
+		// d clears one.
+		h.press("d")
+		delete(want, s.qty.ID)
+		if got := h.defaults(s.groceries.ID); !reflect.DeepEqual(got, want) {
+			t.Errorf("after d, defaults = %+v, want %+v", got, want)
+		}
+
+		// A task added in the checklist starts with them.
+		h.press("esc", "a")
+		h.typeText("Eggs")
+		h.press("enter", "esc")
+		eggs := h.taskNamed(s.view.ID, "Eggs")
+		if wantValues := map[todo.ColumnID]todo.Value{s.done.ID: todo.Checkbox(true), s.store.ID: todo.Text("Lidl")}; !reflect.DeepEqual(eggs.Values, wantValues) {
+			t.Errorf("Eggs values = %v, want %v", eggs.Values, wantValues)
+		}
+	})
+}
+
+func TestCollectionSettingsDateAndSelectDefaults(t *testing.T) {
+	test(t, func(t *testing.T) {
+		svc := localtest.New(t)
+		s := arrangeStocked(t, svc)
+		due := mustAddColumn(t, svc, s.groceries.ID, "Due", todo.TypeDate)
+		aisle := mustAddColumnWith(t, svc, todo.Column{CollectionID: s.groceries.ID, Name: "Aisle", Type: todo.TypeSelect,
+			Options: []todo.Option{{Label: "Dairy"}, {Label: "Bakery"}}})
+		h := start(t, svc, 120, 40)
+		h.press("C", "end", "up", "enter")
+		h.wantScreen("Words like today or fri follow each new task's day")
+		h.typeText("fri 2pm")
+		h.press("enter")
+		h.wantScreen("a default that follows the day has no time of day")
+		h.press("ctrl+w", "ctrl+w")
+		h.typeText("Tomorrow")
+		h.press("enter")
+
+		// Aisle: choose Bakery.
+		h.press("down", "enter")
+		h.wantScreen("Dairy", "Bakery")
+		h.press("down", "enter")
+
+		want := map[todo.ColumnID]todo.Default{
+			due.ID:   {Day: "tomorrow"},
+			aisle.ID: {Value: todo.Select(aisle.Options[1].ID)},
+		}
+		if got := h.defaults(s.groceries.ID); !reflect.DeepEqual(got, want) {
+			t.Errorf("defaults = %+v, want %+v", got, want)
+		}
+		if got := h.modal("Groceries · collection settings"); !strings.Contains(got, "◷ Due tomorrow › ▾ Aisle Bakery") {
+			t.Errorf("page reads %q, want Due tomorrow and Aisle Bakery", got)
+		}
+		// Choosing the chosen option again clears it.
+		h.press("enter", "enter")
+		if got := h.defaults(s.groceries.ID); !reflect.DeepEqual(got, map[todo.ColumnID]todo.Default{due.ID: {Day: "tomorrow"}}) {
+			t.Errorf("defaults = %+v, want Aisle cleared", got)
+		}
+	})
+}
+
+func TestTableDraftStartsWithDefaults(t *testing.T) {
+	test(t, func(t *testing.T) {
+		svc := localtest.New(t)
+		s := arrangeStocked(t, svc)
+		if _, err := svc.SetDefault(t.Context(), s.store.ID, todo.Default{Value: todo.Text("Lidl")}); err != nil {
+			t.Fatal(err)
+		}
+		shopping := mustSaveView(t, svc, todo.View{Name: "Shop", Type: todo.ViewTable, Collection: s.groceries.ID})
+		mustSaveCanvas(t, svc, todo.Canvas{Name: "Shop", Root: todo.WidgetNode{ViewID: shopping.ID}})
+		h := start(t, svc, 120, 40)
+		h.press("ctrl+w", "n", "ctrl+w", "n")
+		h.wantScreen("Shop · table")
+
+		// The draft shows the default, and keeps it.
+		h.press("a")
+		h.wantScreen("Lidl")
+		h.typeText("Eggs")
+		h.press("enter")
+		// The next draft: clearing the default leaves the cell empty.
+		h.typeText("Bread")
+		h.press("tab", "ctrl+w", "enter")
+		h.press("esc")
+		if got := h.taskNamed(shopping.ID, "Eggs").Values; !reflect.DeepEqual(got, map[todo.ColumnID]todo.Value{s.store.ID: todo.Text("Lidl")}) {
+			t.Errorf("Eggs values = %v, want Store Lidl", got)
+		}
+		if got := h.taskNamed(shopping.ID, "Bread").Values; got != nil {
+			t.Errorf("Bread values = %v, want none (the default was cleared)", got)
+		}
+	})
+}

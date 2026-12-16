@@ -11,10 +11,10 @@
 │       │   #   Qty                     Number                         │       │
 │       │   + Add column                                               │       │
 │       │                                                              │       │
-│       │   SHOWN IN                                                   │       │
-│       │   Groceries · checklist         Main                         │       │
-│       │   Shopping · table              not on a canvas              │       │
-│       │   Everything · table            Main, Work                   │       │
+│       │   NEW TASKS START WITH                                       │       │
+│       │   ☑   Done                    [ ]                            │       │
+│       │   Aa  Store                   empty                          │       │
+│       │   #   Qty                     empty                          │       │
 │       │                                                              │       │
 │       │ ──────────────────────────────────────────────────────────── │       │
 │       │ enter rename · esc close                                     │       │

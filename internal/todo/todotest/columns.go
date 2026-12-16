@@ -358,9 +358,6 @@ func testValues(t *testing.T, newService func(t *testing.T) todo.Service) {
 			{"WrongType", func(text, _, _, _ todo.ColumnID) map[todo.ColumnID]todo.Value {
 				return map[todo.ColumnID]todo.Value{text: todo.Number(1)}
 			}},
-			{"Nil", func(text, _, _, _ todo.ColumnID) map[todo.ColumnID]todo.Value {
-				return map[todo.ColumnID]todo.Value{text: nil}
-			}},
 			{"NaN", func(_, num, _, _ todo.ColumnID) map[todo.ColumnID]todo.Value {
 				return map[todo.ColumnID]todo.Value{num: todo.Number(math.NaN())}
 			}},

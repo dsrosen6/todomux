@@ -274,3 +274,12 @@ Decided with Danny in conversation (the five calls below approved by Danny on 20
 - **"Title"/"Done" reserved?** → No longer; a custom column just can't reuse the collection's Title name.
 - Recorded as ADR 0005 (only Title is built in).
 
+### Collection defaults
+
+- **Storage?** → A JSON `defaults` column on collections, same encoding as task values.
+- **Relative date defaults?** → Words `ParseDay` reads ("today", "fri", "in 3 days", "next week") stay relative and resolve when each task is created; "dec 20" is a fixed date. A relative word with a time ("fri 2pm") is refused; relative defaults are date-only.
+- **Turning a default off while adding?** → Clearing a pre-filled value in the Table's new-task row keeps it empty (sent as an explicit empty value).
+- **Who applies defaults?** → The service, for every client (checklist, table, `todomux add`). The Table pre-fills its new-task row so you see them.
+- **Week start for "next week" defaults?** → From the `week_start` setting.
+- **Column changes?** → Delete or retype drops the default; rename keeps it; deleting a Select option that is the default clears it; turning off a Date's time cuts the time from its default.
+

@@ -107,3 +107,29 @@ func TestParseDayRejects(t *testing.T) {
 		}
 	}
 }
+
+func TestRelativeDay(t *testing.T) {
+	for in, want := range map[string]string{
+		"today":        "today",
+		"  Tomorrow ":  "tomorrow",
+		"FRI":          "fri",
+		"next  fri":    "next fri",
+		"in 3 days":    "in 3 days",
+		"next week":    "next week",
+		"3 days ago":   "3 days ago",
+		"this month":   "this month",
+		"dec 20":       "",
+		"20 dec":       "",
+		"dec 20, 2027": "",
+		"2026-12-20":   "",
+		"past 7 days":  "",
+		"fri 2pm":      "",
+		"":             "",
+		"someday":      "",
+	} {
+		got, ok := todo.RelativeDay(in)
+		if got != want || ok != (want != "") {
+			t.Errorf("RelativeDay(%q) = %q, %v; want %q, %v", in, got, ok, want, want != "")
+		}
+	}
+}

@@ -14,6 +14,7 @@ type Collection struct {
 	ID        int64
 	Name      string
 	TitleName string
+	Defaults  string
 }
 
 type Column struct {

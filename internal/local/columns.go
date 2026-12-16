@@ -114,15 +114,13 @@ func (s *Service) updateColumn(ctx context.Context, tx Store, old todo.Column, c
 // HasTime off cuts the time from every date. It returns the tasks it
 // changed.
 func (s *Service) migrateValues(ctx context.Context, tx Store, old, c todo.Column) ([]todo.Task, error) {
-	var deleted []todo.OptionID
-	for _, o := range old.Options {
-		if _, ok := c.Option(o.ID); !ok {
-			deleted = append(deleted, o.ID)
-		}
-	}
+	deleted := deletedOptions(old, c)
 	cutTime := old.HasTime && !c.HasTime
 	if len(deleted) == 0 && !cutTime {
 		return nil, nil
+	}
+	if err := migrateDefault(ctx, tx, old, c); err != nil {
+		return nil, err
 	}
 
 	tasks, err := tx.ListTasks(ctx, c.CollectionID)
@@ -136,23 +134,7 @@ func (s *Service) migrateValues(ctx context.Context, tx Store, old, c todo.Colum
 		if !ok {
 			continue
 		}
-		var nv todo.Value
-		switch v := v.(type) {
-		case todo.Date:
-			nv = v
-			if cutTime {
-				nv = v.DateOnly()
-			}
-		case todo.Select:
-			nv = v
-			if slices.Contains(deleted, todo.OptionID(v)) {
-				nv = todo.Select(0)
-			}
-		case todo.MultiSelect:
-			nv = slices.DeleteFunc(slices.Clone(v), func(id todo.OptionID) bool { return slices.Contains(deleted, id) })
-		default:
-			continue
-		}
+		nv := migrateValue(v, deleted, cutTime)
 		if reflect.DeepEqual(nv, v) {
 			continue
 		}
@@ -171,6 +153,35 @@ func (s *Service) migrateValues(ctx context.Context, tx Store, old, c todo.Colum
 	return changed, nil
 }
 
+// deletedOptions returns the options of column old that c no longer has.
+func deletedOptions(old, c todo.Column) []todo.OptionID {
+	var deleted []todo.OptionID
+	for _, o := range old.Options {
+		if _, ok := c.Option(o.ID); !ok {
+			deleted = append(deleted, o.ID)
+		}
+	}
+	return deleted
+}
+
+// migrateValue returns v without the deleted options, and without its
+// time of day when cutTime is set. Other values are returned unchanged.
+func migrateValue(v todo.Value, deleted []todo.OptionID, cutTime bool) todo.Value {
+	switch v := v.(type) {
+	case todo.Date:
+		if cutTime {
+			return v.DateOnly()
+		}
+	case todo.Select:
+		if slices.Contains(deleted, todo.OptionID(v)) {
+			return todo.Select(0)
+		}
+	case todo.MultiSelect:
+		return slices.DeleteFunc(slices.Clone(v), func(id todo.OptionID) bool { return slices.Contains(deleted, id) })
+	}
+	return v
+}
+
 // DeleteColumn implements [todo.Service].
 func (s *Service) DeleteColumn(ctx context.Context, id todo.ColumnID) error {
 	s.mu.Lock()
@@ -186,6 +197,9 @@ func (s *Service) DeleteColumn(ctx context.Context, id todo.ColumnID) error {
 			return err
 		}
 		if views, err = unref(ctx, tx, c, false); err != nil {
+			return err
+		}
+		if err := dropDefault(ctx, tx, c); err != nil {
 			return err
 		}
 		if err := tx.DeleteColumn(ctx, id); err != nil {
@@ -402,6 +416,9 @@ func (s *Service) ChangeColumnType(ctx context.Context, c todo.Column) (todo.Col
 			return err
 		}
 		if views, err = unref(ctx, tx, old, true); err != nil {
+			return err
+		}
+		if err := dropDefault(ctx, tx, old); err != nil {
 			return err
 		}
 		if err := tx.UpdateColumn(ctx, c); err != nil {

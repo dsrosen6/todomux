@@ -162,6 +162,49 @@ func TestAddChoosesCollectionIgnoringCase(t *testing.T) {
 	}
 }
 
+// TestAddAppliesDefaults shows that a task added from the command line
+// starts with its collection's defaults, relative days resolved with the
+// configured week start.
+func TestAddAppliesDefaults(t *testing.T) {
+	h := newHarness(t)
+	h.writeConfig(filepath.Join(h.home, ".config", "todomux", "config.json"), `{"week_start": "sunday"}`)
+	svc := h.service(h.defaultDB())
+	ctx := t.Context()
+	c, err := svc.CreateCollection(ctx, "Work")
+	if err != nil {
+		t.Fatal(err)
+	}
+	notes, err := svc.AddColumn(ctx, todo.Column{CollectionID: c.ID, Name: "Notes", Type: todo.TypeText})
+	if err != nil {
+		t.Fatal(err)
+	}
+	review, err := svc.AddColumn(ctx, todo.Column{CollectionID: c.ID, Name: "Review", Type: todo.TypeDate})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for id, d := range map[todo.ColumnID]todo.Default{notes.ID: {Value: todo.Text("from the CLI")}, review.ID: {Day: "this week"}} {
+		if _, err := svc.SetDefault(ctx, id, d); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	wantSuccess(t, h.run("add", "Report"))
+
+	v, err := svc.SaveView(ctx, todo.View{Name: "Work", Type: todo.ViewTable, Collection: c.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := svc.QueryView(ctx, v.ID, todo.QueryOptions{})
+	if err != nil || len(r.Tasks) != 1 {
+		t.Fatalf("QueryView = %+v, %v; want one task", r.Tasks, err)
+	}
+	sunday, _ := todo.ParseDay("this week", time.Now(), time.Sunday)
+	got := r.Tasks[0].Values
+	if got[notes.ID] != todo.Text("from the CLI") || got[review.ID] != sunday {
+		t.Errorf("added task values = %v, want Notes %q and Review %v (the week starting Sunday)", got, "from the CLI", sunday)
+	}
+}
+
 func TestAddErrors(t *testing.T) {
 	tests := []struct {
 		name        string

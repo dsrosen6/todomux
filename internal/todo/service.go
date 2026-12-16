@@ -33,6 +33,20 @@ type Service interface {
 	// is [ErrNotFound].
 	DeleteCollection(ctx context.Context, id CollectionID) error
 
+	// SetDefault sets what the custom column with the given ID starts as
+	// in new tasks of its collection, and returns the collection as it
+	// now is. d.Value follows CreateTask's rules for the column, and an
+	// empty value, like the zero Default, removes the default. d.Day,
+	// instead of a Value, is only for a Date column and must be words
+	// [RelativeDay] reads; it is stored in their normal form. Anything
+	// else is [ErrInvalid]. A missing column is [ErrNotFound].
+	//
+	// A default goes with its column: deleting the column or changing its
+	// type removes it, renaming it keeps it, and deleting an option (or
+	// turning a Date column's time off) changes it as it changes task
+	// values.
+	SetDefault(ctx context.Context, column ColumnID, d Default) (Collection, error)
+
 	// ListColumns returns the custom columns of the collection with the
 	// given ID, in creation order. A missing collection is [ErrNotFound].
 	ListColumns(ctx context.Context, id CollectionID) ([]Column, error)
@@ -88,6 +102,10 @@ type Service interface {
 	// column has HasTime, and is stored to the minute. A Select or
 	// MultiSelect must name options of its column; a MultiSelect is stored
 	// without duplicates, in the column's option order.
+	//
+	// A column t.Values leaves out starts with the collection's
+	// [Default], resolved at the time of creation; a column t.Values
+	// gives an empty value (nil included) starts empty instead.
 	CreateTask(ctx context.Context, t Task) (Task, error)
 	// UpdateTask applies p to the task with the given ID and returns the
 	// task as it now is. Fields p leaves nil are unchanged. A new title is

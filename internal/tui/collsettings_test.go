@@ -89,6 +89,7 @@ func TestCollectionSettingsShowsCollection(t *testing.T) {
 		h, _ := startStocked(t)
 		h.wantPage("Groceries", "› Name Groceries "+
 			"COLUMNS Aa Title built-in ☑ Done Checkbox Aa Store Text # Qty Number + Add column "+
+			"NEW TASKS START WITH ☑ Done [ ] Aa Store empty # Qty empty "+
 			"SHOWN IN Groceries · checklist Main Shopping · table not on a canvas Everything · table Main, Work "+
 			"──────────────────────────────────────────────────────────── "+
 			"enter rename · esc close")
@@ -202,7 +203,7 @@ func TestCollectionSettingsAddColumn(t *testing.T) {
 func TestCollectionSettingsAddSelectColumn(t *testing.T) {
 	test(t, func(t *testing.T) {
 		h, s := startStocked(t)
-		h.press("end", "enter")
+		h.press("a")
 		h.typeText("Aisle")
 		h.press("enter", "end", "up", "enter")
 		// A Select asks for its options at once.
@@ -292,6 +293,7 @@ func TestCollectionSettingsOfFocusedView(t *testing.T) {
 		h.press("C")
 		h.wantPage("Work", "› Name Work "+
 			"COLUMNS Aa Title built-in ☑ Done Checkbox + Add column "+
+			"NEW TASKS START WITH ☑ Done [ ] "+
 			"SHOWN IN Office · table Office "+
 			"──────────────────────────────────────────────────────────── "+
 			"enter rename · esc close")

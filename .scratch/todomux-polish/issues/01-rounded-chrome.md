@@ -1,6 +1,6 @@
 # 01: Rounded-border chrome
 
-Context: [README](../README.md). Reference look: `prototype/chrome/main.go` on branch `prototype/rounded-chrome` (functions `box`, `render`, `highlight`, `overlay`, and the palette at the top).
+Context: [README](../README.md). Reference look: `prototype/chrome/main.go` on branch `prototype/rounded-chrome` (deleted 2026-12-16, last commit 95bdfdb) (functions `box`, `render`, `highlight`, `overlay`, and the palette at the top).
 
 **What to build:** The canvas looks like the prototype instead of tmux.
 - Each widget is drawn in its own rounded border (`╭╮╰╯`), with no gap between neighbours.

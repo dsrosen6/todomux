@@ -24,6 +24,10 @@ type Collection struct {
 	TitleName string
 	// TaskCount is the number of tasks in the collection when it was read.
 	TaskCount int
+	// Defaults are what custom columns start as in each new task, by
+	// column ID: the collection's default task. Title has none. A column
+	// with no default starts empty. Nil when there are none.
+	Defaults map[ColumnID]Default
 }
 
 // A Task is one row in a collection. Every task has a Title, plus values

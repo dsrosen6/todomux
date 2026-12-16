@@ -1,6 +1,6 @@
 # todomux polish round 1
 
-Follows the MVP build. Decided with Danny on 2026-12-16 in conversation, from a throwaway prototype on branch `prototype/rounded-chrome` (run: `go run ./prototype/chrome 2` from that branch; never merge it).
+Follows the MVP build. Decided with Danny on 2026-12-16 in conversation, from a throwaway prototype on branch `prototype/rounded-chrome` (deleted 2026-12-16, last commit 95bdfdb) (run: `go run ./prototype/chrome 2` from that branch; never merge it).
 
 Decisions:
 - todomux is not meant to look like tmux. Looking good comes first. The green tmux-style title and status bars go.

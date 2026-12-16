@@ -20,6 +20,10 @@ _Avoid_: Property, field, attribute
 The Checkbox column every new collection starts with. It is an ordinary custom column: it can be renamed, hidden or deleted.
 _Avoid_: Completed, status (until the Status type exists)
 
+**Default**:
+What one custom column starts as in each new task of its collection: a fixed value, or for a Date column a relative date resolved when the task is created. Together a collection's defaults are its default task, like Notion's default page template. They belong to the collection, not to each column; Title has none. Values given while adding a task override them.
+_Avoid_: Template, preset, initial value
+
 **Relation**:
 A column whose values point at tasks in another collection.
 _Avoid_: Link, reference
@@ -35,7 +39,7 @@ A View's list of conditions, each testing one column with an operator, joined by
 _Avoid_: Query, criteria, rule
 
 **Relative date**:
-A date in a filter given relative to today (e.g. "today", "next week") rather than as a fixed day.
+A date given relative to today (e.g. "today", "next week", "fri") rather than as a fixed day: in a filter, worked out at each query; as a Default, worked out when each task is created.
 _Avoid_: Dynamic date, smart date
 
 **View type**:

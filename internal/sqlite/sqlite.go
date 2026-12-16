@@ -222,9 +222,36 @@ func (s *Store) ListCollections(ctx context.Context) ([]todo.Collection, error) 
 	}
 	cols := make([]todo.Collection, len(rows))
 	for i, r := range rows {
-		cols[i] = todo.Collection{ID: todo.CollectionID(r.ID), Name: r.Name, TitleName: r.TitleName, TaskCount: int(r.TaskCount)}
+		c := todo.Collection{ID: todo.CollectionID(r.ID), Name: r.Name, TitleName: r.TitleName, TaskCount: int(r.TaskCount)}
+		if r.Defaults != "{}" {
+			types, err := s.columnTypes(ctx, c.ID)
+			if err != nil {
+				return nil, err
+			}
+			if c.Defaults, err = decodeDefaults(r.Defaults, types); err != nil {
+				return nil, fmt.Errorf("collection %d: %w", c.ID, err)
+			}
+		}
+		cols[i] = c
 	}
 	return cols, nil
+}
+
+// SetDefaults replaces the defaults of the collection with the given ID.
+// A missing collection gives an error wrapping [todo.ErrNotFound].
+func (s *Store) SetDefaults(ctx context.Context, id todo.CollectionID, defaults map[todo.ColumnID]todo.Default) error {
+	data, err := encodeDefaults(defaults)
+	if err != nil {
+		return err
+	}
+	n, err := s.q.SetDefaults(ctx, sqlcgen.SetDefaultsParams{ID: int64(id), Defaults: data})
+	if err != nil {
+		return fmt.Errorf("setting defaults of collection %d: %w", id, mapErr(err))
+	}
+	if n == 0 {
+		return fmt.Errorf("collection %d: %w", id, todo.ErrNotFound)
+	}
+	return nil
 }
 
 // RenameCollection renames the collection with the given ID. A missing
