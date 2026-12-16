@@ -29,20 +29,30 @@ type Collection struct {
 	// task was created and last changed. They start as [CreatedColumn]
 	// and [UpdatedColumn].
 	CreatedName, UpdatedName string
+	// BodyName is what the collection calls its body column, the
+	// built-in Text column holding each task's [Task.Body]. It starts as
+	// [BodyColumn].
+	BodyName string
 	// TaskCount is the number of tasks in the collection when it was read.
 	TaskCount int
 	// Defaults are what custom columns start as in each new task, by
 	// column ID: the collection's default task. Title has none. A column
 	// with no default starts empty. Nil when there are none.
 	Defaults map[ColumnID]Default
+	// BodyDefault is the text each new task's body starts as, like a
+	// Notion page template: "" for none.
+	BodyDefault string
 }
 
-// A Task is one row in a collection. Every task has a Title, plus values
-// for its collection's custom columns.
+// A Task is one row in a collection. Every task has a Title and a body,
+// plus values for its collection's custom columns.
 type Task struct {
 	ID           TaskID
 	CollectionID CollectionID
 	Title        string
+	// Body is the task's free text, which may run to many lines: the
+	// value of its collection's body column. "" is an empty body.
+	Body string
 	// Values holds the task's custom column values. A missing key means the
 	// value is empty.
 	Values map[ColumnID]Value
@@ -59,6 +69,8 @@ type Task struct {
 // unchanged.
 type TaskPatch struct {
 	Title *string
+	// Body replaces the task's body; a pointer to "" empties it.
+	Body *string
 	// Set gives custom columns new values.
 	Set map[ColumnID]Value
 	// Clear empties custom columns.
@@ -72,6 +84,9 @@ type TaskPatch struct {
 func (t Task) Apply(p TaskPatch) Task {
 	if p.Title != nil {
 		t.Title = *p.Title
+	}
+	if p.Body != nil {
+		t.Body = *p.Body
 	}
 	if len(p.Set) == 0 && len(p.Clear) == 0 {
 		return t

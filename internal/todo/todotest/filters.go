@@ -180,7 +180,7 @@ func testFilters(t *testing.T, newService func(t *testing.T) todo.Service) {
 		svc := newService(t)
 		home := mustCreateCollection(t, svc, "Home")
 		est := mustAddColumn(t, svc, home.ID, "Est", todo.TypeNumber)
-		notes := mustAddColumn(t, svc, home.ID, "Notes", todo.TypeText)
+		notes := mustAddColumn(t, svc, home.ID, "Memo", todo.TypeText)
 		estCond := todo.Condition{Column: est.ID, Op: todo.OpGt, Number: 1}
 		notesCond := todo.Condition{Column: notes.ID, Op: todo.OpEmpty}
 		title := todo.Condition{Column: todo.TitleColumnID, Op: todo.OpNotEmpty}

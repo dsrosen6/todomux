@@ -54,6 +54,13 @@ var (
 	Divider = lipgloss.NewStyle().Foreground(ColorBorder)
 )
 
+// BodyMark follows a task's title in a Checklist or Table when the task
+// has a body, drawn [Faint]. BodyMarkWidth is its width in cells.
+const (
+	BodyMark      = " ≡"
+	BodyMarkWidth = 2
+)
+
 // basicColor is set on terminals with 16 colours or fewer, where the
 // selection background would downsample to the terminal's own background.
 var basicColor atomic.Bool

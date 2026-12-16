@@ -211,7 +211,7 @@ func (mu *menu) enabled(i int) bool {
 	case hideItem:
 		return !mu.col.builtin()
 	case deleteItem:
-		return !mu.col.builtin() && !mu.col.stamp()
+		return !mu.col.fixed()
 	}
 	return true
 }

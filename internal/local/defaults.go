@@ -36,6 +36,26 @@ func (s *Service) SetDefault(ctx context.Context, id todo.ColumnID, d todo.Defau
 	return c, nil
 }
 
+// SetBodyDefault implements [todo.Service].
+func (s *Service) SetBodyDefault(ctx context.Context, id todo.CollectionID, body string) (todo.Collection, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	c, err := collection(ctx, s.store, id)
+	if err != nil {
+		return todo.Collection{}, err
+	}
+	if c.BodyDefault == body {
+		return c, nil
+	}
+	if err := s.store.SetBodyDefault(ctx, id, body); err != nil {
+		return todo.Collection{}, err
+	}
+	c.BodyDefault = body
+	s.events.publish(todo.Event{Kind: todo.CollectionUpdated, CollectionID: c.ID})
+	return c, nil
+}
+
 // cleanDefault checks d against its column c and returns it in the form
 // it is stored in: the zero Default when it gives nothing.
 func cleanDefault(c todo.Column, d todo.Default) (todo.Default, error) {

@@ -1,10 +1,9 @@
 ╭─ Work · table ▾ ─────────────────────────────────────────────────────────────────────────────────────────── 3 tasks ─╮
 │  Title                │ Done │ Due        │ At               │ Priority │ Tags                                       │
 │ ──────────────────────┼──────┼────────────┼──────────────────┼──────────┼─────────────────────────────────────────── │
-│  Report               │ [ ]  │ 2026-12-15 │ 2026-12-15 14:30 │ High     │ work, urgent                               │
-│  Dishes               │ [ ╭─ View settings ──────────────────────────────────────────────╮                           │
-│  Taxes                │ [ │   Show as     Checklist  ● Table  Number                     │                           │
-│                           │                                                              │                           │
+│  Report               │ [ ╭─ View settings ──────────────────────────────────────────────╮                           │
+│  Dishes               │ [ │   Show as     Checklist  ● Table  Number                     │                           │
+│  Taxes                │ [ │                                                              │                           │
 │                           │   Name        Work                                           │                           │
 │                           │                                                              │                           │
 │                           │   Collection  Work                                           │                           │
@@ -27,6 +26,7 @@
 │                           │               [x] Tags                                       │                           │
 │                           │               [ ] Created                                    │                           │
 │                           │               [ ] Updated                                    │                           │
+│                           │               [ ] Notes                                      │                           │
 │                           │                                                              │                           │
 │                           │               Shown in 1 widget on 1 canvas                  │                           │
 │                           │                                                              │                           │

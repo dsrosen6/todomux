@@ -55,7 +55,7 @@ type workItem struct {
 	estimate     float64
 	billable     bool
 	owner        string
-	notes        string
+	body         string
 }
 
 // work is the big collection: enough tasks that its lists overflow, and
@@ -77,7 +77,6 @@ func (s *seeder) work() {
 	estimate := s.column(c.ID, todo.Column{Name: "Estimate", Type: todo.TypeNumber})
 	billable := s.column(c.ID, todo.Column{Name: "Billable", Type: todo.TypeCheckbox})
 	owner := s.column(c.ID, todo.Column{Name: "Owner", Type: todo.TypeText})
-	notes := s.column(c.ID, todo.Column{Name: "Notes", Type: todo.TypeText})
 	s.setDefault(status, todo.Default{Value: s.status(status, "To do")})
 	s.setDefault(priority, todo.Default{Value: s.sel(priority, "Medium")})
 
@@ -88,7 +87,6 @@ func (s *seeder) work() {
 			estimate.ID: nil,
 			billable.ID: todo.Checkbox(w.billable),
 			owner.ID:    todo.Text(w.owner),
-			notes.ID:    todo.Text(w.notes),
 		}
 		if w.status != "" {
 			values[status.ID] = s.status(status, w.status)
@@ -105,8 +103,12 @@ func (s *seeder) work() {
 		if w.estimate != 0 {
 			values[estimate.ID] = todo.Number(w.estimate)
 		}
-		tasks[w.title] = s.task(c.ID, w.title, values)
+		tasks[w.title] = s.taskWithBody(c.ID, w.title, w.body, values)
 	}
+	// The text new tasks' bodies start with, set after the seeded tasks
+	// so that only tasks added in the demo get it.
+	s.setBodyDefault(c.ID, "Context:\n\nDone when:")
+
 	// Edits after creation, so Updated differs from Created.
 	for _, u := range []struct{ title, to string }{
 		{"Rotate the staging database credentials", "Done"},
@@ -128,20 +130,20 @@ func (s *seeder) work() {
 	}.WithWrap(todo.TitleColumnID, todo.WrapFull))
 	all := todo.View{
 		Name: "All work", Type: todo.ViewTable, Collection: c.ID,
-		Columns: append(show(status, priority, due, scheduled, estimate, billable, owner, tags, notes),
-			todo.ColumnEntry{Column: todo.CreatedColumnID}, todo.ColumnEntry{Column: todo.UpdatedColumnID}),
+		Columns: append(show(status, priority, due, scheduled, estimate, billable, owner, tags),
+			body, todo.ColumnEntry{Column: todo.CreatedColumnID}, todo.ColumnEntry{Column: todo.UpdatedColumnID}),
 		Pin:   status.ID,
 		Check: todo.Check{Column: status.ID, Category: complete},
 	}
-	// Notes wrap up to three lines, line breaks and all, and Tags in
-	// full.
-	s.view(all.WithWidth(notes.ID, 40).WithWrap(notes.ID, 3).WithWrap(tags.ID, todo.WrapFull))
+	// The body (Notes) wraps up to three lines, line breaks and all, and
+	// Tags in full.
+	s.view(all.WithWidth(todo.BodyColumnID, 40).WithWrap(todo.BodyColumnID, 3).WithWrap(tags.ID, todo.WrapFull))
 	s.view(todo.View{
 		Name: "Due this week", Type: todo.ViewTable, Collection: c.ID,
 		Filter: todo.Filter{Conditions: []todo.Condition{{Column: due.ID, Op: todo.OpWithin,
 			Date: todo.DateOperand{Relative: todo.RelWeek}}}},
 		Sorts:   []todo.Sort{{Column: due.ID}, {Column: priority.ID}},
-		Columns: append(show(due, status, priority, owner, estimate), hide(tags, scheduled, billable, notes)...),
+		Columns: append(show(due, status, priority, owner, estimate), hide(tags, scheduled, billable)...),
 		Check:   todo.Check{Column: status.ID, Status: s.opt(status, "Done")},
 	})
 	s.view(todo.View{
@@ -154,7 +156,7 @@ func (s *seeder) work() {
 	s.view(todo.View{
 		Name: "Recently changed", Type: todo.ViewTable, Collection: c.ID,
 		Sorts: []todo.Sort{{Column: todo.UpdatedColumnID, Desc: true}},
-		Columns: append(show(status), append(hide(priority, tags, due, scheduled, estimate, billable, owner, notes),
+		Columns: append(show(status), append(hide(priority, tags, due, scheduled, estimate, billable, owner),
 			todo.ColumnEntry{Column: todo.UpdatedColumnID}, todo.ColumnEntry{Column: todo.CreatedColumnID})...),
 		Check: todo.Check{Column: status.ID, Category: complete},
 	})
@@ -176,7 +178,7 @@ func (s *seeder) work() {
 var workItems = []workItem{
 	{title: "Fix login redirect loop on Safari when third-party cookies are blocked", status: "Doing", priority: "Urgent",
 		tags: []string{"Frontend", "Bug"}, due: in(0), estimate: 3, billable: true, owner: "Sam",
-		notes: "Repro:\n1. Open a private window and log in.\n2. Press back right after the SSO token refresh.\n3. The page bounces between /login and /home until the tab is closed.\n\n" +
+		body: "Repro:\n1. Open a private window and log in.\n2. Press back right after the SSO token refresh.\n3. The page bounces between /login and /home until the tab is closed.\n\n" +
 			"Safari only so far: Chrome and Firefox with third-party cookies blocked are fine. The HAR file is on the support ticket; " +
 			"the loop starts when the refresh response sets the cookie on the old domain."},
 	{title: "Write release notes for 2.4", status: "Doing", priority: "High", tags: []string{"Docs"},
@@ -185,28 +187,28 @@ var workItems = []workItem{
 		due: in(-1), estimate: 1, owner: "Lee"},
 	{title: "Review Priya's pagination PR", status: "In review", tags: []string{"Backend"}, due: in(0), estimate: 1, owner: "Danny"},
 	{title: "Draft the Q1 roadmap one-pager", tags: []string{"Docs"}, due: in(4), estimate: 4, owner: "Danny",
-		notes: "Three themes at most. Lead with the reliability work; sales keeps asking about SSO."},
+		body: "Three themes at most. Lead with the reliability work; sales keeps asking about SSO."},
 	{title: "Migrate the billing cron jobs to the scheduler", status: "Doing", priority: "High", tags: []string{"Backend", "Ops"},
 		due: in(2), estimate: 6, billable: true, owner: "Lee",
-		notes: "Keep the old crontab disabled, not deleted, until a full month has run on the scheduler."},
+		body: "Keep the old crontab disabled, not deleted, until a full month has run on the scheduler."},
 	{title: "Weekly sync with design", tags: []string{"Meeting", "Design"}, meet: in(1), hour: 10, minute: 0, estimate: 1},
 	{title: "1:1 with Maya", tags: []string{"Meeting"}, meet: in(2), hour: 14, minute: 30, estimate: 0.5},
 	{title: "Quarterly planning", priority: "High", tags: []string{"Meeting"}, meet: in(8), hour: 9, minute: 30,
-		due: in(8), estimate: 3, notes: "Bring the incident numbers and the hiring plan."},
+		due: in(8), estimate: 3, body: "Bring the incident numbers and the hiring plan."},
 	{title: "Investigate the 502s from the image proxy", status: "Doing", priority: "Urgent", tags: []string{"Ops", "Bug"},
 		due: in(-2), estimate: 4, billable: true, owner: "Sam",
-		notes: "Spikes every day at 09:00 UTC. Suspect the cache warmer; it fans out to every region at once."},
+		body: "Spikes every day at 09:00 UTC. Suspect the cache warmer; it fans out to every region at once."},
 	{title: "Update the onboarding checklist for new engineers", priority: "Low", tags: []string{"Docs"}, due: in(12), estimate: 2},
 	{title: "Add rate limiting to the public API", priority: "High", tags: []string{"Backend"}, due: in(6), estimate: 8,
 		billable: true, owner: "Priya"},
 	{title: "Dark mode for the settings page", priority: "Low", tags: []string{"Frontend", "Design"}, estimate: 5, owner: "Ana"},
 	{title: "Remove the feature flag for the new editor", tags: []string{"Frontend"}, due: in(3), estimate: 1, owner: "Ana"},
 	{title: "Upgrade Postgres from 15 to 17 on the reporting replica", tags: []string{"Ops"}, due: in(20), estimate: 6,
-		owner: "Lee", notes: "Dry run on a snapshot first. pg_upgrade --link needs the same filesystem."},
+		owner: "Lee", body: "Dry run on a snapshot first. pg_upgrade --link needs the same filesystem."},
 	{title: "Write the postmortem for last Tuesday's outage", status: "Doing", priority: "High", tags: []string{"Docs", "Ops"},
 		due: in(-3), estimate: 3, owner: "Sam"},
 	{title: "Accessibility pass on the checkout form", tags: []string{"Frontend", "Design"}, due: in(10), estimate: 4,
-		billable: true, owner: "Ana", notes: "Labels on every input, error text tied with aria-describedby, focus order."},
+		billable: true, owner: "Ana", body: "Labels on every input, error text tied with aria-describedby, focus order."},
 	{title: "Answer the security questionnaire from Northwind", priority: "High", tags: []string{"Docs"}, due: in(5),
 		estimate: 3, billable: true, owner: "Danny"},
 	{title: "Profile the slow search endpoint", tags: []string{"Backend"}, estimate: 3, owner: "Priya"},
@@ -219,12 +221,12 @@ var workItems = []workItem{
 	{title: "Fix the flaky checkout end-to-end test that times out on CI about one run in five", status: "In review",
 		tags: []string{"Frontend", "Bug"}, due: in(1), estimate: 2, owner: "Ana"},
 	{title: "Decide on a logging vendor", tags: []string{"Ops"}, due: in(15), estimate: 2,
-		notes: "Shortlist: keep what we have, or move to the managed one. Cost per GB matters more than features."},
+		body: "Shortlist: keep what we have, or move to the managed one. Cost per GB matters more than features."},
 	{title: "Interview: senior backend candidate", tags: []string{"Meeting"}, meet: in(0), hour: 15, minute: 0, estimate: 1},
 	{title: "Hand over on-call notes", priority: "Low", tags: []string{"Ops", "Docs"}, due: in(-5), estimate: 0.5, owner: "Sam"},
 	{title: "Tidy up the README", priority: "Low", tags: []string{"Docs"}},
 	{title: "Spike: offline support in the mobile app", tags: []string{"Frontend"}, estimate: 8,
-		notes: "Timebox to two days. Question to answer: can we queue writes without a full sync engine?"},
+		body: "Timebox to two days. Question to answer: can we queue writes without a full sync engine?"},
 	{title: "Order a new monitor for Ana", priority: "Low", due: in(7)},
 	{title: "Plan the team offsite", tags: []string{"Meeting"}, due: in(25), estimate: 3, owner: "Maya"},
 	{title: "Audit admin roles in the internal tools", priority: "High", tags: []string{"Ops"}, due: in(-1), estimate: 2,
@@ -246,11 +248,11 @@ var workItems = []workItem{
 	{title: "Rebuild the search index after the schema change", status: "Done", tags: []string{"Backend", "Ops"},
 		due: in(-1), estimate: 1, owner: "Priya"},
 	{title: "Evaluate GraphQL for the mobile API", status: "Cancelled", tags: []string{"Backend"}, estimate: 5,
-		notes: "Dropped: the REST endpoints cover what mobile needs, and nobody wants to run two APIs."},
+		body: "Dropped: the REST endpoints cover what mobile needs, and nobody wants to run two APIs."},
 	{title: "Translate the help center into German", status: "Cancelled", priority: "Low", tags: []string{"Docs"}},
 	{title: "Respond to the pen test findings", status: "To do", priority: "Urgent", tags: []string{"Ops", "Backend"},
 		due: in(2), estimate: 6, billable: true, owner: "Lee",
-		notes: "Two mediums (missing HSTS on the old domain, verbose errors on /export), the rest informational."},
+		body: "Two mediums (missing HSTS on the old domain, verbose errors on /export), the rest informational."},
 	{title: "Pair with Sam on the queue retry logic", tags: []string{"Backend", "Meeting"}, meet: in(1), hour: 13, minute: 0,
 		estimate: 2, owner: "Priya"},
 	{title: "Collect feedback on the new navigation", tags: []string{"Design"}, due: in(11), estimate: 2, owner: "Ana"},
@@ -264,7 +266,6 @@ func (s *seeder) home() {
 		Options: options("Kitchen", "Bathroom", "Living room", "Bedroom", "Garden", "Garage")})
 	due := s.column(c.ID, todo.Column{Name: "Due", Type: todo.TypeDate})
 	cost := s.column(c.ID, todo.Column{Name: "Cost", Type: todo.TypeNumber})
-	notes := s.column(c.ID, todo.Column{Name: "Notes", Type: todo.TypeText})
 	s.setDefault(due, todo.Default{Day: "sat"})
 
 	for _, t := range []struct {
@@ -272,7 +273,7 @@ func (s *seeder) home() {
 		due         when
 		cost        float64
 		done        bool
-		notes       string
+		body        string
 	}{
 		{"Fix the dripping kitchen tap", "Kitchen", in(1), 18.5, false, "Needs a 1/2\" washer; the old one is in the junk drawer."},
 		{"Clean the gutters before the rain", "Garden", in(3), 0, false, ""},
@@ -287,19 +288,18 @@ func (s *seeder) home() {
 		{"Vacuum the car", "Garage", when{}, 0, false, ""},
 		{"Order blackout curtains", "Bedroom", in(2), 120, false, ""},
 	} {
-		s.task(c.ID, t.title, map[todo.ColumnID]todo.Value{
-			done.ID:  todo.Checkbox(t.done),
-			room.ID:  s.sel(room, t.room),
-			due.ID:   s.dateOf(t.due),
-			cost.ID:  number(t.cost),
-			notes.ID: todo.Text(t.notes),
+		s.taskWithBody(c.ID, t.title, t.body, map[todo.ColumnID]todo.Value{
+			done.ID: todo.Checkbox(t.done),
+			room.ID: s.sel(room, t.room),
+			due.ID:  s.dateOf(t.due),
+			cost.ID: number(t.cost),
 		})
 	}
 
 	s.view(todo.View{
 		Name: "Home", Type: todo.ViewTable, Collection: c.ID,
 		Sorts:   []todo.Sort{{Column: done.ID}, {Column: due.ID}},
-		Columns: append(show(due, room, cost), hide(notes)...),
+		Columns: show(due, room, cost),
 	})
 	s.view(todo.View{
 		Name: "Still to spend", Type: todo.ViewNumber, Collection: c.ID,
@@ -332,8 +332,22 @@ func (s *seeder) reading() {
 	pages := s.column(c.ID, todo.Column{Name: "Pages", Type: todo.TypeNumber})
 	rating := s.column(c.ID, todo.Column{Name: "Rating", Type: todo.TypeNumber})
 	finished := s.column(c.ID, todo.Column{Name: "Finished", Type: todo.TypeDate})
+	quote := s.column(c.ID, todo.Column{Name: "Quote", Type: todo.TypeText})
 	s.setDefault(shelf, todo.Default{Value: s.status(shelf, "Queued")})
 
+	// A Text value of several lines, and a few bodies: what each book
+	// was like.
+	quotes := map[string]string{
+		"Piranesi":                  "The Beauty of the House is immeasurable;\nits Kindness infinite.",
+		"Thinking in Systems":       "You can't navigate well in an interconnected world\nif you keep your eyes on the short term.",
+		"The Left Hand of Darkness": "Light is the left hand of darkness.",
+	}
+	bodies := map[string]string{
+		"Project Hail Mary": "Fast and funny, a little too pleased with itself.\nRocky is the best part.",
+		"The Power Broker: Robert Moses and the Fall of New York": "Up to the parkways chapter.\n\n" +
+			"Reading a chapter a week: it is long, but never slow.",
+		"The Dawn of Everything": "Gave up halfway: interesting claims, too many of them.",
+	}
 	for _, b := range []struct {
 		title, author, shelf string
 		genre                []string
@@ -361,11 +375,12 @@ func (s *seeder) reading() {
 			pages.ID:    number(b.pages),
 			rating.ID:   number(b.rating),
 			finished.ID: s.dateOf(b.finished),
+			quote.ID:    todo.Text(quotes[b.title]),
 		}
 		if b.shelf != "" {
 			values[shelf.ID] = s.status(shelf, b.shelf)
 		}
-		s.task(c.ID, b.title, values)
+		s.taskWithBody(c.ID, b.title, bodies[b.title], values)
 	}
 
 	s.view(todo.View{
@@ -376,7 +391,7 @@ func (s *seeder) reading() {
 	s.view(todo.View{
 		Name: "Books", Type: todo.ViewTable, Collection: c.ID,
 		Sorts:   []todo.Sort{{Column: rating.ID, Desc: true}, {Column: todo.TitleColumnID}},
-		Columns: show(author, shelf, rating, finished, genre, pages),
+		Columns: append(show(author, shelf, rating, finished, genre, pages), hide(quote)...),
 	})
 	s.view(todo.View{
 		Name: "Average rating", Type: todo.ViewNumber, Collection: c.ID,

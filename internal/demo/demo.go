@@ -135,6 +135,15 @@ func (s *seeder) renameBuiltIn(coll todo.CollectionID, id todo.ColumnID, name st
 	}
 }
 
+func (s *seeder) setBodyDefault(coll todo.CollectionID, body string) {
+	if s.err != nil {
+		return
+	}
+	if _, err := s.svc.SetBodyDefault(s.ctx, coll, body); err != nil {
+		s.fail(fmt.Errorf("setting the body default of collection %d: %w", coll, err))
+	}
+}
+
 func (s *seeder) setDefault(c todo.Column, d todo.Default) {
 	if s.err != nil {
 		return
@@ -147,6 +156,12 @@ func (s *seeder) setDefault(c todo.Column, d todo.Default) {
 // task creates a task. A column values leaves out starts with the
 // collection's default; one it gives nil starts empty.
 func (s *seeder) task(coll todo.CollectionID, title string, values map[todo.ColumnID]todo.Value) todo.Task {
+	return s.taskWithBody(coll, title, "", values)
+}
+
+// taskWithBody creates a task, as task does, with the given body ("" for
+// the collection's default).
+func (s *seeder) taskWithBody(coll todo.CollectionID, title, body string, values map[todo.ColumnID]todo.Value) todo.Task {
 	if s.err != nil {
 		return todo.Task{}
 	}
@@ -155,7 +170,7 @@ func (s *seeder) task(coll todo.CollectionID, title string, values map[todo.Colu
 			values[id] = nil
 		}
 	}
-	t, err := s.svc.CreateTask(s.ctx, todo.Task{CollectionID: coll, Title: title, Values: values})
+	t, err := s.svc.CreateTask(s.ctx, todo.Task{CollectionID: coll, Title: title, Body: body, Values: values})
 	if err != nil {
 		s.fail(fmt.Errorf("creating task %q: %w", title, err))
 	}
@@ -267,6 +282,9 @@ func hide(cols ...todo.Column) []todo.ColumnEntry {
 	}
 	return out
 }
+
+// body is a column entry that shows the body.
+var body = todo.ColumnEntry{Column: todo.BodyColumnID}
 
 // show lists column entries that show each of the given columns, in
 // order.

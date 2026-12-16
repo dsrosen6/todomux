@@ -1,11 +1,9 @@
 ╭─ Work · table ▾ ─────────────────────────────────────────────────────────────────────────────────────────── 3 tasks ─╮
-│  Title                │ Done │ Due        │ At               │ Priority │ Tags         │ Notes                    1› │
+│  Title                │ Done │ Due        │ At               │ Priority │ Tags         │ Memo                     1› │
 │ ──────────────────────┼──────┼────────────┼──────────────────┼──────────┼──────────────┼──────────────────────────┼─ │
-│  Report               │ [ ]  │ 2026-12-15 │ 2026-12-15 14:30 │ High     │ work, urgent │ Send to Sam by Friday. … │  │
+│  Report ≡             │ [ ]  │ 2026-12-15 │ 2026-12-15 14:30 │ High     │ work, urgent │ Send to Sam by Friday. … │  │
 │  Dishes               │ [ ]  │            │ 2026-03-05       │ Low      │ home         │                          │  │
 │  Taxes                │ [ ]  │            │                  │          │              │                          │  │
-│                                                                                                                      │
-│                                                                                                                      │
 │                                                                                                                      │
 │                                                                                                                      │
 │                           ╭─ Work · task ────────────────────────────────────────────────╮                           │
@@ -17,7 +15,7 @@
 │                           │   At:        2026-12-15 14:30                                │                           │
 │                           │   Priority:  High                                            │                           │
 │                           │   Tags:      work, urgent                                    │                           │
-│                           │   Notes:     Send to Sam by Friday.                          │                           │
+│                           │   Memo:      Send to Sam by Friday.                          │                           │
 │                           │              Attach the Q3 figures.                          │                           │
 │                           │              Check the totals against last year's report     │                           │
 │                           │              before it goes out, and fix the chart labels.   │                           │
@@ -25,9 +23,11 @@
 │                           │   Created:   2000-01-01 00:00                                │                           │
 │                           │   Updated:   2000-01-01 00:00                                │                           │
 │                           │                                                              │                           │
+│                           │   Notes ──────────────────────────────────────────────────── │                           │
+│                           │   The draft is in the shared folder.                         │                           │
+│                           │   Ask Lee about the appendix.                                │                           │
+│                           │                                                              │                           │
 │                           ╰──────────────────────────────────────────────────────────────╯                           │
-│                                                                                                                      │
-│                                                                                                                      │
 │                                                                                                                      │
 │                                                                                                                      │
 │                                                                                                                      │

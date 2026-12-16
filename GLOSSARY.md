@@ -9,20 +9,24 @@ A user-created set of tasks sharing one schema of columns.
 _Avoid_: Database, list, board, table
 
 **Task**:
-One row in a collection. Every task has a Title and the times it was created and last updated, plus a value for each of its collection's custom columns. Whether it is done is whatever its view's Done when setting says.
+One row in a collection. Every task has a Title, a body and the times it was created and last updated, plus a value for each of its collection's custom columns. Whether it is done is whatever its view's Done when setting says.
 _Avoid_: Item, row, record, entry
 
 **Column**:
-A typed field defined on a collection. Title, Created and Updated are the built-in columns, present on every collection; a collection can rename them but not delete or retype them. All others are custom.
+A typed field defined on a collection. Title, Created, Updated and the body are the built-in columns, present on every collection; a collection can rename them but not delete or retype them. All others are custom.
 _Avoid_: Property, field, attribute
 
 **Task page**:
-A task read and edited in full, in a modal over the canvas: its title, then every column of its collection in creation order (hidden ones included) with Created and Updated last, each value wrapped in full. Opened from a Checklist or Table row.
+A task read and edited in full, in a modal over the canvas: its title, then every column of its collection in creation order (hidden ones included) with Created and Updated last, each value wrapped in full, and below them all its body in a large text area. Opened from a Checklist or Table row.
 _Avoid_: Detail view, peek, task view, card
 
 **Created**, **Updated**:
 The built-in columns showing when a task was created and when its title or values last changed (checking it off included). They read as dates with a time of day in filters and sorts, can't be edited or given defaults, and a Table hides them until View settings shows them. Changes to columns, even ones that clear values, don't count as updates.
 _Avoid_: Created time, last edited, modified, timestamp
+
+**Body**:
+A task's free text of any length, like a Notion page's content: a built-in Text column named Notes by default (Body in a collection that already had a Notes column), which can be renamed but not deleted or retyped. The task page shows it in a large area at the bottom; a Table hides it until View settings shows it, and Checklists never do. A faint ≡ after a title says a task has one. It filters like Text but can't be sorted by, and a collection can give it a default: a template new tasks start with.
+_Avoid_: Description, content, page, notes (for the concept; Notes is only the default name)
 
 **Text**:
 A column type whose value is free text, which may run to several lines. A Table cell shows its first line, or every line when its column wraps; the task page shows and edits every line.

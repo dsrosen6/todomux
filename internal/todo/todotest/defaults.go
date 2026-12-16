@@ -22,7 +22,7 @@ func testDefaults(t *testing.T, newService func(t *testing.T) todo.Service) {
 		svc := newService(t)
 		c := mustCreateBare(t, svc, "Work")
 		var cs cols
-		cs.text = mustAddColumn(t, svc, c.ID, "Notes", todo.TypeText)
+		cs.text = mustAddColumn(t, svc, c.ID, "Memo", todo.TypeText)
 		cs.num = mustAddColumn(t, svc, c.ID, "Points", todo.TypeNumber)
 		cs.box = mustAddColumn(t, svc, c.ID, "Done", todo.TypeCheckbox)
 		cs.date = mustAddColumn(t, svc, c.ID, "Due", todo.TypeDate)
@@ -111,7 +111,7 @@ func testDefaults(t *testing.T, newService func(t *testing.T) todo.Service) {
 		// Updating a task never applies defaults.
 		got, err := svc.UpdateTask(t.Context(), task.ID, todo.TaskPatch{Clear: []todo.ColumnID{cs.text.ID}})
 		if err != nil || !reflect.DeepEqual(got.Values, values{cs.date.ID: todo.NewDate(2027, 1, 1)}) {
-			t.Errorf("UpdateTask clearing Notes = %+v, %v; want Notes empty", got, err)
+			t.Errorf("UpdateTask clearing Memo = %+v, %v; want Memo empty", got, err)
 		}
 	})
 
@@ -183,7 +183,7 @@ func testDefaults(t *testing.T, newService func(t *testing.T) todo.Service) {
 			}
 		}
 		if d := defaultsOf(t, svc, c.ID); !reflect.DeepEqual(d, map[todo.ColumnID]todo.Default{cs.text.ID: {Value: todo.Text("keep")}}) {
-			t.Errorf("after rejected defaults, defaults = %+v, want only Notes", d)
+			t.Errorf("after rejected defaults, defaults = %+v, want only Memo", d)
 		}
 	})
 

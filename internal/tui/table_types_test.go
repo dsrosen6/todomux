@@ -94,7 +94,7 @@ func (h *harness) wantWork(v todo.View, want ...workRow) {
 		row := workRow{title: task.Title}
 		cells := []*string{&row.due, &row.at, &row.priority, &row.tags}
 		for i, c := range r.Columns[1:] { // after Done
-			if todo.IsStamp(c.ID) {
+			if !todo.IsCustom(c.ID) {
 				continue
 			}
 			val, ok := c.Value(task)
@@ -451,7 +451,7 @@ func TestTableAddDateAndOptionColumns(t *testing.T) {
 		}
 		var got []string
 		for _, c := range r.Columns[5:] { // after Done, Due, At, Priority and Tags
-			if todo.IsStamp(c.ID) {
+			if !todo.IsCustom(c.ID) {
 				continue
 			}
 			got = append(got, c.Name+":"+string(c.Type))

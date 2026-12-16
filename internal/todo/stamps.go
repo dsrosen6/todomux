@@ -27,10 +27,10 @@ func IsStamp(id ColumnID) bool {
 	return id == CreatedColumnID || id == UpdatedColumnID
 }
 
-// IsBuiltIn reports whether id is a built-in column's: Title, Created or
-// Updated.
+// IsBuiltIn reports whether id is a built-in column's: Title, Created,
+// Updated or the body.
 func IsBuiltIn(id ColumnID) bool {
-	return id == TitleColumnID || IsStamp(id)
+	return id == TitleColumnID || id == BodyColumnID || IsStamp(id)
 }
 
 // Created returns the collection's Created column: a Date column with a
@@ -57,10 +57,10 @@ func (c Collection) Stamps() []Column {
 	return []Column{c.Created(), c.Updated()}
 }
 
-// BuiltIns returns the collection's built-in columns: Title, Created and
-// Updated.
+// BuiltIns returns the collection's built-in columns: Title, Created,
+// Updated and the body.
 func (c Collection) BuiltIns() []Column {
-	return []Column{c.Title(), c.Created(), c.Updated()}
+	return []Column{c.Title(), c.Created(), c.Updated(), c.Body()}
 }
 
 // BuiltIn returns the collection's built-in column with the given ID.
@@ -83,6 +83,8 @@ func (c Collection) WithBuiltInName(id ColumnID, name string) Collection {
 		c.CreatedName = name
 	case UpdatedColumnID:
 		c.UpdatedName = name
+	case BodyColumnID:
+		c.BodyName = name
 	}
 	return c
 }

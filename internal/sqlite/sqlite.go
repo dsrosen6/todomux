@@ -210,8 +210,9 @@ func (s *Store) CreateCollection(ctx context.Context, name string) (todo.Collect
 	if err != nil {
 		return todo.Collection{}, fmt.Errorf("creating collection %q: %w", name, mapErr(err))
 	}
-	return todo.Collection{ID: todo.CollectionID(row.ID), Name: row.Name,
-		TitleName: row.TitleName, CreatedName: row.CreatedName, UpdatedName: row.UpdatedName}, nil
+	return todo.Collection{ID: todo.CollectionID(row.ID), Name: row.Name, TitleName: row.TitleName,
+		CreatedName: row.CreatedName, UpdatedName: row.UpdatedName, BodyName: row.BodyName,
+		BodyDefault: row.BodyDefault}, nil
 }
 
 // ListCollections returns every collection with its task count, in
@@ -224,7 +225,8 @@ func (s *Store) ListCollections(ctx context.Context) ([]todo.Collection, error) 
 	cols := make([]todo.Collection, len(rows))
 	for i, r := range rows {
 		c := todo.Collection{ID: todo.CollectionID(r.ID), Name: r.Name, TitleName: r.TitleName,
-			CreatedName: r.CreatedName, UpdatedName: r.UpdatedName, TaskCount: int(r.TaskCount)}
+			CreatedName: r.CreatedName, UpdatedName: r.UpdatedName, BodyName: r.BodyName,
+			BodyDefault: r.BodyDefault, TaskCount: int(r.TaskCount)}
 		if r.Defaults != "{}" {
 			types, err := s.columnTypes(ctx, c.ID)
 			if err != nil {
@@ -256,6 +258,20 @@ func (s *Store) SetDefaults(ctx context.Context, id todo.CollectionID, defaults 
 	return nil
 }
 
+// SetBodyDefault sets the text the bodies of new tasks of the collection
+// with the given ID start as. A missing collection gives an error
+// wrapping [todo.ErrNotFound].
+func (s *Store) SetBodyDefault(ctx context.Context, id todo.CollectionID, body string) error {
+	n, err := s.q.SetBodyDefault(ctx, sqlcgen.SetBodyDefaultParams{ID: int64(id), BodyDefault: body})
+	if err != nil {
+		return fmt.Errorf("setting the body default of collection %d: %w", id, err)
+	}
+	if n == 0 {
+		return fmt.Errorf("collection %d: %w", id, todo.ErrNotFound)
+	}
+	return nil
+}
+
 // RenameCollection renames the collection with the given ID. A missing
 // collection gives an error wrapping [todo.ErrNotFound], and a name already
 // taken (ignoring ASCII case) one wrapping [todo.ErrConflict].
@@ -279,6 +295,7 @@ func (s *Store) RenameBuiltIns(ctx context.Context, c todo.Collection) error {
 		TitleName:   c.Title().Name,
 		CreatedName: c.Created().Name,
 		UpdatedName: c.Updated().Name,
+		BodyName:    c.Body().Name,
 	})
 	if err != nil {
 		return fmt.Errorf("renaming the built-in columns of collection %d: %w", c.ID, err)
@@ -315,6 +332,7 @@ func (s *Store) CreateTask(ctx context.Context, t todo.Task, now time.Time) (tod
 	id, err := s.q.CreateTask(ctx, sqlcgen.CreateTaskParams{
 		CollectionID: int64(t.CollectionID),
 		Title:        t.Title,
+		Body:         t.Body,
 		Data:         data,
 		CreatedAt:    stamp,
 	})
@@ -385,13 +403,14 @@ func decodeTask(r sqlcgen.Task, types map[todo.ColumnID]todo.ColumnType) (todo.T
 		ID:           todo.TaskID(r.ID),
 		CollectionID: todo.CollectionID(r.CollectionID),
 		Title:        r.Title,
+		Body:         r.Body,
 		Values:       values,
 		Created:      created,
 		Updated:      updated,
 	}, nil
 }
 
-// UpdateTask writes t's title and custom values, updated at
+// UpdateTask writes t's title, body and custom values, updated at
 // now. A missing task gives an error wrapping [todo.ErrNotFound].
 func (s *Store) UpdateTask(ctx context.Context, t todo.Task, now time.Time) error {
 	data, err := encodeValues(t.Values)
@@ -401,6 +420,7 @@ func (s *Store) UpdateTask(ctx context.Context, t todo.Task, now time.Time) erro
 	n, err := s.q.UpdateTask(ctx, sqlcgen.UpdateTaskParams{
 		ID:        int64(t.ID),
 		Title:     t.Title,
+		Body:      t.Body,
 		Data:      data,
 		UpdatedAt: formatTime(now),
 	})

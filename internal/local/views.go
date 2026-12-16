@@ -44,9 +44,10 @@ func (s *Service) SaveView(ctx context.Context, v todo.View) (todo.View, error) 
 	if err != nil {
 		return todo.View{}, err
 	}
-	// Created and Updated are checked like the custom columns: they
-	// sort and filter as Dates, and no check fits them.
-	all := append(slices.Clone(columns), coll.Stamps()...)
+	// The body, Created and Updated are checked like the custom columns:
+	// the body filters as Text and can't be sorted by, Created and
+	// Updated sort and filter as Dates, and no check fits any of them.
+	all := append(slices.Clone(columns), coll.Placed()...)
 	if err := checkSorts(v, all); err != nil {
 		return todo.View{}, err
 	}
@@ -86,16 +87,17 @@ func (s *Service) SaveView(ctx context.Context, v todo.View) (todo.View, error) 
 	return v, nil
 }
 
-// checkSorts rejects a sort by a Multi-select column of v's collection
-// (given as columns), or by no column at all.
+// checkSorts rejects a sort by a column of v's collection (given as
+// columns) that can't be sorted by, a Multi-select or the body, or by no
+// column at all.
 func checkSorts(v todo.View, columns []todo.Column) error {
 	for _, sort := range v.Sorts {
 		if sort.Column == 0 {
 			return fmt.Errorf("view %q sorts by no column: %w", v.Name, todo.ErrInvalid)
 		}
 		i := slices.IndexFunc(columns, func(c todo.Column) bool { return c.ID == sort.Column })
-		if i >= 0 && !columns[i].Type.Sortable() {
-			return fmt.Errorf("view %q can't sort by %s column %q: %w", v.Name, columns[i].Type, columns[i].Name, todo.ErrInvalid)
+		if i >= 0 && !columns[i].Sortable() {
+			return fmt.Errorf("view %q can't sort by column %q: %w", v.Name, columns[i].Name, todo.ErrInvalid)
 		}
 	}
 	return nil
@@ -246,7 +248,7 @@ func (s *Service) QueryView(ctx context.Context, id todo.ViewID, opts todo.Query
 	for i, t := range tasks {
 		tasks[i] = inLocation(t, now.Location())
 	}
-	r := computeView(v, append(columns, coll.Stamps()...), tasks, now, opts.WeekStart)
+	r := computeView(v, append(columns, coll.Placed()...), tasks, now, opts.WeekStart)
 	r.Collection = coll
 	return r, nil
 }
@@ -258,7 +260,8 @@ func cleanEntries(entries []todo.ColumnEntry) ([]todo.ColumnEntry, error) {
 	for _, e := range entries {
 		switch {
 		// Title's entry carries only a width and a wrap: it can't be
-		// hidden or moved. Created and Updated have entries, like custom columns.
+		// hidden or moved. The body, Created and Updated have entries,
+		// like custom columns.
 		case e.Column == todo.TitleColumnID && e.Hidden:
 			return nil, fmt.Errorf("column entry for Title: hidden: %w", todo.ErrInvalid)
 		case e.Column <= 0 && !todo.IsBuiltIn(e.Column):

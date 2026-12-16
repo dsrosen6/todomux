@@ -255,10 +255,15 @@ func (m *Model) wrap(c column) todo.Wrap {
 // cellLines returns column i's cell of task t as drawn width cells wide:
 // one line, cut short with …, unless the column wraps, when a Text
 // value's line breaks show too.
+// Title's cell leaves room for [widget.BodyMark] after its last line
+// when the task has a body.
 func (m *Model) cellLines(c column, t todo.Task, width int) []string {
+	if c.marked(t) && width > widget.BodyMarkWidth {
+		width -= widget.BodyMarkWidth
+	}
 	w := m.wrap(c)
 	if w == todo.WrapOff {
-		return []string{c.text(t)}
+		return []string{ansi.Truncate(c.text(t), width, "…")}
 	}
 	return textfield.WrapUpTo(c.full(t), width, w.Lines())
 }
@@ -318,6 +323,14 @@ func (m *Model) rowLines(r row, p placement, lines int, cursor, focused bool) []
 				style = style.Inherit(widget.CursorCell)
 			}
 			// Style each cell on its own: a style inside another breaks.
+			if w := p.widths[i]; k == len(cells[i])-1 && c.marked(r.task) && w > widget.BodyMarkWidth {
+				mark := widget.Faint
+				if cursor && focused && i == m.col {
+					mark = mark.Inherit(widget.CursorCell)
+				}
+				rest := max(0, w-ansi.StringWidth(text)-widget.BodyMarkWidth)
+				return style.Render(text) + mark.Render(widget.BodyMark) + style.Render(strings.Repeat(" ", rest))
+			}
 			return style.Render(align(text, p.widths[i], c.rightAligned()))
 		}, m.gapOn(true), false)
 	}

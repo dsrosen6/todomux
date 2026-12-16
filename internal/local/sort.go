@@ -87,7 +87,7 @@ func keyFunc(columns []todo.ViewColumn, id todo.ColumnID) (of func(todo.Task) so
 		return func(t todo.Task) sortKey { return sortKey{s: fold(t.Title), ok: true} }, true
 	}
 	c, ok := todo.FindColumn(columns, id)
-	if !ok || !c.Type.Sortable() {
+	if !ok || !c.Sortable() {
 		return nil, false
 	}
 	return func(t todo.Task) sortKey {

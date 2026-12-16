@@ -17,6 +17,8 @@ type Collection struct {
 	Defaults    string
 	CreatedName string
 	UpdatedName string
+	BodyName    string
+	BodyDefault string
 }
 
 type Column struct {
@@ -35,6 +37,7 @@ type Task struct {
 	Data         string
 	CreatedAt    string
 	UpdatedAt    string
+	Body         string
 }
 
 type View struct {

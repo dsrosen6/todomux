@@ -174,7 +174,7 @@ func TestAddAppliesDefaults(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	notes, err := svc.AddColumn(ctx, todo.Column{CollectionID: c.ID, Name: "Notes", Type: todo.TypeText})
+	notes, err := svc.AddColumn(ctx, todo.Column{CollectionID: c.ID, Name: "Memo", Type: todo.TypeText})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -201,7 +201,7 @@ func TestAddAppliesDefaults(t *testing.T) {
 	sunday, _ := todo.ParseDay("this week", time.Now(), time.Sunday)
 	got := r.Tasks[0].Values
 	if got[notes.ID] != todo.Text("from the CLI") || got[review.ID] != sunday {
-		t.Errorf("added task values = %v, want Notes %q and Review %v (the week starting Sunday)", got, "from the CLI", sunday)
+		t.Errorf("added task values = %v, want Memo %q and Review %v (the week starting Sunday)", got, "from the CLI", sunday)
 	}
 }
 

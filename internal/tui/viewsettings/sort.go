@@ -117,7 +117,7 @@ func (m *Model) openSortPicker(at, row int) tea.Cmd {
 		ids, names = append(ids, title.ID), append(names, title.Name)
 	}
 	for _, c := range m.columns {
-		if c.Type.Sortable() && !taken(c.ID) {
+		if c.Sortable() && !taken(c.ID) {
 			ids, names = append(ids, c.ID), append(names, c.Name)
 		}
 	}

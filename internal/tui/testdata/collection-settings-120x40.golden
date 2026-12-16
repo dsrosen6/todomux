@@ -3,7 +3,6 @@
 │                                                          ││ ──────────────────────┼──────┼───────┼────────────────── │
 │                                                          ││ ›Milk                 │ [ ]  │ Aldi  │                 2 │
 │                                                          ││                                                          │
-│                                                          ││                                                          │
 │                           ╭─ Groceries · collection settings ────────────────────────────╮                           │
 │                           │                                                              │                           │
 │                           │   Name      Groceries                                        │                           │
@@ -12,6 +11,7 @@
 │                           │ › Aa  Title                   built-in                       │                           │
 │                           │   ◷   Created                 built-in                       │                           │
 │                           │   ◷   Updated                 built-in                       │                           │
+│                           │   Aa  Notes                   built-in                       │                           │
 │                           │   ☑   Done                    Checkbox                       │                           │
 │                           │   Aa  Store                   Text                           │                           │
 │                           │   #   Qty                     Number                         │                           │
@@ -21,6 +21,7 @@
 │                           │   ☑   Done                    [ ]                            │                           │
 │                           │   Aa  Store                   empty                          │                           │
 │                           │   #   Qty                     empty                          │                           │
+│                           │   Aa  Notes                   empty                          │                           │
 │                           │                                                              │                           │
 │                           │   SHOWN IN                                                   │                           │
 │                           │   Groceries · checklist         Main                         │                           │
@@ -30,7 +31,6 @@
 │                           │ ──────────────────────────────────────────────────────────── │                           │
 │                           │ enter rename · esc close                                     │                           │
 │                           ╰──────────────────────────────────────────────────────────────╯                           │
-│                                                          ││                                                          │
 │                                                          ││                                                          │
 │                                                          ││                                                          │
 │                                                          ││                                                          │

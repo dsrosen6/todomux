@@ -478,3 +478,45 @@ func TestMigrateCreatedUpdated(t *testing.T) {
 		}
 	}
 }
+
+// TestMigrateTaskBody checks migration 6: every collection names its new
+// body column Notes, or Body when it already has a column called Notes,
+// or Task body when it has both; existing tasks have no body.
+func TestMigrateTaskBody(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "todomux.db")
+	openWith(t, path, realMigrations(t, 5)).Close()
+
+	db, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = db.Exec(`
+		INSERT INTO collections (id, name, title_name) VALUES (1, 'Home', 'Title'), (2, 'Log', 'Title'), (3, 'Work', 'notes'), (4, 'Old', 'Title');
+		UPDATE collections SET updated_name = 'NOTES' WHERE id = 4;
+		INSERT INTO columns (id, collection_id, name, type, position) VALUES (10, 2, 'Notes', 'text', 1), (11, 3, 'BODY', 'text', 1);
+		INSERT INTO tasks (id, collection_id, title, created_at, updated_at) VALUES (1, 1, 'Milk', '2026-12-14T09:30:00Z', '2026-12-14T09:30:00Z');`)
+	db.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	s, err := sqlite.Open(t.Context(), path)
+	if err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	defer s.Close()
+	collections, err := s.ListCollections(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]string{"Home": "Notes", "Log": "Body", "Work": "Task body", "Old": "Body"}
+	for _, c := range collections {
+		if c.BodyName != want[c.Name] || c.BodyDefault != "" {
+			t.Errorf("collection %q names its body %q with default %q, want %q and none", c.Name, c.BodyName, c.BodyDefault, want[c.Name])
+		}
+	}
+	milk, err := s.GetTask(t.Context(), 1)
+	if err != nil || milk.Title != "Milk" || milk.Body != "" {
+		t.Errorf("GetTask = %+v, %v; want Milk with no body", milk, err)
+	}
+}

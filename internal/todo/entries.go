@@ -8,11 +8,11 @@ import (
 // A ColumnEntry is one column's place in a view: the order of a view's
 // entries is the order of its columns, Hidden hides one from a Table,
 // Width sizes it and Wrap wraps its values. Entries are keyed by column
-// ID, so renaming a column keeps its place. Custom columns and Created
-// and Updated have entries. A custom column with no entry is shown;
-// Created or Updated with no entry is hidden. Title is always shown,
-// first: its entry, if any, carries only a Width and a Wrap, and its
-// place in the list means nothing.
+// ID, so renaming a column keeps its place. Custom columns and the body,
+// Created and Updated have entries. A custom column with no entry is
+// shown; the body, Created or Updated with no entry is hidden. Title is
+// always shown, first: its entry, if any, carries only a Width and a
+// Wrap, and its place in the list means nothing.
 type ColumnEntry struct {
 	Column ColumnID
 	Hidden bool
@@ -122,7 +122,7 @@ func (v View) withEntry(id ColumnID, some bool, set func(*ColumnEntry)) View {
 	i := slices.IndexFunc(v.Columns, func(e ColumnEntry) bool { return e.Column == id })
 	switch {
 	case i < 0 && some:
-		e := ColumnEntry{Column: id, Hidden: IsStamp(id)}
+		e := ColumnEntry{Column: id, Hidden: HiddenByDefault(id)}
 		set(&e)
 		v.Columns = append(v.Columns, e)
 	case i >= 0:
@@ -139,7 +139,7 @@ func (v View) withEntry(id ColumnID, some bool, set func(*ColumnEntry)) View {
 func (v View) Hidden(id ColumnID) bool {
 	i := slices.IndexFunc(v.Columns, func(e ColumnEntry) bool { return e.Column == id })
 	if i < 0 {
-		return IsStamp(id)
+		return HiddenByDefault(id)
 	}
 	return v.Columns[i].Hidden
 }

@@ -14,21 +14,24 @@ import (
 	"github.com/dsrosen6/todomux/internal/tui/tuitest"
 )
 
-// notes is Report's Notes on the task page: three lines, the last long
+// notes is Report's Memo on the task page: three lines, the last long
 // enough to wrap.
 const notes = "Send to Sam by Friday.\nAttach the Q3 figures.\nCheck the totals against last year's report before it goes out, and fix the chart labels."
 
-// arrangePage creates Work (see arrangeWork) with Notes (Text) and Stage
-// (Status) columns besides, Report's Notes set to notes and its Stage to
-// Doing, and a canvas showing its Table.
+// body is Report's body: two lines.
+const body = "The draft is in the shared folder.\nAsk Lee about the appendix."
+
+// arrangePage creates Work (see arrangeWork) with Memo (Text) and Stage
+// (Status) columns besides, Report's Memo set to notes, its Stage to
+// Doing and its body to body, and a canvas showing its Table.
 func arrangePage(t *testing.T, svc todo.Service) todo.View {
 	t.Helper()
 	v := arrangeWork(t, svc, work...)
-	note := mustAddColumn(t, svc, v.Collection, "Notes", todo.TypeText)
+	note := mustAddColumn(t, svc, v.Collection, "Memo", todo.TypeText)
 	stage := mustAddColumn(t, svc, v.Collection, "Stage", todo.TypeStatus)
 	report := taskTitled(t, svc, v, "Report")
 	doing := stage.Statuses()[1].ID
-	if _, err := svc.UpdateTask(t.Context(), report.ID, todo.TaskPatch{Set: map[todo.ColumnID]todo.Value{
+	if _, err := svc.UpdateTask(t.Context(), report.ID, todo.TaskPatch{Body: new(body), Set: map[todo.ColumnID]todo.Value{
 		note.ID: todo.Text(notes), stage.ID: todo.Status(doing),
 	}}); err != nil {
 		t.Fatal(err)
@@ -52,7 +55,7 @@ func taskTitled(t *testing.T, svc todo.Service, v todo.View, title string) todo.
 	return todo.Task{}
 }
 
-// pageApp starts the app at 120×40, wide enough for Notes, on
+// pageApp starts the app at 120×40, wide enough for Memo, on
 // arrangePage's Table.
 func pageApp(t *testing.T) (*harness, todo.View) {
 	t.Helper()
@@ -111,12 +114,12 @@ func goldenPage(t *testing.T, name string, act func(h *harness)) {
 
 func TestGoldenTaskPage(t *testing.T) {
 	// Every field of Report, hidden Created and Updated included, its
-	// Notes wrapped in full.
+	// Memo wrapped in full.
 	goldenPage(t, "task-page", func(h *harness) { h.press("o") })
 }
 
 func TestGoldenTaskPageEditingText(t *testing.T) {
-	// Notes open in a text area of several lines, wrapped as they were
+	// Memo open in a text area of several lines, wrapped as they were
 	// shown, the cursor at the end.
 	goldenPage(t, "task-page-text", func(h *harness) {
 		h.press("o", "down", "down", "down", "down", "down", "down", "enter")
@@ -134,7 +137,7 @@ func TestTaskPageOpensAndCloses(t *testing.T) {
 	test(t, func(t *testing.T) {
 		h, _ := pageApp(t)
 		h.press("o")
-		h.wantPageText("Report", "Notes: Send to Sam by Friday. Attach the Q3 figures.", "Priority: High", "Stage: Doing", "Created:", "Updated:")
+		h.wantPageText("Report", "Memo: Send to Sam by Friday. Attach the Q3 figures.", "Priority: High", "Stage: Doing", "Created:", "Updated:")
 		h.wantFooter("enter edit field · esc cancel · ? help")
 		h.press("esc")
 		if got := h.page(); got != "" {
@@ -268,7 +271,7 @@ func TestTaskPageEditsFields(t *testing.T) {
 func TestTaskPageTextTakesLineBreaks(t *testing.T) {
 	test(t, func(t *testing.T) {
 		h, v := pageApp(t)
-		h.press("down", "o") // Dishes, whose Notes are empty
+		h.press("down", "o") // Dishes, whose Memo are empty
 		for range 6 {
 			h.press("down")
 		}
@@ -278,17 +281,17 @@ func TestTaskPageTextTakesLineBreaks(t *testing.T) {
 		h.press("enter")
 		h.typeText("Glasses")
 		h.press("ctrl+s")
-		if got := h.value(v, "Dishes", "Notes"); got != todo.Text("Plates\nGlasses") {
-			t.Errorf("Notes = %q, want two lines", got)
+		if got := h.value(v, "Dishes", "Memo"); got != todo.Text("Plates\nGlasses") {
+			t.Errorf("Memo = %q, want two lines", got)
 		}
-		h.wantPageText("Notes: Plates Glasses")
+		h.wantPageText("Memo: Plates Glasses")
 
 		// esc saves too, and line breaks left at the end are dropped.
 		h.press("enter", "end", "enter")
 		h.typeText("Pans")
 		h.press("enter", "enter", "esc")
-		if got := h.value(v, "Dishes", "Notes"); got != todo.Text("Plates\nGlasses\nPans") {
-			t.Errorf("Notes = %q, want three lines", got)
+		if got := h.value(v, "Dishes", "Memo"); got != todo.Text("Plates\nGlasses\nPans") {
+			t.Errorf("Memo = %q, want three lines", got)
 		}
 
 		// The Table shows the first line.
@@ -301,7 +304,7 @@ func TestTaskPageTextTakesLineBreaks(t *testing.T) {
 func TestTableEditsLinesOnTaskPage(t *testing.T) {
 	test(t, func(t *testing.T) {
 		h, v := pageApp(t)
-		// Report's Notes in the Table: its first line, and enter opens
+		// Report's Memo in the Table: its first line, and enter opens
 		// the task page editing them.
 		h.wantScreen("Send to Sam by Friday. …")
 		for range 6 {
@@ -311,8 +314,8 @@ func TestTableEditsLinesOnTaskPage(t *testing.T) {
 		h.wantFooter("ctrl+s save")
 		h.typeText("!")
 		h.press("ctrl+s")
-		if got := h.value(v, "Report", "Notes"); got != todo.Text(notes+"!") {
-			t.Errorf("Notes = %q, want them kept with ! added", got)
+		if got := h.value(v, "Report", "Memo"); got != todo.Text(notes+"!") {
+			t.Errorf("Memo = %q, want them kept with ! added", got)
 		}
 		h.press("esc")
 
@@ -320,8 +323,8 @@ func TestTableEditsLinesOnTaskPage(t *testing.T) {
 		h.press("down", "enter")
 		h.typeText("Soap")
 		h.press("enter")
-		if got := h.value(v, "Dishes", "Notes"); got != todo.Text("Soap") {
-			t.Errorf("Notes = %q, want Soap", got)
+		if got := h.value(v, "Dishes", "Memo"); got != todo.Text("Soap") {
+			t.Errorf("Memo = %q, want Soap", got)
 		}
 		if h.page() != "" {
 			t.Error("editing a single line opened the task page")
@@ -335,12 +338,13 @@ func TestTaskPageScrolls(t *testing.T) {
 		arrangePage(t, svc)
 		h := start(t, svc, 80, 14)
 		h.press("o")
-		h.wantScreen("─ Work · task ", " 1–7 of 16 ─╮")
+		h.wantScreen("─ Work · task ", " 1–7 of 20 ─╮")
 		h.noScreen("Updated:")
+		// The body, last, shows the page's end.
 		h.press("end")
-		h.wantScreen("Updated:", " 10–16 of 16 ─╮")
+		h.wantScreen("Updated:", "Ask Lee about the appendix.", " 14–20 of 20 ─╮")
 		h.send(tea.MouseWheelMsg{X: 40, Y: 5, Button: tea.MouseWheelUp})
-		h.wantScreen(" 9–15 of 16 ─╮")
+		h.wantScreen(" 13–19 of 20 ─╮")
 	})
 }
 

@@ -114,7 +114,7 @@ func testCheck(t *testing.T, newService func(t *testing.T) todo.Service) {
 		}
 
 		bare := mustCreateBare(t, svc, "Bare")
-		mustAddColumn(t, svc, bare.ID, "Notes", todo.TypeText)
+		mustAddColumn(t, svc, bare.ID, "Memo", todo.TypeText)
 		if got := mustSaveView(t, svc, todo.View{Name: "Bare", Type: todo.ViewChecklist, Collection: bare.ID}); !got.Check.IsZero() {
 			t.Errorf("view of a collection with no Checkbox checks with %+v, want none", got.Check)
 		}
@@ -146,7 +146,7 @@ func testCheck(t *testing.T, newService func(t *testing.T) todo.Service) {
 	t.Run("Rejects", func(t *testing.T) {
 		svc := newService(t)
 		home := mustCreateCollection(t, svc, "Home")
-		notes := mustAddColumn(t, svc, home.ID, "Notes", todo.TypeText)
+		notes := mustAddColumn(t, svc, home.ID, "Memo", todo.TypeText)
 		v := todo.View{Name: "Home", Type: todo.ViewChecklist, Collection: home.ID, Check: todo.Check{Column: notes.ID}}
 		if _, err := svc.SaveView(t.Context(), v); !errors.Is(err, todo.ErrInvalid) {
 			t.Errorf("SaveView checking with a Text column: error = %v, want ErrInvalid", err)

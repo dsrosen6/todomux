@@ -86,7 +86,7 @@ func (h *harness) wantRows(v todo.View, want ...string) {
 	for _, task := range r.Tasks {
 		cells := []string{task.Title}
 		for _, c := range r.Columns {
-			if todo.IsStamp(c.ID) {
+			if !todo.IsCustom(c.ID) {
 				continue
 			}
 			val, ok := c.Value(task)

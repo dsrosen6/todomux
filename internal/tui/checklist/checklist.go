@@ -469,7 +469,7 @@ func (m *Model) View(width, height int, focused bool) string {
 	titles := make([][]string, len(rows))
 	heights := make([]int, len(rows))
 	for i, r := range rows {
-		titles[i] = m.titleLines(r, room)
+		titles[i] = m.titleLines(r, m.titleRoom(r, room))
 		heights[i] = len(titles[i])
 	}
 	first, shown := m.viewport.PlaceRows(cursor, heights, 0, height, 0)
@@ -478,7 +478,8 @@ func (m *Model) View(width, height int, focused bool) string {
 	m.rowAt = m.rowAt[:0]
 	for i := first; i < first+shown; i++ {
 		for k, title := range titles[i][:min(heights[i], height-len(lines))] {
-			lines = append(lines, m.line(rows[i], k, title, i == cursor, focused, width))
+			mark := k == heights[i]-1 && m.titleRoom(rows[i], room) < room
+			lines = append(lines, m.line(rows[i], k, title, mark, i == cursor, focused, width))
 			m.rowAt = append(m.rowAt, i)
 		}
 	}
@@ -488,6 +489,16 @@ func (m *Model) View(width, height int, focused bool) string {
 // titleLines returns row r's title as drawn room cells wide: one line,
 // cut short with …, unless the view wraps titles. A row being edited
 // takes one line, for the field.
+// titleRoom is how many cells row r's title may take of room: less the
+// width of [widget.BodyMark] when the task has a body and it fits, so
+// that the mark follows the title's last line.
+func (m *Model) titleRoom(r row, room int) int {
+	if r.draft || (m.edit != nil && m.edit.task == r.task.ID) || r.task.Body == "" || room <= widget.BodyMarkWidth {
+		return room
+	}
+	return room - widget.BodyMarkWidth
+}
+
 func (m *Model) titleLines(r row, room int) []string {
 	w := m.view.Wrap(todo.TitleColumnID)
 	if r.draft || (m.edit != nil && m.edit.task == r.task.ID) || w == todo.WrapOff {
@@ -499,8 +510,9 @@ func (m *Model) titleLines(r row, room int) []string {
 // line renders line k of a row, showing title: the box and the cursor
 // marker go on its first line, and the rest line up under the title. The
 // cursor row is highlighted in a focused widget and marked with a faint ›
-// otherwise; a row being edited shows the field.
-func (m *Model) line(r row, k int, title string, cursor, focused bool, width int) string {
+// otherwise; a row being edited shows the field. With mark set, a faint
+// [widget.BodyMark] follows the title.
+func (m *Model) line(r row, k int, title string, mark, cursor, focused bool, width int) string {
 	checked := m.checks().Checked(r.task)
 	box := ""
 	if m.boxed() {
@@ -529,6 +541,9 @@ func (m *Model) line(r row, k int, title string, cursor, focused bool, width int
 		line += boxStyle.Render(strings.TrimSuffix(box, " ")) + " "
 	}
 	line += titleStyle.Render(title)
+	if mark {
+		line += widget.Faint.Render(widget.BodyMark)
+	}
 	if cursor && focused {
 		return widget.Highlight(line, width)
 	}

@@ -164,8 +164,8 @@ func TestCollectionSettingsStatuses(t *testing.T) {
 		h, v := statusApp(t, todo.ViewTable)
 		h.press("C")
 		h.wantScreen("◑   Status", "Status · 4 statuses in 3 cate")
-		// Name, Title, Created, Updated, Done, Status.
-		h.press("down", "down", "down", "down", "down")
+		// Name, Title, Created, Updated, Notes, Done, Status.
+		h.press("down", "down", "down", "down", "down", "down")
 		h.wantScreen("o statuses")
 		h.press("o")
 		h.wantScreen("In progress", "Complete")
@@ -259,8 +259,8 @@ func TestCollectionSettingsStatusDefault(t *testing.T) {
 		svc := localtest.New(t)
 		v := arrangeStatus(t, svc, todo.ViewChecklist)
 		h := start(t, svc, 120, 40)
-		// The defaults come last: Done, then Status.
-		h.press("C", "end", "enter")
+		// The defaults come last: Done, Status, then the body's.
+		h.press("C", "end", "up", "enter")
 		h.wantScreen("Not started", "To do", "Complete", "Cancelled")
 		// Statuses are grouped by category; the cursor skips headings.
 		h.press("down", "enter")

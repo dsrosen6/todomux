@@ -56,11 +56,13 @@ here updates the rule in the same commit, or doesn't break it.
 
 ## Built-in columns
 
-- **Title (-2), Created (-4) and Updated (-5) are the built-ins; -1 and -3 are never reused**
-  ([ADR 0005](docs/adr/0005-only-title-is-built-in.md),
-  [ADR 0006](docs/adr/0006-created-and-updated-are-built-in.md)). Column IDs ≤ 0 are reserved. Test
-  with `todo.IsBuiltIn` / `todo.IsStamp` and reach them through `Collection.BuiltIns`, `BuiltIn`,
-  `Created`, `Updated`, `Stamps` (`internal/todo/stamps.go`); never compare against literals.
+- **Title (-2), Created (-4), Updated (-5) and the body (-6) are the built-ins; -1 and -3 are
+  never reused** ([ADR 0005](docs/adr/0005-only-title-is-built-in.md),
+  [ADR 0006](docs/adr/0006-created-and-updated-are-built-in.md),
+  [ADR 0007](docs/adr/0007-the-task-body-is-built-in.md)). Column IDs ≤ 0 are reserved. Test
+  with `todo.IsBuiltIn` / `todo.IsStamp` / `todo.IsCustom` and reach them through
+  `Collection.BuiltIns`, `BuiltIn`, `Created`, `Updated`, `Stamps`, `Body`, `Placed`
+  (`internal/todo/stamps.go`, `body.go`); never compare against literals.
 - **Title's column entry carries only a `Width` and a `Wrap`**: it can't be hidden and its place
   in the list means nothing; it goes when it sets neither. Set widths and wraps with
   `View.WithWidth` / `View.WithWrap` after `View.Arrange`, so an unlisted column's new entry
@@ -71,9 +73,14 @@ here updates the rule in the same commit, or doesn't break it.
 - **Created and Updated are read-only Date-with-time values**, to the minute, with no defaults;
   filters and sorts treat them as timed dates, no "Done when" check fits them, and a Table hides
   them until a column entry shows them.
-- **Read any column's value with `ViewColumn.Value(t)`**: it answers for Title, Created and Updated
-  too, and filter and sort code rely on it. A loop over `ViewResult.Columns` meaning "custom
-  columns" must skip `todo.IsStamp`.
+- **The body is a task field, not a custom value**: `Task.Body`, `TaskPatch.Body` and
+  `Collection.BodyDefault` (set with `Service.SetBodyDefault`). Edit it through `values.Patch`, which
+  turns the body's column ID into a `TaskPatch.Body`. It filters as Text but isn't sortable: ask
+  `Column.Sortable()`, not the type's. Like Created and Updated, a Table hides it until a column
+  entry shows it (`todo.HiddenByDefault`).
+- **Read any column's value with `ViewColumn.Value(t)`**: it answers for Title, the body, Created and
+  Updated too, and filter and sort code rely on it. A loop over `ViewResult.Columns` meaning
+  "custom columns" must skip `!todo.IsCustom`.
 - **User-facing names follow `GLOSSARY.md`; Go identifiers may keep older names.** The check is
   "Done when" on screen and `todo.Check` / `task.toggle-check` in code.
 
@@ -268,12 +275,16 @@ Product rules Danny chose or approved. Change one only with his say-so.
 - **The task page** opens with `o` on a Checklist or Table row, or by double-clicking a task's
   title, as an overlay over the canvas; `esc` closes it. It lists the title, then every column of
   the collection in creation order (hidden ones included), Created and Updated last, values wrapped
-  in full, and edits each field in place with the Table's editors. A Text field edits in a text
+  in full, then the body under a heading of its name, as wide as the page (the last field), and
+  edits each field in place with the Table's editors. A Text field edits in a text
   area: `enter` breaks the line, `ctrl+s` or `esc` saves (it never discards what was typed), and
   line breaks left at the end are dropped. A Table cell shows a Text value's first line with ` …`
-  after it when more follow, unless its column wraps; editing such a cell opens the task page on it, and moving to the
-  next cell skips it. Options can't be added from the page's pickers (Collection settings and the
-  Table's picker add them).
+  after it when more follow, unless its column wraps; editing such a cell, or any cell of the
+  body, opens the task page on it, and moving to the next cell skips it. A faint ` ≡` follows a
+  task's title in Checklists and Tables when its body isn't empty. Collection settings lists the
+  body's default last in "New tasks start with", edited in a text area as on the task page.
+  Options can't be added from the page's pickers (Collection settings and the Table's picker add
+  them).
 - **The last canvas is remembered by name in the state file**, not by ID and not in the database;
   a broken state file is ignored.
 - **Two windows on one canvas stay in step**; the last save wins, except that a divider drag in

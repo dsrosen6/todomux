@@ -73,8 +73,8 @@ func numberColumn(columns []todo.ViewColumn, id todo.ColumnID) (todo.ViewColumn,
 
 // arrange orders a collection's columns by the view's column entries and
 // flags the hidden ones. Columns with no entry follow, in their own
-// order: shown, except Created and Updated, which are hidden until an
-// entry shows them.
+// order: shown, except the body, Created and Updated, which are hidden
+// until an entry shows them.
 func arrange(cols []todo.Column, entries []todo.ColumnEntry) []todo.ViewColumn {
 	entry := func(id todo.ColumnID) int {
 		return slices.IndexFunc(entries, func(e todo.ColumnEntry) bool { return e.Column == id })
@@ -91,7 +91,7 @@ func arrange(cols []todo.Column, entries []todo.ColumnEntry) []todo.ViewColumn {
 	}
 	out := make([]todo.ViewColumn, len(cols))
 	for i, c := range cols {
-		out[i] = todo.ViewColumn{Column: c, Hidden: todo.IsStamp(c.ID)}
+		out[i] = todo.ViewColumn{Column: c, Hidden: todo.HiddenByDefault(c.ID)}
 		if p := entry(c.ID); p >= 0 {
 			out[i].Hidden = entries[p].Hidden
 		}

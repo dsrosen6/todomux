@@ -8,8 +8,9 @@ import "context"
 type Service interface {
 	// CreateCollection creates a collection with no tasks. The name is
 	// trimmed, must not be empty, and must be unique ignoring case. Its
-	// built-in columns are named [TitleColumn], [CreatedColumn] and
-	// [UpdatedColumn], and it starts with one custom column: a Checkbox
+	// built-in columns are named [TitleColumn], [BodyColumn],
+	// [CreatedColumn] and [UpdatedColumn], and it starts with one custom
+	// column: a Checkbox
 	// named [DoneColumn], an ordinary column the user may rename or
 	// delete.
 	CreateCollection(ctx context.Context, name string) (Collection, error)
@@ -22,8 +23,8 @@ type Service interface {
 	// names. A missing collection is [ErrNotFound].
 	RenameCollection(ctx context.Context, id CollectionID, name string) (Collection, error)
 	// RenameBuiltIn renames one of the collection's built-in columns
-	// (column is [TitleColumnID], [CreatedColumnID] or [UpdatedColumnID],
-	// else [ErrInvalid]) and returns the collection as it now is. The
+	// (column is [TitleColumnID], [BodyColumnID], [CreatedColumnID] or
+	// [UpdatedColumnID], else [ErrInvalid]) and returns the collection as it now is. The
 	// name is trimmed, must not be empty, and must not be the name of
 	// another of the collection's columns, built-in or custom, ignoring
 	// case ([ErrConflict]). A missing collection is [ErrNotFound].
@@ -48,6 +49,11 @@ type Service interface {
 	// turning a Date column's time off) changes it as it changes task
 	// values.
 	SetDefault(ctx context.Context, column ColumnID, d Default) (Collection, error)
+	// SetBodyDefault sets the text each new task's body starts as in the
+	// collection with the given ID ("" for none), stored exactly as
+	// given, and returns the collection as it now is. A missing
+	// collection is [ErrNotFound].
+	SetBodyDefault(ctx context.Context, id CollectionID, body string) (Collection, error)
 
 	// ListColumns returns the custom columns of the collection with the
 	// given ID, in creation order. A missing collection is [ErrNotFound].
@@ -129,12 +135,18 @@ type Service interface {
 	// [Default], resolved at the time of creation; a column t.Values
 	// gives an empty value (nil included) starts empty instead.
 	//
+	// The body, like a Text, is stored exactly as given. An empty body
+	// starts as the collection's [Collection.BodyDefault]. A value for a
+	// built-in column in t.Values is [ErrInvalid]: Title and the body
+	// have fields of their own.
+	//
 	// The task's Created and Updated are both the time of creation;
 	// those given are ignored.
 	CreateTask(ctx context.Context, t Task) (Task, error)
 	// UpdateTask applies p to the task with the given ID and returns the
 	// task as it now is. Fields p leaves nil are unchanged. A new title is
-	// trimmed and must not be empty. Values in p.Set follow CreateTask's
+	// trimmed and must not be empty; a new body is stored exactly as
+	// given, and "" empties it. Values in p.Set follow CreateTask's
 	// rules, and setting an empty value clears it. p.Clear must name
 	// columns of the task's collection. A missing task is [ErrNotFound].
 	// The task's Updated becomes the time of the update. Nothing else

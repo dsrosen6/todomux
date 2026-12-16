@@ -4,13 +4,15 @@
 //
 // The page shows the task's title at the top, then every column of its
 // collection in creation order (columns a view hides included) as
-// "Label: value" lines, Created and Updated last. Long values wrap in
-// full, and a Text value keeps its line breaks. The cursor moves between
-// the fields, and each is edited in place as a Table cell is: typed
-// (Title, Number, Date), toggled (Checkbox) or picked (Select,
-// Multi-select, Status). A Text field opens in a text area of several
-// lines, where enter breaks the line and ctrl+s or esc saves. Created and
-// Updated can't be edited.
+// "Label: value" lines, Created and Updated last. Below them all, under
+// a heading with its name, is the task's body: its free text, as wide as
+// the page. Long values wrap in full, and a Text value keeps its line
+// breaks. The cursor moves between the fields, the body last, and each
+// is edited in place as a Table cell is: typed (Title, Number, Date),
+// toggled (Checkbox) or picked (Select, Multi-select, Status). A Text
+// field and the body open in a text area of several lines, where enter
+// breaks the line and ctrl+s or esc saves. Created and Updated can't be
+// edited.
 //
 // Every change is saved at once through the service, so every widget and
 // window showing the task follows; the page follows changes made
@@ -119,12 +121,13 @@ func (m *Model) load() tea.Cmd {
 }
 
 // fields lists the page's fields in order: Title, the custom columns,
-// Created and Updated.
+// Created, Updated and the body.
 func (m *Model) fields() []todo.Column {
-	out := make([]todo.Column, 0, len(m.columns)+3)
+	out := make([]todo.Column, 0, len(m.columns)+4)
 	out = append(out, m.collection.Title())
 	out = append(out, m.columns...)
-	return append(out, m.collection.Stamps()...)
+	out = append(out, m.collection.Stamps()...)
+	return append(out, m.collection.Body())
 }
 
 // selected returns the field under the cursor.
@@ -231,7 +234,8 @@ func (m *Model) action(a keymap.Action, count int) (tea.Cmd, bool) {
 	return nil, true
 }
 
-// edit starts editing column c's field: a text area for Text, a text
+// edit starts editing column c's field: a text area for Text and the
+// body, a text
 // field for Title, Number and Date, a toggle for Checkbox, and a picker
 // for Select, Multi-select and Status. Created and Updated can't be
 // edited.
@@ -425,6 +429,9 @@ func (m *Model) page(width int) ([]string, int) {
 	fields := m.fields()
 	cur := m.selected()
 	browsing := !m.editing()
+	// The body, last, has a heading instead of a label.
+	body := fields[len(fields)-1]
+	fields = fields[:len(fields)-1]
 	lw := 0
 	for _, c := range fields[1:] {
 		lw = max(lw, ansi.StringWidth(c.Name)+1)
@@ -508,10 +515,35 @@ func (m *Model) page(width int) ([]string, int) {
 		}
 	}
 	lines = append(lines, "")
-	if browsing && cur.ID == fields[len(fields)-1].ID {
+	add(body, m.bodyLines(body, cur.ID == body.ID, width-2))
+	if cur.ID == body.ID && m.area != nil {
+		cursorLine += 1 + m.area.CursorRow()
+	}
+	lines = append(lines, "")
+	if browsing && cur.ID == body.ID {
 		cursorLine = len(lines) - 1 // the last field shows the page's end
 	}
 	return lines, cursorLine
+}
+
+// bodyLines renders the body, width cells wide: a heading of its name
+// and a faint rule, then its text in full, or the open text area when
+// editing is set.
+func (m *Model) bodyLines(c todo.Column, editing bool, width int) []string {
+	name := ansi.Truncate(c.Name, max(1, width-2), "…")
+	heading := widget.Faint.Render(name) + " " + widget.Fainter.Render(strings.Repeat("─", max(0, width-ansi.StringWidth(name)-1)))
+	out := []string{heading}
+	switch {
+	case editing && m.area != nil:
+		text := m.area.View(width)
+		if text[0] == "" {
+			text[0] = " "
+		}
+		return append(out, text...)
+	case m.task.Body == "":
+		return append(out, widget.Fainter.Render("empty"))
+	}
+	return append(out, textfield.Wrap(m.task.Body, width)...)
 }
 
 // shown is column c's value as the page shows it, wrapped to width: faint

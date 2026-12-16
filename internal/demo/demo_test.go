@@ -2,7 +2,6 @@ package demo_test
 
 import (
 	"reflect"
-	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -93,24 +92,36 @@ func TestSeedQueriesEveryView(t *testing.T) {
 	}
 
 	// A wrapped Table column and a Checklist with wrapped titles.
-	if w := all.View.Wrap(all.Columns[slices.IndexFunc(all.Columns, func(c todo.ViewColumn) bool { return c.Name == "Notes" })].ID); w != 3 {
-		t.Errorf("All work wraps Notes %v, want up to 3 lines", w)
+	if w := all.View.Wrap(todo.BodyColumnID); w != 3 {
+		t.Errorf("All work wraps the body %v, want up to 3 lines", w)
 	}
 	if w := results["Open work"].View.Wrap(todo.TitleColumnID); w != todo.WrapFull {
 		t.Errorf("Open work wraps titles %v, want Full", w)
 	}
 
-	// A Text value of several lines, for the task page.
-	lines := false
-	for _, task := range results["All work"].Tasks {
-		for _, v := range task.Values {
-			if s, ok := v.(todo.Text); ok && strings.Contains(string(s), "\n") {
-				lines = true
+	// A Text value and a body of several lines, for the task page, and
+	// the body shown in All work.
+	lines, bodies := false, 0
+	for _, r := range results {
+		for _, task := range r.Tasks {
+			for _, v := range task.Values {
+				if s, ok := v.(todo.Text); ok && strings.Contains(string(s), "\n") {
+					lines = true
+				}
+			}
+			if strings.Contains(task.Body, "\n") {
+				bodies++
 			}
 		}
 	}
 	if !lines {
 		t.Error("no task has a Text value of several lines")
+	}
+	if bodies == 0 {
+		t.Error("no task has a body of several lines")
+	}
+	if all.View.Hidden(todo.BodyColumnID) {
+		t.Error("All work hides the body")
 	}
 
 	canvases, err := svc.ListCanvases(t.Context())

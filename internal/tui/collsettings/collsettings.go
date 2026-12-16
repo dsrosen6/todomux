@@ -3,8 +3,8 @@
 // the view's collection) or with `enter` on a collection in the manager.
 //
 // The page renames the collection; lists its columns in creation order,
-// after the built-in columns (Title, Created and Updated), which can only
-// be renamed; adds
+// after the built-in columns (Title, Created, Updated and the body), which
+// can only be renamed; adds
 // custom columns (name, then
 // type, then a Date's time of day or a Select's options); renames,
 // retypes and deletes them, warning before values are lost; edits a
@@ -14,9 +14,11 @@
 //
 // A last section, "New tasks start with", sets the collection's default
 // task: what each custom column starts as in a new task, edited as a
-// Table cell is (typed, toggled or picked). A Date default typed as words
-// that follow the day ("today", "fri") stays relative and is resolved
-// when each task is created; other dates are fixed when typed.
+// Table cell is (typed, toggled or picked), and last the text the body
+// starts as, edited in a text area of several lines as on the task page.
+// A Date default typed as words that follow the day ("today", "fri")
+// stays relative and is resolved when each task is created; other dates
+// are fixed when typed.
 //
 // Column order belongs to each view, not the collection, so the page has
 // no reordering: that stays in View settings. Every change is saved at
@@ -46,6 +48,7 @@ import (
 var (
 	contexts        = []keymap.Context{keymap.CollectionForm, keymap.List}
 	editingContexts = []keymap.Context{keymap.Editing, keymap.CollectionForm, keymap.List}
+	areaContexts    = []keymap.Context{keymap.EditingLines, keymap.CollectionForm, keymap.List}
 	pickContexts    = []keymap.Context{keymap.Picker, keymap.List}
 	optionContexts  = []keymap.Context{keymap.ViewForm, keymap.List}
 )
@@ -108,6 +111,8 @@ type Model struct {
 	opts   *optionList
 	status *statusedit.Editor
 	choose *valuePicker
+	// area is the body's default, open for editing.
+	area *textfield.Area
 }
 
 // New returns the settings page of the collection with the given ID. It
@@ -126,25 +131,29 @@ type itemKind int
 
 const (
 	nameItem itemKind = iota
-	// builtinItem is a built-in column: Title, Created or Updated.
+	// builtinItem is a built-in column: Title, Created, Updated or the
+	// body.
 	builtinItem
 	columnItem
 	addItem
 	// defaultItem is a custom column's default, in "New tasks start
 	// with".
 	defaultItem
+	// bodyItem is the text the body starts as, last in "New tasks start
+	// with".
+	bodyItem
 )
 
 // item is a selectable row: the Name row, a built-in column, a custom
-// column, "+ Add column", or a custom column's default.
+// column, "+ Add column", a custom column's default, or the body's.
 type item struct {
 	kind itemKind
 	col  todo.Column
 }
 
 // columnsStart is the index in items of the first custom column, after
-// Name and the three built-in columns.
-const columnsStart = 4
+// Name and the four built-in columns.
+const columnsStart = 5
 
 // items lists the selectable rows in order.
 func (m *Model) items() []item {
@@ -159,7 +168,7 @@ func (m *Model) items() []item {
 	for _, c := range m.columns {
 		out = append(out, item{kind: defaultItem, col: c})
 	}
-	return out
+	return append(out, item{kind: bodyItem, col: m.collection.Body()})
 }
 
 // addIndex is the index in items of "+ Add column".
@@ -304,6 +313,8 @@ func (m *Model) Contexts() []keymap.Context {
 		return m.status.Contexts()
 	case m.edit != nil:
 		return editingContexts
+	case m.area != nil:
+		return areaContexts
 	case m.pick != nil:
 		return pickContexts
 	case m.opts != nil:
@@ -354,6 +365,8 @@ func (m *Model) action(a keymap.Action, count int) (tea.Cmd, bool) {
 		return nil, false
 	case m.edit != nil:
 		return m.editAction(a)
+	case m.area != nil:
+		return m.areaAction(a)
 	case m.id == 0:
 		return nil, false
 	case m.pick != nil:
@@ -383,6 +396,9 @@ func (m *Model) action(a keymap.Action, count int) (tea.Cmd, bool) {
 			m.startAdd()
 		case defaultItem:
 			return m.editDefault(it.col), true
+		case bodyItem:
+			a := textfield.NewArea(m.collection.BodyDefault)
+			m.area = &a
 		}
 	case keymap.AddItem:
 		m.cursor = m.addIndex()
@@ -403,6 +419,8 @@ func (m *Model) action(a keymap.Action, count int) (tea.Cmd, bool) {
 			return m.askDelete(it.col), true
 		case defaultItem:
 			return m.setDefault(it.col.ID, todo.Default{}), true
+		case bodyItem:
+			return m.setBodyDefault(""), true
 		}
 		return nil, false
 	default:
@@ -443,6 +461,40 @@ func (m *Model) editAction(a keymap.Action) (tea.Cmd, bool) {
 		return nil, false
 	}
 	return nil, true
+}
+
+// areaAction handles an action while the body's default is open: as on
+// the task page, saving is the only way out, so that esc never loses
+// lines typed.
+func (m *Model) areaAction(a keymap.Action) (tea.Cmd, bool) {
+	switch a {
+	case keymap.SaveEdit, keymap.CancelEdit:
+		// Line breaks typed at the end show nothing: they are dropped.
+		text := strings.TrimRight(m.area.Value(), "\n")
+		if strings.TrimSpace(text) == "" {
+			text = ""
+		}
+		m.area = nil
+		return m.setBodyDefault(text), true
+	case keymap.DeleteWord:
+		m.area.DeleteWord()
+	default:
+		return nil, false
+	}
+	return nil, true
+}
+
+// setBodyDefault saves the text the body of each new task starts as; ""
+// clears it.
+func (m *Model) setBodyDefault(text string) tea.Cmd {
+	if text == m.collection.BodyDefault {
+		return nil
+	}
+	env, id := m.env, m.id
+	return func() tea.Msg {
+		_, err := env.Service.SetBodyDefault(env.Ctx, id, text)
+		return doneMsg{err: err}
+	}
 }
 
 // renameCollection saves a new name for the collection. A blank name
@@ -732,8 +784,12 @@ func (m *Model) Text(msg tea.KeyPressMsg) tea.Cmd {
 		m.status.Text(msg)
 		return nil
 	}
-	if m.edit != nil {
+	switch {
+	case m.edit != nil:
 		m.edit.field.Key(msg)
+	case m.area != nil:
+		m.area.Key(msg)
+		m.viewport.Follow()
 	}
 	return nil
 }
@@ -798,8 +854,11 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 		if m.status != nil {
 			m.status.Paste(msg.Content)
 		}
-		if m.edit != nil {
+		switch {
+		case m.edit != nil:
 			m.edit.field.Paste(msg.Content)
+		case m.area != nil:
+			m.area.Paste(msg.Content)
 		}
 	}
 	return nil
@@ -836,6 +895,8 @@ func (m *Model) show(msg loadedMsg) {
 		if _, i, ok := find(on.col.ID); ok {
 			m.cursor = m.defaultsStart() + i
 		}
+	case on.kind == bodyItem:
+		m.cursor = len(m.items()) - 1
 	}
 	m.selected() // clamps the cursor
 	if m.opts != nil {
@@ -894,6 +955,8 @@ func (m *Model) hints() []hint {
 		return out
 	case m.edit != nil:
 		return []hint{{keymap.SaveEdit, "save"}, {keymap.CancelEdit, "cancel"}}
+	case m.area != nil:
+		return []hint{{keymap.SaveEdit, "save"}}
 	case m.id == 0:
 		return []hint{{keymap.Cancel, "close"}}
 	case m.pick != nil:
@@ -929,6 +992,8 @@ func (m *Model) hints() []hint {
 			set = "choose"
 		}
 		return []hint{{keymap.Select, set}, {keymap.DeleteItem, "clear"}, {keymap.Cancel, "close"}}
+	case bodyItem:
+		return []hint{{keymap.Select, "edit"}, {keymap.DeleteItem, "clear"}, {keymap.Cancel, "close"}}
 	}
 	return []hint{{keymap.Select, "add column"}, {keymap.Cancel, "close"}}
 }
@@ -1010,7 +1075,7 @@ func (m *Model) View(width, maxHeight int) string {
 func (m *Model) page(width int) ([]string, int) {
 	nameW := min(22, max(8, width-28))
 	cur := m.selected()
-	browsing := m.pick == nil && m.opts == nil && m.edit == nil && m.choose == nil && m.status == nil
+	browsing := m.pick == nil && m.opts == nil && m.edit == nil && m.choose == nil && m.status == nil && m.area == nil
 	var lines []string
 	cursorLine := 0
 	// row adds a selectable row, marked and highlighted under the cursor.
@@ -1090,9 +1155,6 @@ func (m *Model) page(width int) ([]string, int) {
 	}
 
 	lines = append(lines, "", "  "+heading.Render("NEW TASKS START WITH"))
-	if len(m.columns) == 0 {
-		lines = append(lines, "  "+widget.Fainter.Render("Add a column to give new tasks a default"))
-	}
 	for _, c := range m.columns {
 		if f, ok := field(target{kind: defaultItem, col: c.ID}, width-nameW-8); ok {
 			cursorLine = len(lines)
@@ -1106,6 +1168,20 @@ func (m *Model) page(width int) ([]string, int) {
 		if v := m.choose; v != nil && v.col.ID == c.ID {
 			cursorLine = len(lines) + v.line()
 			lines = append(lines, m.chooseView(v, width)...)
+		}
+	}
+
+	body := m.collection.Body()
+	row(item{kind: bodyItem, col: body}, column(body.Type, body.Name, m.bodyDefaultView(width-nameW-8)))
+	if m.area != nil {
+		const indent = "      "
+		cursorLine = len(lines) + m.area.CursorRow()
+		text := m.area.View(max(1, width-len(indent)))
+		if text[0] == "" {
+			text[0] = " "
+		}
+		for _, l := range text {
+			lines = append(lines, indent+l)
 		}
 	}
 
@@ -1127,6 +1203,21 @@ func (m *Model) page(width int) ([]string, int) {
 		lines = append(lines, "  "+widget.Fainter.Render("No views yet"))
 	}
 	return lines, cursorLine
+}
+
+// bodyDefaultView renders the body's default for its row, width cells at
+// most: its first line, with " …" after it when more follow (see
+// [textfield.FirstLine]), faint "empty" when it has none, and "editing
+// below" while it is open.
+func (m *Model) bodyDefaultView(width int) string {
+	text := m.collection.BodyDefault
+	switch {
+	case m.area != nil:
+		return widget.Fainter.Render("editing below")
+	case text == "":
+		return widget.Fainter.Render("empty")
+	}
+	return widget.Fit(textfield.FirstLine(text), max(1, width))
 }
 
 // pickerView renders the open type list (or, for a Date, the time

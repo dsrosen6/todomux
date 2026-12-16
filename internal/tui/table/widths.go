@@ -6,6 +6,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/dsrosen6/todomux/internal/todo"
+	"github.com/dsrosen6/todomux/internal/tui/widget"
 )
 
 // Column widths are automatic unless the view sets them by hand (see
@@ -55,11 +56,19 @@ func naturalWidths(cols []column, tasks []todo.Task, v todo.View) []int {
 		lo, hi := widthRange(c)
 		w := ansi.StringWidth(c.name())
 		for _, t := range tasks {
-			w = max(w, ansi.StringWidth(c.text(t)))
+			w = max(w, ansi.StringWidth(c.text(t))+markWidth(c, t))
 		}
 		ws[i] = max(lo, min(w, hi))
 	}
 	return ws
+}
+
+// markWidth is the width of the mark after task t's cell in column c.
+func markWidth(c column, t todo.Task) int {
+	if c.marked(t) {
+		return widget.BodyMarkWidth
+	}
+	return 0
 }
 
 // widestDate is a date that shows as wide as any in every date format.

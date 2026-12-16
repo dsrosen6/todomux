@@ -62,9 +62,9 @@ func (c column) name() string { return c.custom.Name }
 func (c column) typ() todo.ColumnType { return c.custom.Type }
 
 // sortable reports whether the view can sort by the column: not by a
-// Multi-select column.
+// Multi-select column or the body.
 func (c column) sortable() bool {
-	return c.typ().Sortable()
+	return c.custom.Sortable()
 }
 
 // sortID is the ID a view's sorts name the column by: Title's reserved
@@ -74,6 +74,10 @@ func (c column) sortID() todo.ColumnID { return c.custom.ID }
 // builtin reports whether the column is Title, which can't be deleted,
 // retyped, moved or hidden.
 func (c column) builtin() bool { return c.kind == titleColumn }
+
+// fixed reports whether the column is built in, so it can be renamed
+// but not deleted or retyped: Title, Created, Updated or the body.
+func (c column) fixed() bool { return todo.IsBuiltIn(c.custom.ID) }
 
 // stamp reports whether the column is Created or Updated: built in too,
 // but placed like a custom column. It can't be deleted or retyped, and
@@ -99,10 +103,17 @@ func (c column) full(t todo.Task) string {
 	return values.Show(c.custom.Column, v, c.dates)
 }
 
-// lines reports whether task t's cell holds more than one line, so it is
-// edited on the task page rather than in the cell.
+// lines reports whether task t's cell is edited on the task page rather
+// than in the cell: it holds more than one line, or it is the body,
+// whose home is the page.
 func (c column) lines(t todo.Task) bool {
-	return c.kind == customColumn && strings.Contains(c.full(t), "\n")
+	return c.kind == customColumn && (c.custom.ID == todo.BodyColumnID || strings.Contains(c.full(t), "\n"))
+}
+
+// marked reports whether task t's cell is followed by [widget.BodyMark]:
+// it is Title's, and the task has a body.
+func (c column) marked(t todo.Task) bool {
+	return c.kind == titleColumn && t.Body != ""
 }
 
 // typed reports whether the column's cells are edited by typing text, as

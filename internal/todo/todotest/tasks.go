@@ -114,7 +114,7 @@ func testGetTask(t *testing.T, newService func(t *testing.T) todo.Service) {
 		svc := newService(t)
 		c := mustCreateCollection(t, svc, "Groceries")
 		doneCol := mustDone(t, svc, c.ID)
-		notes := mustAddColumn(t, svc, c.ID, "Notes", todo.TypeText)
+		notes := mustAddColumn(t, svc, c.ID, "Memo", todo.TypeText)
 		milk := mustCreateTaskWith(t, svc, todo.Task{CollectionID: c.ID, Title: "Milk", Values: map[todo.ColumnID]todo.Value{
 			doneCol.ID: todo.Checkbox(true), notes.ID: todo.Text("Oat\nor soy"),
 		}})

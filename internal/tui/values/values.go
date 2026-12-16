@@ -109,8 +109,12 @@ func Parse(c todo.Column, s string, dates datefmt.Format, now time.Time, weekSta
 }
 
 // Patch is the change that gives column id the value v: clearing it
-// when v is nil.
+// when v is nil. The body, a built-in column, has a field of its own.
 func Patch(id todo.ColumnID, v todo.Value) todo.TaskPatch {
+	if id == todo.BodyColumnID {
+		text, _ := v.(todo.Text)
+		return todo.TaskPatch{Body: new(string(text))}
+	}
 	if v == nil {
 		return todo.TaskPatch{Clear: []todo.ColumnID{id}}
 	}
@@ -120,6 +124,9 @@ func Patch(id todo.ColumnID, v todo.Value) todo.TaskPatch {
 // Changes reports whether p changes t.
 func Changes(t todo.Task, p todo.TaskPatch) bool {
 	if p.Title != nil && *p.Title != t.Title {
+		return true
+	}
+	if p.Body != nil && *p.Body != t.Body {
 		return true
 	}
 	for _, id := range p.Clear {

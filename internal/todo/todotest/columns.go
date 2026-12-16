@@ -101,8 +101,8 @@ func testColumns(t *testing.T, newService func(t *testing.T) todo.Service) {
 	t.Run("SameNameInAnotherCollection", func(t *testing.T) {
 		svc, c, _ := setup(t)
 		work := mustCreateCollection(t, svc, "Work")
-		mustAddColumn(t, svc, c.ID, "Notes", todo.TypeText)
-		mustAddColumn(t, svc, work.ID, "Notes", todo.TypeText)
+		mustAddColumn(t, svc, c.ID, "Memo", todo.TypeText)
+		mustAddColumn(t, svc, work.ID, "Memo", todo.TypeText)
 	})
 
 	t.Run("Rename", func(t *testing.T) {
@@ -377,7 +377,7 @@ func testValues(t *testing.T, newService func(t *testing.T) todo.Service) {
 			t.Run(tt.name, func(t *testing.T) {
 				svc, c, v, text, num, box := setup(t)
 				work := mustCreateCollection(t, svc, "Work")
-				other := mustAddColumn(t, svc, work.ID, "Notes", todo.TypeText)
+				other := mustAddColumn(t, svc, work.ID, "Memo", todo.TypeText)
 				values := tt.value(text.ID, num.ID, box.ID, other.ID)
 
 				if _, err := svc.CreateTask(t.Context(), todo.Task{CollectionID: c.ID, Title: "Milk", Values: values}); !errors.Is(err, todo.ErrInvalid) {
@@ -397,7 +397,7 @@ func testValues(t *testing.T, newService func(t *testing.T) todo.Service) {
 	t.Run("ClearOtherCollectionsColumn", func(t *testing.T) {
 		svc, c, _, _, _, _ := setup(t)
 		work := mustCreateCollection(t, svc, "Work")
-		other := mustAddColumn(t, svc, work.ID, "Notes", todo.TypeText)
+		other := mustAddColumn(t, svc, work.ID, "Memo", todo.TypeText)
 		milk := mustCreateTask(t, svc, c.ID, "Milk")
 		if _, err := svc.UpdateTask(t.Context(), milk.ID, todo.TaskPatch{Clear: []todo.ColumnID{other.ID}}); !errors.Is(err, todo.ErrInvalid) {
 			t.Errorf("UpdateTask clearing another collection's column: error = %v, want ErrInvalid", err)

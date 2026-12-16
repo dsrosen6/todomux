@@ -13,7 +13,7 @@ func testColumnEntries(t *testing.T, newService func(t *testing.T) todo.Service)
 	t.Run("SavedAndApplied", func(t *testing.T) {
 		svc := newService(t)
 		home := mustCreateCollection(t, svc, "Home")
-		notes := mustAddColumn(t, svc, home.ID, "Notes", todo.TypeText)
+		notes := mustAddColumn(t, svc, home.ID, "Memo", todo.TypeText)
 		est := mustAddColumn(t, svc, home.ID, "Est", todo.TypeNumber)
 		owner := mustAddColumn(t, svc, home.ID, "Owner", todo.TypeText)
 		doneCol := mustDone(t, svc, home.ID)
@@ -74,7 +74,7 @@ func testColumnEntries(t *testing.T, newService func(t *testing.T) todo.Service)
 	t.Run("Widths", func(t *testing.T) {
 		svc := newService(t)
 		home := mustCreateCollection(t, svc, "Home")
-		notes := mustAddColumn(t, svc, home.ID, "Notes", todo.TypeText)
+		notes := mustAddColumn(t, svc, home.ID, "Memo", todo.TypeText)
 		est := mustAddColumn(t, svc, home.ID, "Est", todo.TypeNumber)
 
 		// Widths are kept, Title's included; Title's entry places
@@ -96,13 +96,13 @@ func testColumnEntries(t *testing.T, newService func(t *testing.T) todo.Service)
 			t.Errorf("QueryView view entries = %+v, want the widths", r.View.Columns)
 		}
 		if r.Columns[0].ID != est.ID || r.Columns[1].ID != notes.ID {
-			t.Errorf("QueryView columns = %+v, want Est then Notes", r.Columns)
+			t.Errorf("QueryView columns = %+v, want Est then Memo", r.Columns)
 		}
 
 		// Two views of one collection keep their own widths.
 		other := mustSaveView(t, svc, todo.View{Name: "Other", Type: todo.ViewTable, Collection: home.ID})
 		if got := mustQuery(t, svc, other.ID).View.Width(notes.ID); got != 0 {
-			t.Errorf("another view's Notes width = %d, want 0 (automatic)", got)
+			t.Errorf("another view's Memo width = %d, want 0 (automatic)", got)
 		}
 
 		// Deleting a column drops its entry, width and all.
@@ -111,14 +111,14 @@ func testColumnEntries(t *testing.T, newService func(t *testing.T) todo.Service)
 		}
 		got, err := svc.GetView(t.Context(), v.ID)
 		if want := entries[:2]; err != nil || !reflect.DeepEqual(got.Columns, want) {
-			t.Errorf("after deleting Notes, entries = %+v, %v; want %+v", got.Columns, err, want)
+			t.Errorf("after deleting Memo, entries = %+v, %v; want %+v", got.Columns, err, want)
 		}
 	})
 
 	t.Run("Wraps", func(t *testing.T) {
 		svc := newService(t)
 		home := mustCreateCollection(t, svc, "Home")
-		notes := mustAddColumn(t, svc, home.ID, "Notes", todo.TypeText)
+		notes := mustAddColumn(t, svc, home.ID, "Memo", todo.TypeText)
 		tags := mustAddColumnWith(t, svc, todo.Column{CollectionID: home.ID, Name: "Tags", Type: todo.TypeMultiSelect,
 			Options: []todo.Option{{Label: "a"}}})
 		est := mustAddColumn(t, svc, home.ID, "Est", todo.TypeNumber)
@@ -182,7 +182,7 @@ func testColumnEntries(t *testing.T, newService func(t *testing.T) todo.Service)
 		want := slices.Clone(entries)
 		want[1].Wrap = todo.WrapOff
 		if got := mustGetView(t, svc, v.ID); !reflect.DeepEqual(got.Columns, want) {
-			t.Errorf("after retyping Notes to Number, entries = %+v, want %+v", got.Columns, want)
+			t.Errorf("after retyping Memo to Number, entries = %+v, want %+v", got.Columns, want)
 		}
 	})
 
@@ -190,7 +190,7 @@ func testColumnEntries(t *testing.T, newService func(t *testing.T) todo.Service)
 		svc := newService(t)
 		home := mustCreateCollection(t, svc, "Home")
 		doneCol := mustDone(t, svc, home.ID)
-		notes := mustAddColumn(t, svc, home.ID, "Notes", todo.TypeText)
+		notes := mustAddColumn(t, svc, home.ID, "Memo", todo.TypeText)
 		est := mustAddColumn(t, svc, home.ID, "Est", todo.TypeNumber)
 		owner := mustAddColumn(t, svc, home.ID, "Owner", todo.TypeText)
 
@@ -200,8 +200,8 @@ func testColumnEntries(t *testing.T, newService func(t *testing.T) todo.Service)
 			t.Errorf("new view pin = %d, want 0 and nothing pinned", r.View.Pin)
 		}
 
-		// Pinning Est pins the run up to it: Title, Done, Notes and Est,
-		// hidden Notes included; Owner and the rest scroll.
+		// Pinning Est pins the run up to it: Title, Done, Memo and Est,
+		// hidden Memo included; Owner and the rest scroll.
 		v.Columns = []todo.ColumnEntry{{Column: doneCol.ID}, {Column: notes.ID, Hidden: true}, {Column: est.ID}, {Column: owner.ID}}
 		v.Pin = est.ID
 		v = mustSaveView(t, svc, v)
@@ -233,7 +233,7 @@ func testColumnEntries(t *testing.T, newService func(t *testing.T) todo.Service)
 			t.Fatal(err)
 		}
 		if got := mustGetView(t, svc, v.ID).Pin; got != notes.ID {
-			t.Errorf("after deleting Est, pin = %d, want Notes (%d)", got, notes.ID)
+			t.Errorf("after deleting Est, pin = %d, want Memo (%d)", got, notes.ID)
 		}
 		for _, id := range []todo.ColumnID{notes.ID, doneCol.ID} {
 			if err := svc.DeleteColumn(t.Context(), id); err != nil {

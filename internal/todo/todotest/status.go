@@ -609,7 +609,7 @@ func testStatus(t *testing.T, newService func(t *testing.T) todo.Service) {
 	t.Run("ChangeTypeToStatus", func(t *testing.T) {
 		svc := newService(t)
 		home := mustCreateCollection(t, svc, "Home")
-		notes := mustAddColumn(t, svc, home.ID, "Notes", todo.TypeText)
+		notes := mustAddColumn(t, svc, home.ID, "Memo", todo.TypeText)
 		got, err := svc.ChangeColumnType(t.Context(), todo.Column{ID: notes.ID, Type: todo.TypeStatus})
 		if err != nil {
 			t.Fatal(err)

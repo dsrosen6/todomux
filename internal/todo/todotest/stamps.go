@@ -37,10 +37,12 @@ func (c *clock) advance(d time.Duration) {
 	c.t = c.t.Add(d)
 }
 
-// withStamps returns cols followed by c's Created and Updated columns,
-// hidden: a view's columns when its entries don't list those two.
+// withStamps returns cols followed by c's Created, Updated and body
+// columns, hidden: a view's columns when its entries don't list those
+// three.
 func withStamps(c todo.Collection, cols ...todo.ViewColumn) []todo.ViewColumn {
-	return append(cols, todo.ViewColumn{Column: c.Created(), Hidden: true}, todo.ViewColumn{Column: c.Updated(), Hidden: true})
+	return append(cols, todo.ViewColumn{Column: c.Created(), Hidden: true},
+		todo.ViewColumn{Column: c.Updated(), Hidden: true}, todo.ViewColumn{Column: c.Body(), Hidden: true})
 }
 
 // testStamps covers Created and Updated, the built-in columns showing
@@ -149,11 +151,22 @@ func testStamps(t *testing.T, newService func(t *testing.T, now func() time.Time
 			t.Errorf("after checking, Updated = %v, want %v", checked.Updated, want)
 		}
 
+		// So is a change to its body.
+		clk.advance(time.Hour)
+		written, err := svc.UpdateTask(t.Context(), milk.ID, todo.TaskPatch{Body: new("Oat")})
+		if err != nil {
+			t.Fatalf("UpdateTask: %v", err)
+		}
+		if want := start.Add(2 * time.Hour); !written.Updated.Equal(want) {
+			t.Errorf("after writing the body, Updated = %v, want %v", written.Updated, want)
+		}
+		checked = written
+
 		// Column changes, even those that change values, leave it.
 		clk.advance(time.Hour)
 		steps := map[string]func() error{
 			"rename": func() error {
-				_, err := svc.UpdateColumn(t.Context(), todo.Column{ID: note.ID, Name: "Notes", Type: todo.TypeText})
+				_, err := svc.UpdateColumn(t.Context(), todo.Column{ID: note.ID, Name: "Memo", Type: todo.TypeText})
 				return err
 			},
 			"rename Updated": func() error {
@@ -245,6 +258,7 @@ func testStamps(t *testing.T, newService func(t *testing.T, now func() time.Time
 			{Column: home.Updated()},
 			{Column: mustDone(t, svc, home.ID)},
 			{Column: home.Created(), Hidden: true},
+			{Column: home.Body(), Hidden: true},
 		}
 		if !reflect.DeepEqual(r.Columns, want) {
 			t.Errorf("QueryView columns = %+v, want %+v", r.Columns, want)

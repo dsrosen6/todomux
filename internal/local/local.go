@@ -26,6 +26,9 @@ type Store interface {
 	RenameBuiltIns(ctx context.Context, c todo.Collection) error
 	// SetDefaults replaces a collection's defaults.
 	SetDefaults(ctx context.Context, id todo.CollectionID, defaults map[todo.ColumnID]todo.Default) error
+	// SetBodyDefault replaces the text a collection's new tasks' bodies
+	// start as.
+	SetBodyDefault(ctx context.Context, id todo.CollectionID, body string) error
 	// DeleteCollection deletes a collection with its columns and tasks.
 	DeleteCollection(ctx context.Context, id todo.CollectionID) error
 	// CreateColumn adds c after its collection's other columns.
@@ -46,8 +49,8 @@ type Store interface {
 	// with its ID and times.
 	CreateTask(ctx context.Context, t todo.Task, now time.Time) (todo.Task, error)
 	GetTask(ctx context.Context, id todo.TaskID) (todo.Task, error)
-	// UpdateTask writes t's title and values over the task with t.ID,
-	// updated at now.
+	// UpdateTask writes t's title, body and values over the task with
+	// t.ID, updated at now.
 	UpdateTask(ctx context.Context, t todo.Task, now time.Time) error
 	// SetValues writes t's values over the task with t.ID without
 	// changing its updated time: for a column change's cascade.
@@ -181,6 +184,9 @@ func (s *Service) CreateTask(ctx context.Context, t todo.Task) (todo.Task, error
 	if err != nil {
 		return todo.Task{}, err
 	}
+	if t.Body == "" {
+		t.Body = coll.BodyDefault
+	}
 	given := s.applyDefaults(coll, t.Values)
 	t.Values = nil
 	if len(given) > 0 {
@@ -248,6 +254,9 @@ func (s *Service) UpdateTask(ctx context.Context, id todo.TaskID, p todo.TaskPat
 	}
 	if p.Title != nil {
 		t.Title = title
+	}
+	if p.Body != nil {
+		t.Body = *p.Body
 	}
 	now := s.now()
 	if err := s.store.UpdateTask(ctx, t, now); err != nil {

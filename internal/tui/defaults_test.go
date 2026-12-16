@@ -44,8 +44,8 @@ func (h *harness) taskNamed(v todo.ViewID, title string) todo.Task {
 func TestCollectionSettingsSetsDefaults(t *testing.T) {
 	test(t, func(t *testing.T) {
 		h, s := startStocked(t)
-		// The defaults come last: Done, Store, Qty.
-		h.press("end", "up", "up", "enter") // Done: toggled at once
+		// The defaults come last: Done, Store, Qty, then the body's.
+		h.press("end", "up", "up", "up", "enter") // Done: toggled at once
 		h.press("down", "enter")
 		h.typeText("Lidl")
 		h.press("enter", "down", "enter")
@@ -93,7 +93,7 @@ func TestCollectionSettingsDateAndSelectDefaults(t *testing.T) {
 		aisle := mustAddColumnWith(t, svc, todo.Column{CollectionID: s.groceries.ID, Name: "Aisle", Type: todo.TypeSelect,
 			Options: []todo.Option{{Label: "Dairy"}, {Label: "Bakery"}}})
 		h := start(t, svc, 120, 40)
-		h.press("C", "end", "up", "enter")
+		h.press("C", "end", "up", "up", "enter")
 		h.wantScreen("Words like today or fri follow each new task's day")
 		h.typeText("fri 2pm")
 		h.press("enter")
@@ -121,6 +121,45 @@ func TestCollectionSettingsDateAndSelectDefaults(t *testing.T) {
 		h.press("enter", "enter")
 		if got := h.defaults(s.groceries.ID); !reflect.DeepEqual(got, map[todo.ColumnID]todo.Default{due.ID: {Day: "tomorrow"}}) {
 			t.Errorf("defaults = %+v, want Aisle cleared", got)
+		}
+	})
+}
+
+func TestCollectionSettingsBodyDefault(t *testing.T) {
+	test(t, func(t *testing.T) {
+		h, s := startStocked(t)
+		// The body's default comes last, and edits in a text area:
+		// enter breaks the line, esc saves.
+		h.press("end")
+		if got := h.modal("Groceries · collection settings"); !strings.Contains(got, "› Aa Notes empty") ||
+			!strings.Contains(got, "enter edit · d clear · esc close") {
+			t.Errorf("on the body's default, page reads %q", got)
+		}
+		h.press("enter")
+		h.wantScreen("editing below")
+		h.typeText("Where:")
+		h.press("enter")
+		h.typeText("Why:")
+		h.press("enter", "esc")
+		if got := mustListCollections(t, h.svc)[0].BodyDefault; got != "Where:\nWhy:" {
+			t.Errorf("BodyDefault = %q, want two lines", got)
+		}
+		if got := h.modal("Groceries · collection settings"); !strings.Contains(got, "› Aa Notes Where: …") {
+			t.Errorf("page reads %q, want the default's first line", got)
+		}
+
+		// A task added in the checklist starts with it.
+		h.press("esc", "a")
+		h.typeText("Eggs")
+		h.press("enter", "esc")
+		if got := h.taskNamed(s.view.ID, "Eggs").Body; got != "Where:\nWhy:" {
+			t.Errorf("Eggs body = %q, want the default", got)
+		}
+
+		// d clears it.
+		h.press("C", "end", "d")
+		if got := mustListCollections(t, h.svc)[0].BodyDefault; got != "" {
+			t.Errorf("after d, BodyDefault = %q, want none", got)
 		}
 	})
 }

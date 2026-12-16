@@ -131,11 +131,11 @@ type ViewResult struct {
 	View View
 	// Collection is the view's collection.
 	Collection Collection
-	// Columns are the collection's custom columns and its Created and
-	// Updated columns, in the order the view's column entries give; those
-	// with no entry follow, custom columns shown and Created and Updated
-	// hidden. Hidden columns are listed too, flagged: they still work in
-	// filters and sorts. Title is not listed: every view shows it, first,
+	// Columns are the collection's custom columns and its body, Created
+	// and Updated columns, in the order the view's column entries give;
+	// those with no entry follow, custom columns shown and the built-ins
+	// hidden (see [HiddenByDefault]). Hidden columns are listed too,
+	// flagged: they still work in filters and sorts. Title is not listed: every view shows it, first,
 	// named as Collection's TitleName says.
 	Columns []ViewColumn
 	// Tasks are the view's tasks after filtering and sorting. With no
@@ -151,7 +151,7 @@ type ViewResult struct {
 }
 
 // A ViewColumn is one column of a view's result, as the view places it:
-// a custom column, or Created or Updated.
+// a custom column, or the body, Created or Updated.
 type ViewColumn struct {
 	Column
 	// Hidden is set when the view's column entries hide the column: a
@@ -160,13 +160,16 @@ type ViewColumn struct {
 }
 
 // Value returns t's value in the column. ok is false when the value is
-// empty. Title's value is the task's title as Text. Created's and
+// empty. Title's value is the task's title as Text, and the body's its
+// body. Created's and
 // Updated's are the task's times as Dates with a time of day: the wall
 // clock of each time in its own location, to the minute.
 func (c ViewColumn) Value(t Task) (v Value, ok bool) {
 	switch c.ID {
 	case TitleColumnID:
 		return Text(t.Title), t.Title != ""
+	case BodyColumnID:
+		return Text(t.Body), t.Body != ""
 	case CreatedColumnID:
 		return stampValue(t.Created)
 	case UpdatedColumnID:
