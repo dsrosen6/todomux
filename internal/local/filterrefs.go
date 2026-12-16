@@ -8,10 +8,10 @@ import (
 	"github.com/dsrosen6/todomux/internal/todo"
 )
 
-// Keeping filters in step with column changes. A condition refers to one
-// member of an aligned column and stands for all of it, and Select
-// operands are option labels, so:
-//   - deleting a column points its conditions at another member of the
+// Keeping views in step with column changes. A filter condition, sort,
+// column entry or Number column refers to one member of an aligned column
+// and stands for all of it, and Select operands are option labels, so:
+//   - deleting a column points its references at another member of the
 //     same aligned column, and drops them when it was the last member;
 //   - renaming an option renames the label in conditions on its aligned
 //     column, and deleting one removes the label (dropping a condition
@@ -63,11 +63,11 @@ func alignedWith(ctx context.Context, tx Store, v todo.View, id todo.ColumnID) (
 	return todo.ViewColumn{}, false, nil
 }
 
-// unrefColumn updates the filters of every view that refers to column c,
-// which is about to be deleted: each reference moves to another member of
-// c's aligned column in that view, or its condition goes when c is the
-// last member. It must run before the delete, and returns the views it
-// changed.
+// unrefColumn updates every view that refers to column c, which is about
+// to be deleted: in its filter, sorts, column entries and Number column.
+// Each reference moves to another member of c's aligned column in that
+// view, or goes when c is the last member (a Number column becomes 0). It
+// must run before the delete, and returns the views it changed.
 func unrefColumn(ctx context.Context, tx Store, c todo.Column) ([]todo.ViewID, error) {
 	views, err := tx.ListViews(ctx)
 	if err != nil {
@@ -75,6 +75,9 @@ func unrefColumn(ctx context.Context, tx Store, c todo.Column) ([]todo.ViewID, e
 	}
 	var changed []todo.ViewID
 	for _, v := range views {
+		if !refersTo(v, c.ID) {
+			continue
+		}
 		vc, _, err := alignedWith(ctx, tx, v, c.ID)
 		if err != nil {
 			return nil, err
@@ -83,23 +86,62 @@ func unrefColumn(ctx context.Context, tx Store, c todo.Column) ([]todo.ViewID, e
 		if i := slices.IndexFunc(vc.Members, func(m todo.Column) bool { return m.ID != c.ID }); i >= 0 {
 			other = vc.Members[i].ID
 		}
-		f, ch := rewriteFilter(v.Filter, func(cond todo.Condition) (todo.Condition, bool) {
-			if cond.Column != c.ID {
-				return cond, true
-			}
-			cond.Column = other
-			return cond, other != 0
-		})
-		if !ch {
-			continue
-		}
-		v.Filter = f
+		v = repoint(v, c.ID, other)
 		if err := tx.UpdateView(ctx, v); err != nil {
 			return nil, err
 		}
 		changed = append(changed, v.ID)
 	}
 	return changed, nil
+}
+
+// refersTo reports whether v's filter, sorts, column entries or Number
+// column refer to the column with the given ID.
+func refersTo(v todo.View, id todo.ColumnID) bool {
+	_, inFilter := rewriteFilter(v.Filter, func(c todo.Condition) (todo.Condition, bool) {
+		return c, c.Column != id
+	})
+	return inFilter || v.Number.Column == id ||
+		slices.ContainsFunc(v.Sorts, func(s todo.Sort) bool { return s.Column == id }) ||
+		slices.ContainsFunc(v.Columns, func(e todo.ColumnEntry) bool { return e.Column == id })
+}
+
+// repoint returns v with every reference to column from moved to column
+// to, or dropped when to is 0. A sort or column entry that then repeats an
+// earlier one for the same column goes, as the earlier one already
+// decides.
+func repoint(v todo.View, from, to todo.ColumnID) todo.View {
+	v.Filter, _ = rewriteFilter(v.Filter, func(c todo.Condition) (todo.Condition, bool) {
+		if c.Column != from {
+			return c, true
+		}
+		c.Column = to
+		return c, to != 0
+	})
+	if v.Number.Column == from {
+		v.Number.Column = to
+	}
+	var sorts []todo.Sort
+	for _, s := range v.Sorts {
+		if s.Column == from {
+			s.Column = to
+		}
+		if s.Column != 0 && !slices.ContainsFunc(sorts, func(o todo.Sort) bool { return o.Column == s.Column }) {
+			sorts = append(sorts, s)
+		}
+	}
+	v.Sorts = sorts
+	var entries []todo.ColumnEntry
+	for _, e := range v.Columns {
+		if e.Column == from {
+			e.Column = to
+		}
+		if e.Column != 0 && !slices.ContainsFunc(entries, func(o todo.ColumnEntry) bool { return o.Column == e.Column }) {
+			entries = append(entries, e)
+		}
+	}
+	v.Columns = entries
+	return v
 }
 
 // relabel updates the filters of every view drawing on column c, whose

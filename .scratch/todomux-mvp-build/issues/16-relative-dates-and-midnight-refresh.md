@@ -6,7 +6,7 @@ Spec: [todomux MVP](../../todomux-mvp/spec.md)
 
 **Blocked by:** 15
 
-**Status:** in-progress
+**Status:** done
 
 - [ ] View-compute tests with a fixed `now` for every relative form and both week starts, including month and year boundaries
 - [ ] A `testing/synctest` test of the midnight event

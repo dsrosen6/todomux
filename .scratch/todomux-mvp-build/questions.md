@@ -139,3 +139,12 @@ Recorded during the autonomous MVP build. Each entry gives the ticket, the quest
 - **Option edits on aligned columns?** → Spread by label; other members are reordered to match the edited one.
 - **Same name, different type?** → Two separate columns with the same header, no marker.
 - **Checklist in a multi-source view?** → A faint " · Collection" after each title, dropped when narrow.
+
+## 16 Relative dates and midnight refresh
+
+- **"Past 7 days" / "next 7 days"?** → Include today: today plus the 6 days before (or after).
+- **Relative ranges on before/after?** → Not allowed; ranges ("this week") only with "is within". Single relative days ("today", "3 days ago") work with every date operator.
+- **Where "now" comes from?** → The service's local wall clock (server mode could add a client time zone later).
+- **Midnight refresh?** → The service emits a `day.changed` event at local midnight (also caught after sleep); only views with relative-date filters re-query.
+- **Entering relative dates?** → Typed as words ("today", "3 days ago", "this week") with examples shown, not picked from a list.
+- **Date cells showing "today"?** → Not done; the spec doesn't ask for it.

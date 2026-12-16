@@ -106,6 +106,36 @@ func testEvents(t *testing.T, newService func(t *testing.T) todo.Service) {
 			t.Fatalf("DeleteCanvas: %v", err)
 		}
 		wantEvent(t, events, todo.Event{Kind: todo.CanvasDeleted, CanvasID: canvas.ID})
+
+		if _, err := svc.RenameCollection(ctx, other.ID, "Tools"); err != nil {
+			t.Fatalf("RenameCollection: %v", err)
+		}
+		wantEvent(t, events, todo.Event{Kind: todo.CollectionUpdated, CollectionID: other.ID})
+		if err := svc.DeleteCollection(ctx, other.ID); err != nil {
+			t.Fatalf("DeleteCollection: %v", err)
+		}
+		wantEvent(t, events, todo.Event{Kind: todo.CollectionDeleted, CollectionID: other.ID})
+	})
+
+	t.Run("DeleteCollection", func(t *testing.T) {
+		svc := newService(t)
+		ctx := t.Context()
+		home := mustCreateCollection(t, svc, "Home")
+		work := mustCreateCollection(t, svc, "Work")
+		only := mustSaveView(t, svc, todo.View{Name: "Work", Type: todo.ViewChecklist, Sources: []todo.CollectionID{work.ID}})
+		both := mustSaveView(t, svc, todo.View{Name: "Both", Type: todo.ViewChecklist, Sources: []todo.CollectionID{home.ID, work.ID}})
+		canvas := mustSaveCanvas(t, svc, todo.Canvas{Name: "Main", Root: todo.WidgetNode{ViewID: only.ID}})
+		events := svc.Subscribe(ctx)
+
+		if err := svc.DeleteCollection(ctx, work.ID); err != nil {
+			t.Fatalf("DeleteCollection: %v", err)
+		}
+		// Deleted views come first, so that clients empty their widgets
+		// before anything prompts a query of a view that is gone.
+		wantEvent(t, events, todo.Event{Kind: todo.ViewDeleted, ViewID: only.ID})
+		wantEvent(t, events, todo.Event{Kind: todo.ViewUpdated, ViewID: both.ID})
+		wantEvent(t, events, todo.Event{Kind: todo.CollectionDeleted, CollectionID: work.ID})
+		wantEvent(t, events, todo.Event{Kind: todo.CanvasUpdated, CanvasID: canvas.ID})
 	})
 
 	t.Run("NoneForFailedChanges", func(t *testing.T) {
@@ -121,6 +151,9 @@ func testEvents(t *testing.T, newService func(t *testing.T) todo.Service) {
 			func() error { _, err := svc.UpdateTask(ctx, 999, todo.TaskPatch{Done: new(true)}); return err },
 			func() error { return svc.DeleteTask(ctx, 999) },
 			func() error { return svc.DeleteCanvas(ctx, 999) },
+			func() error { return svc.DeleteCollection(ctx, 999) },
+			func() error { _, err := svc.RenameCollection(ctx, 999, "X"); return err },
+			func() error { _, err := svc.RenameCollection(ctx, c.ID, " "); return err },
 			func() error {
 				_, err := svc.SaveView(ctx, todo.View{Name: "Bad", Type: todo.ViewChecklist})
 				return err

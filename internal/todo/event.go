@@ -9,6 +9,13 @@ type EventKind string
 const (
 	// CollectionCreated: a collection was created. CollectionID is set.
 	CollectionCreated EventKind = "collection.created"
+	// CollectionUpdated: a collection was renamed. CollectionID is set.
+	CollectionUpdated EventKind = "collection.updated"
+	// CollectionDeleted: a collection was deleted, with its tasks and
+	// columns (they get no events of their own). CollectionID is set. The
+	// views and canvases the delete changed each get their own event:
+	// ViewUpdated, ViewDeleted and CanvasUpdated.
+	CollectionDeleted EventKind = "collection.deleted"
 
 	// ColumnCreated, ColumnUpdated and ColumnDeleted: a collection's
 	// columns changed. CollectionID is the collection. Deleting a column

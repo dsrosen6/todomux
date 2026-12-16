@@ -227,6 +227,34 @@ func (s *Store) ListCollections(ctx context.Context) ([]todo.Collection, error) 
 	return cols, nil
 }
 
+// RenameCollection renames the collection with the given ID. A missing
+// collection gives an error wrapping [todo.ErrNotFound], and a name already
+// taken (ignoring ASCII case) one wrapping [todo.ErrConflict].
+func (s *Store) RenameCollection(ctx context.Context, id todo.CollectionID, name string) error {
+	n, err := s.q.RenameCollection(ctx, sqlcgen.RenameCollectionParams{ID: int64(id), Name: name})
+	if err != nil {
+		return fmt.Errorf("renaming collection %d to %q: %w", id, name, mapErr(err))
+	}
+	if n == 0 {
+		return fmt.Errorf("collection %d: %w", id, todo.ErrNotFound)
+	}
+	return nil
+}
+
+// DeleteCollection deletes the collection with the given ID, and with it
+// its columns and tasks. A missing collection gives an error wrapping
+// [todo.ErrNotFound].
+func (s *Store) DeleteCollection(ctx context.Context, id todo.CollectionID) error {
+	n, err := s.q.DeleteCollection(ctx, int64(id))
+	if err != nil {
+		return fmt.Errorf("deleting collection %d: %w", id, err)
+	}
+	if n == 0 {
+		return fmt.Errorf("collection %d: %w", id, todo.ErrNotFound)
+	}
+	return nil
+}
+
 // CreateTask inserts t, created at now, and returns it with its new ID. A
 // missing collection gives an error wrapping [todo.ErrNotFound].
 func (s *Store) CreateTask(ctx context.Context, t todo.Task, now time.Time) (todo.Task, error) {

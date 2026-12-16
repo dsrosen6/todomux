@@ -311,8 +311,8 @@ func (s *Service) DeleteColumns(ctx context.Context, ids []todo.ColumnID) error 
 				return err
 			}
 			// Before the delete, while c still lines up with its aligned
-			// column's other members: a filter on c moves to one that is
-			// left, and goes with the last.
+			// column's other members: a reference to c moves to one that
+			// is left, and goes with the last.
 			vs, err := unrefColumn(ctx, tx, c)
 			if err != nil {
 				return err
@@ -321,9 +321,6 @@ func (s *Service) DeleteColumns(ctx context.Context, ids []todo.ColumnID) error 
 			if err := tx.DeleteColumn(ctx, id); err != nil {
 				return err
 			}
-			// yagni: sorts and column entries still refer to the deleted
-			// column (resolving to nothing); ticket 18 removes them, as
-			// unrefColumn does for filters.
 			if err := tx.ClearValues(ctx, c); err != nil {
 				return err
 			}

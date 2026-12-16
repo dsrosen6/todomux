@@ -18,7 +18,8 @@ import (
 // Its commands' results come back to it through Update, as do service
 // events and pastes. It asks the canvas for things with the widget
 // package's requests: [widget.ErrorMsg], [widget.ConfirmMsg],
-// [widget.AssignViewMsg] (for the widget it was opened from) and
+// [widget.AssignViewMsg] (for the widget it was opened from; once the
+// view is assigned, the overlay gets the message back through Update) and
 // [widget.CloseMsg].
 type overlay interface {
 	// Init returns the overlay's first command, such as loading its data.
@@ -125,7 +126,8 @@ func (m *Model) overlayMsg(msg overlayMsg) tea.Cmd {
 		if _, ok := m.canvas.leaves[o.leaf]; !ok {
 			return nil // the widget has gone
 		}
-		return m.assign(o.leaf, inner.View)
+		// The overlay hears that it's done, and may close.
+		return tea.Batch(m.assign(o.leaf, inner.View), m.toOverlay(o.Update(inner)))
 	}
 	return m.toOverlay(o.Update(msg.msg))
 }

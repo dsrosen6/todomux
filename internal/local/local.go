@@ -21,6 +21,9 @@ import (
 type Store interface {
 	CreateCollection(ctx context.Context, name string) (todo.Collection, error)
 	ListCollections(ctx context.Context) ([]todo.Collection, error)
+	RenameCollection(ctx context.Context, id todo.CollectionID, name string) error
+	// DeleteCollection deletes a collection with its columns and tasks.
+	DeleteCollection(ctx context.Context, id todo.CollectionID) error
 	// CreateColumn adds c after its collection's other columns.
 	CreateColumn(ctx context.Context, c todo.Column) (todo.Column, error)
 	GetColumn(ctx context.Context, id todo.ColumnID) (todo.Column, error)

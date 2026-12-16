@@ -321,6 +321,8 @@ func (m *Model) action(a keymap.Action, count int) tea.Cmd {
 		return m.openOverlay(newCanvasPicker(m.canvasList), 0)
 	case keymap.RenameCanvas:
 		return m.askRenameCanvas()
+	case keymap.Manager:
+		return m.openManager()
 	}
 	if m.canvas != nil {
 		return m.canvasAction(a)

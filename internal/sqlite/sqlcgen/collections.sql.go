@@ -21,6 +21,18 @@ func (q *Queries) CreateCollection(ctx context.Context, name string) (Collection
 	return i, err
 }
 
+const deleteCollection = `-- name: DeleteCollection :execrows
+DELETE FROM collections WHERE id = ?1
+`
+
+func (q *Queries) DeleteCollection(ctx context.Context, id int64) (int64, error) {
+	result, err := q.db.ExecContext(ctx, deleteCollection, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const listCollections = `-- name: ListCollections :many
 SELECT c.id, c.name, count(t.id) AS task_count
 FROM collections c
@@ -56,4 +68,21 @@ func (q *Queries) ListCollections(ctx context.Context) ([]ListCollectionsRow, er
 		return nil, err
 	}
 	return items, nil
+}
+
+const renameCollection = `-- name: RenameCollection :execrows
+UPDATE collections SET name = ?1 WHERE id = ?2
+`
+
+type RenameCollectionParams struct {
+	Name string
+	ID   int64
+}
+
+func (q *Queries) RenameCollection(ctx context.Context, arg RenameCollectionParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, renameCollection, arg.Name, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }

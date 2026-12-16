@@ -8,6 +8,7 @@ import (
 
 	"github.com/dsrosen6/todomux/internal/todo"
 	"github.com/dsrosen6/todomux/internal/tui/layout"
+	"github.com/dsrosen6/todomux/internal/tui/manager"
 	"github.com/dsrosen6/todomux/internal/tui/viewsettings"
 )
 
@@ -23,6 +24,13 @@ func (m *Model) openViewSettings() tea.Cmd {
 		return nil
 	}
 	return m.openOverlay(viewsettings.New(m.env, view), id)
+}
+
+// openManager opens the manager. Its `enter` on a view fills the focused
+// widget, if there is one.
+func (m *Model) openManager() tea.Cmd {
+	id, w := m.focused()
+	return m.openOverlay(manager.New(m.env, w != nil), id)
 }
 
 // viewsCheckedMsg carries the current state of views shown on the canvas:

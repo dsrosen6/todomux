@@ -121,3 +121,8 @@ Kept up to date by the coordinator after each merge. Read this before coding.
 - Ticket 18: `DeleteColumns` still has the yagni for sorts, column entries and `Number.Column`: repoint to a surviving member or drop when the last goes. Keep the `-3` entry.
 - Collection column: `todo.CollectionColumnID = -3`, not in `ViewResult.Columns`; `ViewResult.Layout()` adds it; `ViewResult.Collection *CollectionPlace` (nil when single-source); `ViewResult.Sources []Collection`. `local.arrange(cols, entries, collection) (cols, *CollectionPlace)`.
 - Table `m.all = r.Layout()`; kind `collectionColumn`. View settings `m.layout` (Columns section) vs `m.columns` (custom only).
+
+## From ticket 16
+- `todo.DateOperand{Day, Relative, Offset}` (`todo/reldate.go`), `Range(now, weekStart)`, `ParseRelative`. `Filter.UsesRelativeDate()`. Event `todo.DayChanged` from the poller; `Affects` true only for relative-date views.
+- `week_start` → `Config.Weekday()` → `tui.WithQueryOptions`; copied into `widget.Env.QueryOptions` (and View settings' env). Ticket 20: a live change must update Env and re-query/rebuild widgets, like Dates and NumberStyle.
+- Synctest tests sleeping hours: use `local.WithPollInterval(1000*time.Hour)`; fake time starts 2000-01-01 UTC.

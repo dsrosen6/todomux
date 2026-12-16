@@ -1,0 +1,40 @@
+ Groceries                               Checklist · 1 task │ Groceries                              Checklist · 1 task
+ [ ] Milk                                                   │›[ ] Milk
+                                                            │
+                                                            │
+                                                            │
+                                                            │
+                                                            │
+                                                            │
+                                                            │
+                                                            │
+                                                            │
+                                                            │
+                                                            │
+                                                            │
+                            ╭─ Views and collections ──────────────────────────────────────╮
+                            │ Views                                                        │
+                            │   Groceries   Checklist · Groceries · 2 widgets              │
+                            │ › Work        Checklist · Work · unused                      │
+                            │   Everything  Table · Groceries, Work · unused               │
+                            │                                                              │
+                            │ Collections                                                  │
+                            │   Groceries   1 task                                         │
+                            │   Work        0 tasks                                        │
+                            │   + New collection…                                          │
+                            ╰──────────────────────────────────────────────────────────────╯
+                                                            │
+                                                            │
+                                                            │
+                                                            │
+                                                            │
+                                                            │
+                                                            │
+                                                            │
+                                                            │
+                                                            │
+                                                            │
+                                                            │
+                                                            │
+                                                            │
+ [todomux] 0:Main*                                             enter select · r rename · d delete · esc cancel · ? help
