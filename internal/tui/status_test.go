@@ -197,12 +197,12 @@ func TestCollectionSettingsStatuses(t *testing.T) {
 func TestCheckWithStatusCategory(t *testing.T) {
 	test(t, func(t *testing.T) {
 		h, v := statusApp(t, todo.ViewChecklist)
-		// Show as, Name, Collection, Filter, Sort, then Check with.
+		// Show as, Name, Collection, Filter, Sort, then Done when.
 		h.press("v", "down", "down", "down", "down", "down", "enter")
 		h.wantScreen("None", "Done", "Status is in Not started", "Status is in Complete", "Status is Cancelled")
 		// The cursor starts on Done, the check so far.
 		h.press("down", "down", "down", "enter")
-		h.wantScreen("Check with  Status is in Complete")
+		h.wantScreen("Done when   Status is in Complete")
 		col := h.statusColumn(v)
 		if got, want := h.view(v.ID).Check, (todo.Check{Column: col.ID, Category: col.Categories[2].ID}); got != want {
 			t.Errorf("check = %+v, want %+v", got, want)

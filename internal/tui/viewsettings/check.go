@@ -10,7 +10,7 @@ import (
 	"github.com/dsrosen6/todomux/internal/tui/widget"
 )
 
-// check is the Check with row of a Checklist or Table view: what its
+// check is the Done when row of a Checklist or Table view: what its
 // boxes show and space toggles (a Checkbox column, a status or a status
 // category), or none. Enter opens a list of None, the view's Checkbox
 // columns, and each Status column's categories and statuses.
@@ -18,7 +18,7 @@ func (m *Model) check() []row {
 	if m.view.Type != todo.ViewChecklist && m.view.Type != todo.ViewTable {
 		return nil
 	}
-	r := row{label: "Check with", value: widget.Faint.Render("none"), hints: []keymap.Action{keymap.Select}}
+	r := row{label: "Done when", value: widget.Faint.Render("None"), hints: []keymap.Action{keymap.Select}}
 	if c, ok := m.checkColumn(); ok {
 		r.value = checkName(m.view.Check, c.Column)
 	}
@@ -73,7 +73,7 @@ func (m *Model) openCheckPicker() {
 		}
 	}
 	cursor := max(0, slices.Index(checks, m.view.Check))
-	m.pick = &picker{title: "Check with", choices: names, cursor: cursor, chosen: func(i int) tea.Cmd {
+	m.pick = &picker{title: "Done when", choices: names, cursor: cursor, chosen: func(i int) tea.Cmd {
 		if checks[i] == m.view.Check {
 			return nil
 		}

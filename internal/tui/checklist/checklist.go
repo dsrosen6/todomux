@@ -252,7 +252,7 @@ func (m *Model) toggle() tea.Cmd {
 	p, ok := m.checks().ToggleCheck(t)
 	if !ok {
 		key := m.env.KeyFor(keymap.ViewSettings, widget.Stack(m))
-		return widget.ErrorCmd(fmt.Errorf("nothing to check: choose \"Check with\" in View settings (%s)", key))
+		return widget.ErrorCmd(fmt.Errorf("nothing marks tasks done: choose \"Done when\" in View settings (%s)", key))
 	}
 	m.tasks[m.cursor] = t.Apply(p)
 	env := m.env

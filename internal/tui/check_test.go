@@ -28,7 +28,7 @@ func TestChecklistWithoutCheck(t *testing.T) {
 
 		// space says how to choose a check column, and changes nothing.
 		h.press("space")
-		h.wantScreen(`nothing to check: choose "Check with" in View settings (v)`)
+		h.wantScreen(`nothing marks tasks done: choose "Done when" in View settings (v)`)
 		done := doneColumn(t, h.svc, v.Collection)
 		r := h.query(v)
 		if got := r.Tasks[0].Values; got != nil {
@@ -61,15 +61,15 @@ func TestViewSettingsCheckWith(t *testing.T) {
 		mustAddColumn(t, h.svc, v.Collection, "Store", todo.TypeText)
 		h.settle()
 
-		// Show as, Name, Collection, Filter, Sort, then Check with.
+		// Show as, Name, Collection, Filter, Sort, then Done when.
 		h.press("v")
-		h.wantScreen("Check with  Done")
+		h.wantScreen("Done when   Done")
 		h.press("down", "down", "down", "down", "down", "enter")
 		// Only Checkbox columns are offered.
 		h.wantScreen("None", "Done", "Bought")
 		h.noScreen("Store")
 		h.press("down", "enter")
-		h.wantScreen("Check with  Bought")
+		h.wantScreen("Done when   Bought")
 		if got := h.view(v.ID).Check; got != (todo.Check{Column: bought.ID}) {
 			t.Errorf("check = %+v, want Bought", got)
 		}
@@ -85,7 +85,7 @@ func TestViewSettingsCheckWith(t *testing.T) {
 
 		// None takes the boxes away.
 		h.press("v", "down", "down", "down", "down", "down", "enter", "up", "up", "enter")
-		h.wantScreen("Check with  none")
+		h.wantScreen("Done when   None")
 		if got := h.view(v.ID).Check; !got.IsZero() {
 			t.Errorf("check = %+v, want none", got)
 		}
@@ -102,7 +102,7 @@ func TestViewSettingsCheckWithOnlyChecklistsAndTables(t *testing.T) {
 		h.settle()
 		h.press("v")
 		h.wantScreen("View settings")
-		h.noScreen("Check with")
+		h.noScreen("Done when")
 	})
 }
 

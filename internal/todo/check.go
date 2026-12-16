@@ -5,7 +5,7 @@ import (
 	"strings"
 )
 
-// A Check is what a view checks tasks off with: the "Check with" setting
+// A Check is what a view checks tasks off with: the "Done when" setting
 // of Checklist and Table views. A Checklist draws a box beside each title
 // showing whether the task is checked, and space toggles it; in a Table,
 // space toggles it from any cell that isn't itself a checkbox. A checked

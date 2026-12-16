@@ -203,4 +203,5 @@ Danny will squash every migration into a single `00001` when versioning starts. 
 - Check: `Check{Column, Status, Category}`, `Check.Fits`, `Check.Label`, `ViewResult.CheckLabel`; `ToggleCheck` reads defaults from `ViewResult.Collection` (widgets must pass it in).
 - Service: category updates take the whole list (ID 0 new, known ID renames/moves, missing deleted). `local.cleanOptions(noun)`, `cleanColumn(old Column)`.
 - TUI: `internal/tui/statusedit.Editor` (hosts route Text/Paste/Update, call `Saved`/`Failed`/`Reload`, treat unhandled Cancel as close); used by collection settings (`o`) and the Table `m` menu.
+- The user-facing name of the check is "Done when" (View settings row, picker, no-check hint, GLOSSARY); Go identifiers keep "check" (`todo.Check`, `ToggleCheck`, `task.toggle-check`).
 
