@@ -132,7 +132,7 @@ here updates the rule in the same commit, or doesn't break it.
 - **Input precedence is confirm > help > overlay > widget > root.** A resolved action goes to the
   focused widget's `Action` first; the root handles what it declines.
 - **Widgets and overlays ask the root for things with `widget` messages** (`ErrorMsg`, `Confirm`,
-  `AssignViewMsg`, `Close`, `CollectionSettingsMsg`, `OpenTaskMsg`), never by reaching into it. Their commands
+  `AssignViewMsg`, `Close`, `CollectionSettingsMsg`, `BrowseMsg`, `OpenTaskMsg`), never by reaching into it. Their commands
   never use `tea.Sequence`: results are wrapped to route back, and only plain messages and
   `tea.BatchMsg` survive.
 - **A command that blocks must return when its ctx is cancelled**, or the synctest bubble in TUI
@@ -149,7 +149,10 @@ here updates the rule in the same commit, or doesn't break it.
 - **An overlay implements `overlay` and opens with `m.openOverlay`**; an unhandled Cancel closes it,
   and while it is open the mouse only scrolls it (wheel and scrollbar). One opened over another
   (`m.openOver`, as Collection settings over the manager) brings it back, re-`Init`ed, when it
-  closes. An overlay may word its own hints (`widget.HintLabeler`), as a widget does. A new keymap context needs
+  closes; an overlay's `CollectionSettingsMsg`, `BrowseMsg` and `OpenTaskMsg` open over it. A
+  `largeOverlay` (the collection browser) fills the canvas less a margin, framed like a focused
+  widget, and takes clicks in its body and sideways scrolling as a widget does (no drags or
+  hovering). An overlay may word its own hints (`widget.HintLabeler`), as a widget does. A new keymap context needs
   entries in `keymap/context.go` (`contexts`) and `help.go` (`contextTitles`).
 - **Every scrolling list uses the shared scrolling.** A widget or overlay whose list can be longer
   than its space implements `widget.Scroller` with a `widget.Viewport`: `Place` as it draws,
@@ -307,7 +310,8 @@ Product rules Danny chose or approved. Change one only with his say-so.
 - **The task page** opens with `o` on a Checklist or Table row, or by double-clicking a task's
   title, as an overlay over the canvas; `esc` closes it. It lists the title, then every column of
   the collection in creation order (hidden ones included), Created and Updated last, values wrapped
-  in full, then the body under a heading of its name, as wide as the page (the last field), and
+  in full, a read-only "Shown in" line the cursor skips, then the body under a heading of its
+  name, as wide as the page (the last field), and
   edits each field in place with the Table's editors. A Text field edits in a text
   area: `enter` breaks the line, `ctrl+s` or `esc` saves (it never discards what was typed), and
   line breaks left at the end are dropped. A Table cell shows a Text value's first line with ` …`
@@ -316,12 +320,28 @@ Product rules Danny chose or approved. Change one only with his say-so.
   task's title in Checklists and Tables when its body isn't empty. Collection settings lists the
   body's default last in "New tasks start with", edited in a text area as on the task page.
   Options can't be added from the page's pickers (Collection settings and the Table's picker add
-  them).
+  them). "Shown in" names, comma-separated and wrapped only between names, the collection's
+  Checklist and Table views whose filter includes the task now (`Service.MatchingViews`, testing
+  the one task, never re-running each view's query), each on no canvas followed by a faint
+  ` (not on a canvas)`, or a faint `no view`; Number views are left out (they count tasks but
+  never show them). It follows edits, view and canvas changes live.
+- **The collection browser** shows every task of a collection (`Service.QueryCollection`) in a
+  large overlay: the canvas less 2 cells each side and a line above and below, titled
+  `<collection> · all tasks` with the task count at the right, as a Table with no filter, in
+  creation order, every custom column shown (hidden ones too), then Created and Updated, and no
+  body column (the faint ` ≡` marks one). It opens from the "Browse tasks" row under the name in
+  Collection settings, over it (`esc` goes back), or from the palette ("Browse tasks: Inbox"),
+  when `esc` closes it to the canvas; it has no key of its own. Its layout is fixed: `<`, `>`, `=`,
+  resize mode and `v` say so, dividers neither light nor drag, and the column menu keeps only the
+  collection's items (add, rename, options or time, delete). Cells, `space`, `a`, `d`, `o` (the
+  task page over it) and the mouse work as in a Table widget, and it follows changes live; it
+  closes when its collection is deleted.
 - **The command palette** opens with `:` from any widget or an empty canvas (never inside a
   text field) as a centred overlay: a search field over a list a fixed 12 rows tall, which
   narrows as you type (every word, in any order, ignoring case). It lists the focused widget's
   actions (its own first, then the canvas's and global ones; each key faint on the right, as
-  rebound), each canvas ("Canvas: Work"), each collection ("Collection settings: Groceries") and,
+  rebound), each canvas ("Canvas: Work"), each collection ("Collection settings: Groceries",
+  "Browse tasks: Groceries") and,
   when a widget is focused, each view ("Show view: All work", which replaces the focused
   widget's view, empty widgets included). `enter` runs the entry, `esc` closes, `up`/`down`
   (`ctrl+p`/`ctrl+n`) and `pgup`/`pgdown` move; collections and views follow changes made

@@ -17,7 +17,7 @@ A typed field defined on a collection. Title, Created, Updated and the body are 
 _Avoid_: Property, field, attribute
 
 **Task page**:
-A task read and edited in full, in a modal over the canvas: its title, then every column of its collection in creation order (hidden ones included) with Created and Updated last, each value wrapped in full, and below them all its body in a large text area. Opened from a Checklist or Table row.
+A task read and edited in full, in a modal over the canvas: its title, then every column of its collection in creation order (hidden ones included) with Created and Updated last, each value wrapped in full, then which Checklist and Table views include the task now ("Shown in", marking a view on no canvas), and below them all its body in a large text area. Opened from a Checklist or Table row, or from the collection browser.
 _Avoid_: Detail view, peek, task view, card
 
 **Created**, **Updated**:
@@ -100,7 +100,11 @@ _Avoid_: Placeholder, blank pane, view picker
 
 **Manager**:
 The overlay listing every collection and view as one tree: each collection a heading that folds, with its views under it, narrowed by a filter on names. Views and collections are renamed and deleted there, collections created, and a view put in the widget it was opened from.
-_Avoid_: Library, view list, collection browser
+_Avoid_: Library, view list, collection browser (that is the next entry)
+
+**Collection browser**:
+Every task of one collection in a large overlay, as a Table with a fixed layout: no filter, creation order, every custom column (even ones every view hides), then Created and Updated. A task no view shows is never lost: the browser finds it. Tasks and the collection's columns are edited there as in a Table, but its layout can't change. Opened from "Browse tasks" in Collection settings or from the command palette.
+_Avoid_: All tasks view, raw table, collection view, database view
 
 **Unused**:
 Said of a view no widget on any canvas shows. The manager marks it; it can still be put in a widget from there or from an empty widget.
@@ -125,7 +129,7 @@ The key that starts a sequence for a rarer layout change, `ctrl+w` in the standa
 _Avoid_: Leader, chord
 
 **Command palette**:
-A search over everything that can be reached by name, opened with `:` from any widget: the focused widget's actions (each with its key, if it has one), each canvas to switch to, each collection's settings, and each view to show in the focused widget in place of its view. Typing narrows the list, matching every word typed in any order, ignoring case.
+A search over everything that can be reached by name, opened with `:` from any widget: the focused widget's actions (each with its key, if it has one), each canvas to switch to, each collection's settings and collection browser, and each view to show in the focused widget in place of its view. Typing narrows the list, matching every word typed in any order, ignoring case.
 _Avoid_: Command bar, launcher, quick open, command mode
 
 **Keymap**:

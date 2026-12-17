@@ -2,7 +2,9 @@
 // a collection's name and columns. It opens with `C` from a widget (for
 // the view's collection) or with `enter` on a collection in the manager.
 //
-// The page renames the collection; lists its columns in creation order,
+// The page renames the collection; opens the collection browser, every
+// task of the collection in a fixed table (a "Browse tasks" row under the
+// name, which asks the canvas with [widget.BrowseMsg]); lists its columns in creation order,
 // after the built-in columns (Title, Created, Updated and the body), which
 // can only be renamed; adds
 // custom columns (name, then
@@ -131,6 +133,8 @@ type itemKind int
 
 const (
 	nameItem itemKind = iota
+	// browseItem opens the collection browser.
+	browseItem
 	// builtinItem is a built-in column: Title, Created, Updated or the
 	// body.
 	builtinItem
@@ -144,7 +148,7 @@ const (
 	bodyItem
 )
 
-// item is a selectable row: the Name row, a built-in column, a custom
+// item is a selectable row: the Name row, "Browse tasks", a built-in column, a custom
 // column, "+ Add column", a custom column's default, or the body's.
 type item struct {
 	kind itemKind
@@ -152,12 +156,12 @@ type item struct {
 }
 
 // columnsStart is the index in items of the first custom column, after
-// Name and the four built-in columns.
-const columnsStart = 5
+// Name, "Browse tasks" and the four built-in columns.
+const columnsStart = 6
 
 // items lists the selectable rows in order.
 func (m *Model) items() []item {
-	out := []item{{kind: nameItem}}
+	out := []item{{kind: nameItem}, {kind: browseItem}}
 	for _, c := range m.collection.BuiltIns() {
 		out = append(out, item{kind: builtinItem, col: c})
 	}
@@ -394,6 +398,9 @@ func (m *Model) action(a keymap.Action, count int) (tea.Cmd, bool) {
 			m.edit = &editor{field: textfield.New(it.col.Name), on: target{kind: columnItem, col: it.col.ID}, done: m.renameColumn(it.col)}
 		case addItem:
 			m.startAdd()
+		case browseItem:
+			id := m.collection.ID
+			return func() tea.Msg { return widget.BrowseMsg{Collection: id} }, true
 		case defaultItem:
 			return m.editDefault(it.col), true
 		case bodyItem:
@@ -972,6 +979,8 @@ func (m *Model) hints() []hint {
 		return []hint{{keymap.Cancel, "close"}}
 	}
 	switch it := m.selected(); it.kind {
+	case browseItem:
+		return []hint{{keymap.Select, "browse"}, {keymap.Cancel, "close"}}
 	case nameItem, builtinItem:
 		return []hint{{keymap.Select, "rename"}, {keymap.Cancel, "close"}}
 	case columnItem:
@@ -1104,6 +1113,7 @@ func (m *Model) page(width int) ([]string, int) {
 		name = f
 	}
 	row(item{kind: nameItem}, pad(widget.Faint.Render("Name"), 10)+name)
+	row(item{kind: browseItem}, pad(widget.Faint.Render("Tasks"), 10)+"Browse tasks "+widget.Accent.Render("›"))
 
 	lines = append(lines, "", "  "+heading.Render("COLUMNS"))
 	column := func(t todo.ColumnType, name, detail string) string {

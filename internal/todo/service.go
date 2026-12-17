@@ -195,6 +195,20 @@ type Service interface {
 	// QueryView computes what the view shows: its collection's columns,
 	// its tasks and, for a Number view, its aggregate.
 	QueryView(ctx context.Context, id ViewID, opts QueryOptions) (ViewResult, error)
+	// QueryCollection computes every task of the collection with the
+	// given ID as a fixed Table view that is never saved: no filter, no
+	// sorts (creation order), every custom column shown in creation order,
+	// even those every view hides, then Created and Updated shown and the
+	// body hidden. The result's View has ID 0, the collection's name, type
+	// [ViewTable], no pin, widths or wraps, and no check. A missing
+	// collection is [ErrNotFound].
+	QueryCollection(ctx context.Context, id CollectionID, opts QueryOptions) (ViewResult, error)
+	// MatchingViews returns the saved views of the task's collection whose
+	// filter includes the task with the given ID now, in creation order,
+	// whatever their type (a Number view counts the tasks it includes). It
+	// tests the one task against each view's filter, as [QueryView] would.
+	// A missing task is [ErrNotFound].
+	MatchingViews(ctx context.Context, id TaskID, opts QueryOptions) ([]View, error)
 
 	// SaveCanvas stores c as a whole: a new canvas when c.ID is 0,
 	// otherwise it replaces the canvas with that ID. The name is trimmed,

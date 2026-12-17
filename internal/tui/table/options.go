@@ -87,7 +87,7 @@ func (m *Model) optionsSaved(msg optionsSavedMsg) tea.Cmd {
 		}
 		mu.cursor = max(0, min(msg.cursor, mu.size()-1))
 	}
-	return tea.Batch(widget.ErrorCmd(msg.err), m.env.Query(m.view.ID))
+	return tea.Batch(widget.ErrorCmd(msg.err), m.query())
 }
 
 // deleteOptionPrompt asks to delete option o of the menu's column, saying
@@ -174,7 +174,7 @@ func (m *Model) statusSaved(msg statusSavedMsg) tea.Cmd {
 			mu.member = msg.col
 		}
 	}
-	return tea.Batch(widget.ErrorCmd(msg.err), m.env.Query(m.view.ID))
+	return tea.Batch(widget.ErrorCmd(msg.err), m.query())
 }
 
 // reloadMenu keeps the menu in step with a fresh result: it closes if its

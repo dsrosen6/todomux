@@ -2,9 +2,15 @@
 // columns (Title and the custom columns) as columns, with a cell
 // cursor. The user edits cells in place, adds and deletes tasks, and adds,
 // renames, deletes and pins columns from the column menu.
+//
+// The same table, made with [NewCollection], is the collection browser's:
+// every task of a collection with a fixed layout (see
+// [todo.Service.QueryCollection]). Its tasks and the collection's columns
+// change as in any Table, but nothing that would change the view does.
 package table
 
 import (
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -76,6 +82,11 @@ type Model struct {
 	resizing resizing
 	// clicks tells a double click on a title, which opens its task.
 	clicks widget.Clicks
+
+	// fixed is set for a collection's fixed view (see [NewCollection]):
+	// the table shows QueryCollection's result, and its layout can't
+	// change.
+	fixed bool
 }
 
 var (
@@ -91,6 +102,44 @@ func New(env widget.Env, v todo.View) *Model {
 	return &Model{env: env, view: v, columns: columnsOf(todo.ViewResult{}, env.Dates), hover: -1}
 }
 
+// NewCollection returns a Table of every task in the collection with the
+// given ID, with the fixed layout of [todo.Service.QueryCollection]:
+// tasks, cells and the collection's columns change as in any Table, but
+// widths, sorts, the pin, wraps and column order and visibility don't,
+// and the keys that would change them say so. Its data loads in Init.
+func NewCollection(env widget.Env, id todo.CollectionID) *Model {
+	m := New(env, todo.View{Type: todo.ViewTable, Collection: id})
+	m.fixed = true
+	return m
+}
+
+// Collection is the ID of the collection the table shows tasks of.
+func (m *Model) Collection() todo.CollectionID { return m.view.Collection }
+
+// ErrFixed is what the collection browser's table says to a key that would
+// change its layout.
+var ErrFixed = errors.New("the collection browser's layout is fixed: change columns, sorts and widths in a view")
+
+// query returns a command reloading what the table shows. The
+// collection browser's table asks to be closed ([widget.CloseMsg]) once
+// its collection has gone.
+func (m *Model) query() tea.Cmd {
+	if !m.fixed {
+		return m.env.Query(m.view.ID)
+	}
+	env, id := m.env, m.view.Collection
+	return func() tea.Msg {
+		r, err := env.Service.QueryCollection(env.Ctx, id, env.QueryOptions)
+		if errors.Is(err, todo.ErrNotFound) {
+			return widget.CloseMsg{}
+		}
+		if err != nil {
+			return widget.ErrorMsg{Err: err}
+		}
+		return widget.ResultMsg{Result: r}
+	}
+}
+
 // savedMsg reports the end of a change to the service. focus, when set, is
 // the task the cursor should land on once the view reloads.
 type savedMsg struct {
@@ -99,7 +148,7 @@ type savedMsg struct {
 }
 
 // Init implements [widget.Widget].
-func (m *Model) Init() tea.Cmd { return m.env.Query(m.view.ID) }
+func (m *Model) Init() tea.Cmd { return m.query() }
 
 // Contexts implements [widget.Widget].
 func (m *Model) Contexts() []keymap.Context {
@@ -186,6 +235,12 @@ func (m *Model) action(a keymap.Action, count int) (tea.Cmd, bool) {
 	}
 	steps := max(1, count)
 	switch a {
+	case keymap.ColumnNarrow, keymap.ColumnWiden, keymap.ColumnAutoWidth, keymap.ColumnResize:
+		if m.fixed {
+			return widget.ErrorCmd(ErrFixed), true
+		}
+	}
+	switch a {
 	case keymap.CursorUp:
 		m.moveTo(m.row - steps)
 	case keymap.CursorDown:
@@ -220,6 +275,7 @@ func (m *Model) action(a keymap.Action, count int) (tea.Cmd, bool) {
 		return widget.Confirm(fmt.Sprintf("Delete task %q?", t.Title), m.delete(t.ID)), true
 	case keymap.ColumnMenu:
 		m.menu = newMenu(m.columns[m.col])
+		m.menu.fixed = m.fixed
 		m.placeMenu()
 	case keymap.ColumnNarrow:
 		return m.resize(m.col, -steps), true
@@ -329,7 +385,7 @@ func (m *Model) Click(x, y int) tea.Cmd {
 	if m.edit != nil || m.menu != nil || m.picker != nil || !m.loaded {
 		return nil
 	}
-	if i, ok := m.dividerAt(x, y); ok {
+	if i, ok := m.dividerAt(x, y); ok && !m.fixed {
 		m.scroll.free = true
 		return m.pressDivider(i, x)
 	}
@@ -372,16 +428,16 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 		}
 	case todo.Event:
 		if msg.Affects(m.view) {
-			return m.env.Query(m.view.ID)
+			return m.query()
 		}
 	case savedMsg:
 		// Reload whatever happened: on failure, this undoes the change
 		// already shown.
 		if msg.err != nil {
-			return tea.Batch(widget.ErrorCmd(msg.err), m.env.Query(m.view.ID))
+			return tea.Batch(widget.ErrorCmd(msg.err), m.query())
 		}
 		m.follow = msg.focus
-		return m.env.Query(m.view.ID)
+		return m.query()
 	case columnSavedMsg:
 		return m.columnSaved(msg)
 	case widthSavedMsg:
@@ -525,6 +581,10 @@ func (m *Model) Hints() []keymap.Action {
 		return []keymap.Action{keymap.SaveEdit, keymap.SaveEditNext, keymap.CancelEdit}
 	case m.mode:
 		return []keymap.Action{keymap.ColumnNarrow, keymap.ColumnWiden, keymap.CellRight, keymap.ColumnAutoWidth, keymap.ColumnResizeDone}
+	case m.fixed && len(m.tasks) > 0:
+		return []keymap.Action{keymap.EditCell, keymap.AddTask, keymap.OpenTask, keymap.DeleteTask, keymap.ColumnMenu}
+	case m.fixed:
+		return []keymap.Action{keymap.AddTask, keymap.ColumnMenu}
 	case len(m.tasks) > 0:
 		return []keymap.Action{keymap.EditCell, keymap.AddTask, keymap.ColumnMenu, keymap.OpenTask, keymap.ColumnNarrow, keymap.ColumnWiden}
 	}

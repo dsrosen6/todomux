@@ -14,6 +14,12 @@
 // breaks the line and ctrl+s or esc saves. Created and Updated can't be
 // edited.
 //
+// After Updated, a read-only "Shown in" line, which the cursor skips,
+// names the Checklist and Table views of the collection whose filter
+// includes the task now (see [todo.Service.MatchingViews]), a faint "(not
+// on a canvas)" after one no widget shows, or a faint "no view". Number
+// views are left out: they count tasks but never show them.
+//
 // Every change is saved at once through the service, so every widget and
 // window showing the task follows; the page follows changes made
 // elsewhere, and closes if the task is deleted.
@@ -57,6 +63,8 @@ type Model struct {
 	collection todo.Collection
 	// columns are the collection's custom columns, in creation order.
 	columns []todo.Column
+	// shownIn are the Checklist and Table views that include the task.
+	shownIn []shownView
 	loaded  bool
 
 	// cursor is the index of the field under the cursor (see fields);
@@ -81,6 +89,14 @@ type loadedMsg struct {
 	task       todo.Task
 	collection todo.Collection
 	columns    []todo.Column
+	shownIn    []shownView
+}
+
+// shownView is a view that includes the task, and whether a widget on any
+// canvas shows it.
+type shownView struct {
+	name     string
+	onCanvas bool
 }
 
 // savedMsg reports the end of a change to the task.
@@ -116,8 +132,37 @@ func (m *Model) load() tea.Cmd {
 		if err != nil {
 			return widget.ErrorMsg{Err: err}
 		}
-		return loadedMsg{task: t, collection: collections[i], columns: columns}
+		shownIn, err := shownIn(env, t.ID)
+		if errors.Is(err, todo.ErrNotFound) {
+			return widget.CloseMsg{}
+		}
+		if err != nil {
+			return widget.ErrorMsg{Err: err}
+		}
+		return loadedMsg{task: t, collection: collections[i], columns: columns, shownIn: shownIn}
 	}
+}
+
+// shownIn lists the Checklist and Table views that include the task with
+// the given ID, in creation order.
+func shownIn(env widget.Env, id todo.TaskID) ([]shownView, error) {
+	views, err := env.Service.MatchingViews(env.Ctx, id, env.QueryOptions)
+	if err != nil {
+		return nil, err
+	}
+	canvases, err := env.Service.ListCanvases(env.Ctx)
+	if err != nil {
+		return nil, err
+	}
+	var out []shownView
+	for _, v := range views {
+		if v.Type == todo.ViewNumber {
+			continue
+		}
+		n, _ := todo.Usage(canvases, v.ID)
+		out = append(out, shownView{name: v.Name, onCanvas: n > 0})
+	}
+	return out, nil
 }
 
 // fields lists the page's fields in order: Title, the custom columns,
@@ -362,7 +407,9 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 		}
 		return m.load()
 	case todo.Event:
-		if msg.Kind == todo.Resync || (m.loaded && msg.CollectionID == m.task.CollectionID) {
+		// View and canvas changes change "Shown in".
+		if msg.Kind == todo.Resync || msg.Kind == todo.DayChanged || msg.ViewID != 0 || msg.CanvasID != 0 ||
+			(m.loaded && msg.CollectionID == m.task.CollectionID) {
 			return m.load()
 		}
 	case tea.PasteMsg:
@@ -384,7 +431,7 @@ func (m *Model) show(msg loadedMsg) tea.Cmd {
 	if m.loaded {
 		at = m.selected().ID
 	}
-	m.task, m.collection, m.columns = msg.task, msg.collection, msg.columns
+	m.task, m.collection, m.columns, m.shownIn = msg.task, msg.collection, msg.columns, msg.shownIn
 	first := !m.loaded
 	m.loaded = true
 	i := slices.IndexFunc(m.fields(), func(c todo.Column) bool { return c.ID == at })
@@ -436,6 +483,7 @@ func (m *Model) page(width int) ([]string, int) {
 	for _, c := range fields[1:] {
 		lw = max(lw, ansi.StringWidth(c.Name)+1)
 	}
+	lw = max(lw, ansi.StringWidth(shownLabel))
 	lw = min(lw, labelWidth, max(4, width/3))
 	indent := 2 + lw + 2
 	vw := max(1, width-indent)
@@ -514,6 +562,13 @@ func (m *Model) page(width int) ([]string, int) {
 			}
 		}
 	}
+	for i, l := range shownLines(m.shownIn, vw) {
+		label := strings.Repeat(" ", lw+2)
+		if i == 0 {
+			label = widget.Faint.Render(pad(widget.Fit(shownLabel, lw), lw+2))
+		}
+		lines = append(lines, "  "+label+l)
+	}
 	lines = append(lines, "")
 	add(body, m.bodyLines(body, cur.ID == body.ID, width-2))
 	if cur.ID == body.ID && m.area != nil {
@@ -524,6 +579,49 @@ func (m *Model) page(width int) ([]string, int) {
 		cursorLine = len(lines) - 1 // the last field shows the page's end
 	}
 	return lines, cursorLine
+}
+
+// shownLabel labels the views that include the task.
+const shownLabel = "Shown in:"
+
+// notOnCanvas follows the name of a view no widget shows.
+const notOnCanvas = " (not on a canvas)"
+
+// shownLines lays out the views that include the task, comma-separated
+// and width cells wide, breaking lines only between views (a name too
+// long for a line is cut short); a faint "no view" when there are none.
+func shownLines(views []shownView, width int) []string {
+	if len(views) == 0 {
+		return []string{widget.Fainter.Render("no view")}
+	}
+	var lines []string
+	line, used := "", 0
+	for i, v := range views {
+		text, w := v.name, ansi.StringWidth(v.name)
+		if !v.onCanvas {
+			text += widget.Faint.Render(notOnCanvas)
+			w += ansi.StringWidth(notOnCanvas)
+		}
+		if i < len(views)-1 {
+			text += ","
+			w++
+		}
+		if used > 0 && used+1+w > width {
+			lines = append(lines, line)
+			line, used = "", 0
+		}
+		if used > 0 {
+			line += " "
+			used++
+		}
+		line += text
+		used += w
+	}
+	lines = append(lines, line)
+	for i, l := range lines {
+		lines[i] = ansi.Truncate(l, width, "…")
+	}
+	return lines
 }
 
 // bodyLines renders the body, width cells wide: a heading of its name

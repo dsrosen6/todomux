@@ -164,11 +164,11 @@ func TestCollectionSettingsStatuses(t *testing.T) {
 		h, v := statusApp(t, todo.ViewTable)
 		h.press("C")
 		h.wantScreen("◑   Status", "Status · 4 statuses in 3 cate")
-		// Name, Title, Created, Updated, Notes, Done, Status.
-		h.press("down", "down", "down", "down", "down", "down")
+		// Name, Browse tasks, Title, Created, Updated, Notes, Done, Status.
+		h.press("down", "down", "down", "down", "down", "down", "down")
 		h.wantScreen("o statuses")
 		h.press("o")
-		h.wantScreen("In progress", "Complete")
+		h.wantScreen("In progress")
 
 		// A new category, at the end.
 		h.press("end")

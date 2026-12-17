@@ -457,7 +457,9 @@ func (s *seeder) groceries() {
 		{"Frozen peas", "Frozen", 1, false},
 		{"Washing-up liquid", "Household", 1, false},
 		{"Bin bags", "Household", 0, false},
-		{"Birthday candles", "", 0, false},
+		// Checked off with no aisle, it is in no view: the collection
+		// browser finds it.
+		{"Birthday candles", "", 0, true},
 	} {
 		s.task(c.ID, g.title, map[todo.ColumnID]todo.Value{
 			done.ID:  todo.Checkbox(g.got),
@@ -468,7 +470,8 @@ func (s *seeder) groceries() {
 
 	s.view(todo.View{
 		Name: "Groceries", Type: todo.ViewChecklist, Collection: c.ID,
-		Sorts: []todo.Sort{{Column: aisle.ID}},
+		Filter: todo.Filter{Conditions: []todo.Condition{{Column: aisle.ID, Op: todo.OpNotEmpty}}},
+		Sorts:  []todo.Sort{{Column: aisle.ID}},
 	})
 	s.view(todo.View{
 		Name: "Items left", Type: todo.ViewNumber, Collection: c.ID,

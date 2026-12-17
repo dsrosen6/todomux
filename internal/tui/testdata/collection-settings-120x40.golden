@@ -6,9 +6,10 @@
 │                           ╭─ Groceries · collection settings ────────────────────────────╮                           │
 │                           │                                                              │                           │
 │                           │   Name      Groceries                                        │                           │
+│                           │ › Tasks     Browse tasks ›                                   │                           │
 │                           │                                                              │                           │
 │                           │   COLUMNS                                                    │                           │
-│                           │ › Aa  Title                   built-in                       │                           │
+│                           │   Aa  Title                   built-in                       │                           │
 │                           │   ◷   Created                 built-in                       │                           │
 │                           │   ◷   Updated                 built-in                       │                           │
 │                           │   Aa  Notes                   built-in                       │                           │
@@ -29,9 +30,8 @@
 │                           │   Everything · table            Main, Work                   │                           │
 │                           │                                                              │                           │
 │                           │ ──────────────────────────────────────────────────────────── │                           │
-│                           │ enter rename · esc close                                     │                           │
+│                           │ enter browse · esc close                                     │                           │
 │                           ╰──────────────────────────────────────────────────────────────╯                           │
-│                                                          ││                                                          │
 │                                                          ││                                                          │
 │                                                          ││                                                          │
 │                                                          ││                                                          │

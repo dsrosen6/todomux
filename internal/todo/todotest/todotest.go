@@ -35,6 +35,8 @@ func Run(t *testing.T, newService func(t *testing.T) todo.Service) {
 	t.Run("DuplicateView", func(t *testing.T) { testDuplicateView(t, newService) })
 	t.Run("DeleteView", func(t *testing.T) { testDeleteView(t, newService) })
 	t.Run("QueryView", func(t *testing.T) { testQueryView(t, newService) })
+	t.Run("QueryCollection", func(t *testing.T) { testQueryCollection(t, newService) })
+	t.Run("MatchingViews", func(t *testing.T) { testMatchingViews(t, newService) })
 	t.Run("Filters", func(t *testing.T) { testFilters(t, newService) })
 	t.Run("Sorts", func(t *testing.T) { testSorts(t, newService) })
 	t.Run("ColumnEntries", func(t *testing.T) { testColumnEntries(t, newService) })

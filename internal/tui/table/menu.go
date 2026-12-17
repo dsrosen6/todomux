@@ -50,6 +50,9 @@ type menu struct {
 	wrap todo.Wrap
 	// status edits a Status column's statuses, in the statuses stage.
 	status *statusedit.Editor
+	// fixed leaves out the items that change the view, in the
+	// collection browser: only the collection's own remain.
+	fixed bool
 }
 
 type stage int
@@ -102,6 +105,9 @@ func (mu *menu) items() []item {
 		items = append(items, timeItem)
 	}
 	items = append(items, deleteItem)
+	if mu.fixed {
+		return items
+	}
 	if mu.col.sortable() {
 		items = append(items, sortAscItem, sortDescItem)
 	}
@@ -418,11 +424,11 @@ func (m *Model) columnSaved(msg columnSavedMsg) tea.Cmd {
 				mu.stage, mu.purpose, mu.field = naming, newColumn, textfield.New(mu.name)
 			}
 		}
-		return tea.Batch(widget.ErrorCmd(msg.err), m.env.Query(m.view.ID))
+		return tea.Batch(widget.ErrorCmd(msg.err), m.query())
 	}
 	m.menu = nil
 	m.followCol = msg.id
-	return m.env.Query(m.view.ID)
+	return m.query()
 }
 
 // addColumn adds a column named name of type t to the view's collection.

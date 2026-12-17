@@ -9,13 +9,13 @@
 │                                                          ││                                                          │
 │                                                          ││                                                          │
 │                                                          ││                                                          │
-│                           ╭─ Command palette ─────────────────────────────── 1–12 of 36 ─╮                           │
+│                           ╭─ Command palette ─────────────────────────────── 1–12 of 38 ─╮                           │
 │                           │ :                                                            │                           │
 │                           │ ──────────────────────────────────────────────────────────── │                           │
 │                           │ › Add task                                                 a ┃                           │
 │                           │   Delete task                                              d ┃                           │
 │                           │   Toggle done                                          space ┃                           │
-│                           │   Edit title                                           enter ┃                           │
+│                           │   Edit title                                           enter │                           │
 │                           │   Open task                                                o │                           │
 │                           │   View settings                                            v │                           │
 │                           │   Collection settings                                      C │                           │

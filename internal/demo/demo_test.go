@@ -2,6 +2,7 @@ package demo_test
 
 import (
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -159,6 +160,31 @@ func TestSeedQueriesEveryView(t *testing.T) {
 	}
 	if unused < 3 {
 		t.Errorf("%d views are on no canvas, want at least 3", unused)
+	}
+
+	// A task no Checklist or Table shows, for the collection browser.
+	lost := false
+	collections, err := svc.ListCollections(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range collections {
+		r, err := svc.QueryCollection(t.Context(), c.ID, todo.QueryOptions{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, task := range r.Tasks {
+			views, err := svc.MatchingViews(t.Context(), task.ID, todo.QueryOptions{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !slices.ContainsFunc(views, func(v todo.View) bool { return v.Type != todo.ViewNumber }) {
+				lost = true
+			}
+		}
+	}
+	if !lost {
+		t.Error("every task is in a Checklist or Table view")
 	}
 }
 

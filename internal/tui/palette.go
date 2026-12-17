@@ -19,8 +19,8 @@ import (
 // palette is the command palette overlay (`:`): a search field over a
 // list of everything that can be reached by name, which narrows as the
 // user types. It lists the actions of the widget it was opened from, then
-// each canvas, each collection's settings and each view, which goes into
-// that widget. Canvases are the root's live list; collections and views
+// each canvas, each collection's settings and browser, and each view,
+// which goes into that widget. Canvases are the root's live list; collections and views
 // are re-read after every change to them.
 //
 // An entry is run by the root once the palette has closed, so adding a
@@ -105,7 +105,7 @@ func (m *Model) openPalette() tea.Cmd {
 }
 
 // entries lists every entry, in order: actions, canvases, collections'
-// settings, then views.
+// settings and browsers, then views.
 func (p *palette) entries() []paletteEntry {
 	out := append([]paletteEntry(nil), p.actions...)
 	canvases, current := p.canvases()
@@ -123,6 +123,13 @@ func (p *palette) entries() []paletteEntry {
 			label: "Collection settings: " + c.Name,
 			run: func(m *Model, leaf layout.LeafID) tea.Cmd {
 				return m.openOverlay(collsettings.New(m.env, c.ID), leaf)
+			},
+		})
+		// Opened from here, the browser closes straight to the canvas.
+		out = append(out, paletteEntry{
+			label: "Browse tasks: " + c.Name,
+			run: func(m *Model, leaf layout.LeafID) tea.Cmd {
+				return m.openOverlay(newBrowser(m.env, c.ID, false), leaf)
 			},
 		})
 	}

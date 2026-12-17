@@ -29,13 +29,22 @@ func (m *Model) mouse(msg tea.MouseMsg) tea.Cmd {
 // a click inside its body goes to the widget with coordinates relative to
 // the body (and, for a [widget.Dragger], so do the mouse's moves until
 // the button is released). While a confirm is open clicks are ignored,
-// and while help or an overlay is open only its scrollbar takes them.
+// and while help or an overlay is open only its scrollbars take them, and
+// a large overlay's body (see [largeOverlay]).
 func (m *Model) click(ms tea.Mouse) tea.Cmd {
 	if ms.Button != tea.MouseLeft || m.confirm != nil {
 		return nil
 	}
 	if m.help != nil || m.overlay != nil {
-		m.grabThumb(0, ms.X, ms.Y)
+		if m.grabThumb(0, ms.X, ms.Y) || m.help != nil {
+			return nil
+		}
+		if lo, ok := m.overlay.overlay.(largeOverlay); ok {
+			if body := m.chrome.body(m.overlay.box); body.Contains(ms.X, ms.Y) {
+				m.status = ""
+				return m.toOverlay(lo.Click(ms.X-body.X, ms.Y-body.Y))
+			}
+		}
 		return nil
 	}
 	if ms.Y == m.height-1 {
@@ -177,7 +186,8 @@ func (m *Model) release() tea.Cmd {
 // overlay's, wherever the mouse is, or else the widget's under the mouse,
 // without focusing it. Wheeling sideways (or with shift held) scrolls the
 // widget under the mouse sideways, a step at a time, if it is a
-// [widget.SideScroller]. It does nothing while a confirm is open.
+// [widget.SideScroller], as it does an open large overlay. It does
+// nothing while a confirm is open.
 func (m *Model) wheel(ms tea.Mouse) tea.Cmd {
 	var step, side int
 	shift := ms.Mod.Contains(tea.ModShift)
@@ -206,8 +216,8 @@ func (m *Model) wheel(ms tea.Mouse) tea.Cmd {
 			return nil
 		}
 		leaf = id
-	case side != 0:
-		return nil // help and overlays don't scroll sideways
+	case side != 0 && m.help != nil:
+		return nil // help doesn't scroll sideways
 	}
 	if side != 0 {
 		if s, _, ok := m.sideScroller(leaf); ok {
@@ -259,9 +269,20 @@ func (m *Model) scroller(leaf layout.LeafID) (widget.Scroller, layout.Rect, bool
 }
 
 // sideScroller returns leaf's widget and the frame it is drawn in, if it
-// is a [widget.SideScroller] on the open canvas.
+// is a [widget.SideScroller] on the open canvas; for leaf 0, the open
+// large overlay, if it is one and help isn't open over it.
 func (m *Model) sideScroller(leaf layout.LeafID) (widget.SideScroller, layout.Rect, bool) {
-	if leaf == 0 || m.canvas == nil {
+	if leaf == 0 {
+		if m.help != nil || m.overlay == nil {
+			return nil, layout.Rect{}, false
+		}
+		if _, large := m.overlay.overlay.(largeOverlay); !large {
+			return nil, layout.Rect{}, false
+		}
+		s, ok := m.overlay.overlay.(widget.SideScroller)
+		return s, m.overlay.box, ok
+	}
+	if m.canvas == nil {
 		return nil, layout.Rect{}, false
 	}
 	l, ok := m.canvas.leaves[leaf]

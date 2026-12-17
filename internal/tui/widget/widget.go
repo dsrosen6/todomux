@@ -9,8 +9,9 @@
 // ([AssignViewMsg], [ConfirmMsg], [ErrorMsg]) on the widget's behalf.
 //
 // Overlays (View settings, and later the manager, pickers and help) send
-// the same requests, plus [CloseMsg] and [CollectionSettingsMsg]. Checklists
-// and Tables ask for the task page with [OpenTaskMsg]. An
+// the same requests, plus [CloseMsg], [CollectionSettingsMsg] and
+// [BrowseMsg]. Checklists and Tables ask for the task page with
+// [OpenTaskMsg]. An
 // overlay's AssignViewMsg is for the widget it was opened from.
 package widget
 
@@ -202,6 +203,14 @@ func Close() tea.Msg { return CloseMsg{} }
 // CollectionSettingsMsg asks the canvas to open the settings page of
 // the collection with the given ID, in place of the overlay that sent it.
 type CollectionSettingsMsg struct {
+	Collection todo.CollectionID
+}
+
+// BrowseMsg asks the canvas to open the collection browser of the
+// collection with the given ID: every task of the collection in a fixed
+// table. Sent by an overlay, it opens over it, which comes back when the
+// browser closes.
+type BrowseMsg struct {
 	Collection todo.CollectionID
 }
 

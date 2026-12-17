@@ -7,6 +7,7 @@ import (
 	"github.com/dsrosen6/todomux/internal/tui/collsettings"
 	"github.com/dsrosen6/todomux/internal/tui/keymap"
 	"github.com/dsrosen6/todomux/internal/tui/layout"
+	"github.com/dsrosen6/todomux/internal/tui/taskpage"
 	"github.com/dsrosen6/todomux/internal/tui/widget"
 )
 
@@ -22,10 +23,12 @@ import (
 // package's requests: [widget.ErrorMsg], [widget.ConfirmMsg],
 // [widget.AssignViewMsg] (for the widget it was opened from; once the
 // view is assigned, the overlay gets the message back through Update),
-// [widget.CloseMsg] and [widget.CollectionSettingsMsg] (which opens that
+// [widget.CloseMsg], [widget.CollectionSettingsMsg] (which opens that
 // collection's settings page over it: closing the page brings it back,
-// reloaded). The command palette asks the root to run an entry with its
-// own paletteRunMsg, once the palette has closed.
+// reloaded), [widget.BrowseMsg] (the collection browser, over it likewise)
+// and [widget.OpenTaskMsg] (the task page, over it likewise). The command
+// palette asks the root to run an entry with its own paletteRunMsg, once
+// the palette has closed.
 type overlay interface {
 	// Init returns the overlay's first command, such as loading its data.
 	Init() tea.Cmd
@@ -54,6 +57,22 @@ type overlay interface {
 // overlays get a fixed width and a margin.
 type wideOverlay interface {
 	BodyWidth(maxWidth, maxHeight int) int
+}
+
+// A largeOverlay, such as the collection browser, fills the canvas less
+// overlayMargin cells at each side and a line above and below, framed as a
+// focused widget is: its title has a detail at the right, and content
+// wider than its body has a scrollbar in the bottom edge. The mouse works
+// in it as in a widget, but for drags and hovering: a left click in its
+// body goes to Click, relative to the body, and the wheel and both
+// scrollbars scroll it, if it is a [widget.Scroller] or a
+// [widget.SideScroller].
+type largeOverlay interface {
+	overlay
+	// Frame is what its frame's top edge says.
+	Frame() widget.Title
+	// Click receives a left click in its body.
+	Click(x, y int) tea.Cmd
 }
 
 // Overlay box sizing: at most overlayWidth wide, and kept overlayMargin
@@ -163,6 +182,10 @@ func (m *Model) overlayMsg(msg overlayMsg) tea.Cmd {
 	case paletteRunMsg:
 		m.closeOverlay()
 		return inner.run(m, o.leaf)
+	case widget.BrowseMsg:
+		return m.openOver(newBrowser(m.env, inner.Collection, true))
+	case widget.OpenTaskMsg:
+		return m.openOver(taskpage.New(m.env, inner.Task, inner.Edit))
 	case openCanvasMsg, deleteCanvasMsg, createCanvasMsg, renameCanvasMsg:
 		return m.canvasRequest(inner)
 	case widget.AssignViewMsg:
@@ -194,11 +217,32 @@ func (m *Model) overlayAction(a keymap.Action, count int) tea.Cmd {
 	return nil
 }
 
-// overlayLayer draws the open overlay in a box centred on the canvas.
+// overlayLayer draws the open overlay in a box centred on the canvas, or
+// a large overlay in its frame.
 func (m *Model) overlayLayer() *lipgloss.Layer {
+	if lo, ok := m.overlay.overlay.(largeOverlay); ok {
+		r := m.largeBox()
+		body := m.chrome.body(r)
+		s := lo.View(body.W, body.H) // before scrollOf: it places the list
+		m.overlay.box = r
+		f := frame{focused: true, scroll: scrollOf(lo), side: sideScrollOf(lo)}
+		return lipgloss.NewLayer(m.chrome.widget(r, lo.Frame(), s, f)).X(r.X).Y(r.Y)
+	}
 	l, box := m.overlayBox(m.overlay.overlay)
 	m.overlay.box = box
 	return l
+}
+
+// largeBox is where a large overlay's frame goes: the canvas less
+// overlayMargin cells at each side and a line above and below, or all of
+// it on a tiny screen.
+func (m *Model) largeBox() layout.Rect {
+	area := m.canvasArea()
+	r := layout.Rect{X: area.X + overlayMargin, Y: area.Y + 1, W: area.W - 2*overlayMargin, H: area.H - 2}
+	if r.W < 8 || r.H < 4 {
+		return area
+	}
+	return r
 }
 
 // overlayBox draws o in a box centred on the canvas, and returns where

@@ -1,23 +1,23 @@
 ╭─ Groceries ───────────────── 1 task ─╮╭─ Everything ──────────────── 1 task ─╮
 │  [ ] Milk                            ││  Title                │ Done │ St 1› │
-│       ╭─ Groceries · collection settings ─────────────── 1–15 of 24 ─╮────── │
+│       ╭─ Groceries · collection settings ─────────────── 1–15 of 25 ─╮────── │
 │       │                                                              ┃ Aldi  │
 │       │   Name      Groceries                                        ┃       │
+│       │ › Tasks     Browse tasks ›                                   ┃       │
 │       │                                                              ┃       │
 │       │   COLUMNS                                                    ┃       │
-│       │ › Aa  Title                   built-in                       ┃       │
+│       │   Aa  Title                   built-in                       ┃       │
 │       │   ◷   Created                 built-in                       ┃       │
 │       │   ◷   Updated                 built-in                       ┃       │
 │       │   Aa  Notes                   built-in                       ┃       │
-│       │   ☑   Done                    Checkbox                       ┃       │
+│       │   ☑   Done                    Checkbox                       │       │
 │       │   Aa  Store                   Text                           │       │
 │       │   #   Qty                     Number                         │       │
 │       │   + Add column                                               │       │
 │       │                                                              │       │
 │       │   NEW TASKS START WITH                                       │       │
-│       │   ☑   Done                    [ ]                            │       │
 │       │ ──────────────────────────────────────────────────────────── │       │
-│       │ enter rename · esc close                                     │       │
+│       │ enter browse · esc close                                     │       │
 │       ╰──────────────────────────────────────────────────────────────╯       │
 │                                      ││                                      │
 ╰──────────────────────────────────────╯╰━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━──────╯

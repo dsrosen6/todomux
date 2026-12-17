@@ -104,12 +104,12 @@ func (m *Model) widthSaved(msg widthSavedMsg) tea.Cmd {
 	m.resizing.saving = false
 	if msg.err != nil {
 		m.resizing.unsaved = false
-		return tea.Batch(widget.ErrorCmd(msg.err), m.env.Query(m.view.ID))
+		return tea.Batch(widget.ErrorCmd(msg.err), m.query())
 	}
 	if m.resizing.unsaved && m.resizing.drag == nil {
 		return m.saveWidths()
 	}
-	return m.env.Query(m.view.ID)
+	return m.query()
 }
 
 // keepWidths returns the view of a fresh result with the widths shown
@@ -145,7 +145,7 @@ func (m *Model) dividerAt(x, y int) (int, bool) {
 // up, showing it can be dragged.
 func (m *Model) Hover(x, y int) {
 	m.hover = -1
-	if i, ok := m.dividerAt(x, y); ok && m.resizing.drag == nil {
+	if i, ok := m.dividerAt(x, y); ok && m.resizing.drag == nil && !m.fixed {
 		m.hover = i
 	}
 }

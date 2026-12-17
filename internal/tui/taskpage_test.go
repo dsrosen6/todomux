@@ -338,13 +338,13 @@ func TestTaskPageScrolls(t *testing.T) {
 		arrangePage(t, svc)
 		h := start(t, svc, 80, 14)
 		h.press("o")
-		h.wantScreen("─ Work · task ", " 1–7 of 20 ─╮")
+		h.wantScreen("─ Work · task ", " 1–7 of 21 ─╮")
 		h.noScreen("Updated:")
 		// The body, last, shows the page's end.
 		h.press("end")
-		h.wantScreen("Updated:", "Ask Lee about the appendix.", " 14–20 of 20 ─╮")
+		h.wantScreen("Updated:", "Shown in:", "Ask Lee about the appendix.", " 15–21 of 21 ─╮")
 		h.send(tea.MouseWheelMsg{X: 40, Y: 5, Button: tea.MouseWheelUp})
-		h.wantScreen(" 13–19 of 20 ─╮")
+		h.wantScreen(" 14–20 of 21 ─╮")
 	})
 }
 
