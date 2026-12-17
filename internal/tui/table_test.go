@@ -422,7 +422,7 @@ func TestTableColumnMenuDelete(t *testing.T) {
 	test(t, func(t *testing.T) {
 		h, v := tableApp(t, groceries...)
 		h.press("right", "right", "m", "down", "down", "enter")
-		h.wantConfirm(`Delete column "Store"? 2 tasks lose their value.`)
+		h.wantConfirm(`Delete column "Store"? Its values go from every task in Groceries.`)
 		h.press("n")
 		h.wantRows(v, "Milk|[ ]|Aldi|2|[ ]", "Eggs|[x]||12|[x]", "Bread|[ ]|Bakery on Main Street|0.5|[ ]")
 		h.press("m", "down", "down", "enter", "y")
@@ -430,6 +430,35 @@ func TestTableColumnMenuDelete(t *testing.T) {
 		h.wantRows(v, "Milk|[ ]|2|[ ]", "Eggs|[x]|12|[x]", "Bread|[ ]|0.5|[ ]")
 		// The cursor keeps its place, now on the next column.
 		h.wantCell("Milk", "Qty")
+	})
+}
+
+// A filtered view shows only some tasks, but the column goes from all
+// of them: the prompt says so rather than counting the view's.
+func TestTableColumnMenuDeleteFiltered(t *testing.T) {
+	test(t, func(t *testing.T) {
+		svc := localtest.New(t)
+		v := arrangeTable(t, svc, groceries...)
+		v.Filter = todo.Filter{Conditions: []todo.Condition{{Column: todo.TitleColumnID, Op: todo.OpContains, Text: "Milk"}}}
+		v = mustSaveView(t, svc, v)
+		h := start(t, svc, 80, 24)
+		h.noScreen("Bread")
+		h.press("right", "right", "m", "down", "down", "enter")
+		h.wantConfirm(`Delete column "Store"? Its values go from every task in Groceries.`)
+		h.noScreen("loses its value", "lose their value")
+		h.press("y")
+		h.noScreen("Store", "Aldi")
+		h.wantRows(v, "Milk|[ ]|2|[ ]")
+		// The tasks the view hides lose the column too.
+		cols, err := svc.ListColumns(t.Context(), v.Collection)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, c := range cols {
+			if c.Name == "Store" {
+				t.Fatalf("column Store still in the collection: %+v", cols)
+			}
+		}
 	})
 }
 

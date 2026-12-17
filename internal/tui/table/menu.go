@@ -488,22 +488,11 @@ func (m *Model) setWrap(c column, w todo.Wrap) tea.Cmd {
 	}
 }
 
-// deletePrompt asks to delete column c, saying how many values go with it.
+// deletePrompt asks to delete column c, which goes from the whole
+// collection, its values from every task, not only the ones the view
+// shows.
 func (m *Model) deletePrompt(c column) string {
-	n := 0
-	for _, t := range m.tasks {
-		if _, ok := c.custom.Value(t); ok {
-			n++
-		}
-	}
-	prompt := fmt.Sprintf("Delete column %q?", c.name())
-	switch n {
-	case 0:
-		return prompt
-	case 1:
-		return prompt + " 1 task loses its value."
-	}
-	return fmt.Sprintf("%s %d tasks lose their value.", prompt, n)
+	return fmt.Sprintf("Delete column %q? Its values go from every task in %s.", c.name(), m.collection.Name)
 }
 
 // menuStyle draws the menu's frame.
