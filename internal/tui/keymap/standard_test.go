@@ -127,6 +127,13 @@ func TestStandardMatchesSpec(t *testing.T) {
 		{checklistStack, RenameCanvas, []string{"ctrl+w r"}},
 		{checklistStack, Manager, []string{"M"}},
 		{checklistStack, Settings, []string{","}},
+		{checklistStack, Palette, []string{":"}},
+		{[]Context{CommandPalette, Global}, Select, []string{"enter"}},
+		{[]Context{CommandPalette, Global}, CursorUp, []string{"up", "ctrl+p"}},
+		{[]Context{CommandPalette, Global}, CursorDown, []string{"down", "ctrl+n"}},
+		{[]Context{CommandPalette, Global}, Cancel, []string{"esc"}},
+		{[]Context{CommandPalette, Global}, DeleteWord, []string{"ctrl+w"}},
+		{[]Context{CommandPalette, Global}, Help, nil}, // ? is typed
 		{checklistStack, FocusNext, []string{"tab"}},
 		{checklistStack, FocusPrev, []string{"shift+tab"}},
 		{checklistStack, Help, []string{"?"}},
@@ -201,7 +208,7 @@ func TestStandardMatchesSpec(t *testing.T) {
 // never a text field, where they are text.
 func TestSingleCanvasKeys(t *testing.T) {
 	keys := map[string]Action{
-		"[": PrevCanvas, "]": NextCanvas, "M": Manager, "z": Zoom, ",": Settings,
+		"[": PrevCanvas, "]": NextCanvas, "M": Manager, "z": Zoom, ",": Settings, ":": Palette,
 		"shift+left": FocusLeft, "shift+down": FocusDown, "shift+up": FocusUp, "shift+right": FocusRight,
 		"H": FocusLeft, "J": FocusDown, "K": FocusUp, "L": FocusRight,
 	}
@@ -217,7 +224,7 @@ func TestSingleCanvasKeys(t *testing.T) {
 			if got := r.Feed(key, stack, time.Time{}); got.Outcome != Resolved || got.Action != want {
 				t.Errorf("%s: %q = %+v, want %s", name, key, got, want)
 			}
-			for _, text := range []Context{Editing, EditingLines} {
+			for _, text := range []Context{Editing, EditingLines, CommandPalette} {
 				r := NewResolver(k)
 				if got := r.Feed(key, append([]Context{text}, stack...), time.Time{}); got.Outcome != Unbound {
 					t.Errorf("%s, %s: %q = %+v, want text", name, text, key, got)
@@ -225,7 +232,7 @@ func TestSingleCanvasKeys(t *testing.T) {
 			}
 		}
 	}
-	for _, a := range []Action{PrevCanvas, NextCanvas, Manager, Zoom, Settings, FocusLeft, FocusDown, FocusUp, FocusRight} {
+	for _, a := range []Action{PrevCanvas, NextCanvas, Manager, Zoom, Settings, Palette, FocusLeft, FocusDown, FocusUp, FocusRight} {
 		for _, seq := range k.KeysFor(a, checklistStack) {
 			if strings.HasPrefix(seq, Prefix+" ") {
 				t.Errorf("%s keeps a prefixed binding %q", a, seq)

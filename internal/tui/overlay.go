@@ -24,7 +24,8 @@ import (
 // view is assigned, the overlay gets the message back through Update),
 // [widget.CloseMsg] and [widget.CollectionSettingsMsg] (which opens that
 // collection's settings page over it: closing the page brings it back,
-// reloaded).
+// reloaded). The command palette asks the root to run an entry with its
+// own paletteRunMsg, once the palette has closed.
 type overlay interface {
 	// Init returns the overlay's first command, such as loading its data.
 	Init() tea.Cmd
@@ -159,6 +160,9 @@ func (m *Model) overlayMsg(msg overlayMsg) tea.Cmd {
 		return m.backOverlay()
 	case widget.CollectionSettingsMsg:
 		return m.openOver(collsettings.New(m.env, inner.Collection))
+	case paletteRunMsg:
+		m.closeOverlay()
+		return inner.run(m, o.leaf)
 	case openCanvasMsg, deleteCanvasMsg, createCanvasMsg, renameCanvasMsg:
 		return m.canvasRequest(inner)
 	case widget.AssignViewMsg:

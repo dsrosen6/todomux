@@ -1,7 +1,6 @@
 
 
 
-
                                        ╭─ Help ────────────────────────────────╮
                                        │ Canvas                                │
                                        │   shift+left, H   focus left          │
@@ -13,6 +12,7 @@
                                        │   [               previous canvas     │
                                        │   M               views & collections │
                                        │   ,               settings            │
+                                       │   :               command palette     │
                                        │                                       │
                                        │ Canvas · ctrl+w, then                 │
                                        │   |            split right            │

@@ -350,6 +350,8 @@ func (m *Model) action(a keymap.Action, count int) tea.Cmd {
 		return m.askRenameCanvas()
 	case keymap.Manager:
 		return m.openManager()
+	case keymap.Palette:
+		return m.openPalette()
 	}
 	if m.canvas != nil {
 		return m.canvasAction(a)

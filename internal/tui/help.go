@@ -71,6 +71,7 @@ type helpEntry struct {
 var contextTitles = map[keymap.Context]string{
 	keymap.Editing:        "Editing",
 	keymap.EditingLines:   "Editing lines of text",
+	keymap.CommandPalette: "Command palette",
 	keymap.Confirm:        "Confirm",
 	keymap.SettingsMenu:   "Settings",
 	keymap.ManagerList:    "Views and collections",

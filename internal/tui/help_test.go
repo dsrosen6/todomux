@@ -169,12 +169,12 @@ func TestHelpScrolls(t *testing.T) {
 		h := start(t, svc, 50, 16)
 		h.press("?")
 		// The position sits at the right of the top edge.
-		h.wantScreen("─ Help ", " 1–13 of 48 ─╮", "Checklist")
+		h.wantScreen("─ Help ", " 1–13 of 49 ─╮", "Checklist")
 		h.noScreen("quit")
 		h.press("end")
-		h.wantScreen("quit", " 36–48 of 48 ─╮")
+		h.wantScreen("quit", " 37–49 of 49 ─╮")
 		h.press("home")
-		h.wantScreen(" 1–13 of 48 ─╮")
+		h.wantScreen(" 1–13 of 49 ─╮")
 	})
 }
 

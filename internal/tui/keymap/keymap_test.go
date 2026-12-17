@@ -3,6 +3,7 @@ package keymap
 import (
 	"errors"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -250,5 +251,32 @@ func wantResolves(t *testing.T, k Keymap, stack []Context, keys []string, want A
 	}
 	if res.Action != want {
 		t.Errorf("keys %q resolved to %+v, want action %q", keys, res, want)
+	}
+}
+
+func TestActionsIn(t *testing.T) {
+	k := Standard()
+	table := k.ActionsIn(tableStack)
+	for _, a := range []Action{AddTask, ColumnMenu, ColumnResize, ViewSettings, SplitRight, Palette, Quit} {
+		if !slices.Contains(table, a) {
+			t.Errorf("ActionsIn(table) lacks %s", a)
+		}
+	}
+	for _, a := range []Action{ToggleCheck, ColumnResizeDone, RenameItem, SaveEdit} {
+		if slices.Contains(table, a) {
+			t.Errorf("ActionsIn(table) has %s", a)
+		}
+	}
+	// An action whose keys were taken away is still in its context.
+	unbound, err := k.WithOverrides(map[string][]string{string(Zoom): {}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(unbound.ActionsIn(tableStack), Zoom) {
+		t.Error("ActionsIn lost unbound Zoom")
+	}
+	// Nothing below a text context.
+	if got := k.ActionsIn(append([]Context{Editing}, tableStack...)); slices.Contains(got, AddTask) {
+		t.Errorf("ActionsIn(editing) = %v, reaches below the text context", got)
 	}
 }

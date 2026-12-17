@@ -28,6 +28,17 @@ var standardBindings = []struct {
 	{EditingLines, DeleteWord, []string{"ctrl+w"}},
 	{EditingLines, Quit, []string{"ctrl+c"}},
 
+	// The command palette: typing searches, and these move through
+	// and run the list.
+	{CommandPalette, Select, []string{"enter"}},
+	{CommandPalette, CursorUp, []string{"up", "ctrl+p"}},
+	{CommandPalette, CursorDown, []string{"down", "ctrl+n"}},
+	{CommandPalette, CursorPageUp, []string{"pgup"}},
+	{CommandPalette, CursorPageDown, []string{"pgdown"}},
+	{CommandPalette, Cancel, []string{"esc"}},
+	{CommandPalette, DeleteWord, []string{"ctrl+w"}},
+	{CommandPalette, Quit, []string{"ctrl+c"}},
+
 	// Overlays.
 	{Confirm, ConfirmYes, []string{"y"}},
 	{Confirm, ConfirmNo, []string{"n"}},
@@ -109,6 +120,7 @@ var standardBindings = []struct {
 	{Canvas, NextCanvas, []string{"]"}},
 	{Canvas, Manager, []string{"M"}},
 	{Canvas, Settings, []string{","}},
+	{Canvas, Palette, []string{":"}},
 	{Canvas, SplitRight, []string{Prefix + " |"}},
 	{Canvas, SplitBelow, []string{Prefix + " -"}},
 	{Canvas, ResizeLeft, []string{Prefix + " shift+left"}},

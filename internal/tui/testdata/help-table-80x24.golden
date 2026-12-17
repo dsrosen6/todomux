@@ -7,18 +7,18 @@
 │   right      right                       [               previous canvas     ┃
 │   enter, e   edit cell                   M               views & collections ┃
 │   space      toggle checkbox             ,               settings            ┃
-│   m          column menu                                                     ┃
-│   <          narrow column             Canvas · ctrl+w, then                 ┃
-│   >          widen column                |            split right            ┃
-│   =          automatic width             -            split below            ┃
-│                                          shift+left   resize left            ┃
-│ Rows                                     shift+right  resize right           ┃
-│   up, k    up                            shift+up     resize up              ┃
-│   down, j  down                          shift+down   resize down            │
-│   home     top                           x            close widget           │
-│   end      bottom                        c            new canvas             │
-│   pgup     page up                       s            canvas picker          │
-│   pgdown   page down                     r            rename canvas          │
-│                                                                              │
+│   m          column menu                 :               command palette     ┃
+│   <          narrow column                                                   ┃
+│   >          widen column              Canvas · ctrl+w, then                 ┃
+│   =          automatic width             |            split right            ┃
+│                                          -            split below            ┃
+│ Rows                                     shift+left   resize left            ┃
+│   up, k    up                            shift+right  resize right           ┃
+│   down, j  down                          shift+up     resize up              │
+│   home     top                           shift+down   resize down            │
+│   end      bottom                        x            close widget           │
+│   pgup     page up                       c            new canvas             │
+│   pgdown   page down                     s            canvas picker          │
+│                                          r            rename canvas          │
 ╰──────────────────────────────────────────────────────────────────────────────╯
  ◆ Main                                                     esc cancel · ? help

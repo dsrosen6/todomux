@@ -19,6 +19,10 @@ const (
 	// EditingLines is a text field of several lines, where enter breaks
 	// the line. It is a text context too.
 	EditingLines Context = "editing-lines"
+	// CommandPalette is the command palette's search field over its
+	// list. It is a text context too, binding the keys that move
+	// through and run the list itself.
+	CommandPalette Context = "palette"
 
 	// Overlays.
 	Confirm      Context = "confirm"
@@ -55,12 +59,12 @@ const (
 )
 
 var contexts = []Context{
-	Editing, EditingLines, Confirm, SettingsMenu, ManagerList, CanvasList, ViewForm, CollectionForm, Picker, TaskPage,
+	Editing, EditingLines, CommandPalette, Confirm, SettingsMenu, ManagerList, CanvasList, ViewForm, CollectionForm, Picker, TaskPage,
 	Checklist, Table, Number, ColumnResizing, List, Widget, Canvas, Global,
 }
 
 // IsText reports whether keys c doesn't bind belong to a text field.
-func (c Context) IsText() bool { return c == Editing || c == EditingLines }
+func (c Context) IsText() bool { return c == Editing || c == EditingLines || c == CommandPalette }
 
 // isPrefix reports whether sequences started in c never time out.
 func (c Context) isPrefix() bool { return c == Canvas }

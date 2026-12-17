@@ -256,3 +256,38 @@ func (k Keymap) KeysFor(action Action, stack []Context) []string {
 	}
 	return out
 }
+
+// ActionsIn returns the actions that belong to a context of stack, most
+// specific context first and in help order within one: those k binds
+// there, those the standard keymap binds there (so an action whose keys
+// were taken away can still be found by name), and those left unbound by
+// default for one of them. Each is listed once, in the first context it
+// belongs to. Contexts below a text context are left out, as
+// [Keymap.Effective] leaves them.
+func (k Keymap) ActionsIn(stack []Context) []Action {
+	var out []Action
+	for _, c := range stack {
+		in := map[Action]bool{}
+		for _, km := range []Keymap{k, Standard()} {
+			for _, b := range km.bindings {
+				if b.Context == c {
+					in[b.Action] = true
+				}
+			}
+		}
+		for a, ac := range unboundByDefault {
+			if ac == c {
+				in[a] = true
+			}
+		}
+		for _, a := range Actions() {
+			if in[a] && !slices.Contains(out, a) {
+				out = append(out, a)
+			}
+		}
+		if c.IsText() {
+			break
+		}
+	}
+	return out
+}

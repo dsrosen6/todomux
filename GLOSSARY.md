@@ -121,8 +121,12 @@ A key, or sequence of keys, assigned to an action in a given context.
 _Avoid_: Shortcut, hotkey, mapping
 
 **Prefix**:
-The key that starts a sequence for a rarer layout change, `ctrl+w` in the standard keymap: split, resize, close a widget, make or rename a canvas, the canvas picker. It waits for its next key indefinitely. What is done all the time (moving the focus, zoom, switching canvases, the manager, Settings) takes a single key instead.
+The key that starts a sequence for a rarer layout change, `ctrl+w` in the standard keymap: split, resize, close a widget, make or rename a canvas, the canvas picker. It waits for its next key indefinitely. What is done all the time (moving the focus, zoom, switching canvases, the manager, Settings, the command palette) takes a single key instead.
 _Avoid_: Leader, chord
+
+**Command palette**:
+A search over everything that can be reached by name, opened with `:` from any widget: the focused widget's actions (each with its key, if it has one), each canvas to switch to, each collection's settings, and each view to show in the focused widget in place of its view. Typing narrows the list, matching every word typed in any order, ignoring case.
+_Avoid_: Command bar, launcher, quick open, command mode
 
 **Keymap**:
 A complete, named set of bindings the user selects as a whole, such as the standard keymap or a future vim keymap.

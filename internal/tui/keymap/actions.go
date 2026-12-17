@@ -37,6 +37,9 @@ const (
 	RenameCanvas Action = "canvas.rename"
 	Manager      Action = "manager.open"
 	Settings     Action = "settings.open"
+	// Palette opens the command palette: every action, canvas,
+	// collection and view, found by name.
+	Palette Action = "palette.open"
 )
 
 // Widget actions, available in every view type.
@@ -165,6 +168,7 @@ var actions = []struct {
 	{RenameCanvas, "rename canvas"},
 	{Manager, "views & collections"},
 	{Settings, "settings"},
+	{Palette, "command palette"},
 
 	{ViewSettings, "view settings"},
 	{CollectionSettings, "collection settings"},

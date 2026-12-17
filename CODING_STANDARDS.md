@@ -206,11 +206,18 @@ here updates the rule in the same commit, or doesn't break it.
   the Table's resize mode, left for users and later keymaps (vim) to bind.
 - **What is done all the time takes one key; rare layout changes go behind `ctrl+w`.** Focus
   moves (`shift`+arrows, `H`/`J`/`K`/`L`), zoom (`z`), canvas switching (`[`/`]`), the manager
-  (`M`) and Settings (`,`) are single keys in the Canvas context, so they reach every widget and
+  (`M`), Settings (`,`) and the command palette (`:`) are single keys in the Canvas context, so they reach every widget and
   stop at a text field; split, resize, close widget, new and rename canvas and the canvas picker
   stay prefixed. Each action has one default. Never `alt`+arrows or `ctrl`+`h`/`j`/`k`/`l`: Danny's
   multiplexer owns them. A mode or overlay that binds one of these keys keeps it (resize mode's
   `shift+left`/`right`, View settings' `shift+up`/`down`).
+- **The command palette offers every action of the focused widget's stack** (`Keymap.ActionsIn`,
+  minus `paletteSkips` in `internal/tui/palette.go`), so a new action shows there with no work;
+  one that means nothing once the palette has closed (list movement, cancelling) joins
+  `paletteSkips`. An entry runs on the root after the palette closes, exactly as its key would
+  (`Model.action`); a new kind of entry is a loop in `palette.entries` with a run function. Its
+  search field is the `CommandPalette` text context, which binds its own list keys, so typed
+  letters stay text.
 - **No binding may be a prefix of another in the same context** (`g` and `gg`), so nothing
   resolves on a timeout. The `ctrl+w` prefix waits indefinitely; other sequences time out after
   1s. Printable keys are never actions in the Editing context.
@@ -310,6 +317,15 @@ Product rules Danny chose or approved. Change one only with his say-so.
   body's default last in "New tasks start with", edited in a text area as on the task page.
   Options can't be added from the page's pickers (Collection settings and the Table's picker add
   them).
+- **The command palette** opens with `:` from any widget or an empty canvas (never inside a
+  text field) as a centred overlay: a search field over a list a fixed 12 rows tall, which
+  narrows as you type (every word, in any order, ignoring case). It lists the focused widget's
+  actions (its own first, then the canvas's and global ones; each key faint on the right, as
+  rebound), each canvas ("Canvas: Work"), each collection ("Collection settings: Groceries") and,
+  when a widget is focused, each view ("Show view: All work", which replaces the focused
+  widget's view, empty widgets included). `enter` runs the entry, `esc` closes, `up`/`down`
+  (`ctrl+p`/`ctrl+n`) and `pgup`/`pgdown` move; collections and views follow changes made
+  elsewhere while it is open.
 - **The last canvas is remembered by name in the state file**, not by ID and not in the database;
   a broken state file is ignored.
 - **Two windows on one canvas stay in step**; the last save wins, except that a divider drag in
