@@ -1,24 +1,24 @@
-╭─ Groceries · checklist ▾ ─── 1 task ─╮╭─ Groceries · checklist ▾ ─── 1 task ─╮
+╭─ Groceries ───────────────── 1 task ─╮╭─ Groceries ───────────────── 1 task ─╮
 │  [ ] Milk                            ││ ›[ ] Milk                            │
 │                                      ││                                      │
 │                                      ││                                      │
 │                                      ││                                      │
 │                                      ││                                      │
+│                                      ││                                      │
 │       ╭─ Views and collections ──────────────────────────────────────╮       │
-│       │ Views                                                        │       │
-│       │   Groceries   Checklist · Groceries · 2 widgets              │       │
-│       │ › Work        Checklist · Work · unused                      │       │
-│       │   Everything  Table · Work · unused                          │       │
-│       │                                                              │       │
-│       │ Collections                                                  │       │
-│       │   Groceries   1 task                                         │       │
-│       │   Work        0 tasks                                        │       │
-│       │   + New collection…                                          │       │
+│       │   ▾ Groceries     1 task                                     │       │
+│       │ ›     Groceries   Checklist                                  │       │
+│       │   ▾ Work          0 tasks                                    │       │
+│       │       Work        Checklist  unused                          │       │
+│       │       Everything  Table      unused                          │       │
+│       │     + New collection…                                        │       │
 │       ╰──────────────────────────────────────────────────────────────╯       │
 │                                      ││                                      │
 │                                      ││                                      │
 │                                      ││                                      │
 │                                      ││                                      │
 │                                      ││                                      │
+│                                      ││                                      │
+│                                      ││                                      │
 ╰──────────────────────────────────────╯╰──────────────────────────────────────╯
- ◆ Main                enter select · r rename · d delete · esc cancel · ? help
+ ◆ Main     enter select · r rename · d delete · / filter · esc cancel · ? help

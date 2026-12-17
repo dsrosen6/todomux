@@ -49,12 +49,18 @@ func TestSeedQueriesEveryView(t *testing.T) {
 	// What the demo is for: lists that overflow 80×24, relative filters
 	// with matches, and numbers with values.
 	for name, atLeast := range map[string]int{
-		"Open work":     23,
-		"All work":      40,
-		"Due this week": 1,
-		"Overdue":       1,
-		"Reading list":  1,
-		"Groceries":     1,
+		"Open work":      23,
+		"All work":       40,
+		"Due this week":  1,
+		"Overdue":        1,
+		"Reading list":   1,
+		"Groceries":      1,
+		"Billable":       1,
+		"Meetings":       1,
+		"Unassigned":     1,
+		"Chores":         1,
+		"Finished books": 1,
+		"Shopping list":  1,
 	} {
 		if got := len(results[name].Tasks); got < atLeast {
 			t.Errorf("%s shows %d tasks, want at least %d", name, got, atLeast)
@@ -134,6 +140,25 @@ func TestSeedQueriesEveryView(t *testing.T) {
 	}
 	if want := []string{"Main", "Planning", "Home"}; !reflect.DeepEqual(names, want) {
 		t.Errorf("canvases = %v, want %v", names, want)
+	}
+
+	// The manager's tree: several views under every collection but the
+	// Inbox, and some views on no canvas.
+	perCollection := map[string]int{}
+	unused := 0
+	for _, r := range results {
+		perCollection[r.Collection.Name]++
+		if n, _ := todo.Usage(canvases, r.View.ID); n == 0 {
+			unused++
+		}
+	}
+	for _, name := range []string{"Work", "Home", "Reading", "Groceries"} {
+		if perCollection[name] < 3 {
+			t.Errorf("%s has %d views, want at least 3", name, perCollection[name])
+		}
+	}
+	if unused < 3 {
+		t.Errorf("%d views are on no canvas, want at least 3", unused)
 	}
 }
 

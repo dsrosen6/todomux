@@ -1,6 +1,7 @@
 // Package emptywidget is the empty widget: a widget with no view yet. It
 // asks how to show something before what to show: it lists the existing
-// views to assign, then "+ New view…", which asks for a view type and then
+// views to assign, grouped under their collections' names (headings the
+// cursor skips), then "+ New view…", which asks for a view type and then
 // its collection. "+ New collection…" ends the list of collections: it
 // asks for a name, creates the collection, and makes the view of it.
 package emptywidget
@@ -74,18 +75,65 @@ func New(env widget.Env) *Model {
 	return &Model{env: env}
 }
 
-// item is one menu entry: a view, or one of the create entries.
+// item is one menu entry: a view, a collection's heading (which the
+// cursor skips), or one of the create entries.
 type item struct {
-	view  *todo.View
-	label string // for create entries
+	view    *todo.View
+	heading *todo.Collection
+	label   string // for create entries
 }
 
+// items lists the menu: each collection that has views, in the
+// collections' order, as a heading with its views under it in creation
+// order, then "+ New view…".
 func (m *Model) items() []item {
-	items := make([]item, 0, len(m.views)+1)
-	for i := range m.views {
-		items = append(items, item{view: &m.views[i]})
+	items := make([]item, 0, len(m.views)+len(m.collections)+1)
+	for c := range m.collections {
+		headed := false
+		for i := range m.views {
+			if m.views[i].Collection != m.collections[c].ID {
+				continue
+			}
+			if !headed {
+				items = append(items, item{heading: &m.collections[c]})
+				headed = true
+			}
+			items = append(items, item{view: &m.views[i]})
+		}
 	}
 	return append(items, item{label: newViewLabel})
+}
+
+// selectable reports whether row i of the current step's list can take
+// the cursor: any row but a collection's heading in the menu.
+func (m *Model) selectable(i int) bool {
+	if i < 0 || i >= m.rows() {
+		return false
+	}
+	return m.step != choosing || m.items()[i].heading == nil
+}
+
+// next returns the first row from `from` by steps of dir (1 or -1) that
+// can take the cursor, starting at from itself; ok is false when there is
+// none that way.
+func (m *Model) next(from, dir int) (int, bool) {
+	for i := from; i >= 0 && i < m.rows(); i += dir {
+		if m.selectable(i) {
+			return i, true
+		}
+	}
+	return 0, false
+}
+
+// moveTo puts the cursor on row i, or the nearest row after it that can
+// take it, or else before it; the cursor stays put if there is none.
+func (m *Model) moveTo(i, dir int) {
+	i = max(0, min(i, m.rows()-1))
+	if j, ok := m.next(i, dir); ok {
+		m.cursor = j
+	} else if j, ok := m.next(i, -dir); ok {
+		m.cursor = j
+	}
 }
 
 // rows is the number of rows in the current step's list. The list of
@@ -174,13 +222,17 @@ func (m *Model) action(a keymap.Action, _ int) (tea.Cmd, bool) {
 	n := m.rows()
 	switch a {
 	case keymap.CursorUp:
-		m.cursor = max(0, m.cursor-1)
+		if i, ok := m.next(m.cursor-1, -1); ok {
+			m.cursor = i
+		}
 	case keymap.CursorDown:
-		m.cursor = max(0, min(n-1, m.cursor+1))
+		if i, ok := m.next(m.cursor+1, 1); ok {
+			m.cursor = i
+		}
 	case keymap.CursorTop, keymap.CursorPageUp:
-		m.cursor = 0
+		m.moveTo(0, 1)
 	case keymap.CursorBottom, keymap.CursorPageDown:
-		m.cursor = max(0, n-1)
+		m.moveTo(n-1, -1)
 	case keymap.Select:
 		if !m.loaded || m.busy {
 			return nil, true
@@ -316,12 +368,12 @@ func (m *Model) Text(msg tea.KeyPressMsg) tea.Cmd {
 const menuTop = 2
 
 // Click implements [widget.Widget]. Clicking a list entry moves the cursor
-// to it.
+// to it; a click on a collection's heading does nothing.
 func (m *Model) Click(_, y int) tea.Cmd {
 	if m.step == naming || !m.loaded {
 		return nil
 	}
-	if i := m.viewport.First() + y - menuTop; y >= menuTop && i < m.rows() {
+	if i := m.viewport.First() + y - menuTop; y >= menuTop && m.selectable(i) {
 		m.cursor = i
 	}
 	return nil
@@ -332,7 +384,7 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 	switch msg := msg.(type) {
 	case loadedMsg:
 		m.views, m.collections, m.loaded = msg.views, msg.collections, true
-		m.cursor = max(0, min(m.cursor, m.rows()-1))
+		m.moveTo(m.cursor, 1)
 	case todo.Event:
 		switch msg.Kind {
 		case todo.TaskCreated, todo.TaskUpdated, todo.TaskDeleted, todo.CanvasCreated, todo.CanvasUpdated:
@@ -415,12 +467,15 @@ func (m *Model) View(width, height int, focused bool) string {
 		nameWidth = max(nameWidth, ansi.StringWidth(v.Name))
 	}
 	for i, it := range m.items() {
-		label, detail := it.label, ""
-		if it.view != nil {
-			label = it.view.Name + strings.Repeat(" ", nameWidth-ansi.StringWidth(it.view.Name))
-			detail = widget.TypeName(it.view.Type)
+		switch {
+		case it.heading != nil:
+			rows = append(rows, " "+widget.Faint.Render(widget.Fit(it.heading.Name, max(0, width-1))))
+		case it.view != nil:
+			label := it.view.Name + strings.Repeat(" ", nameWidth-ansi.StringWidth(it.view.Name))
+			rows = append(rows, "  "+menuRow(label, widget.TypeName(it.view.Type), i == m.cursor, focused, width-2))
+		default:
+			rows = append(rows, menuRow(it.label, "", i == m.cursor, focused, width))
 		}
-		rows = append(rows, menuRow(label, detail, i == m.cursor, focused, width))
 	}
 	return m.menu(heading, rows, width, height)
 }

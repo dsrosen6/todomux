@@ -161,9 +161,6 @@ type HintLabeler interface {
 type Title struct {
 	// Name is the view's name (or a title override), shown first.
 	Name string
-	// Type is the view type tag, such as "checklist", shown after the
-	// name with a ▾. It is "" for a widget with no view.
-	Type string
 	// Detail is shown at the right of the top edge, such as "3 tasks". It
 	// is dropped first when the widget is narrow.
 	Detail string
@@ -338,7 +335,8 @@ func Stack(w Widget) []keymap.Context {
 	return slices.Concat(w.Contexts(), []keymap.Context{keymap.Canvas, keymap.Global})
 }
 
-// TypeTag is a view type as a widget's title shows it, e.g. "checklist".
+// TypeTag is a view type in lower case, as a list of views shows it
+// after a name, e.g. "checklist".
 func TypeTag(t todo.ViewType) string {
 	return strings.ToLower(TypeName(t))
 }

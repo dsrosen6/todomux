@@ -385,7 +385,7 @@ func (m *Model) load(r todo.ViewResult) {
 
 // Title implements [widget.Widget].
 func (m *Model) Title() widget.Title {
-	t := widget.Title{Name: m.view.Name, Type: widget.TypeTag(todo.ViewChecklist)}
+	t := widget.Title{Name: m.view.Name}
 	if m.loaded {
 		t.Detail = taskCount(len(m.tasks))
 	}

@@ -1,10 +1,9 @@
 // Package viewsettings is the View settings overlay: a form for one view,
-// opened with `v` from any widget showing it, or by clicking the view type
-// tag in a widget's top border. It switches how the view shows (its type),
-// renames it, changes its collection, shows, hides, orders, pins and
-// wraps a Table's columns, wraps a Checklist's titles,
-// says how many widgets on how many canvases show it, and duplicates or
-// deletes it.
+// opened with `v` from any widget showing it. It switches how the view
+// shows (its type), renames it, changes its collection, shows, hides,
+// orders, pins and wraps a Table's columns, wraps a Checklist's titles,
+// and duplicates or deletes it (the delete prompt says how many widgets
+// on how many canvases it empties).
 //
 // Every change is saved at once, so every widget showing the view follows
 // it. The form is a list of sections (see [Model.sections]); each section
@@ -163,7 +162,6 @@ func (m *Model) sections() [][]row {
 		append(m.check(), m.titleWrap()...),
 		m.columnRows(),
 		m.number(),
-		m.usage(),
 		m.manage(),
 	}
 }
@@ -435,16 +433,6 @@ func (m *Model) cycleColumn() tea.Cmd {
 	i := slices.IndexFunc(cols, func(c todo.ViewColumn) bool { return c.ID == v.Number.Column })
 	v.Number.Column = cols[(i+1)%len(cols)].ID
 	return m.save(v)
-}
-
-// usage says where the view is shown.
-func (m *Model) usage() []row {
-	widgets, canvases := todo.Usage(m.canvases, m.view.ID)
-	note := "Not shown in any widget"
-	if widgets > 0 {
-		note = "Shown in " + count(widgets, "widget") + " on " + count(canvases, "canvas")
-	}
-	return []row{{value: widget.Faint.Render(note)}}
 }
 
 // manage is Duplicate view and Delete view….

@@ -173,6 +173,26 @@ func (s *seeder) work() {
 		}},
 		Number: todo.NumberSettings{Aggregate: todo.AggCount, Title: "Done in the past 7 days"},
 	})
+	// On no canvas, for the manager's tree.
+	s.view(todo.View{
+		Name: "Billable", Type: todo.ViewTable, Collection: c.ID,
+		Filter:  todo.Filter{Conditions: []todo.Condition{{Column: billable.ID, Op: todo.OpChecked}}},
+		Sorts:   []todo.Sort{{Column: owner.ID}},
+		Columns: append(show(owner, estimate, status), hide(priority, tags, due, scheduled, billable)...),
+		Check:   todo.Check{Column: status.ID, Category: complete},
+	})
+	s.view(todo.View{
+		Name: "Meetings", Type: todo.ViewChecklist, Collection: c.ID,
+		Filter: todo.Filter{Conditions: []todo.Condition{{Column: tags.ID, Op: todo.OpAnyOf, Labels: []string{"Meeting"}}}},
+		Sorts:  []todo.Sort{{Column: scheduled.ID}},
+		Check:  todo.Check{Column: status.ID, Category: complete},
+	})
+	s.view(todo.View{
+		Name: "Unassigned", Type: todo.ViewChecklist, Collection: c.ID,
+		Filter: todo.Filter{Conditions: []todo.Condition{open, {Column: owner.ID, Op: todo.OpEmpty}}},
+		Sorts:  []todo.Sort{{Column: priority.ID}},
+		Check:  todo.Check{Column: status.ID, Category: complete},
+	})
 }
 
 var workItems = []workItem{
@@ -306,6 +326,11 @@ func (s *seeder) home() {
 		Filter: todo.Filter{Conditions: []todo.Condition{{Column: done.ID, Op: todo.OpUnchecked}}},
 		Number: todo.NumberSettings{Aggregate: todo.AggSum, Column: cost.ID, Title: "Still to spend", Prefix: "$"},
 	})
+	s.view(todo.View{ // on no canvas
+		Name: "Chores", Type: todo.ViewChecklist, Collection: c.ID,
+		Filter: todo.Filter{Conditions: []todo.Condition{{Column: done.ID, Op: todo.OpUnchecked}}},
+		Sorts:  []todo.Sort{{Column: due.ID}},
+	})
 }
 
 // number is a Number value, or an empty value for 0.
@@ -398,6 +423,12 @@ func (s *seeder) reading() {
 		Filter: todo.Filter{Conditions: []todo.Condition{{Column: shelf.ID, Op: todo.OpAnyOf, Labels: []string{"Read"}}}},
 		Number: todo.NumberSettings{Aggregate: todo.AggAvg, Column: rating.ID, Title: "Average rating", Suffix: " / 5"},
 	})
+	s.view(todo.View{ // on no canvas
+		Name: "Finished books", Type: todo.ViewTable, Collection: c.ID,
+		Filter:  todo.Filter{Conditions: []todo.Condition{{Column: shelf.ID, Op: todo.OpInCategory, Labels: []string{"Finished"}}}},
+		Sorts:   []todo.Sort{{Column: finished.ID, Desc: true}},
+		Columns: append(show(finished, rating, author), hide(shelf, genre, pages, quote)...),
+	})
 }
 
 // groceries is a shopping list sorted by aisle.
@@ -444,10 +475,18 @@ func (s *seeder) groceries() {
 		Filter: todo.Filter{Conditions: []todo.Condition{{Column: done.ID, Op: todo.OpUnchecked}}},
 		Number: todo.NumberSettings{Title: "Items left"},
 	})
+	s.view(todo.View{ // on no canvas
+		Name: "Shopping list", Type: todo.ViewTable, Collection: c.ID,
+		Filter:  todo.Filter{Conditions: []todo.Condition{{Column: done.ID, Op: todo.OpUnchecked}}},
+		Sorts:   []todo.Sort{{Column: aisle.ID}},
+		Columns: show(aisle, qty),
+	})
 }
 
-// canvases lays the views out. Main opens first; Books is on no canvas,
-// to be found with the view picker.
+// canvases lays the views out. Main opens first; Books, Billable,
+// Meetings, Unassigned, Chores, Finished books and Shopping list are on
+// no canvas, to be found with the view picker and marked unused in the
+// manager.
 func (s *seeder) canvases() {
 	s.canvas("Main", beside(0.5,
 		stacked(0.4, s.widget("Inbox"), s.widget("Open work")),

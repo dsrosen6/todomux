@@ -91,12 +91,20 @@ A Table mode, entered on a column with an optional binding, in which the arrow k
 _Avoid_: Resizing state, width mode
 
 **Widget**:
-A region on a canvas that shows one view.
+A region on a canvas that shows one view. Its title is the view's name.
 _Avoid_: Pane, module, tile, window
 
 **Empty widget**:
-A widget that has no view yet. It offers the existing views, or a new one, to fill it.
-_Avoid_: Placeholder, blank pane
+A widget that has no view yet. It offers the existing views, grouped under their collections' names, or a new one, to fill it.
+_Avoid_: Placeholder, blank pane, view picker
+
+**Manager**:
+The overlay listing every collection and view as one tree: each collection a heading that folds, with its views under it, narrowed by a filter on names. Views and collections are renamed and deleted there, collections created, and a view put in the widget it was opened from.
+_Avoid_: Library, view list, collection browser
+
+**Unused**:
+Said of a view no widget on any canvas shows. The manager marks it; it can still be put in a widget from there or from an empty widget.
+_Avoid_: Orphaned, hidden, inactive
 
 **Canvas**:
 A named arrangement of widgets that the user switches between.

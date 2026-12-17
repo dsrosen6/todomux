@@ -22,8 +22,9 @@ import (
 // package's requests: [widget.ErrorMsg], [widget.ConfirmMsg],
 // [widget.AssignViewMsg] (for the widget it was opened from; once the
 // view is assigned, the overlay gets the message back through Update),
-// [widget.CloseMsg] and [widget.CollectionSettingsMsg] (which replaces it
-// with that collection's settings page).
+// [widget.CloseMsg] and [widget.CollectionSettingsMsg] (which opens that
+// collection's settings page over it: closing the page brings it back,
+// reloaded).
 type overlay interface {
 	// Init returns the overlay's first command, such as loading its data.
 	Init() tea.Cmd
@@ -72,6 +73,9 @@ type openOverlay struct {
 	gen int
 	// box is where its box was last drawn, for the mouse.
 	box layout.Rect
+	// under is the overlay this one was opened over, which comes back
+	// when it closes; nil for none.
+	under *openOverlay
 }
 
 // overlayMsg is a message produced by an overlay's command, tagged with
@@ -89,9 +93,32 @@ func (m *Model) openOverlay(o overlay, leaf layout.LeafID) tea.Cmd {
 	return m.toOverlay(o.Init())
 }
 
-// closeOverlay closes the open overlay, if any.
+// openOver opens o over the open overlay, which comes back when o
+// closes.
+func (m *Model) openOver(o overlay) tea.Cmd {
+	under := m.overlay
+	cmd := m.openOverlay(o, under.leaf)
+	m.overlay.under = under
+	return cmd
+}
+
+// closeOverlay closes the open overlay and every one it was opened over.
 func (m *Model) closeOverlay() {
 	m.overlay = nil
+}
+
+// backOverlay closes the open overlay, bringing back the one it was
+// opened over, if any, reloaded: what it shows may have changed meanwhile.
+func (m *Model) backOverlay() tea.Cmd {
+	if m.overlay == nil || m.overlay.under == nil {
+		m.closeOverlay()
+		return nil
+	}
+	under := m.overlay.under
+	m.overlayGen++
+	under.gen = m.overlayGen
+	m.overlay = under
+	return m.toOverlay(under.Init())
 }
 
 // toOverlay tags cmd's results as the open overlay's.
@@ -129,10 +156,9 @@ func (m *Model) overlayMsg(msg overlayMsg) tea.Cmd {
 		m.ask(inner.Prompt, m.toOverlay(inner.Yes))
 		return nil
 	case widget.CloseMsg:
-		m.closeOverlay()
-		return nil
+		return m.backOverlay()
 	case widget.CollectionSettingsMsg:
-		return m.openOverlay(collsettings.New(m.env, inner.Collection), o.leaf)
+		return m.openOver(collsettings.New(m.env, inner.Collection))
 	case openCanvasMsg, deleteCanvasMsg, createCanvasMsg, renameCanvasMsg:
 		return m.canvasRequest(inner)
 	case widget.AssignViewMsg:
@@ -157,7 +183,7 @@ func (m *Model) overlayAction(a keymap.Action, count int) tea.Cmd {
 	case keymap.Quit:
 		return tea.Quit
 	case keymap.Cancel:
-		m.closeOverlay()
+		return m.backOverlay()
 	case keymap.Help:
 		m.openHelp()
 	}

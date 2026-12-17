@@ -92,7 +92,7 @@ func TestChecklistAdd(t *testing.T) {
 		// Tasks keep creation order, so it lands at the end, the cursor
 		// follows it, and the next task's row opens below it.
 		h.wantTasks(v, "Milk", "Eggs", "Bread and jam")
-		h.wantScreen(" [ ] Milk\n [ ] Eggs\n [ ] Bread and jam\n [ ]\n", "checklist ▾", "3 tasks", "enter save & next · esc stop adding")
+		h.wantScreen(" [ ] Milk\n [ ] Eggs\n [ ] Bread and jam\n [ ]\n", "3 tasks", "enter save & next · esc stop adding")
 
 		// esc stops adding, discarding the empty row.
 		h.press("esc")
@@ -140,7 +140,7 @@ func TestChecklistAddToEmpty(t *testing.T) {
 		h.typeText("Milk")
 		h.press("enter", "esc")
 		h.wantTasks(v, "Milk")
-		h.wantScreen(" [ ] Milk", "checklist ▾", "1 task")
+		h.wantScreen(" [ ] Milk", "1 task")
 	})
 }
 
@@ -156,7 +156,7 @@ func TestChecklistAddDiscardsEmpty(t *testing.T) {
 				h, v := checklistApp(t, "Milk")
 				h.press(keys...)
 				h.wantTasks(v, "Milk")
-				h.wantScreen("checklist ▾", "1 task", "space toggle Done")
+				h.wantScreen("1 task", "space toggle Done")
 				h.noScreen("[ ] Mi\n", "enter save")
 			})
 		})
@@ -254,7 +254,7 @@ func TestChecklistDelete(t *testing.T) {
 
 				h.press("y")
 				h.wantTasks(v, "Milk", "Bread")
-				h.wantScreen(" [ ] Milk\n [ ] Bread", "checklist ▾", "2 tasks")
+				h.wantScreen(" [ ] Milk\n [ ] Bread", "2 tasks")
 				h.noScreen("Delete task")
 				// The cursor keeps its row: now the next task.
 				h.wantCursor("Bread")

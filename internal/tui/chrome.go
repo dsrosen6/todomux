@@ -27,9 +27,6 @@ type chrome interface {
 	dividerAt(t layout.Tiling, x, y int) (handle, bool)
 	// footer draws the bottom line.
 	footer(width int, s status) string
-	// typeTagAt reports whether the cell (x, y) is on the view type tag
-	// ("checklist ▾") in the top edge of the widget drawn in r.
-	typeTagAt(r layout.Rect, t widget.Title, f frame, x, y int) bool
 	// tabAt returns the index of the canvas tab drawn at column x of the
 	// footer.
 	tabAt(s status, x int) (int, bool)
@@ -168,25 +165,22 @@ func (c roundedChrome) bottomEdge(w int, s widget.Scroll, bs lipgloss.Style) str
 const zoomFlag = "zoomed"
 
 // topEdge draws a widget's top border, w cells wide:
-// "╭─ Name · type ▾ ───── detail · mode · position ─╮", with the scroll
-// position pos ("" for none). When there isn't room for everything the
-// detail goes first, then the mode, then the zoom flag, then the
-// position, then the type tag, and then the name is cut short.
+// "╭─ Name ───── detail · mode · position ─╮", with the scroll position
+// pos ("" for none). When there isn't room for everything the detail goes
+// first, then the mode, then the zoom flag, then the position, and then
+// the name is cut short.
 func topEdge(w int, t widget.Title, zoomed bool, pos string, bs, ts lipgloss.Style) string {
 	inner := w - 2
 	if inner < 3 {
 		return bs.Render("╭" + strings.Repeat("─", inner) + "╮")
 	}
-	name, tag, right := fitTitle(inner, t, zoomed, pos)
+	name, right := fitTitle(inner, t, zoomed, pos)
 
 	var b strings.Builder
 	b.WriteString(bs.Render("╭─ "))
 	b.WriteString(ts.Render(name))
-	if tag != "" {
-		b.WriteString(widget.Fainter.Render(separator) + widget.Faint.Render(tag))
-	}
 	b.WriteString(" ")
-	used := titleWidth(name, tag)
+	used := titleWidth(name)
 	var tail string
 	if len(right) > 0 {
 		parts := make([]string, len(right))
@@ -209,25 +203,16 @@ type titlePart struct {
 }
 
 // titleWidth is the width of the left part of a top edge, between the
-// corner and the line: "─ name · tag ".
-func titleWidth(name, tag string) int {
-	n := 3 + ansi.StringWidth(name)
-	if tag != "" {
-		n += ansi.StringWidth(separator + tag)
-	}
-	return n
+// corner and the line: "─ name ".
+func titleWidth(name string) int {
+	return 3 + ansi.StringWidth(name)
 }
 
 // fitTitle returns what of a title fits in a top edge inner cells wide
-// (between the corners): the name, cut short if need be, the type tag
-// with its ▾ ("" when dropped), and the parts on the right, the scroll
-// position pos last.
-func fitTitle(inner int, t widget.Title, zoomed bool, pos string) (name, tag string, right []titlePart) {
+// (between the corners): the name, cut short if need be, and the parts
+// on the right, the scroll position pos last.
+func fitTitle(inner int, t widget.Title, zoomed bool, pos string) (name string, right []titlePart) {
 	name = t.Name
-	if t.Type != "" {
-		tag = t.Type + " ▾"
-	}
-	head := func() int { return titleWidth(name, tag) }
 	if t.Detail != "" {
 		right = append(right, titlePart{t.Detail, widget.Faint})
 	}
@@ -250,29 +235,13 @@ func fitTitle(inner int, t widget.Title, zoomed bool, pos string) (name, tag str
 		}
 		return n
 	}
-	for len(right) > 0 && head()+width() > inner {
+	for len(right) > 0 && titleWidth(name)+width() > inner {
 		right = right[1:]
 	}
-	if head() > inner {
-		tag = ""
-	}
-	if head() > inner {
+	if titleWidth(name) > inner {
 		name = ansi.Truncate(name, inner-3, "…")
 	}
-
-	return name, tag, right
-}
-
-func (roundedChrome) typeTagAt(r layout.Rect, t widget.Title, f frame, x, y int) bool {
-	if y != r.Y || r.W-2 < 3 {
-		return false
-	}
-	name, tag, _ := fitTitle(r.W-2, t, f.zoomed, "")
-	if tag == "" {
-		return false
-	}
-	start := r.X + 3 + ansi.StringWidth(name+separator) // after "╭─ name · "
-	return x >= start && x < start+ansi.StringWidth(tag)
+	return name, right
 }
 
 // dividerAt finds the divider whose borders are under (x, y). A

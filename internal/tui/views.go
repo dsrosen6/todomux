@@ -45,7 +45,7 @@ func (m *Model) openCollectionSettings() tea.Cmd {
 // widget, if there is one.
 func (m *Model) openManager() tea.Cmd {
 	id, w := m.focused()
-	return m.openOverlay(manager.New(m.env, w != nil), id)
+	return m.openOverlay(manager.New(m.env, w != nil, m.folds), id)
 }
 
 // viewsCheckedMsg carries the current state of views shown on the canvas:

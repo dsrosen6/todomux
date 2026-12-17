@@ -25,9 +25,8 @@ func (m *Model) mouse(msg tea.MouseMsg) tea.Cmd {
 // click handles a mouse click. A left click on a scrollbar grabs its
 // thumb, or scrolls there and grabs it, without focusing anything. A left
 // click on a canvas tab in the footer opens that canvas. A left click on
-// a divider starts dragging it. A left click on a widget focuses it; on
-// the view type tag in its top border it also opens View settings, and a
-// click inside its body goes to the widget with coordinates relative to
+// a divider starts dragging it. A left click on a widget focuses it, and
+// a click inside its body goes to the widget with coordinates relative to
 // the body (and, for a [widget.Dragger], so do the mouse's moves until
 // the button is released). While a confirm is open clicks are ignored,
 // and while help or an overlay is open only its scrollbar takes them.
@@ -65,9 +64,6 @@ func (m *Model) click(ms tea.Mouse) tea.Cmd {
 	m.status = ""
 	m.canvas.focus = id
 	r, w := t.Leaves[id], m.canvas.leaves[id].widget
-	if m.chrome.typeTagAt(r, w.Title(), frame{focused: true, zoomed: m.canvas.zoomed}, ms.X, ms.Y) {
-		return m.openViewSettings() // it opens on Show as
-	}
 	body := m.chrome.body(r)
 	if !body.Contains(ms.X, ms.Y) {
 		return nil

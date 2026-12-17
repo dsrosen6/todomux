@@ -321,7 +321,7 @@ func TestCollectionSettingsOfFocusedView(t *testing.T) {
 		h.wantScreen("Groceries · collection settings")
 		h.press("esc", "]") // next canvas: Work, then Office
 		h.press("]")
-		h.wantScreen("Office · table")
+		h.wantScreen("╭─ Office ─")
 		h.press("C")
 		h.wantPage("Work", "› Name Work "+
 			"COLUMNS Aa Title built-in ◷ Created built-in ◷ Updated built-in Aa Notes built-in ☑ Done Checkbox + Add column "+

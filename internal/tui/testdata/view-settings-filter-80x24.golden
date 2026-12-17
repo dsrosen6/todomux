@@ -1,6 +1,6 @@
-╭─ Work · table ▾ ─────────────────────────────────────────────────── 3 tasks ─╮
+╭─ Work ───────────────────────────────────────────────────────────── 3 tasks ─╮
 │  Title                │ Done │ Due        │ At               │ Priority │ 1› │
-│ ──────╭─ View settings ───────────────────────────────── 1–17 of 30 ─╮──┼─── │
+│ ──────╭─ View settings ───────────────────────────────── 1–17 of 28 ─╮──┼─── │
 │  Repor│   Show as     Checklist  ● Table  Number                     ┃  │ wo │
 │  Dishe│                                                              ┃  │ ho │
 │  Taxes│   Name        Work                                           ┃  │    │
@@ -10,7 +10,7 @@
 │       │   Filter      Match any condition (OR)                       ┃       │
 │       │ ›             Done is unchecked                              ┃       │
 │       │               Due is before 2026-12-15                       ┃       │
-│       │               Priority is none of Low, Med                   │       │
+│       │               Priority is none of Low, Med                   ┃       │
 │       │               + Add condition                                │       │
 │       │                                                              │       │
 │       │   Sort        + Add sort…                                    │       │

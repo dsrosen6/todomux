@@ -13,6 +13,7 @@ import (
 	"github.com/dsrosen6/todomux/internal/todo"
 	"github.com/dsrosen6/todomux/internal/tui/keymap"
 	"github.com/dsrosen6/todomux/internal/tui/layout"
+	"github.com/dsrosen6/todomux/internal/tui/manager"
 	"github.com/dsrosen6/todomux/internal/tui/taskpage"
 	"github.com/dsrosen6/todomux/internal/tui/widget"
 )
@@ -67,6 +68,9 @@ type Model struct {
 	// opened, to drop results meant for closed ones.
 	overlay    *openOverlay
 	overlayGen int
+	// folds is which collections the manager shows folded, kept for the
+	// session.
+	folds manager.Folds
 
 	// status is an error or notice for the footer, cleared by the next
 	// key.
@@ -94,6 +98,7 @@ func New(ctx context.Context, svc todo.Service, opts ...Option) *Model {
 			ColumnMarkers: o.markers,
 			Dividers:      o.dividers,
 		},
+		folds:        manager.Folds{},
 		resolver:     keymap.NewResolver(o.keymap),
 		chrome:       newChrome(o),
 		start:        canvasTarget{name: o.canvas},
@@ -494,10 +499,13 @@ func (m *Model) hints() []hint {
 	if m.confirm == nil {
 		actions = append(actions, keymap.Help)
 	}
-	// A focused widget may word its own hints.
+	// A focused widget or open overlay may word its own hints.
 	labeler, _ := w.(widget.HintLabeler)
-	if m.confirm != nil || m.help != nil || m.overlay != nil {
+	switch {
+	case m.confirm != nil || m.help != nil:
 		labeler = nil
+	case m.overlay != nil:
+		labeler, _ = m.overlay.overlay.(widget.HintLabeler)
 	}
 	var hints []hint
 	for _, a := range actions {

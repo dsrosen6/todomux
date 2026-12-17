@@ -147,7 +147,9 @@ here updates the rule in the same commit, or doesn't break it.
   Show the change at once, send the latest when the running save ends, and keep the local value
   over results until then.
 - **An overlay implements `overlay` and opens with `m.openOverlay`**; an unhandled Cancel closes it,
-  and while it is open the mouse only scrolls it (wheel and scrollbar). A new keymap context needs
+  and while it is open the mouse only scrolls it (wheel and scrollbar). One opened over another
+  (`m.openOver`, as Collection settings over the manager) brings it back, re-`Init`ed, when it
+  closes. An overlay may word its own hints (`widget.HintLabeler`), as a widget does. A new keymap context needs
   entries in `keymap/context.go` (`contexts`) and `help.go` (`contextTitles`).
 - **Every scrolling list uses the shared scrolling.** A widget or overlay whose list can be longer
   than its space implements `widget.Scroller` with a `widget.Viewport`: `Place` as it draws,
@@ -276,9 +278,25 @@ Product rules Danny chose or approved. Change one only with his say-so.
   focusing it or moving its cursor; keys move the cursor and the list follows it. Dragging the
   thumb or clicking the track scrolls too, without focusing; on a border shared with a neighbour
   the scrollbar wins over the divider, which the neighbour's side still grabs. When the top edge is
-  short the position goes after the detail and zoom flag, before the type tag. Content wider than
-  its body (a Table) has a scrollbar in its bottom edge too, shown when `scroll_indicator` shows
-  scrollbars.
+  short the position goes after the detail and zoom flag, before the name is cut short. Content
+  wider than its body (a Table) has a scrollbar in its bottom edge too, shown when
+  `scroll_indicator` shows scrollbars.
+- **A widget's title is its view's name only** (or its title override), with the detail (a task
+  count) at the right: no view type in it, and nothing in it opens View settings; `v` does.
+- **The manager is one tree** (`M`): each collection, in the collections' order, is a
+  heading (`▾ Work   48 tasks`) with its views under it in creation order, each with its type and
+  a faint `unused` when no widget shows it; `+ New collection…` comes last. `space` folds or
+  unfolds the collection under the cursor, `←` folds it (on a view row, goes to its heading) and
+  `→` unfolds it; a folded heading adds its view count (`▸ Work   48 tasks · 7 views`). Folds last
+  the session, never saved. `/` opens a filter above the tree that narrows it as you type: views
+  whose names contain the text, ignoring case, under their collections, and a collection whose
+  name matches with all its views; while filtering everything is unfolded and `+ New collection…`
+  hidden. `enter` keeps the filter and `esc` while typing clears it; with a kept filter `esc`
+  clears it first and a second closes the manager. `enter` on a collection opens Collection
+  settings over the manager, and `esc` there comes back to it. The empty widget's "Choose a view"
+  groups views the same way under their collections' names, which the cursor and clicks skip (a
+  collection with no views gets none), with no folding or filter. View settings doesn't say
+  where the view is shown; deleting a view or collection still says how many widgets it empties.
 - **The task page** opens with `o` on a Checklist or Table row, or by double-clicking a task's
   title, as an overlay over the canvas; `esc` closes it. It lists the title, then every column of
   the collection in creation order (hidden ones included), Created and Updated last, values wrapped

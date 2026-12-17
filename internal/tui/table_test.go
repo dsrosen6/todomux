@@ -137,7 +137,7 @@ func TestTableShowsColumnsAndValues(t *testing.T) {
 	test(t, func(t *testing.T) {
 		h, _ := tableApp(t, groceries...)
 		h.wantScreen(
-			"Groceries", "table ▾", "3 tasks",
+			"╭─ Groceries ─", "3 tasks",
 			"Title", "Done │ Store", "Qty │ Urgent",
 			"Milk", "[ ]  │ Aldi", "  2 │ [ ]",
 			"Eggs", "[x]", " 12 │ [x]",

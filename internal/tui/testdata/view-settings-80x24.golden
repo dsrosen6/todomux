@@ -1,5 +1,6 @@
-╭─ Groceries · checklist ▾ ─── 1 task ─╮╭─ Groceries · checklist ▾ ─── 1 task ─╮
+╭─ Groceries ───────────────── 1 task ─╮╭─ Groceries ───────────────── 1 task ─╮
 │  [ ] Milk                            ││ ›[ ] Milk                            │
+│                                      ││                                      │
 │       ╭─ View settings ──────────────────────────────────────────────╮       │
 │       │ › Show as     ● Checklist  Table  Number                     │       │
 │       │                                                              │       │
@@ -14,11 +15,10 @@
 │       │   Done when   Done                                           │       │
 │       │   Wrap        Off                                            │       │
 │       │                                                              │       │
-│       │               Shown in 2 widgets on 1 canvas                 │       │
-│       │                                                              │       │
 │       │               Duplicate view                                 │       │
 │       │               Delete view…                                   │       │
 │       ╰──────────────────────────────────────────────────────────────╯       │
+│                                      ││                                      │
 │                                      ││                                      │
 ╰──────────────────────────────────────╯╰──────────────────────────────────────╯
  ◆ Main                                      space toggle · esc cancel · ? help

@@ -103,7 +103,7 @@ func TestSameViewInTwoWidgetsStaysInSync(t *testing.T) {
 			t.Fatal(err)
 		}
 		h.settle()
-		for _, want := range []string{"checklist ▾", "2 tasks", "[ ] Eggs"} {
+		for _, want := range []string{"2 tasks", "[ ] Eggs"} {
 			if got := strings.Count(h.screen(), want); got != 2 {
 				t.Errorf("%q shows in %d widgets, want 2:\n%s", want, got, h.screen())
 			}
@@ -441,7 +441,7 @@ func TestNewViewNameTaken(t *testing.T) {
 		if len(views) != 2 || views[1].Name != "Work 2" || views[1].Collection != work.ID {
 			t.Fatalf("views = %+v, want a new view Work 2 of Work", views)
 		}
-		h.wantScreen(" Work 2", "checklist ▾", "0 tasks")
+		h.wantScreen("╭─ Work 2 ─", "0 tasks")
 	})
 }
 
@@ -480,14 +480,13 @@ func screenLine(screen string, y int) string {
 func TestNarrowTitleBar(t *testing.T) {
 	test(t, func(t *testing.T) {
 		h, _ := startThree(t, 24, 12)
-		// No room for the type and count beside the name.
+		// No room for the count beside the name.
 		h.wantScreen("╭─ A ─", "╭─ B ─")
-		h.noScreen("checklist", "1 task")
+		h.noScreen("1 task")
 
-		// Zoomed, the type outlasts the count and the flag.
+		// Zoomed, the count shows, the flag too.
 		h.press("z")
-		h.wantScreen("╭─ A · checklist ▾ ─")
-		h.noScreen("1 task", "zoomed")
+		h.wantScreen("╭─ A  1 task · zoomed ─╮")
 	})
 }
 

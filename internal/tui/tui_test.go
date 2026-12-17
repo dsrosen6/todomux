@@ -128,7 +128,7 @@ func TestFirstRunOpensInbox(t *testing.T) {
 		if len(canvases) != 1 || canvases[0].Name != "Main" || !reflect.DeepEqual(canvases[0].Root, todo.WidgetNode{ViewID: want.ID}) {
 			t.Fatalf("after first run, canvases = %+v, want only Main showing Inbox", canvases)
 		}
-		h.wantScreen("Inbox · checklist ▾", "0 tasks", "Nothing here yet", "press a to add your first task", "◆ Main", "a add task", "? help")
+		h.wantScreen("╭─ Inbox ─", "0 tasks", "Nothing here yet", "press a to add your first task", "◆ Main", "a add task", "? help")
 
 		// The user can start typing at once.
 		h.press("a")
@@ -189,7 +189,7 @@ func TestNewCollectionFromEmptyWidget(t *testing.T) {
 		if len(canvases) != 1 || !reflect.DeepEqual(canvases[0].Root, todo.WidgetNode{ViewID: want.ID}) {
 			t.Fatalf("canvases = %+v, want Main showing view %d", canvases, want.ID)
 		}
-		h.wantScreen(" Groceries Table", "table ▾", "0 tasks")
+		h.wantScreen("╭─ Groceries Table ─", "0 tasks")
 		h.noScreen("Empty widget")
 	})
 }
@@ -210,7 +210,7 @@ func TestRestartShowsSavedCanvas(t *testing.T) {
 		if got := restarted.screen(); got != before {
 			t.Errorf("after restart the screen is\n%s\nwant\n%s", got, before)
 		}
-		restarted.wantScreen("Inbox", "checklist ▾", "1 task", "Milk")
+		restarted.wantScreen("╭─ Inbox ─", "1 task", "Milk")
 		if n := len(mustListCanvases(t, restarted.svc)); n != 1 {
 			t.Errorf("after restart, %d canvases exist, want 1", n)
 		}
@@ -232,7 +232,7 @@ func TestChecklistListsTasksInCreationOrder(t *testing.T) {
 			}
 		}
 		h := start(t, svc, 80, 24)
-		h.wantScreen("checklist ▾", "2 tasks", "[ ] Milk\n [ ] Eggs")
+		h.wantScreen("2 tasks", "[ ] Milk\n [ ] Eggs")
 	})
 }
 
@@ -249,7 +249,7 @@ func TestAssignExistingView(t *testing.T) {
 		if root := mustListCanvases(t, svc)[0].Root; !reflect.DeepEqual(root, todo.WidgetNode{ViewID: chores.ID}) {
 			t.Errorf("canvas root = %+v, want a widget showing Chores", root)
 		}
-		h.wantScreen(" Chores", "checklist ▾", "0 tasks")
+		h.wantScreen("╭─ Chores ─", "0 tasks")
 	})
 }
 
@@ -322,7 +322,7 @@ func TestViewNameTakenGetsSuffix(t *testing.T) {
 		if len(views) != 2 || views[1].Name != "Work 2" {
 			t.Fatalf("views = %+v, want a new view named Work 2", views)
 		}
-		h.wantScreen(" Work 2", "checklist ▾", "0 tasks")
+		h.wantScreen("╭─ Work 2 ─", "0 tasks")
 	})
 }
 
@@ -453,6 +453,46 @@ func mustListCanvases(t *testing.T, svc todo.Service) []todo.Canvas {
 	return cs
 }
 
+func TestEmptyWidgetGroupsViews(t *testing.T) {
+	test(t, func(t *testing.T) {
+		svc := localtest.New(t)
+		home := mustCreateCollection(t, svc, "Home")
+		mustCreateCollection(t, svc, "Spare")
+		work := mustCreateCollection(t, svc, "Work")
+		mustSaveView(t, svc, todo.View{Name: "Work board", Type: todo.ViewTable, Collection: work.ID})
+		mustSaveView(t, svc, todo.View{Name: "Chores", Type: todo.ViewChecklist, Collection: home.ID})
+		h := start(t, svc, 80, 24)
+
+		// Views under their collections' names, in the collections'
+		// order; a collection with no views has no heading. The cursor
+		// starts on the first view.
+		for y, want := range []string{
+			"Choose a view",
+			"",
+			" Home ",
+			"› Chores      Checklist",
+			"  Work ",
+			"  Work board  Table",
+			" + New view…",
+		} {
+			h.wantLine(y+1, want)
+		}
+		h.noScreen("Spare")
+
+		// The cursor skips the headings both ways, and to the ends.
+		h.press("down")
+		h.wantScreen("› Work board")
+		h.press("up")
+		h.wantScreen("› Chores")
+		h.press("up") // nothing above
+		h.wantScreen("› Chores")
+		h.press("end", "up")
+		h.wantScreen("› Work board")
+		h.press("home")
+		h.wantScreen("› Chores")
+	})
+}
+
 func TestClickEmptyWidgetMenu(t *testing.T) {
 	test(t, func(t *testing.T) {
 		svc := localtest.New(t)
@@ -462,8 +502,11 @@ func TestClickEmptyWidgetMenu(t *testing.T) {
 		h := start(t, svc, 80, 24)
 
 		// Screen rows: the title bar, the heading, a blank line, then the
-		// menu.
-		h.click(5, 4)
+		// menu: the collection Home's name, then its views. A click on the
+		// collection's name does nothing.
+		h.click(5, 3)
+		h.wantScreen("› Home ")
+		h.click(5, 5)
 		h.wantScreen("› Chores")
 		h.press("enter")
 		if root := mustListCanvases(t, svc)[0].Root; !reflect.DeepEqual(root, todo.WidgetNode{ViewID: chores.ID}) {

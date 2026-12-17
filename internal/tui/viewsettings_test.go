@@ -61,7 +61,7 @@ func TestViewSettingsOpensAndCloses(t *testing.T) {
 		h, _ := startShared(t)
 		h.press("v")
 		h.wantScreen("View settings", "› Show as     ● Checklist  Table  Number", "Name        Groceries", "Collection  Groceries",
-			"Shown in 2 widgets on 1 canvas", "Duplicate view", "Delete view…", "esc cancel")
+			"Duplicate view", "Delete view…", "esc cancel")
 
 		// Widget keys don't reach the widget while it is open.
 		h.press("down", "space")
@@ -121,7 +121,7 @@ func TestViewSettingsShowAs(t *testing.T) {
 		h.wantScreen("Show as     Checklist  ● Table  Number")
 		h.press("esc")
 		// Both widgets are rebuilt as Tables.
-		if n := strings.Count(h.screen(), "table ▾"); n != 2 {
+		if n := strings.Count(h.screen(), "Title"); n != 2 {
 			t.Errorf("%d widgets show a Table, want 2:\n%s", n, h.screen())
 		}
 		// View settings opens from a Table too, and switches on.
@@ -158,27 +158,24 @@ func TestShowAsKeepsTheView(t *testing.T) {
 		}
 		h.wantScreen("Aggregate   Count")
 		h.press("esc")
-		h.wantScreen("number ▾", "Count")
+		h.wantScreen("Count")
+		h.noScreen("Milk")
 	})
 }
 
-func TestTypeTagOpensShowAs(t *testing.T) {
+func TestTitleClickOnlyFocuses(t *testing.T) {
 	test(t, func(t *testing.T) {
-		h, s := startShared(t)
-		// The right widget's top edge, at 120 wide: "╭─ Groceries · checklist ▾".
+		h, _ := startShared(t)
+		// The right widget's top edge, at 120 wide, names only its view:
+		// a click past the name, where the type used to be, only focuses
+		// the widget.
 		line := screenLine(h.screen(), 0)
-		x := strings.LastIndex(line, "checklist ▾")
-		x = len([]rune(line[:x])) // in cells
-		h.click(x+2, 0)
+		x := len([]rune(line[:strings.LastIndex(line, "Groceries")])) // in cells
+		h.wantLine(0, "Groceries ───")
+		h.click(x+len("Groceries")+3, 0)
+		h.noScreen("View settings", "checklist")
+		h.press("v")
 		h.wantScreen("View settings", "› Show as     ● Checklist")
-		h.press("space", "esc")
-		if got := h.view(s.view.ID).Type; got != todo.ViewTable {
-			t.Errorf("after switching from the tag, view type = %q, want table", got)
-		}
-
-		// Clicking the name only focuses the widget.
-		h.click(4, 0)
-		h.noScreen("View settings")
 	})
 }
 
@@ -247,7 +244,7 @@ func TestViewSettingsDuplicate(t *testing.T) {
 		if got := h.root(); !reflect.DeepEqual(got, want) {
 			t.Errorf("after Duplicate view, root = %+v, want %+v", got, want)
 		}
-		h.wantScreen("Name        Groceries copy", "Shown in 1 widget on 1 canvas")
+		h.wantScreen("Name        Groceries copy")
 
 		h.press("home", "down", "enter", "ctrl+w", "ctrl+w")
 		h.typeText("Mine")
@@ -317,6 +314,6 @@ func TestViewSettingsFollowsOtherChanges(t *testing.T) {
 			t.Fatal(err)
 		}
 		h.settle()
-		h.wantScreen("Name        Food", "Collection  Pantry", "Shown in 3 widgets on 2 canvases")
+		h.wantScreen("Name        Food", "Collection  Pantry")
 	})
 }
