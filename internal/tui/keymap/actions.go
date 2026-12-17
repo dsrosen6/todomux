@@ -14,7 +14,9 @@ const (
 	FocusPrev Action = "widget.focus-prev"
 )
 
-// Canvas actions, reached through the prefix in the standard keymap.
+// Canvas actions. The standard keymap gives focus moves, zoom, canvas
+// switching, the manager and Settings single keys, and puts the rest
+// behind the prefix.
 const (
 	SplitRight   Action = "canvas.split-right"
 	SplitBelow   Action = "canvas.split-below"
@@ -155,7 +157,7 @@ var actions = []struct {
 	{PrevCanvas, "previous canvas"},
 	{CanvasPicker, "canvas picker"},
 	{RenameCanvas, "rename canvas"},
-	{Manager, "views and collections"},
+	{Manager, "views & collections"},
 	{Settings, "settings"},
 
 	{ViewSettings, "view settings"},

@@ -24,13 +24,13 @@ func startManaged(t *testing.T) (*harness, shared) {
 	svc := localtest.New(t)
 	s := arrangeManaged(t, svc)
 	h := start(t, svc, 120, 40)
-	h.press("ctrl+w", "m")
+	h.press("M")
 	return h, s
 }
 
 func TestGoldenManager(t *testing.T) {
 	golden(t, "manager", func(t *testing.T, svc todo.Service) { arrangeManaged(t, svc) }, func(h *harness) {
-		h.press("ctrl+w", "m", "down")
+		h.press("M", "down")
 	})
 }
 
@@ -62,7 +62,7 @@ func TestManagerAssign(t *testing.T) {
 		h.wantScreen("Nothing here yet")
 
 		// On a collection, enter opens its settings page.
-		h.press("ctrl+w", "m", "end", "up", "enter")
+		h.press("M", "end", "up", "enter")
 		h.noScreen("Views and collections")
 		h.wantScreen("Work · collection settings")
 	})
@@ -74,7 +74,7 @@ func TestManagerAssignWithoutWidget(t *testing.T) {
 		arrangeManaged(t, svc)
 		mustSaveCanvas(t, svc, todo.Canvas{Name: "Bare"})
 		h := start(t, svc, 120, 40, tui.WithCanvas("Bare"))
-		h.press("ctrl+w", "m")
+		h.press("M")
 		// No widget to fill: no select hint, and enter does nothing.
 		h.wantScreen("Views and collections", "r rename · d delete · esc cancel")
 		h.noScreen("enter select")

@@ -202,6 +202,13 @@ here updates the rule in the same commit, or doesn't break it.
 - **Every action has a standard binding, unless it is listed in `unboundByDefault`**
   (`keymap/actions.go`) with the context a `keys` override binds it in: optional modes, such as
   the Table's resize mode, left for users and later keymaps (vim) to bind.
+- **What is done all the time takes one key; rare layout changes go behind `ctrl+w`.** Focus
+  moves (`shift`+arrows, `H`/`J`/`K`/`L`), zoom (`z`), canvas switching (`[`/`]`), the manager
+  (`M`) and Settings (`,`) are single keys in the Canvas context, so they reach every widget and
+  stop at a text field; split, resize, close widget, new and rename canvas and the canvas picker
+  stay prefixed. Each action has one default. Never `alt`+arrows or `ctrl`+`h`/`j`/`k`/`l`: Danny's
+  multiplexer owns them. A mode or overlay that binds one of these keys keeps it (resize mode's
+  `shift+left`/`right`, View settings' `shift+up`/`down`).
 - **No binding may be a prefix of another in the same context** (`g` and `gg`), so nothing
   resolves on a timeout. The `ctrl+w` prefix waits indefinitely; other sequences time out after
   1s. Printable keys are never actions in the Editing context.

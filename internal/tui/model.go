@@ -517,8 +517,8 @@ func (m *Model) hints() []hint {
 // pendingFirst are the continuations of a pending sequence worth showing
 // first; the rest follow in keymap order.
 var pendingFirst = []keymap.Action{
-	keymap.SplitRight, keymap.SplitBelow, keymap.CloseWidget, keymap.Zoom,
-	keymap.Manager, keymap.CanvasPicker, keymap.NewCanvas, keymap.Settings,
+	keymap.SplitRight, keymap.SplitBelow, keymap.CloseWidget, keymap.CanvasPicker,
+	keymap.NewCanvas, keymap.RenameCanvas,
 }
 
 // pendingHints lists the keys that complete the pending sequence from

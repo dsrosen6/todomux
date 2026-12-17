@@ -93,26 +93,28 @@ var standardBindings = []struct {
 	{Widget, ViewSettings, []string{"v"}},
 	{Widget, CollectionSettings, []string{"C"}},
 
-	// Canvas, behind the prefix.
+	// Canvas: what is done all the time takes one key, rarer layout
+	// changes go behind the prefix. Text fields above stop the walk, so
+	// letters typed into a field stay letters.
+	{Canvas, FocusLeft, []string{"shift+left", "H"}},
+	{Canvas, FocusDown, []string{"shift+down", "J"}},
+	{Canvas, FocusUp, []string{"shift+up", "K"}},
+	{Canvas, FocusRight, []string{"shift+right", "L"}},
+	{Canvas, Zoom, []string{"z"}},
+	{Canvas, PrevCanvas, []string{"["}},
+	{Canvas, NextCanvas, []string{"]"}},
+	{Canvas, Manager, []string{"M"}},
+	{Canvas, Settings, []string{","}},
 	{Canvas, SplitRight, []string{Prefix + " |"}},
 	{Canvas, SplitBelow, []string{Prefix + " -"}},
-	{Canvas, FocusLeft, []string{Prefix + " left"}},
-	{Canvas, FocusRight, []string{Prefix + " right"}},
-	{Canvas, FocusUp, []string{Prefix + " up"}},
-	{Canvas, FocusDown, []string{Prefix + " down"}},
 	{Canvas, ResizeLeft, []string{Prefix + " shift+left"}},
 	{Canvas, ResizeRight, []string{Prefix + " shift+right"}},
 	{Canvas, ResizeUp, []string{Prefix + " shift+up"}},
 	{Canvas, ResizeDown, []string{Prefix + " shift+down"}},
 	{Canvas, CloseWidget, []string{Prefix + " x"}},
-	{Canvas, Zoom, []string{Prefix + " z"}},
 	{Canvas, NewCanvas, []string{Prefix + " c"}},
-	{Canvas, NextCanvas, []string{Prefix + " n"}},
-	{Canvas, PrevCanvas, []string{Prefix + " p"}},
 	{Canvas, CanvasPicker, []string{Prefix + " s"}},
 	{Canvas, RenameCanvas, []string{Prefix + " r"}},
-	{Canvas, Manager, []string{Prefix + " m"}},
-	{Canvas, Settings, []string{Prefix + " ,"}},
 
 	// Global.
 	{Global, FocusNext, []string{"tab"}},

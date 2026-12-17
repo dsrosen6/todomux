@@ -172,7 +172,7 @@ func TestScrollbarWinsOverDivider(t *testing.T) {
 		}
 		mustSaveCanvas(t, svc, todo.Canvas{Name: "Main", Root: v.threeWidgets()})
 		h := start(t, svc, 80, 24)
-		h.press("ctrl+w", "right") // focus B
+		h.press("shift+right") // focus B
 		before := h.root()
 
 		// A's right edge, shared with B and C, holds A's scrollbar.
@@ -298,16 +298,16 @@ func TestOverlaysScroll(t *testing.T) {
 		v := arrangeChecklist(t, svc, "Milk")
 		h := start(t, svc, 50, 16)
 		h.press("?")
-		h.wantScreen(" 1–13 of 46 ─╮")
+		h.wantScreen(" 1–13 of 48 ─╮")
 		h.wheel(0, 0, tea.MouseWheelDown) // anywhere
-		h.wantScreen(" 2–14 of 46 ─╮")
+		h.wantScreen(" 2–14 of 48 ─╮")
 
 		x, y := h.boxEdge("Help")
 		h.click(x, y+13) // the track's last cell
-		h.wantScreen(" 34–46 of 46 ─╮")
+		h.wantScreen(" 36–48 of 48 ─╮")
 		h.drag(x, y)
 		h.release(x, y)
-		h.wantScreen(" 1–13 of 46 ─╮")
+		h.wantScreen(" 1–13 of 48 ─╮")
 		h.press("esc")
 		h.wantTasks(v, "Milk") // the clicks didn't reach the widget
 	})

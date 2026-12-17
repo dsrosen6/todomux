@@ -2,22 +2,22 @@
 
 
 ╭─ Help ───────────────────────────────────────────────────────────────────────╮
-│ Canvas · ctrl+w, then                 Canvas · ctrl+w, then                  │
-│   |            split right              n            next canvas             │
-│   -            split below              p            previous canvas         │
-│   left         focus left               s            canvas picker           │
-│   right        focus right              r            rename canvas           │
-│   up           focus up                 m            views and collections   │
-│   down         focus down               ,            settings                │
-│   shift+left   resize left                                                   │
-│   shift+right  resize right           Everywhere                             │
-│   shift+up     resize up                q, ctrl+c  quit                      │
-│   shift+down   resize down              esc        cancel                    │
-│   x            close widget             ?          help                      │
-│   z            zoom widget              tab        focus next widget         │
-│   c            new canvas               shift+tab  focus previous widget     │
+│ Canvas                                 Canvas · ctrl+w, then                 │
+│   shift+left, H   focus left             shift+right  resize right           │
+│   shift+right, L  focus right            shift+up     resize up              │
+│   shift+up, K     focus up               shift+down   resize down            │
+│   shift+down, J   focus down             x            close widget           │
+│   z               zoom widget            c            new canvas             │
+│   ]               next canvas            s            canvas picker          │
+│   [               previous canvas        r            rename canvas          │
+│   M               views & collections                                        │
+│   ,               settings             Everywhere                            │
+│                                          q, ctrl+c  quit                     │
+│ Canvas · ctrl+w, then                    esc        cancel                   │
+│   |            split right               ?          help                     │
+│   -            split below               tab        focus next widget        │
+│   shift+left   resize left               shift+tab  focus previous widget    │
 ╰──────────────────────────────────────────────────────────────────────────────╯
-
 
 
 

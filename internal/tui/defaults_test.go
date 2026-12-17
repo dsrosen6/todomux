@@ -174,7 +174,7 @@ func TestTableDraftStartsWithDefaults(t *testing.T) {
 		shopping := mustSaveView(t, svc, todo.View{Name: "Shop", Type: todo.ViewTable, Collection: s.groceries.ID})
 		mustSaveCanvas(t, svc, todo.Canvas{Name: "Shop", Root: todo.WidgetNode{ViewID: shopping.ID}})
 		h := start(t, svc, 120, 40)
-		h.press("ctrl+w", "n", "ctrl+w", "n")
+		h.press("]", "]")
 		h.wantScreen("Shop · table")
 
 		// The draft shows the default, and keeps it.

@@ -4,33 +4,33 @@
 │  [ ] Bread                                                                                                           │
 │                                                                                                                      │
 │                                                                                                                      │
-│                    ╭─ Help ─────────────────────────────────────────────────────────────────────╮                    │
-│                    │ Checklist                             Canvas · ctrl+w, then                │                    │
-│                    │   a          add task                   up           focus up              │                    │
-│                    │   d, delete  delete task                down         focus down            │                    │
-│                    │   space      toggle done                shift+left   resize left           │                    │
-│                    │   enter, e   edit title                 shift+right  resize right          │                    │
-│                    │   o          open task                  shift+up     resize up             │                    │
-│                    │                                         shift+down   resize down           │                    │
-│                    │ Rows                                    x            close widget          │                    │
-│                    │   up, k    up                           z            zoom widget           │                    │
-│                    │   down, j  down                         c            new canvas            │                    │
-│                    │   home     top                          n            next canvas           │                    │
-│                    │   end      bottom                       p            previous canvas       │                    │
-│                    │   pgup     page up                      s            canvas picker         │                    │
-│                    │   pgdown   page down                    r            rename canvas         │                    │
-│                    │                                         m            views and collections │                    │
-│                    │ Every view                              ,            settings              │                    │
-│                    │   v  view settings                                                         │                    │
-│                    │   C  collection settings              Everywhere                           │                    │
-│                    │                                         q, ctrl+c  quit                    │                    │
-│                    │ Canvas · ctrl+w, then                   esc        cancel                  │                    │
-│                    │   |            split right              ?          help                    │                    │
-│                    │   -            split below              tab        focus next widget       │                    │
-│                    │   left         focus left               shift+tab  focus previous widget   │                    │
-│                    │   right        focus right                                                 │                    │
-│                    ╰────────────────────────────────────────────────────────────────────────────╯                    │
-│                                                                                                                      │
+│                   ╭─ Help ───────────────────────────────────────────────────────────────────────╮                   │
+│                   │ Checklist                              Canvas                                │                   │
+│                   │   a          add task                    ]               next canvas         │                   │
+│                   │   d, delete  delete task                 [               previous canvas     │                   │
+│                   │   space      toggle done                 M               views & collections │                   │
+│                   │   enter, e   edit title                  ,               settings            │                   │
+│                   │   o          open task                                                       │                   │
+│                   │                                        Canvas · ctrl+w, then                 │                   │
+│                   │ Rows                                     |            split right            │                   │
+│                   │   up, k    up                            -            split below            │                   │
+│                   │   down, j  down                          shift+left   resize left            │                   │
+│                   │   home     top                           shift+right  resize right           │                   │
+│                   │   end      bottom                        shift+up     resize up              │                   │
+│                   │   pgup     page up                       shift+down   resize down            │                   │
+│                   │   pgdown   page down                     x            close widget           │                   │
+│                   │                                          c            new canvas             │                   │
+│                   │ Every view                               s            canvas picker          │                   │
+│                   │   v  view settings                       r            rename canvas          │                   │
+│                   │   C  collection settings                                                     │                   │
+│                   │                                        Everywhere                            │                   │
+│                   │ Canvas                                   q, ctrl+c  quit                     │                   │
+│                   │   shift+left, H   focus left             esc        cancel                   │                   │
+│                   │   shift+right, L  focus right            ?          help                     │                   │
+│                   │   shift+up, K     focus up               tab        focus next widget        │                   │
+│                   │   shift+down, J   focus down             shift+tab  focus previous widget    │                   │
+│                   │   z               zoom widget                                                │                   │
+│                   ╰──────────────────────────────────────────────────────────────────────────────╯                   │
 │                                                                                                                      │
 │                                                                                                                      │
 │                                                                                                                      │

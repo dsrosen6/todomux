@@ -1,24 +1,24 @@
-╭─ Help ────────────────────────────────────────────────────────── 1–21 of 27 ─╮
-│ Table                                 Canvas · ctrl+w, then                  ┃
-│   a          add task                   -            split below             ┃
-│   d, delete  delete task                left         focus left              ┃
-│   o          open task                  right        focus right             ┃
-│   left       left                       up           focus up                ┃
-│   right      right                      down         focus down              ┃
-│   enter, e   edit cell                  shift+left   resize left             ┃
-│   space      toggle checkbox            shift+right  resize right            ┃
-│   m          column menu                shift+up     resize up               ┃
-│   <          narrow column              shift+down   resize down             ┃
-│   >          widen column               x            close widget            ┃
-│   =          automatic width            z            zoom widget             ┃
-│                                         c            new canvas              ┃
-│ Rows                                    n            next canvas             ┃
-│   up, k    up                           p            previous canvas         ┃
-│   down, j  down                         s            canvas picker           ┃
-│   home     top                          r            rename canvas           │
-│   end      bottom                       m            views and collections   │
-│   pgup     page up                      ,            settings                │
-│   pgdown   page down                                                         │
-│                                       Everywhere                             │
+╭─ Help ────────────────────────────────────────────────────────── 1–21 of 28 ─╮
+│ Table                                  Canvas                                ┃
+│   a          add task                    shift+up, K     focus up            ┃
+│   d, delete  delete task                 shift+down, J   focus down          ┃
+│   o          open task                   z               zoom widget         ┃
+│   left       left                        ]               next canvas         ┃
+│   right      right                       [               previous canvas     ┃
+│   enter, e   edit cell                   M               views & collections ┃
+│   space      toggle checkbox             ,               settings            ┃
+│   m          column menu                                                     ┃
+│   <          narrow column             Canvas · ctrl+w, then                 ┃
+│   >          widen column                |            split right            ┃
+│   =          automatic width             -            split below            ┃
+│                                          shift+left   resize left            ┃
+│ Rows                                     shift+right  resize right           ┃
+│   up, k    up                            shift+up     resize up              ┃
+│   down, j  down                          shift+down   resize down            │
+│   home     top                           x            close widget           │
+│   end      bottom                        c            new canvas             │
+│   pgup     page up                       s            canvas picker          │
+│   pgdown   page down                     r            rename canvas          │
+│                                                                              │
 ╰──────────────────────────────────────────────────────────────────────────────╯
  ◆ Main                                                     esc cancel · ? help

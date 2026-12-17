@@ -92,7 +92,7 @@ func TestFollowingKeepsFocusAndCursor(t *testing.T) {
 		settleAll(one, two)
 
 		// Two focuses C, on its second task, zoomed.
-		two.press("tab", "tab", "down", "ctrl+w", "z")
+		two.press("tab", "tab", "down", "z")
 
 		// One splits A: C moves nowhere, but the tree changes shape.
 		one.press("ctrl+w", "-", "esc")
@@ -101,7 +101,7 @@ func TestFollowingKeepsFocusAndCursor(t *testing.T) {
 		settleAll(one, two)
 
 		two.wantScreen("zoom")
-		two.press("ctrl+w", "z")
+		two.press("z")
 		wantSameLayout(t, one, two)
 		two.wantFocus("Task C2")
 	})

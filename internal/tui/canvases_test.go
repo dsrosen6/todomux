@@ -136,7 +136,7 @@ func TestSwitchCanvases(t *testing.T) {
 		h.wantTabs("◆ Main  Work")
 		h.wantScreen(" B ", " C ")
 
-		h.press("ctrl+w", "n")
+		h.press("]")
 		h.wantTabs("Main  ◆ Work")
 		h.noScreen(" B ", " C ")
 		if got := r.last(); got != "Work" {
@@ -144,12 +144,12 @@ func TestSwitchCanvases(t *testing.T) {
 		}
 
 		// Next wraps around, and previous goes back.
-		h.press("ctrl+w", "n")
+		h.press("]")
 		h.wantTabs("◆ Main  Work")
 		h.wantScreen(" B ", " C ")
-		h.press("ctrl+w", "p")
+		h.press("[")
 		h.wantTabs("Main  ◆ Work")
-		h.press("ctrl+w", "p")
+		h.press("[")
 		h.wantTabs("◆ Main  Work")
 	})
 }
@@ -162,7 +162,7 @@ func TestSwitchKeepsLayoutChanges(t *testing.T) {
 
 		// Split Work, then switch away and back at once: the split is
 		// saved before Work is read again.
-		h.press("ctrl+w", "n", "ctrl+w", "|", "ctrl+w", "p", "ctrl+w", "n")
+		h.press("]", "ctrl+w", "|", "[", "]")
 		h.wantTabs("Main  ◆ Work")
 		h.wantScreen("Choose a view")
 		root := mustListCanvases(t, svc)[1].Root

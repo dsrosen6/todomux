@@ -319,8 +319,8 @@ func TestCollectionSettingsOfFocusedView(t *testing.T) {
 		h := start(t, svc, 120, 40)
 		h.press("C")
 		h.wantScreen("Groceries · collection settings")
-		h.press("esc", "ctrl+w", "n") // next canvas: Work, then Office
-		h.press("ctrl+w", "n")
+		h.press("esc", "]") // next canvas: Work, then Office
+		h.press("]")
 		h.wantScreen("Office · table")
 		h.press("C")
 		h.wantPage("Work", "› Name Work "+

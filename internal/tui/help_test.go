@@ -110,7 +110,7 @@ func TestFooterHints(t *testing.T) {
 			name:    "prefix pending",
 			arrange: func(t *testing.T, svc todo.Service) { arrangeChecklist(t, svc, "Milk") },
 			keys:    []string{"ctrl+w"},
-			want:    "◆ Main ctrl+w …  | split right · - split below · x close widget · z zoom widge…",
+			want:    "◆ Main ctrl+w …  | split right · - split below · x close widget · s canvas pic…",
 		},
 		{
 			name:    "help open",
@@ -169,12 +169,12 @@ func TestHelpScrolls(t *testing.T) {
 		h := start(t, svc, 50, 16)
 		h.press("?")
 		// The position sits at the right of the top edge.
-		h.wantScreen("─ Help ", " 1–13 of 46 ─╮", "Checklist")
+		h.wantScreen("─ Help ", " 1–13 of 48 ─╮", "Checklist")
 		h.noScreen("quit")
 		h.press("end")
-		h.wantScreen("quit", " 34–46 of 46 ─╮")
+		h.wantScreen("quit", " 36–48 of 48 ─╮")
 		h.press("home")
-		h.wantScreen(" 1–13 of 46 ─╮")
+		h.wantScreen(" 1–13 of 48 ─╮")
 	})
 }
 

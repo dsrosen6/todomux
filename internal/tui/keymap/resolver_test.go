@@ -75,13 +75,17 @@ func TestResolver(t *testing.T) {
 			{key: "ctrl+w", want: pending()},
 			{key: "shift+left", want: resolved(ResizeLeft)},
 		}},
-		{"prefix then arrow focuses, not the table cell", tableStack, []step{
+		{"prefix then shift+arrow resizes, not the focus", tableStack, []step{
 			{key: "ctrl+w", want: pending()},
-			{key: "right", want: resolved(FocusRight)},
+			{key: "shift+right", want: resolved(ResizeRight)},
+		}},
+		{"shift+arrow focuses, the arrow moves the table cell", tableStack, []step{
+			{key: "shift+right", want: resolved(FocusRight)},
+			{key: "right", want: resolved(CellRight)},
 		}},
 		{"prefix waits indefinitely", checklistStack, []step{
 			{key: "ctrl+w", want: pending()},
-			{key: "m", at: time.Hour, want: resolved(Manager)},
+			{key: "s", at: time.Hour, want: resolved(CanvasPicker)},
 		}},
 		{"esc clears the prefix, then cancels", checklistStack, []step{
 			{key: "ctrl+w", want: pending()},
@@ -117,7 +121,7 @@ func TestResolver(t *testing.T) {
 		{"count before the prefix", checklistStack, []step{
 			{key: "2", want: pending()},
 			{key: "ctrl+w", want: pending()},
-			{key: "n", want: counted(NextCanvas, 2)},
+			{key: "c", want: counted(NewCanvas, 2)},
 		}},
 		{"count is consumed by the action", checklistStack, []step{
 			{key: "4", want: pending()},

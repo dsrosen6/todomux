@@ -81,7 +81,7 @@ func (f *fakeSettings) Set(key, value string) ([]tui.Option, error) {
 // openSettings opens the Settings menu and moves the cursor to key.
 func (h *harness) openSettings(f *fakeSettings, key string) {
 	h.t.Helper()
-	h.press("ctrl+w", ",")
+	h.press(",")
 	h.wantScreen("Settings")
 	for range f.index(key) {
 		h.press("down")
@@ -91,7 +91,7 @@ func (h *harness) openSettings(f *fakeSettings, key string) {
 func TestGoldenSettings(t *testing.T) {
 	f := newFakeSettings().setBy("week_start", "TODOMUX_WEEK_START")
 	goldenWith(t, "settings", []tui.Option{tui.WithSettings(f)}, nil, func(h *harness) {
-		h.press("ctrl+w", ",", "down")
+		h.press(",", "down")
 	})
 }
 
@@ -232,7 +232,7 @@ func TestSettingsSaveFailureKeepsValue(t *testing.T) {
 func TestSettingsWithoutSettings(t *testing.T) {
 	test(t, func(t *testing.T) {
 		h := start(t, localtest.New(t), 80, 24)
-		h.press("ctrl+w", ",")
+		h.press(",")
 		h.wantScreen("No settings to change")
 	})
 }

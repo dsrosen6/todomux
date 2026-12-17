@@ -1,4 +1,4 @@
-// Package manager is the manager overlay (`ctrl+w m`): every view and
+// Package manager is the manager overlay (`M`): every view and
 // every collection, to find and tidy them. A view row shows the view's
 // type, its collection and how many widgets show it ("unused" when none);
 // a collection row shows its task count. Views and collections are

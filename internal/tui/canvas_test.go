@@ -9,6 +9,7 @@ import (
 
 	"github.com/dsrosen6/todomux/internal/local/localtest"
 	"github.com/dsrosen6/todomux/internal/todo"
+	"github.com/dsrosen6/todomux/internal/tui"
 )
 
 // threeViews are three single-task Checklist views, A, B and C, each over
@@ -74,7 +75,7 @@ func TestGoldenZoom(t *testing.T) {
 		v := arrangeThreeViews(t, svc)
 		mustSaveCanvas(t, svc, todo.Canvas{Name: "Main", Root: v.threeWidgets()})
 	}, func(h *harness) {
-		h.press("tab", "ctrl+w", "z")
+		h.press("tab", "z")
 	})
 }
 
@@ -167,15 +168,15 @@ func TestFocusDirections(t *testing.T) {
 	test(t, func(t *testing.T) {
 		h, _ := startThree(t, 80, 24)
 		h.wantFocus("Task A")
-		h.press("ctrl+w", "right")
+		h.press("shift+right")
 		h.wantFocus("Task B") // the top of the two on the right
-		h.press("ctrl+w", "down")
+		h.press("shift+down")
 		h.wantFocus("Task C")
-		h.press("ctrl+w", "down") // nothing below: focus stays
+		h.press("shift+down") // nothing below: focus stays
 		h.wantFocus("Task C")
-		h.press("ctrl+w", "left")
+		h.press("shift+left")
 		h.wantFocus("Task A")
-		h.press("ctrl+w", "up")
+		h.press("shift+up")
 		h.wantFocus("Task A")
 	})
 }
@@ -308,7 +309,7 @@ func TestWheelScrollsWidgetUnderMouse(t *testing.T) {
 		h.send(tea.MouseWheelMsg{X: 60, Y: c, Button: tea.MouseWheelDown})
 		h.wantLine(c, "Task C2")
 		h.wantFocus("Task A") // the wheel doesn't focus
-		h.press("ctrl+w", "right", "ctrl+w", "down")
+		h.press("shift+right", "shift+down")
 		h.wantFocus("Task C") // nor move the cursor
 		h.send(tea.MouseWheelMsg{X: 60, Y: c, Button: tea.MouseWheelDown})
 		h.send(tea.MouseWheelMsg{X: 60, Y: c, Button: tea.MouseWheelUp})
@@ -319,7 +320,7 @@ func TestWheelScrollsWidgetUnderMouse(t *testing.T) {
 func TestZoom(t *testing.T) {
 	test(t, func(t *testing.T) {
 		h, _ := startThree(t, 80, 24)
-		h.press("ctrl+w", "z")
+		h.press("z")
 		h.wantScreen("╭─ A ", "zoomed")
 		h.noScreen("╭─ B ", "╭─ C ")
 
@@ -327,12 +328,12 @@ func TestZoom(t *testing.T) {
 		h.click(70, 18)
 		h.wantFocus("Task A")
 
-		h.press("ctrl+w", "z")
+		h.press("z")
 		h.wantScreen("╭─ A ", "╭─ B ", "╭─ C ")
 		h.noScreen("zoomed")
 
 		// Moving focus ends a zoom.
-		h.press("ctrl+w", "z", "tab")
+		h.press("z", "tab")
 		h.noScreen("zoomed")
 		h.wantFocus("Task B")
 	})
@@ -484,8 +485,112 @@ func TestNarrowTitleBar(t *testing.T) {
 		h.noScreen("checklist", "1 task")
 
 		// Zoomed, the type outlasts the count and the flag.
-		h.press("ctrl+w", "z")
+		h.press("z")
 		h.wantScreen("╭─ A · checklist ▾ ─")
 		h.noScreen("1 task", "zoomed")
+	})
+}
+
+// fourTypes saves views of every type over one collection and a canvas
+// "Main" laying them out two by two: the Checklist above the empty widget
+// on the left, the Table above the Number on the right, and a second
+// canvas "Work".
+func fourTypes(t *testing.T, svc todo.Service) {
+	t.Helper()
+	c := mustCreateCollection(t, svc, "Home")
+	if _, err := svc.CreateTask(t.Context(), todo.Task{CollectionID: c.ID, Title: "Milk"}); err != nil {
+		t.Fatal(err)
+	}
+	list := mustSaveView(t, svc, todo.View{Name: "List", Type: todo.ViewChecklist, Collection: c.ID})
+	grid := mustSaveView(t, svc, todo.View{Name: "Grid", Type: todo.ViewTable, Collection: c.ID})
+	count := mustSaveView(t, svc, todo.View{Name: "Count", Type: todo.ViewNumber, Collection: c.ID})
+	mustSaveCanvas(t, svc, todo.Canvas{Name: "Main", Root: todo.Split{Dir: todo.LeftRight, Ratio: 0.5,
+		A: todo.Split{Dir: todo.TopBottom, Ratio: 0.5, A: todo.WidgetNode{ViewID: list.ID}, B: todo.WidgetNode{}},
+		B: todo.Split{Dir: todo.TopBottom, Ratio: 0.5, A: todo.WidgetNode{ViewID: grid.ID}, B: todo.WidgetNode{ViewID: count.ID}},
+	}})
+	mustSaveCanvas(t, svc, todo.Canvas{Name: "Work", Root: todo.WidgetNode{ViewID: list.ID}})
+}
+
+// wantZoomable fails the test unless z zooms the focused widget, titled
+// name, and z again ends the zoom.
+func (h *harness) wantZoomable(name string) {
+	h.t.Helper()
+	h.press("z")
+	h.wantScreen("╭─ "+name+" ", "zoomed")
+	h.press("z")
+	h.noScreen("zoomed")
+}
+
+// TestSingleKeysFromEveryWidget presses the single canvas keys from each
+// kind of widget: the focus moves with shift+arrows and H, J, K, L, and
+// z, [, ], M and , work from all of them.
+func TestSingleKeysFromEveryWidget(t *testing.T) {
+	test(t, func(t *testing.T) {
+		svc := localtest.New(t)
+		fourTypes(t, svc)
+		h := start(t, svc, 100, 30, tui.WithSettings(newFakeSettings()))
+
+		// The focus moves a widget at a time, and z, M and , work from
+		// every widget it lands on.
+		steps := []struct{ key, focused string }{
+			{"", "List"},
+			{"J", "Empty widget"},
+			{"shift+right", "Count"},
+			{"K", "Grid"},
+			{"H", "List"},
+			{"L", "Grid"},
+			{"shift+down", "Count"},
+			{"shift+left", "Empty widget"},
+			{"shift+up", "List"},
+		}
+		for _, s := range steps {
+			if s.key != "" {
+				h.press(s.key)
+			}
+			h.wantZoomable(s.focused)
+			h.press("M")
+			h.wantScreen("─ Views and collections ")
+			h.press("esc", ",")
+			h.wantScreen("─ Settings ")
+			h.press("esc")
+			h.noScreen("─ Settings ")
+		}
+
+		// ] and [ switch canvases from every widget; coming back
+		// focuses the first.
+		for _, path := range [][]string{nil, {"J"}, {"L"}, {"L", "J"}} {
+			h.press(path...)
+			h.press("]")
+			h.wantTabs("Main  ◆ Work")
+			h.press("[")
+			h.wantTabs("◆ Main  Work")
+		}
+	})
+}
+
+// TestSingleKeysAreTextInFields types the single canvas keys into a
+// Checklist's new task and a Table's cell: they stay letters.
+func TestSingleKeysAreTextInFields(t *testing.T) {
+	keys := []string{"z", "[", "]", "M", ",", "H", "J", "K", "L"}
+	test(t, func(t *testing.T) {
+		h, v := checklistApp(t, "Milk")
+		h.press("a")
+		h.press(keys...)
+		h.press("enter", "esc")
+		h.wantTasks(v, "Milk", "z[]M,HJKL")
+		h.wantTabs("◆ Main")
+		h.noScreen("zoomed", "Settings", "Views and collections")
+	})
+	test(t, func(t *testing.T) {
+		svc := localtest.New(t)
+		c := mustCreateCollection(t, svc, "Home")
+		v := mustSaveView(t, svc, todo.View{Name: "Grid", Type: todo.ViewTable, Collection: c.ID})
+		mustSaveCanvas(t, svc, todo.Canvas{Name: "Main", Root: todo.WidgetNode{ViewID: v.ID}})
+		h := start(t, svc, 80, 24)
+		h.press("a")
+		h.press(keys...)
+		h.press("enter", "esc")
+		h.wantTasks(v, "z[]M,HJKL")
+		h.noScreen("zoomed", "Views and collections")
 	})
 }

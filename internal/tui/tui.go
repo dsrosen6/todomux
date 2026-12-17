@@ -157,7 +157,7 @@ func (i ScrollIndicator) scrollbar() bool { return i != ScrollPosition }
 // position reports whether the indicator includes the position.
 func (i ScrollIndicator) position() bool { return i != ScrollScrollbar }
 
-// WithSettings gives the Settings menu (ctrl+w , in the standard keymap)
+// WithSettings gives the Settings menu (`,` in the standard keymap)
 // the client settings to show and change. Without it the menu doesn't
 // open.
 func WithSettings(s Settings) Option {

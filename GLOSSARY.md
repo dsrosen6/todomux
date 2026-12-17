@@ -112,6 +112,10 @@ _Avoid_: Command, shortcut, handler
 A key, or sequence of keys, assigned to an action in a given context.
 _Avoid_: Shortcut, hotkey, mapping
 
+**Prefix**:
+The key that starts a sequence for a rarer layout change, `ctrl+w` in the standard keymap: split, resize, close a widget, make or rename a canvas, the canvas picker. It waits for its next key indefinitely. What is done all the time (moving the focus, zoom, switching canvases, the manager, Settings) takes a single key instead.
+_Avoid_: Leader, chord
+
 **Keymap**:
 A complete, named set of bindings the user selects as a whole, such as the standard keymap or a future vim keymap.
 _Avoid_: Key scheme, key profile, layout

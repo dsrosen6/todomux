@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestStandardBindingsNameDefinedActions(t *testing.T) {
@@ -109,23 +110,23 @@ func TestStandardMatchesSpec(t *testing.T) {
 	}{
 		{checklistStack, SplitRight, []string{"ctrl+w |"}},
 		{checklistStack, SplitBelow, []string{"ctrl+w -"}},
-		{checklistStack, FocusLeft, []string{"ctrl+w left"}},
-		{checklistStack, FocusRight, []string{"ctrl+w right"}},
-		{checklistStack, FocusUp, []string{"ctrl+w up"}},
-		{checklistStack, FocusDown, []string{"ctrl+w down"}},
+		{checklistStack, FocusLeft, []string{"shift+left", "H"}},
+		{checklistStack, FocusRight, []string{"shift+right", "L"}},
+		{checklistStack, FocusUp, []string{"shift+up", "K"}},
+		{checklistStack, FocusDown, []string{"shift+down", "J"}},
 		{checklistStack, ResizeLeft, []string{"ctrl+w shift+left"}},
 		{checklistStack, ResizeRight, []string{"ctrl+w shift+right"}},
 		{checklistStack, ResizeUp, []string{"ctrl+w shift+up"}},
 		{checklistStack, ResizeDown, []string{"ctrl+w shift+down"}},
 		{checklistStack, CloseWidget, []string{"ctrl+w x"}},
-		{checklistStack, Zoom, []string{"ctrl+w z"}},
+		{checklistStack, Zoom, []string{"z"}},
 		{checklistStack, NewCanvas, []string{"ctrl+w c"}},
-		{checklistStack, NextCanvas, []string{"ctrl+w n"}},
-		{checklistStack, PrevCanvas, []string{"ctrl+w p"}},
+		{checklistStack, NextCanvas, []string{"]"}},
+		{checklistStack, PrevCanvas, []string{"["}},
 		{checklistStack, CanvasPicker, []string{"ctrl+w s"}},
 		{checklistStack, RenameCanvas, []string{"ctrl+w r"}},
-		{checklistStack, Manager, []string{"ctrl+w m"}},
-		{checklistStack, Settings, []string{"ctrl+w ,"}},
+		{checklistStack, Manager, []string{"M"}},
+		{checklistStack, Settings, []string{","}},
 		{checklistStack, FocusNext, []string{"tab"}},
 		{checklistStack, FocusPrev, []string{"shift+tab"}},
 		{checklistStack, Help, []string{"?"}},
@@ -164,7 +165,11 @@ func TestStandardMatchesSpec(t *testing.T) {
 		{resizeStack, CellLeft, []string{"shift+tab"}},
 		{resizeStack, ColumnAutoWidth, []string{"="}},
 		{resizeStack, ColumnResizeDone, []string{"enter", "esc"}},
-		{resizeStack, FocusNext, nil}, // tab moves to the next column instead
+		{resizeStack, FocusNext, nil},           // tab moves to the next column instead
+		{resizeStack, FocusLeft, []string{"H"}}, // shift+left narrows by 5 instead
+		{resizeStack, FocusUp, []string{"shift+up", "K"}},
+		{[]Context{ViewForm, List, Global}, MoveItemUp, []string{"shift+up"}},
+		{[]Context{ViewForm, List, Global}, FocusUp, nil},
 		{numberStack, ViewSettings, []string{"v"}},
 		{editing, SaveEdit, []string{"enter"}},
 		{editing, SaveEditNext, []string{"tab"}},
@@ -187,6 +192,44 @@ func TestStandardMatchesSpec(t *testing.T) {
 	for _, tt := range tests {
 		if got := k.KeysFor(tt.action, tt.stack); !reflect.DeepEqual(got, tt.want) {
 			t.Errorf("KeysFor(%s, %v) = %q, want %q", tt.action, tt.stack, got, tt.want)
+		}
+	}
+}
+
+// TestSingleCanvasKeys pins the single keys for the canvas actions done
+// all the time: they reach every view type and the empty widget, and
+// never a text field, where they are text.
+func TestSingleCanvasKeys(t *testing.T) {
+	keys := map[string]Action{
+		"[": PrevCanvas, "]": NextCanvas, "M": Manager, "z": Zoom, ",": Settings,
+		"shift+left": FocusLeft, "shift+down": FocusDown, "shift+up": FocusUp, "shift+right": FocusRight,
+		"H": FocusLeft, "J": FocusDown, "K": FocusUp, "L": FocusRight,
+	}
+	emptyStack := []Context{List, Canvas, Global}
+	stacks := map[string][]Context{
+		"checklist": checklistStack, "table": tableStack, "number": numberStack,
+		"empty widget": emptyStack, "empty canvas": {Canvas, Global},
+	}
+	k := Standard()
+	for name, stack := range stacks {
+		for key, want := range keys {
+			r := NewResolver(k)
+			if got := r.Feed(key, stack, time.Time{}); got.Outcome != Resolved || got.Action != want {
+				t.Errorf("%s: %q = %+v, want %s", name, key, got, want)
+			}
+			for _, text := range []Context{Editing, EditingLines} {
+				r := NewResolver(k)
+				if got := r.Feed(key, append([]Context{text}, stack...), time.Time{}); got.Outcome != Unbound {
+					t.Errorf("%s, %s: %q = %+v, want text", name, text, key, got)
+				}
+			}
+		}
+	}
+	for _, a := range []Action{PrevCanvas, NextCanvas, Manager, Zoom, Settings, FocusLeft, FocusDown, FocusUp, FocusRight} {
+		for _, seq := range k.KeysFor(a, checklistStack) {
+			if strings.HasPrefix(seq, Prefix+" ") {
+				t.Errorf("%s keeps a prefixed binding %q", a, seq)
+			}
 		}
 	}
 }
