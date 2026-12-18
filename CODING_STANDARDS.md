@@ -132,7 +132,7 @@ here updates the rule in the same commit, or doesn't break it.
 - **Input precedence is confirm > help > overlay > widget > root.** A resolved action goes to the
   focused widget's `Action` first; the root handles what it declines.
 - **Widgets and overlays ask the root for things with `widget` messages** (`ErrorMsg`, `Confirm`,
-  `AssignViewMsg`, `Close`, `CollectionSettingsMsg`, `BrowseMsg`, `OpenTaskMsg`), never by reaching into it. Their commands
+  `AssignViewMsg`, `Close`, `CollectionSettingsMsg`, `BrowseMsg`, `OpenTaskMsg`, `CopyMsg`), never by reaching into it. Their commands
   never use `tea.Sequence`: results are wrapped to route back, and only plain messages and
   `tea.BatchMsg` survive.
 - **A command that blocks must return when its ctx is cancelled**, or the synctest bubble in TUI
@@ -387,6 +387,13 @@ Product rules Danny chose or approved. Change one only with his say-so.
   widget's view, empty widgets included). `enter` runs the entry, `esc` closes, `up`/`down`
   (`ctrl+p`/`ctrl+n`) and `pgup`/`pgdown` move; collections and views follow changes made
   elsewhere while it is open.
+- **`y` copies what the cursor is on** to the system clipboard over OSC 52 (`tea.SetClipboard`, so
+  it works over SSH and through tmux or Rex where they pass OSC 52 on): a Checklist task's title,
+  the focused Table cell, or the task page field under the cursor (the whole body on the body),
+  as text the way it is typed, line breaks included. The footer says "copied Title" (the column's
+  name), or "Due is empty: nothing copied". Help lists `shift+drag` beside it for selecting text
+  while the app captures the mouse (option in iTerm2). A row or several cells at once aren't
+  copied.
 - **The last canvas is remembered by name in the state file**, not by ID and not in the database;
   a broken state file is ignored.
 - **Two windows on one canvas stay in step**; the last save wins, except that a divider drag in

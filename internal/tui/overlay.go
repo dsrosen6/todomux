@@ -209,6 +209,8 @@ func (m *Model) overlayMsg(msg overlayMsg) tea.Cmd {
 		return m.openOver(newBrowser(m.env, inner.Collection, true))
 	case widget.OpenTaskMsg:
 		return m.openOver(taskpage.New(m.env, inner.Task, inner.Edit))
+	case widget.CopyMsg:
+		return m.copy(inner)
 	case openCanvasMsg, deleteCanvasMsg, createCanvasMsg, renameCanvasMsg:
 		return m.canvasRequest(inner)
 	case widget.AssignViewMsg:

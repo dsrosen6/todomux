@@ -256,6 +256,7 @@ func helpSections(k keymap.Keymap, stack []keymap.Context) []helpSection {
 				plain.add(b.Sequence(), b.Action)
 			}
 		}
+		plain.noteSelecting()
 		for _, s := range []helpSection{plain, prefixed} {
 			if len(s.entries) > 0 {
 				sections = append(sections, s)
@@ -274,6 +275,21 @@ func (s *helpSection) add(keys string, action keymap.Action) {
 		return
 	}
 	s.entries = append(s.entries, helpEntry{keys: keys, desc: desc})
+}
+
+// selectingEntry says how to select text with the mouse, which the app
+// captures: most terminals let a drag with shift held select as usual,
+// and iTerm2 (among others) with option. It is kept short enough that
+// an 80-column help still fits two columns.
+var selectingEntry = helpEntry{keys: "shift+drag", desc: "select (iTerm2: opt)"}
+
+// noteSelecting lists [selectingEntry] just after copying, if s lists
+// it, as the other way to get text out of the app.
+func (s *helpSection) noteSelecting() {
+	copyDesc := keymap.Copy.Description()
+	if i := slices.IndexFunc(s.entries, func(e helpEntry) bool { return e.desc == copyDesc }); i >= 0 {
+		s.entries = slices.Insert(s.entries, i+1, selectingEntry)
+	}
 }
 
 // commonPrefix returns the first key that starts the most key sequences

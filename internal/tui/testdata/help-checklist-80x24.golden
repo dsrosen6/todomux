@@ -1,24 +1,24 @@
-╭─ Help ────────────────────────────────────────────────────────── 1–20 of 25 ─╮
+╭─ Help ────────────────────────────────────────────────────────── 1–20 of 26 ─╮
 │ / search                                                                     │
-│ Checklist                              Canvas                                ┃
-│   a               add task               ]            next canvas            ┃
-│   d, delete       delete task            [            previous canvas        ┃
-│   space           toggle done            M            collections            ┃
-│   enter, e        edit title             ,            settings               ┃
-│   o               open task              :            command palette        ┃
-│                                                                              ┃
-│ Rows                                   Canvas · ctrl+w, then                 ┃
-│   up, k           up                     |            split right            ┃
-│   down, j         down                   -            split below            ┃
-│   home            top                    shift+left   resize left            ┃
-│   end             bottom                 shift+right  resize right           ┃
-│   pgup            page up                shift+up     resize up              ┃
-│   pgdown          page down              shift+down   resize down            ┃
-│                                          x            close widget           ┃
-│ Every view                               c            new canvas             ┃
-│   v               view settings          s            canvas picker          │
-│   C               collection settings    r            rename canvas          │
-│                                                                              │
-│ Canvas                                 Everywhere                            │
+│ Checklist                               Canvas                               ┃
+│   a               add task                z            zoom widget           ┃
+│   d, delete       delete task             ]            next canvas           ┃
+│   space           toggle done             [            previous canvas       ┃
+│   enter, e        edit title              M            collections           ┃
+│   o               open task               ,            settings              ┃
+│   y               copy to clipboard       :            command palette       ┃
+│   shift+drag      select (iTerm2: opt)                                       ┃
+│                                         Canvas · ctrl+w, then                ┃
+│ Rows                                      |            split right           ┃
+│   up, k           up                      -            split below           ┃
+│   down, j         down                    shift+left   resize left           ┃
+│   home            top                     shift+right  resize right          ┃
+│   end             bottom                  shift+up     resize up             ┃
+│   pgup            page up                 shift+down   resize down           ┃
+│   pgdown          page down               x            close widget          │
+│                                           c            new canvas            │
+│ Every view                                s            canvas picker         │
+│   v               view settings           r            rename canvas         │
+│   C               collection settings                                        │
 ╰──────────────────────────────────────────────────────────────────────────────╯
  ◆ Main                                          / search · esc cancel · ? help

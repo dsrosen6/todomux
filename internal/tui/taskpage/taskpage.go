@@ -276,6 +276,9 @@ func (m *Model) action(a keymap.Action, count int) (tea.Cmd, bool) {
 		if c := m.selected(); c.Type == todo.TypeCheckbox && !todo.IsBuiltIn(c.ID) {
 			return m.edit(c), true
 		}
+	case keymap.Copy:
+		c := m.selected()
+		return widget.Copy(values.Show(c, m.value(c), m.env.Dates), c.Name), true
 	default:
 		return nil, false
 	}

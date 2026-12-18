@@ -186,6 +186,10 @@ func (m *Model) action(a keymap.Action, count int) (tea.Cmd, bool) {
 		if t, ok := m.current(); ok && t.ID != 0 {
 			return widget.OpenTask(t.ID, 0), true
 		}
+	case keymap.Copy:
+		if t, ok := m.current(); ok && t.ID != 0 {
+			return widget.Copy(t.Title, m.collection.Title().Name), true
+		}
 	case keymap.DeleteTask:
 		t, ok := m.current()
 		if !ok || t.ID == 0 {

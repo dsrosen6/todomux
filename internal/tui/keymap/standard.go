@@ -67,6 +67,7 @@ var standardBindings = []struct {
 	{TaskPage, EditField, []string{"enter", "e"}},
 	{TaskPage, ToggleCell, []string{"space"}},
 	{TaskPage, CycleSize, []string{"z"}},
+	{TaskPage, Copy, []string{"y"}},
 	{Browser, CycleSize, []string{"z"}},
 
 	// Checklist.
@@ -75,6 +76,7 @@ var standardBindings = []struct {
 	{Checklist, AddTask, []string{"a"}},
 	{Checklist, DeleteTask, []string{"d", "delete"}},
 	{Checklist, OpenTask, []string{"o"}},
+	{Checklist, Copy, []string{"y"}},
 
 	// Table.
 	{Table, CellLeft, []string{"left", "h"}},
@@ -84,6 +86,7 @@ var standardBindings = []struct {
 	{Table, AddTask, []string{"a"}},
 	{Table, DeleteTask, []string{"d", "delete"}},
 	{Table, OpenTask, []string{"o"}},
+	{Table, Copy, []string{"y"}},
 	{Table, ColumnMenu, []string{"m"}},
 	{Table, ColumnNarrow, []string{"<"}},
 	{Table, ColumnWiden, []string{">"}},

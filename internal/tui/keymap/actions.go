@@ -67,6 +67,9 @@ const (
 	EditTask    Action = "task.edit"
 	// OpenTask opens the task page of the task under the cursor.
 	OpenTask Action = "task.open"
+	// Copy puts what the cursor is on on the system clipboard: a
+	// Checklist task's title, a Table cell or a task page field.
+	Copy Action = "clipboard.copy"
 )
 
 // Task page actions.
@@ -191,6 +194,7 @@ var actions = []struct {
 	{ToggleCheck, "toggle done"},
 	{EditTask, "edit title"},
 	{OpenTask, "open task"},
+	{Copy, "copy to clipboard"},
 	{EditField, "edit field"},
 	{CycleSize, "change size"},
 

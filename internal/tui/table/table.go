@@ -293,6 +293,11 @@ func (m *Model) action(a keymap.Action, count int) (tea.Cmd, bool) {
 		if t, ok := m.current(); ok {
 			return widget.OpenTask(t.ID, 0), true
 		}
+	case keymap.Copy:
+		if t, ok := m.current(); ok {
+			c := m.columns[m.col]
+			return widget.Copy(c.full(t), c.name()), true
+		}
 	case keymap.AddTask:
 		m.add()
 	case keymap.DeleteTask:

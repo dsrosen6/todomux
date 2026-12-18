@@ -169,12 +169,12 @@ func TestHelpScrolls(t *testing.T) {
 		h := start(t, svc, 50, 16)
 		h.press("?")
 		// The position sits at the right of the top edge.
-		h.wantScreen("─ Help ", " 1–12 of 49 ─╮", "Checklist")
+		h.wantScreen("─ Help ", " 1–12 of 51 ─╮", "Checklist")
 		h.noScreen("quit")
 		h.press("end")
-		h.wantScreen("quit", " 38–49 of 49 ─╮")
+		h.wantScreen("quit", " 40–51 of 51 ─╮")
 		h.press("home")
-		h.wantScreen(" 1–12 of 49 ─╮")
+		h.wantScreen(" 1–12 of 51 ─╮")
 	})
 }
 
@@ -331,7 +331,7 @@ func TestHelpAlignsDescriptions(t *testing.T) {
 	test(t, func(t *testing.T) {
 		svc := localtest.New(t)
 		arrangeChecklist(t, svc, "Milk")
-		h := start(t, svc, 80, 25)
+		h := start(t, svc, 80, 27)
 		h.press("?")
 		at := func(text string) int {
 			for _, l := range strings.Split(h.screen(), "\n") {

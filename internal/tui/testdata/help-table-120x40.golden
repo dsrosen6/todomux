@@ -6,29 +6,29 @@
 │  Bread                │ [ ]  │ Bakery on Main Street │ 0.5 │ [ ]                                                     │
 │                                                                                                                      │
 │                                                                                                                      │
-│  ╭─ Help ────────────────────────────────────────────────────────────────────────────────────────────────────────╮   │
-│  │ / search                                                                                                      │   │
-│  │ Table                           Every view                               Canvas · ctrl+w, then                │   │
-│  │   a          add task             v               view settings            shift+left   resize left           │   │
-│  │   d, delete  delete task          C               collection settings      shift+right  resize right          │   │
-│  │   o          open task                                                     shift+up     resize up             │   │
-│  │   left, h    left               Canvas                                     shift+down   resize down           │   │
-│  │   right, l   right                shift+left, H   focus left               x            close widget          │   │
-│  │   enter, e   edit cell            shift+right, L  focus right              c            new canvas            │   │
-│  │   space      toggle checkbox      shift+up, K     focus up                 s            canvas picker         │   │
-│  │   m          column menu          shift+down, J   focus down               r            rename canvas         │   │
-│  │   <          narrow column        z               zoom widget                                                 │   │
-│  │   >          widen column         ]               next canvas            Everywhere                           │   │
-│  │   =          automatic width      [               previous canvas          q, ctrl+c    quit                  │   │
-│  │                                   M               collections              esc          cancel                │   │
-│  │ Rows                              ,               settings                 ?            help                  │   │
-│  │   up, k      up                   :               command palette          tab          focus next widget     │   │
-│  │   down, j    down                                                          shift+tab    focus previous widget │   │
-│  │   home       top                Canvas · ctrl+w, then                                                         │   │
-│  │   end        bottom               |               split right                                                 │   │
-│  │   pgup       page up              -               split below                                                 │   │
-│  │   pgdown     page down                                                                                        │   │
-│  ╰───────────────────────────────────────────────────────────────────────────────────────────────────────────────╯   │
+╭─ Help ───────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ / search                                                                                                             │
+│ Table                                 Rows                                     Canvas · ctrl+w, then                 │
+│   a           add task                  end             bottom                   |            split right            │
+│   d, delete   delete task               pgup            page up                  -            split below            │
+│   o           open task                 pgdown          page down                shift+left   resize left            │
+│   y           copy to clipboard                                                  shift+right  resize right           │
+│   shift+drag  select (iTerm2: opt)    Every view                                 shift+up     resize up              │
+│   left, h     left                      v               view settings            shift+down   resize down            │
+│   right, l    right                     C               collection settings      x            close widget           │
+│   enter, e    edit cell                                                          c            new canvas             │
+│   space       toggle checkbox         Canvas                                     s            canvas picker          │
+│   m           column menu               shift+left, H   focus left               r            rename canvas          │
+│   <           narrow column             shift+right, L  focus right                                                  │
+│   >           widen column              shift+up, K     focus up               Everywhere                            │
+│   =           automatic width           shift+down, J   focus down               q, ctrl+c    quit                   │
+│                                         z               zoom widget              esc          cancel                 │
+│ Rows                                    ]               next canvas              ?            help                   │
+│   up, k       up                        [               previous canvas          tab          focus next widget      │
+│   down, j     down                      M               collections              shift+tab    focus previous widget  │
+│   home        top                       ,               settings                                                     │
+│                                         :               command palette                                              │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 │                                                                                                                      │
 │                                                                                                                      │
 │                                                                                                                      │

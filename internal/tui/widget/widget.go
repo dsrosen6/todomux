@@ -243,6 +243,23 @@ func OpenTask(id todo.TaskID, edit todo.ColumnID) tea.Cmd {
 	return func() tea.Msg { return OpenTaskMsg{Task: id, Edit: edit} }
 }
 
+// CopyMsg asks the canvas to put Text on the system clipboard, through
+// the terminal (OSC 52), and to say in the footer that What was copied:
+// the name of the column it came from, such as "Title". Empty Text puts
+// nothing there, and the footer says What is empty. A widget can't
+// return [tea.SetClipboard] itself: its commands' results are wrapped to
+// route back to it, so Bubble Tea would never see the request.
+type CopyMsg struct {
+	Text string
+	What string
+}
+
+// Copy returns a command asking the canvas to copy text, the value of
+// what, to the clipboard. See [CopyMsg].
+func Copy(text, what string) tea.Cmd {
+	return func() tea.Msg { return CopyMsg{Text: text, What: what} }
+}
+
 // DoubleClick is how soon a second click must follow the first to make a
 // double click.
 const DoubleClick = 400 * time.Millisecond

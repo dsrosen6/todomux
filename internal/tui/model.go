@@ -218,8 +218,22 @@ func (m *Model) leafMsg(msg leafMsg) tea.Cmd {
 		return nil
 	case widget.OpenTaskMsg:
 		return m.openOverlay(taskpage.New(m.env, inner.Task, inner.Edit), msg.leaf)
+	case widget.CopyMsg:
+		return m.copy(inner)
 	}
 	return m.toLeaf(msg.leaf, l.widget.Update(msg.msg))
+}
+
+// copy puts msg's text on the system clipboard with OSC 52, which the
+// terminal (and tmux or Rex, when they pass it through) carries out, and
+// says so in the footer.
+func (m *Model) copy(msg widget.CopyMsg) tea.Cmd {
+	if msg.Text == "" {
+		m.status = msg.What + " is empty: nothing copied"
+		return nil
+	}
+	m.status = "copied " + msg.What
+	return tea.SetClipboard(msg.Text)
 }
 
 // broadcast offers a message that isn't for one widget to all of them,

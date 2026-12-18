@@ -1,6 +1,7 @@
 package tui_test
 
 import (
+	"reflect"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -26,7 +27,13 @@ type harness struct {
 	m       *tui.Model
 	results chan tea.Msg
 	quit    bool
+	// clipboard is what the app last put on the system clipboard.
+	clipboard string
 }
+
+// clipboardMsg is the type of the message [tea.SetClipboard] sends,
+// which Bubble Tea turns into OSC 52 rather than passing on.
+var clipboardMsg = reflect.TypeOf(tea.SetClipboard("")())
 
 // test runs fn in a synctest bubble.
 func test(t *testing.T, fn func(t *testing.T)) {
@@ -84,6 +91,10 @@ func (h *harness) handle(msg tea.Msg) {
 	case tea.QuitMsg:
 		h.quit = true
 	default:
+		if reflect.TypeOf(msg) == clipboardMsg {
+			h.clipboard = reflect.ValueOf(msg).String()
+			return
+		}
 		_, cmd := h.m.Update(msg)
 		// Bubble Tea renders after every update, and widgets size
 		// themselves (page length, scrolling) as they draw.
