@@ -763,7 +763,9 @@ func (m *Model) pickAction(a keymap.Action, count int) (tea.Cmd, bool) {
 }
 
 // pickType carries out the type chosen in the picker: it adds the new
-// column, or changes the column's type after a warning. A Date column
+// column, or changes the column's type after a warning counting the
+// collection's tasks that lose a value. Turning off a Date's time of day
+// asks only when some task's date has a time, counting those. A Date column
 // chosen again with another time setting just changes that. A new or
 // retyped Select or Multi-select column then opens its options.
 func (m *Model) pickType(t todo.ColumnType, hasTime bool) tea.Cmd {
@@ -795,15 +797,33 @@ func (m *Model) pickType(t todo.ColumnType, hasTime bool) tea.Cmd {
 		if hasTime {
 			return save
 		}
-		return widget.Confirm(fmt.Sprintf("Turn off the time of day in %q? Every task's date in it loses its time.", c.Name), save)
+		prompt := func(n int) string {
+			if n == 0 {
+				return "" // nothing is lost: no need to ask
+			}
+			return widget.TimeOffPrompt(c.Name, n)
+		}
+		return widget.ConfirmLoss(env, m.id, c.ID, widget.HasTime, prompt, save)
 	}
 	from := c.Type
 	c.Type, c.HasTime, c.Options, c.Categories = t, hasTime, nil, nil
-	prompt := fmt.Sprintf("Change %q from %s to %s? Its values go from every task, and filters and sorts on it are removed.", c.Name, from, t)
-	return widget.Confirm(prompt, func() tea.Msg {
+	prompt := func(n int) string { return retypePrompt(c.Name, from, t, n) }
+	return widget.ConfirmLoss(env, m.id, c.ID, nil, prompt, func() tea.Msg {
 		col, err := env.Service.ChangeColumnType(env.Ctx, c)
 		return doneMsg{col: col, err: err, then: openOptions}
 	})
+}
+
+// retypePrompt asks to change column name from type from to type to, n
+// of the collection's tasks having a value in it, such as `Change "Store"
+// from Text to Select? This deletes its values from 12 tasks, and filters
+// and sorts on it are removed.`
+func retypePrompt(name string, from, to todo.ColumnType, n int) string {
+	lost := "This deletes " + widget.ItsValues(n) + " from " + widget.Tasks(n)
+	if n == 0 {
+		lost = "No task has a value in it"
+	}
+	return fmt.Sprintf("Change %q from %s to %s? %s, and filters and sorts on it are removed.", name, from, to, lost)
 }
 
 // openOptions opens column c's options, or its statuses for a Status
@@ -814,7 +834,7 @@ func (m *Model) openOptions(c todo.Column) {
 		m.opts = &optionList{col: c}
 	case c.Type == todo.TypeStatus:
 		env := m.env
-		m.status = statusedit.New(c, func(c todo.Column) tea.Cmd {
+		m.status = statusedit.New(env, m.id, c, func(c todo.Column) tea.Cmd {
 			return func() tea.Msg {
 				col, err := env.Service.UpdateColumn(env.Ctx, c)
 				return statusSavedMsg{col: col, err: err}
@@ -838,11 +858,11 @@ type addFailedMsg struct {
 }
 
 // askDelete confirms deleting column c, which takes its values from
-// every task.
+// every task of the collection: the question counts those that have one.
 func (m *Model) askDelete(c todo.Column) tea.Cmd {
-	env := m.env
-	prompt := fmt.Sprintf("Delete column %q? Its values go from every task in %s.", c.Name, m.collection.Name)
-	return widget.Confirm(prompt, func() tea.Msg {
+	env, coll := m.env, m.collection.Name
+	prompt := func(n int) string { return widget.DeleteColumnPrompt(c.Name, coll, n) }
+	return widget.ConfirmLoss(env, m.id, c.ID, nil, prompt, func() tea.Msg {
 		return doneMsg{err: env.Service.DeleteColumn(env.Ctx, c.ID)}
 	})
 }
@@ -874,7 +894,9 @@ func (m *Model) optionAction(a keymap.Action, count int) (tea.Cmd, bool) {
 		}
 		i := o.cursor
 		rest := slices.Delete(slices.Clone(opts), i, i+1)
-		return widget.Confirm(fmt.Sprintf("Delete option %q? Tasks that have it lose it.", opts[i].Label), m.saveOptions(rest, i)), true
+		o := opts[i]
+		prompt := func(n int) string { return widget.DeleteOptionPrompt(fmt.Sprintf("option %q", o.Label), n) }
+		return widget.ConfirmLoss(m.env, m.id, m.opts.col.ID, widget.HasOption(o.ID), prompt, m.saveOptions(rest, i)), true
 	case keymap.MoveItemUp, keymap.MoveItemDown:
 		i, j := o.cursor, o.cursor+1
 		if a == keymap.MoveItemUp {

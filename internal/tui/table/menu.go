@@ -356,7 +356,7 @@ func (m *Model) choose() tea.Cmd {
 		return m.toggleTime()
 	case deleteItem:
 		m.menu = nil
-		return widget.Confirm(m.deletePrompt(mu.col), m.deleteColumn(mu.col))
+		return m.confirmDelete(mu.col)
 	case sortAscItem, sortDescItem:
 		mu.busy = true
 		return m.sortBy(mu.col, mu.items()[mu.cursor] == sortDescItem)
@@ -494,11 +494,14 @@ func (m *Model) setWrap(c column, w todo.Wrap) tea.Cmd {
 	}
 }
 
-// deletePrompt asks to delete column c, which goes from the whole
-// collection, its values from every task, not only the ones the view
-// shows.
-func (m *Model) deletePrompt(c column) string {
-	return fmt.Sprintf("Delete column %q? Its values go from every task in %s.", c.name(), m.collection.Name)
+// confirmDelete asks to delete column c, then deletes it. The column
+// goes from the whole collection, so the question counts the tasks of
+// the collection, not only the ones the view shows, that have a value
+// in it.
+func (m *Model) confirmDelete(c column) tea.Cmd {
+	name, coll := c.name(), m.collection.Name
+	prompt := func(n int) string { return widget.DeleteColumnPrompt(name, coll, n) }
+	return widget.ConfirmLoss(m.env, m.collection.ID, c.custom.ID, nil, prompt, m.deleteColumn(c))
 }
 
 // menuStyle draws the menu's frame.

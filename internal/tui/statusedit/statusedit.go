@@ -36,6 +36,8 @@ var (
 
 // Editor is the list of a Status column's categories and statuses.
 type Editor struct {
+	env  widget.Env
+	coll todo.CollectionID
 	col  todo.Column
 	save func(todo.Column) tea.Cmd
 
@@ -52,11 +54,13 @@ type Editor struct {
 	follow followed
 }
 
-// New returns an editor of Status column col. save stores a changed
-// column (with [todo.Service.UpdateColumn]); the host reports how that
-// went with [Editor.Saved] or [Editor.Failed].
-func New(col todo.Column, save func(todo.Column) tea.Cmd) *Editor {
-	return &Editor{col: col, save: save}
+// New returns an editor of Status column col of collection coll. save
+// stores a changed column (with [todo.Service.UpdateColumn]); the host
+// reports how that went with [Editor.Saved] or [Editor.Failed]. env
+// reads the collection's tasks to count those a delete takes a status
+// from.
+func New(env widget.Env, coll todo.CollectionID, col todo.Column, save func(todo.Column) tea.Cmd) *Editor {
+	return &Editor{env: env, coll: coll, col: col, save: save}
 }
 
 // Column is the column being edited, as last saved or loaded.
@@ -313,17 +317,19 @@ func (e *Editor) commit(cats []todo.Category, f followed) tea.Cmd {
 	return e.save(col)
 }
 
-// delete deletes the entry under the cursor, after a warning when tasks
-// may lose a status. A category with statuses first asks what becomes of
+// delete deletes the entry under the cursor, after a warning. Deleting a
+// status counts the collection's tasks that have it (all of them, not
+// only a view's). A category with statuses first asks what becomes of
 // them; the last category can't go.
 func (e *Editor) delete(r row) tea.Cmd {
 	cats := e.cats()
 	switch r.kind {
 	case statusRow:
 		k := &cats[r.cat]
-		label := k.Statuses[r.status].Label
+		s := k.Statuses[r.status]
 		k.Statuses = slices.Delete(k.Statuses, r.status, r.status+1)
-		return widget.Confirm(fmt.Sprintf("Delete status %q? Tasks that have it lose it.", label), e.commitLater(cats, e.near(r)))
+		prompt := func(n int) string { return widget.DeleteOptionPrompt(fmt.Sprintf("status %q", s.Label), n) }
+		return widget.ConfirmLoss(e.env, e.coll, e.col.ID, widget.HasOption(s.ID), prompt, e.commitLater(cats, e.near(r)))
 	case categoryRow:
 		if len(cats) == 1 {
 			return widget.ErrorCmd(errors.New("a Status column needs at least one category"))
@@ -396,9 +402,13 @@ func (e *Editor) choiceAction(a keymap.Action, count int) (tea.Cmd, bool) {
 		cats := e.cats()
 		k := cats[c.cat]
 		if c.cursor == len(c.targets) {
-			prompt := fmt.Sprintf("Delete category %q and its statuses? Tasks that have them lose them.", k.Name)
+			var ids []todo.OptionID
+			for _, s := range k.Statuses {
+				ids = append(ids, s.ID)
+			}
+			prompt := func(n int) string { return widget.DeleteCategoryPrompt(k.Name, n) }
 			f := e.near(row{kind: categoryRow, cat: c.cat})
-			return widget.Confirm(prompt, e.commitLater(slices.Delete(cats, c.cat, c.cat+1), f)), true
+			return widget.ConfirmLoss(e.env, e.coll, e.col.ID, widget.HasOption(ids...), prompt, e.commitLater(slices.Delete(cats, c.cat, c.cat+1), f)), true
 		}
 		to := c.targets[c.cursor]
 		cats[to].Statuses = append(cats[to].Statuses, k.Statuses...)

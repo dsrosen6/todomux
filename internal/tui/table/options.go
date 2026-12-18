@@ -39,7 +39,8 @@ func (m *Model) optionAction(a keymap.Action) tea.Cmd {
 	switch a {
 	case keymap.DeleteItem:
 		o := opts[i]
-		return widget.Confirm(m.deleteOptionPrompt(o), m.saveOptionsCmd(slices.Delete(opts, i, i+1), i))
+		prompt := func(n int) string { return widget.DeleteOptionPrompt(fmt.Sprintf("option %q", o.Label), n) }
+		return widget.ConfirmLoss(m.env, m.collection.ID, mu.member.ID, widget.HasOption(o.ID), prompt, m.saveOptionsCmd(slices.Delete(opts, i, i+1), i))
 	case keymap.MoveItemUp:
 		if i == 0 {
 			return nil
@@ -90,60 +91,31 @@ func (m *Model) optionsSaved(msg optionsSavedMsg) tea.Cmd {
 	return tea.Batch(widget.ErrorCmd(msg.err), m.query())
 }
 
-// deleteOptionPrompt asks to delete option o of the menu's column, saying
-// how many tasks lose it.
-func (m *Model) deleteOptionPrompt(o todo.Option) string {
-	id := m.menu.member.ID
-	n := 0
-	for _, t := range m.tasks {
-		switch v := t.Values[id].(type) {
-		case todo.Select:
-			if todo.OptionID(v) == o.ID {
-				n++
-			}
-		case todo.MultiSelect:
-			if slices.Contains(v, o.ID) {
-				n++
-			}
-		}
-	}
-	prompt := fmt.Sprintf("Delete option %q?", o.Label)
-	switch n {
-	case 0:
-		return prompt
-	case 1:
-		return prompt + " 1 task loses it."
-	}
-	return fmt.Sprintf("%s %d tasks lose it.", prompt, n)
-}
-
 // toggleTime turns the menu Date column's time of day on or off. Turning
-// it off cuts the times of existing dates, so it asks first when any task
-// has one.
+// it off cuts the times of existing dates, so it first asks, counting the
+// tasks of the whole collection (not only the view's) whose date in it
+// has a time, when any does.
 func (m *Model) toggleTime() tea.Cmd {
 	mu := m.menu
 	col := mu.member
 	col.HasTime = !col.HasTime
-	on := col.HasTime
 	env := m.env
 	cmd := func() tea.Msg {
 		_, err := env.Service.UpdateColumn(env.Ctx, col)
 		return columnSavedMsg{err: err}
 	}
 	m.menu = nil
-	n := 0
-	for _, t := range m.tasks {
-		if d, ok := mu.col.custom.Value(t); ok && d.(todo.Date).HasTime {
-			n++
-		}
-	}
-	if on || n == 0 {
+	if col.HasTime {
 		return cmd
 	}
-	if n == 1 {
-		return widget.Confirm(fmt.Sprintf("Turn off the time of day in %q? 1 task loses its time.", mu.col.name()), cmd)
+	name := mu.col.name()
+	prompt := func(n int) string {
+		if n == 0 {
+			return ""
+		}
+		return widget.TimeOffPrompt(name, n)
 	}
-	return widget.Confirm(fmt.Sprintf("Turn off the time of day in %q? %d tasks lose their time.", mu.col.name(), n), cmd)
+	return widget.ConfirmLoss(env, m.collection.ID, col.ID, widget.HasTime, prompt, cmd)
 }
 
 // statusSavedMsg reports the end of a change made in the menu's status
@@ -156,7 +128,7 @@ type statusSavedMsg struct {
 // statusEditor returns the status editor of Status column c.
 func (m *Model) statusEditor(c todo.Column) *statusedit.Editor {
 	env := m.env
-	return statusedit.New(c, func(c todo.Column) tea.Cmd {
+	return statusedit.New(env, m.collection.ID, c, func(c todo.Column) tea.Cmd {
 		return func() tea.Msg {
 			col, err := env.Service.UpdateColumn(env.Ctx, c)
 			return statusSavedMsg{col: col, err: err}

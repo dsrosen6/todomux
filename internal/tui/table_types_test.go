@@ -2,6 +2,7 @@ package tui_test
 
 import (
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -393,7 +394,7 @@ func TestTableEditOptions(t *testing.T) {
 
 		// Deleting High asks first, then removes it from Report.
 		h.press("home", "d")
-		h.wantConfirm(`Delete option "High"? 1 task loses it.`)
+		h.wantConfirm(`Delete option "High"? This removes it from 1 task.`)
 		h.press("n")
 		h.wantOptions(v, "Priority", "High", "Low", "Medium", "Urgent")
 		h.press("d", "y")
@@ -403,6 +404,31 @@ func TestTableEditOptions(t *testing.T) {
 		h.wantScreen(`Options of "Priority"`)
 		h.press("esc")
 		h.noScreen(`Options of "Priority"`)
+	})
+}
+
+// An option goes from every task of the collection, so its delete
+// counts them all, not only the view's, in a Multi-select as in a Select.
+func TestTableDeleteOptionCounts(t *testing.T) {
+	test(t, func(t *testing.T) {
+		svc := localtest.New(t)
+		v := arrangeWork(t, svc, append(slices.Clone(work), workRow{title: "Call", tags: "work"})...)
+		v.Filter = todo.Filter{Conditions: []todo.Condition{{Column: todo.TitleColumnID, Op: todo.OpContains, Text: "Dishes"}}}
+		mustSaveView(t, svc, v)
+		h := start(t, svc, 120, 24)
+		h.noScreen("Report", "Call")
+		h.press("right", "right", "right", "right", "right", "m", "down", "down", "enter")
+		h.wantScreen(`Options of "Tags"`)
+		// home, work, urgent.
+		h.press("down", "d")
+		h.wantConfirm(`Delete option "work"? This removes it from 2 tasks.`)
+		h.press("n", "down", "d")
+		h.wantConfirm(`Delete option "urgent"? This removes it from 1 task.`)
+		h.press("n", "esc", "left", "m", "down", "down", "enter")
+		h.wantScreen(`Options of "Priority"`)
+		// Low, Med, High: no task has Med.
+		h.press("down", "d")
+		h.wantConfirm(`Delete option "Med"? No task has it.`)
 	})
 }
 
@@ -421,7 +447,7 @@ func TestTableToggleTime(t *testing.T) {
 
 		// Turning it off for At cuts Report's time, after asking.
 		h.press("right", "m", "down", "down", "enter")
-		h.wantConfirm(`Turn off the time of day in "At"? 1 task loses its time.`)
+		h.wantConfirm(`Turn off the time of day in "At"? 1 task's date in it loses its time.`)
 		h.press("y")
 		rows[0].at = "2026-12-15"
 		h.wantWork(v, rows...)
@@ -429,6 +455,29 @@ func TestTableToggleTime(t *testing.T) {
 		h.typeText("2026-12-15 10:00")
 		h.press("enter")
 		h.wantScreen("At has no time of day")
+	})
+}
+
+// Turning off the time of day counts the collection's tasks whose date
+// has a time, not only the view's, and asks nothing when none has one.
+func TestTableToggleTimeCounts(t *testing.T) {
+	test(t, func(t *testing.T) {
+		svc := localtest.New(t)
+		v := arrangeWork(t, svc, append(slices.Clone(work), workRow{title: "Call", at: "2026-12-16T09:00"})...)
+		v.Filter = todo.Filter{Conditions: []todo.Condition{{Column: todo.TitleColumnID, Op: todo.OpContains, Text: "Dishes"}}}
+		mustSaveView(t, svc, v)
+		h := start(t, svc, 120, 24)
+		h.noScreen("Report", "Call")
+		h.press("right", "right", "right", "m", "down", "down", "enter")
+		h.wantConfirm(`Turn off the time of day in "At"? 2 tasks' dates in it lose their time.`)
+	})
+	test(t, func(t *testing.T) {
+		h, v := workApp(t, datefmt.Format{}, work[1:]...)
+		h.press("right", "right", "right", "m", "down", "down", "enter")
+		h.noScreen("Confirm")
+		h.press("m")
+		h.wantScreen("Time of day: off")
+		h.wantWork(v, work[1:]...)
 	})
 }
 

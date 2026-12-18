@@ -148,7 +148,7 @@ func TestTableEditStatuses(t *testing.T) {
 
 		// Deleting a status warns, then clears it from tasks.
 		h.press("down", "down", "down", "d")
-		h.wantConfirm(`Delete status "Done"? Tasks that have it lose it.`)
+		h.wantConfirm(`Delete status "Done"? This removes it from 1 task.`)
 		h.press("y")
 		if got := h.statusOf(v, "Taxes"); got != "" {
 			t.Errorf("Taxes's status = %q, want none", got)
@@ -156,6 +156,28 @@ func TestTableEditStatuses(t *testing.T) {
 
 		h.press("esc")
 		h.noScreen("Statuses of")
+	})
+}
+
+// A status goes from every task of the collection, so its delete counts
+// them all, not only the view's.
+func TestTableDeleteStatusFiltered(t *testing.T) {
+	test(t, func(t *testing.T) {
+		svc := localtest.New(t)
+		v := arrangeStatus(t, svc, todo.ViewTable)
+		v.Filter = todo.Filter{Conditions: []todo.Condition{{Column: todo.TitleColumnID, Op: todo.OpContains, Text: "Dishes"}}}
+		mustSaveView(t, svc, v)
+		h := start(t, svc, 80, 24)
+		h.noScreen("Report", "Taxes")
+		h.press("right", "right", "m", "down", "down", "enter")
+		h.wantScreen(`Statuses of "Status"`)
+		// Not started, To do, In progress, Doing.
+		h.press("down", "down", "down", "d")
+		h.wantConfirm(`Delete status "Doing"? This removes it from 1 task.`)
+		h.press("y")
+		if got := h.statusOf(v, "Dishes"); got != "" {
+			t.Errorf("Dishes's status = %q, want none", got)
+		}
 	})
 }
 
@@ -191,6 +213,17 @@ func TestCollectionSettingsStatuses(t *testing.T) {
 		want = [][]string{{"In progress", "Doing"}, {"Not started", "To do"}, {"Complete", "Done", "Cancelled"}}
 		if got := shapeOf(h.statusColumn(v)); !reflect.DeepEqual(got, want) {
 			t.Fatalf("after moving, statuses = %v, want %v", got, want)
+		}
+
+		// Deletes count the tasks that lose a status: none has
+		// Cancelled; Taxes has Done, in Complete.
+		h.press("end", "up", "d")
+		h.wantConfirm(`Delete status "Cancelled"? No task has it.`)
+		h.press("n", "up", "up", "d", "down", "down", "enter")
+		h.wantConfirm(`Delete category "Complete" and its statuses? This removes them from 1 task.`)
+		h.press("y")
+		if got := h.statusOf(v, "Taxes"); got != "" {
+			t.Errorf("Taxes's status = %q, want none", got)
 		}
 		h.press("esc")
 		h.wantScreen("enter rename · t type · o statuses")

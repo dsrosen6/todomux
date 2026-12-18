@@ -288,8 +288,11 @@ Product rules Danny chose or approved. Change one only with his say-so.
 
 - **Nothing asks before quitting.** Everything saves as it happens: `q` and `ctrl+c` quit at once,
   and `esc` cancels or closes but never quits.
-- **Destructive actions confirm instead of offering undo**, stating consequences with counts.
-  Deleting a collection that has tasks needs its name typed. During a y/n confirm only yes, no,
+- **Destructive actions confirm instead of offering undo**, stating consequences with counts of
+  what is actually lost: deleting or retyping a column, turning off its time of day, and deleting
+  an option, status or category count the tasks of the whole collection, not only the view's, that
+  lose a value, time or status (`widget.ConfirmLoss`). Turning off a time of day no date has asks
+  nothing. Deleting a collection that has tasks needs its name typed. During a y/n confirm only yes, no,
   cancel and quit act.
 - **First launch makes an `Inbox` collection, an `Inbox` Checklist view and a `Main` canvas showing
   it**, with no sample tasks. If collections exist but no canvas does, `Main` opens with an empty

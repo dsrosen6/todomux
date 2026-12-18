@@ -4,6 +4,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/dsrosen6/todomux/internal/local/localtest"
 	"github.com/dsrosen6/todomux/internal/todo"
@@ -170,7 +171,7 @@ func TestCollectionSettingsBuiltInsOnlyRename(t *testing.T) {
 			t.Errorf("on Done, hints read %q", got)
 		}
 		h.press("d")
-		h.wantConfirm(`Delete column "Done"? Its values go from every task in Groceries.`)
+		h.wantConfirm(`Delete column "Done"? No task in Groceries has a value in it.`)
 		h.press("y")
 		if got := h.columns(s.groceries.ID); !reflect.DeepEqual(got, []todo.Column{s.store, s.qty}) {
 			t.Errorf("columns = %+v, want Store and Qty", got)
@@ -261,7 +262,7 @@ func TestCollectionSettingsAddSelectColumn(t *testing.T) {
 
 		// o opens the options again; d deletes one after a confirm.
 		h.press("o", "d")
-		h.wantConfirm(`Delete option "Bakery"?`)
+		h.wantConfirm(`Delete option "Bakery"? No task has it.`)
 		h.press("y")
 		if got := h.columns(s.groceries.ID)[3].Options; !reflect.DeepEqual(got, []todo.Option{{ID: 1, Label: "Dairy"}}) {
 			t.Errorf("options = %+v, want Dairy", got)
@@ -274,7 +275,7 @@ func TestCollectionSettingsChangeType(t *testing.T) {
 		h, s := startStocked(t)
 		// Qty: Number to Text, after a warning.
 		h.press("down", "down", "down", "down", "down", "down", "down", "down", "down", "down", "down", "down", "t", "up", "enter")
-		h.wantConfirm(`Change "Qty" from Number to Text? Its values go from every task, and filters and sorts on it are removed.`)
+		h.wantConfirm(`Change "Qty" from Number to Text? This deletes its value from 1 task, and filters and sorts on it are removed.`)
 		h.press("n")
 		if got := h.columns(s.groceries.ID)[2].Type; got != todo.TypeNumber {
 			t.Fatalf("after no, Qty is %s", got)
@@ -297,11 +298,50 @@ func TestCollectionSettingsChangeType(t *testing.T) {
 	})
 }
 
+// The warnings count the collection's tasks that lose something, and
+// say so plainly when none does.
+func TestCollectionSettingsLossCounts(t *testing.T) {
+	test(t, func(t *testing.T) {
+		svc := localtest.New(t)
+		s := arrangeStocked(t, svc)
+		at := mustAddColumnWith(t, svc, todo.Column{CollectionID: s.groceries.ID, Name: "At", Type: todo.TypeDate, HasTime: true})
+		mustAddColumnWith(t, svc, todo.Column{CollectionID: s.groceries.ID, Name: "Remind", Type: todo.TypeDate, HasTime: true})
+		timed := todo.Date{Time: time.Date(2026, 12, 15, 14, 30, 0, 0, time.UTC), HasTime: true}
+		for _, v := range []todo.Value{timed, timed, todo.Date{Time: time.Date(2026, 12, 15, 0, 0, 0, 0, time.UTC)}} {
+			if _, err := svc.CreateTask(t.Context(), todo.Task{CollectionID: s.groceries.ID, Title: "Errand", Values: map[todo.ColumnID]todo.Value{at.ID: v}}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		h := start(t, svc, 120, 40)
+		h.press("C")
+
+		// Done: no task has a value in it.
+		h.press("down", "down", "down", "down", "down", "down", "down", "down", "down", "down", "t", "up", "up", "up", "enter")
+		h.wantConfirm(`Change "Done" from Checkbox to Text? No task has a value in it, and filters and sorts on it are removed.`)
+		h.press("n")
+
+		// At: two of its three dates have a time.
+		h.press("down", "down", "down", "t", "enter", "up", "enter")
+		h.wantConfirm(`Turn off the time of day in "At"? 2 tasks' dates in it lose their time.`)
+		h.press("n", "d")
+		h.wantConfirm(`Delete column "At"? This deletes it from 3 tasks in Groceries.`)
+		h.press("n")
+
+		// Remind: no task's date in it has a time, so nothing is lost
+		// and nothing is asked.
+		h.press("down", "t", "enter", "up", "enter")
+		h.noScreen("Confirm")
+		if got := h.columns(s.groceries.ID)[4].HasTime; got {
+			t.Errorf("Remind still has a time of day")
+		}
+	})
+}
+
 func TestCollectionSettingsDeleteColumn(t *testing.T) {
 	test(t, func(t *testing.T) {
 		h, s := startStocked(t)
 		h.press("down", "down", "down", "down", "down", "down", "down", "down", "down", "down", "down", "d")
-		h.wantConfirm(`Delete column "Store"? Its values go from every task in Groceries.`)
+		h.wantConfirm(`Delete column "Store"? This deletes it from 1 task in Groceries.`)
 		h.press("y")
 		if got := h.columns(s.groceries.ID); !reflect.DeepEqual(got, []todo.Column{s.done, s.qty}) {
 			t.Errorf("columns = %+v, want Qty only", got)
