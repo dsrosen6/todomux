@@ -152,7 +152,11 @@ here updates the rule in the same commit, or doesn't break it.
   closes, and `widget.CloseAll` closes them all (a view put in its widget from Collection
   settings); an overlay implementing `assigner` is told as it opens whether there is a widget
   for its `AssignViewMsg`; an overlay's `CollectionSettingsMsg`, `BrowseMsg` and `OpenTaskMsg`
-  open over it. A `largeOverlay` (the collection browser) fills the canvas less a margin (or all
+  open over it. Any other overlay's box is as tall as the canvas less 2 lines above and below,
+  capped at 20 rows (`overlayMaxHeight`), whatever it shows (`overlayBox`), and its content
+  scrolls; only help and a `shortOverlay` (a
+  small prompt that never changes height, such as the canvas name prompt) are as tall as their
+  content. A `largeOverlay` (the collection browser) fills the canvas less a margin (or all
   of it, per `browser_size`), framed like a focused widget, and takes clicks in its body and
   sideways scrolling as a widget does (no drags or hovering). A new keymap context needs entries
   in `keymap/context.go` (`contexts`) and `help.go` (`contextTitles`).
@@ -305,6 +309,13 @@ Product rules Danny chose or approved. Change one only with his say-so.
   than half the screen. `/` searches it as the command palette does: every word typed matches
   a binding's description, keys or heading fuzzily, its letters in order within that one field,
   best matches first. The search line is always drawn, so searching never resizes the box.
+- **Popups keep one height while open**: Collection settings, View settings (its pickers
+  included), Settings, the command palette, the canvas picker and the manager open as tall as
+  the centered task page (the canvas less 2 lines above and below) but at most 20 rows, borders
+  included, so a short menu doesn't sit in a mostly empty box on a tall screen. They never grow
+  or shrink as rows are added, removed or narrowed, and scroll what doesn't fit; width is
+  unchanged. Help keeps the height it has unsearched; confirms and the canvas name prompt stay
+  as small as their content.
 - **Zoom is never saved**; focus moves, splits and closes end it, and resize does nothing while
   zoomed.
 - **Scrolling**: a list that overflows shows a scrollbar in its frame's right edge and its position
@@ -375,7 +386,7 @@ Product rules Danny chose or approved. Change one only with his say-so.
   task page over it) and the mouse work as in a Table widget, and it follows changes live; it
   closes when its collection is deleted.
 - **The command palette** opens with `:` from any widget or an empty canvas (never inside a
-  text field) as a centred overlay: a search field over a list a fixed 12 rows tall, which
+  text field) as a centred overlay: a search field over a list filling the box, which
   narrows as you type: every word, in any order, ignoring case, a word matching when its letters
   appear in the entry's name in order (`browse wrk` finds "Browse tasks: Work"). Better matches
   come first (letters together, at the start of a word, early in the name; `fuzzyScore` in

@@ -80,10 +80,6 @@ var paletteSkips = map[keymap.Action]bool{
 	keymap.CellLeft: true, keymap.CellRight: true,
 }
 
-// paletteRows is the most rows the list shows at once, so the box keeps
-// one height while the list narrows.
-const paletteRows = 12
-
 // openPalette opens the command palette over the focused widget, or the
 // canvas when no widget is focused.
 func (m *Model) openPalette() tea.Cmd {
@@ -295,9 +291,9 @@ func (p *palette) Action(a keymap.Action, count int) (tea.Cmd, bool) {
 	case keymap.CursorDown:
 		p.cursor = max(0, min(last, p.cursor+steps))
 	case keymap.CursorPageUp:
-		p.cursor = max(0, p.cursor-paletteRows)
+		p.cursor = max(0, p.cursor-p.page())
 	case keymap.CursorPageDown:
-		p.cursor = max(0, min(last, p.cursor+paletteRows))
+		p.cursor = max(0, min(last, p.cursor+p.page()))
 	case keymap.Select:
 		if last < 0 {
 			return nil, true
@@ -353,16 +349,18 @@ func (p *palette) Hints() []keymap.Action {
 	return []keymap.Action{keymap.Select, keymap.Cancel}
 }
 
+// page is how far pgup and pgdown move: the rows the list last showed.
+func (p *palette) page() int { return max(1, p.viewport.Scroll().Shown) }
+
 // View draws the search field, a rule, and the matching entries, each
 // label with its detail faint at the right, the cursor row highlighted.
-// The list always takes the same room, so the box doesn't change height
-// as it narrows.
+// The list fills the box, which keeps its height as the list narrows.
 func (p *palette) View(width, maxHeight int) string {
 	lines := []string{
 		widget.Accent.Render(":") + " " + p.field.View(width-2),
 		widget.Faint.Render(strings.Repeat("─", width)),
 	}
-	room := max(0, min(paletteRows, maxHeight-len(lines)))
+	room := max(0, maxHeight-len(lines))
 	list := p.matches()
 	p.cursor = max(0, min(p.cursor, len(list)-1))
 	first := p.viewport.Place(p.cursor, len(list), room, len(lines))

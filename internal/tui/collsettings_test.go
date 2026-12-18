@@ -70,10 +70,11 @@ func (h *harness) columns(id todo.CollectionID) []todo.Column {
 }
 
 // wantPage fails the test unless the settings page titled title (the
-// collection's name) reads want, whitespace collapsed.
+// collection's name) reads want, whitespace collapsed: all of it,
+// scrolled through.
 func (h *harness) wantPage(name, want string) {
 	h.t.Helper()
-	if got := h.modal(name + " · collection settings"); got != want {
+	if got := h.modalAll(name + " · collection settings"); got != want {
 		h.t.Errorf("collection settings read\n%q\nwant\n%q\n%s", got, want, h.screen())
 	}
 }
@@ -216,7 +217,7 @@ func TestCollectionSettingsAddColumn(t *testing.T) {
 		h.typeText("Due")
 		h.press("enter")
 		// The types, then for a Date whether it has a time.
-		h.wantScreen("Aa  Text", "#   Number", "◷   Date", "☑   Checkbox", "▾   Select", "≡   Multi-select")
+		h.wantModal("Groceries · collection settings", "Aa  Text", "#   Number", "◷   Date", "☑   Checkbox", "▾   Select", "≡   Multi-select")
 		h.press("down", "down", "enter")
 		h.wantScreen("Date only", "Date and time")
 		h.press("down", "enter")
@@ -353,7 +354,7 @@ func TestCollectionSettingsFollowsChanges(t *testing.T) {
 		// closes the page.
 		mustAddColumn(t, h.svc, s.groceries.ID, "Price", todo.TypeNumber)
 		h.settle()
-		h.wantScreen("#   Price")
+		h.wantModal("Groceries · collection settings", "#   Price")
 		if err := h.svc.DeleteCollection(t.Context(), s.groceries.ID); err != nil {
 			t.Fatal(err)
 		}

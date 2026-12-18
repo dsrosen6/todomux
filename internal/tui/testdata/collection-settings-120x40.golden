@@ -3,34 +3,34 @@
 │                                                          ││ ──────────────────────┼──────┼───────┼────────────────── │
 │                                                          ││ ›Milk                 │ [ ]  │ Aldi  │                 2 │
 │                                                          ││                                                          │
-│                           ╭─ Groceries · collection settings ────────────────────────────╮                           │
-│                           │                                                              │                           │
-│                           │   Name      Groceries                                        │                           │
-│                           │ › Tasks     Browse tasks ›                                   │                           │
-│                           │                                                              │                           │
-│                           │   VIEWS                                                      │                           │
-│                           │   Groceries                   Checklist  Main                │                           │
-│                           │   Shopping                    Table      unused              │                           │
-│                           │   Everything                  Table      Main, Work          │                           │
-│                           │   + New view…                                                │                           │
-│                           │                                                              │                           │
-│                           │   COLUMNS                                                    │                           │
-│                           │   Aa  Title                   built-in                       │                           │
+│                                                          ││                                                          │
+│                                                          ││                                                          │
+│                                                          ││                                                          │
+│                                                          ││                                                          │
+│                           ╭─ Groceries · collection settings ─────────────── 1–18 of 26 ─╮                           │
+│                           │                                                              ┃                           │
+│                           │   Name      Groceries                                        ┃                           │
+│                           │ › Tasks     Browse tasks ›                                   ┃                           │
+│                           │                                                              ┃                           │
+│                           │   VIEWS                                                      ┃                           │
+│                           │   Groceries                   Checklist  Main                ┃                           │
+│                           │   Shopping                    Table      unused              ┃                           │
+│                           │   Everything                  Table      Main, Work          ┃                           │
+│                           │   + New view…                                                ┃                           │
+│                           │                                                              ┃                           │
+│                           │   COLUMNS                                                    ┃                           │
+│                           │   Aa  Title                   built-in                       ┃                           │
 │                           │   ◷   Created                 built-in                       │                           │
 │                           │   ◷   Updated                 built-in                       │                           │
 │                           │   Aa  Notes                   built-in                       │                           │
 │                           │   ☑   Done                    Checkbox                       │                           │
 │                           │   Aa  Store                   Text                           │                           │
 │                           │   #   Qty                     Number                         │                           │
-│                           │   + Add column                                               │                           │
-│                           │                                                              │                           │
-│                           │   NEW TASKS START WITH                                       │                           │
-│                           │   ☑   Done                    [ ]                            │                           │
-│                           │   Aa  Store                   empty                          │                           │
-│                           │   #   Qty                     empty                          │                           │
-│                           │   Aa  Notes                   empty                          │                           │
-│                           │                                                              │                           │
 │                           ╰──────────────────────────────────────────────────────────────╯                           │
+│                                                          ││                                                          │
+│                                                          ││                                                          │
+│                                                          ││                                                          │
+│                                                          ││                                                          │
 │                                                          ││                                                          │
 │                                                          ││                                                          │
 │                                                          ││                                                          │

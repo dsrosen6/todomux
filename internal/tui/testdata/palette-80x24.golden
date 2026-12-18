@@ -1,14 +1,13 @@
 ╭─ Groceries ───────────────── 1 task ─╮╭─ Groceries ───────────────── 1 task ─╮
 │  [ ] Milk                            ││ ›[ ] Milk                            │
-│                                      ││                                      │
-│       ╭─ Command palette ─────────────────────────────── 1–12 of 39 ─╮       │
+│       ╭─ Command palette ─────────────────────────────── 1–15 of 39 ─╮       │
 │       │ :                                                            │       │
 │       │ ──────────────────────────────────────────────────────────── │       │
 │       │ › Add task                                                 a ┃       │
 │       │   Delete task                                              d ┃       │
 │       │   Toggle done                                          space ┃       │
-│       │   Edit title                                           enter │       │
-│       │   Open task                                                o │       │
+│       │   Edit title                                           enter ┃       │
+│       │   Open task                                                o ┃       │
 │       │   Copy to clipboard                                        y │       │
 │       │   View settings                                            v │       │
 │       │   Collection settings                                      C │       │
@@ -16,9 +15,10 @@
 │       │   Split below                                       ctrl+w - │       │
 │       │   Focus left                                      shift+left │       │
 │       │   Focus right                                    shift+right │       │
+│       │   Focus up                                          shift+up │       │
+│       │   Focus down                                      shift+down │       │
+│       │   Resize left                              ctrl+w shift+left │       │
 │       ╰──────────────────────────────────────────────────────────────╯       │
-│                                      ││                                      │
-│                                      ││                                      │
 │                                      ││                                      │
 ╰──────────────────────────────────────╯╰──────────────────────────────────────╯
  ◆ Main                                               enter select · esc cancel

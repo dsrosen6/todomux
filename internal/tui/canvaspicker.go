@@ -154,3 +154,7 @@ func (p *namePrompt) Hints() []keymap.Action {
 }
 
 func (p *namePrompt) View(width, _ int) string { return p.field.View(width) }
+
+// short implements [shortOverlay]: a one-line prompt, as small as a
+// confirm.
+func (p *namePrompt) short() {}

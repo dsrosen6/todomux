@@ -7,9 +7,6 @@
 │                                                                                                                      │
 │                                                                                                                      │
 │                                                                                                                      │
-│                                                                                                                      │
-│                                                                                                                      │
-│                                                                                                                      │
 │                           ╭─ Settings ───────────────────────────────────────────────────╮                           │
 │                           │ Week starts on           monday  set by TODOMUX_WEEK_START   │                           │
 │                           │ Mouse                    true        mouse                   │                           │
@@ -23,10 +20,13 @@
 │                           │ Table dividers           full                                │                           │
 │                           │ Task page size           centered                            │                           │
 │                           │ Collection browser size  large                               │                           │
+│                           │                                                              │                           │
+│                           │                                                              │                           │
+│                           │                                                              │                           │
+│                           │                                                              │                           │
+│                           │                                                              │                           │
+│                           │                                                              │                           │
 │                           ╰──────────────────────────────────────────────────────────────╯                           │
-│                                                                                                                      │
-│                                                                                                                      │
-│                                                                                                                      │
 │                                                                                                                      │
 │                                                                                                                      │
 │                                                                                                                      │

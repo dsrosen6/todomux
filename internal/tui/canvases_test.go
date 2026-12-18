@@ -273,7 +273,10 @@ func TestPickerDeletesCanvas(t *testing.T) {
 		// n declines.
 		h.press("d", "n")
 		h.wantTabs("◆ Main")
-		h.wantScreen("Task B", "Task C")
+		h.wantScreen("Canvases", "◆ Main")
+		if got := canvasNames(t, svc); !reflect.DeepEqual(got, []string{"Main"}) {
+			t.Errorf("canvases = %v, want Main kept", got)
+		}
 
 		// Deleting the last canvas leaves a fresh, empty Main.
 		h.press("d", "y")

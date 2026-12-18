@@ -29,7 +29,7 @@ func TestTableCreatedAndUpdated(t *testing.T) {
 		// Collection, + Add condition, + Add sort…, Check with, then the
 		// columns: Title, Done, Store, Qty, Urgent, Created, Updated.
 		h.press("v")
-		h.wantScreen("[ ] Created", "[ ] Updated")
+		h.wantModal("View settings", "[ ] Created", "[ ] Updated")
 		h.press("down", "down", "down", "down", "down", "down", "down", "down", "down", "down", "down", "down", "space")
 		h.wantScreen("[x] Updated")
 		h.press("esc")

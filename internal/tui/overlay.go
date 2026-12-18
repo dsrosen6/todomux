@@ -53,8 +53,21 @@ type overlay interface {
 	// Hints lists the actions worth showing in the footer now.
 	Hints() []keymap.Action
 	// View renders the overlay's body width cells wide and at most
-	// maxHeight lines tall. The box is as tall as the body.
+	// maxHeight lines tall (the canvas less a margin, capped at
+	// overlayMaxHeight with the borders). The box is maxHeight lines tall
+	// however short the body, so it never changes height while open (but for help, a
+	// [wideOverlay], and a [shortOverlay]); a body that can be taller
+	// scrolls, as a [widget.Scroller].
 	View(width, maxHeight int) string
+}
+
+// A shortOverlay, such as the canvas name prompt, is a small prompt whose
+// box is as tall as its body, which never changes height. Every other
+// overlay's box keeps one height while it is open, as the task page's
+// does.
+type shortOverlay interface {
+	overlay
+	short()
 }
 
 // A wideOverlay, such as help, may fill the whole canvas: it chooses its
@@ -88,11 +101,15 @@ type assigner interface {
 	CanAssign(ok bool)
 }
 
-// Overlay box sizing: at most overlayWidth wide, and kept overlayMargin
-// cells inside the canvas on each side when it is smaller.
+// Overlay box sizing: at most overlayWidth wide and overlayMaxHeight tall,
+// and kept overlayMargin cells inside the canvas on each side (lines above
+// and below) when it is smaller.
 const (
 	overlayWidth  = 64
 	overlayMargin = 2
+	// overlayMaxHeight caps a popup's box, borders included, so a short
+	// menu doesn't sit in a mostly empty box on a tall canvas.
+	overlayMaxHeight = 20
 )
 
 // openOverlay is the overlay on screen.
@@ -272,11 +289,7 @@ func (m *Model) overlayLayer(o *openOverlay, dimmed bool) *lipgloss.Layer {
 		s, o.box = m.chrome.widget(r, v.Frame(), text, f), r
 	case *taskpage.Model:
 		r := m.pageBox()
-		body := v.View(r.W-4, r.H-2) // before scrollOf: it places the list
-		// The box keeps its height however short the page is.
-		if n := strings.Count(body, "\n") + 1; n < r.H-2 {
-			body += strings.Repeat("\n ", r.H-2-n)
-		}
+		body := fill(v.View(r.W-4, r.H-2), r.H-2) // before scrollOf: it places the list
 		s, o.box = m.chrome.modal(v.Title(), body, r.W, scrollOf(v)), r
 	default:
 		s, o.box = m.overlayBox(o.overlay)
@@ -348,11 +361,14 @@ func (m *Model) cycleSize() {
 }
 
 // overlayBox draws o in a box centred on the canvas, and returns where
-// the box is.
+// the box is. The box is as tall as the canvas less overlayMargin lines
+// above and below, as the centered task page is, but at most
+// overlayMaxHeight, whatever o shows; only help, which keeps its own
+// height, and a [shortOverlay] are as tall as what they show.
 func (m *Model) overlayBox(o overlay) (string, layout.Rect) {
 	area := m.canvasArea()
 	w := min(overlayWidth, area.W-2*overlayMargin)
-	maxBody := area.H - 2*overlayMargin - 2 // less the borders
+	maxBody := min(area.H-2*overlayMargin, overlayMaxHeight) - 2 // less the borders
 	if wo, ok := o.(wideOverlay); ok {
 		maxBody = area.H - 2
 		w = wo.BodyWidth(area.W-4, maxBody) + 4
@@ -366,10 +382,23 @@ func (m *Model) overlayBox(o overlay) (string, layout.Rect) {
 		w, maxBody = area.W, max(1, area.H-2) // tiny screens: use it all
 	}
 	body := o.View(w-4, maxBody) // before scrollOf: it places the list
+	_, wide := o.(wideOverlay)
+	if _, short := o.(shortOverlay); !wide && !short {
+		body = fill(body, maxBody)
+	}
 	box := m.chrome.modal(o.Title(), body, w, scrollOf(o))
 	x := area.X + (area.W-w)/2
 	y := area.Y + max(0, (area.H-lipgloss.Height(box))/2)
 	return box, layout.Rect{X: x, Y: y, W: w, H: lipgloss.Height(box)}
+}
+
+// fill pads body with blank lines to height lines, so that its box keeps
+// its height however short the body is.
+func fill(body string, height int) string {
+	if n := strings.Count(body, "\n") + 1; n < height {
+		body += strings.Repeat("\n ", height-n)
+	}
+	return body
 }
 
 // scrollOf is what of its list v showed when it last drew, if it is a

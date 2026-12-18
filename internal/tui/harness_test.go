@@ -2,6 +2,7 @@ package tui_test
 
 import (
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -185,6 +186,17 @@ func (h *harness) noScreen(unwanted ...string) {
 // modal returns the text inside the modal titled title, its lines joined
 // with spaces and runs of spaces collapsed, or "" when none is open.
 func (h *harness) modal(title string) string {
+	return collapse(h.modalLines(title))
+}
+
+// collapse joins lines with spaces, runs of spaces collapsed.
+func collapse(lines []string) string {
+	return strings.Join(strings.Fields(strings.Join(lines, " ")), " ")
+}
+
+// modalLines returns the lines inside the modal titled title as drawn,
+// or nil when none is open.
+func (h *harness) modalLines(title string) []string {
 	lines := strings.Split(h.screen(), "\n")
 	for y, l := range lines {
 		before, _, found := strings.Cut(l, "╭─ "+title+" ")
@@ -204,9 +216,53 @@ func (h *harness) modal(title string) string {
 			}
 			text = append(text, string(r[x+1:end]))
 		}
-		return strings.Join(strings.Fields(strings.Join(text, " ")), " ")
+		return text
 	}
-	return ""
+	return nil
+}
+
+// modalAll returns all of the modal titled title, as modal does, scrolling
+// it with the wheel from top to bottom to read what is below its fold. The
+// cursor doesn't move; the next key scrolls back to it.
+func (h *harness) modalAll(title string) string {
+	h.t.Helper()
+	b := h.box(title)
+	x, y := b.x+b.w/2, b.y+b.h/2
+	page := h.modalLines(title)
+	for range 1000 {
+		h.wheel(x, y, tea.MouseWheelUp)
+		next := h.modalLines(title)
+		if slices.Equal(next, page) {
+			break
+		}
+		page = next
+	}
+	all := slices.Clone(page)
+	for range 1000 {
+		h.wheel(x, y, tea.MouseWheelDown)
+		next := h.modalLines(title)
+		if slices.Equal(next, page) {
+			break
+		}
+		if !slices.Equal(next[:len(next)-1], page[1:]) {
+			h.t.Fatalf("%s scrolled by more than a line:\n%s", title, h.screen())
+		}
+		all = append(all, next[len(next)-1])
+		page = next
+	}
+	return collapse(all)
+}
+
+// wantModal fails the test unless all of the modal titled title, read
+// with modalAll, contains each of want, its spaces collapsed.
+func (h *harness) wantModal(title string, want ...string) {
+	h.t.Helper()
+	got := h.modalAll(title)
+	for _, w := range want {
+		if !strings.Contains(got, collapse([]string{w})) {
+			h.t.Errorf("%s does not contain %q:\n%s", title, w, got)
+		}
+	}
 }
 
 // rect is a box's place on screen: its top-left corner and size, borders

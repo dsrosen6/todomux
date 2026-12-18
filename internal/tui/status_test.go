@@ -262,7 +262,7 @@ func TestCollectionSettingsStatusDefault(t *testing.T) {
 		h := start(t, svc, 120, 40)
 		// The defaults come last: Done, Status, then the body's.
 		h.press("C", "end", "up", "enter")
-		h.wantScreen("Not started", "To do", "Complete", "Cancelled")
+		h.wantModal("Work · collection settings", "Not started", "To do", "Complete", "Cancelled")
 		// Statuses are grouped by category; the cursor skips headings.
 		h.press("down", "enter")
 		col := h.statusColumn(v)

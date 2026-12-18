@@ -2,18 +2,23 @@
 │  Title                │ Done │ Due        │ At               │ Priority │ Tags                                       │
 │ ──────────────────────┼──────┼────────────┼──────────────────┼──────────┼─────────────────────────────────────────── │
 │  Report               │ [ ]  │ 2026-12-15 │ 2026-12-15 14:30 │ High     │ work, urgent                               │
-│  Dishes               │ [ ╭─ View settings ──────────────────────────────────────────────╮                           │
-│  Taxes                │ [ │   Show as     Checklist  ● Table  Number                     │                           │
-│                           │                                                              │                           │
-│                           │   Name        Work                                           │                           │
-│                           │                                                              │                           │
-│                           │   Collection  Work                                           │                           │
-│                           │                                                              │                           │
-│                           │   Filter      Match any condition (OR)                       │                           │
-│                           │ ›             Done is unchecked                              │                           │
-│                           │               Due is before 2026-12-15                       │                           │
-│                           │               Priority is none of Low, Med                   │                           │
-│                           │               + Add condition                                │                           │
+│  Dishes               │ [ ]  │            │ 2026-03-05       │ Low      │ home                                       │
+│  Taxes                │ [ ]  │            │                  │          │                                            │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                           ╭─ View settings ───────────────────────────────── 1–18 of 28 ─╮                           │
+│                           │   Show as     Checklist  ● Table  Number                     ┃                           │
+│                           │                                                              ┃                           │
+│                           │   Name        Work                                           ┃                           │
+│                           │                                                              ┃                           │
+│                           │   Collection  Work                                           ┃                           │
+│                           │                                                              ┃                           │
+│                           │   Filter      Match any condition (OR)                       ┃                           │
+│                           │ ›             Done is unchecked                              ┃                           │
+│                           │               Due is before 2026-12-15                       ┃                           │
+│                           │               Priority is none of Low, Med                   ┃                           │
+│                           │               + Add condition                                ┃                           │
 │                           │                                                              │                           │
 │                           │   Sort        + Add sort…                                    │                           │
 │                           │                                                              │                           │
@@ -21,17 +26,12 @@
 │                           │                                                              │                           │
 │                           │   Columns     [x] Title                                      │                           │
 │                           │               [x] Done                                       │                           │
-│                           │               [x] Due                                        │                           │
-│                           │               [x] At                                         │                           │
-│                           │               [x] Priority                                   │                           │
-│                           │               [x] Tags                                       │                           │
-│                           │               [ ] Created                                    │                           │
-│                           │               [ ] Updated                                    │                           │
-│                           │               [ ] Notes                                      │                           │
-│                           │                                                              │                           │
-│                           │               Duplicate view                                 │                           │
-│                           │               Delete view…                                   │                           │
 │                           ╰──────────────────────────────────────────────────────────────╯                           │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
 │                                                                                                                      │
 │                                                                                                                      │
 │                                                                                                                      │

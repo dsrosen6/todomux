@@ -7,26 +7,26 @@
 │                                                          ││                                                          │
 │                                                          ││                                                          │
 │                                                          ││                                                          │
-│                                                          ││                                                          │
-│                                                          ││                                                          │
-│                           ╭─ Command palette ─────────────────────────────── 1–12 of 39 ─╮                           │
+│                           ╭─ Command palette ─────────────────────────────── 1–16 of 39 ─╮                           │
 │                           │ :                                                            │                           │
 │                           │ ──────────────────────────────────────────────────────────── │                           │
 │                           │ › Add task                                                 a ┃                           │
 │                           │   Delete task                                              d ┃                           │
 │                           │   Toggle done                                          space ┃                           │
-│                           │   Edit title                                           enter │                           │
-│                           │   Open task                                                o │                           │
-│                           │   Copy to clipboard                                        y │                           │
+│                           │   Edit title                                           enter ┃                           │
+│                           │   Open task                                                o ┃                           │
+│                           │   Copy to clipboard                                        y ┃                           │
 │                           │   View settings                                            v │                           │
 │                           │   Collection settings                                      C │                           │
 │                           │   Split right                                       ctrl+w | │                           │
 │                           │   Split below                                       ctrl+w - │                           │
 │                           │   Focus left                                      shift+left │                           │
 │                           │   Focus right                                    shift+right │                           │
+│                           │   Focus up                                          shift+up │                           │
+│                           │   Focus down                                      shift+down │                           │
+│                           │   Resize left                              ctrl+w shift+left │                           │
+│                           │   Resize right                            ctrl+w shift+right │                           │
 │                           ╰──────────────────────────────────────────────────────────────╯                           │
-│                                                          ││                                                          │
-│                                                          ││                                                          │
 │                                                          ││                                                          │
 │                                                          ││                                                          │
 │                                                          ││                                                          │

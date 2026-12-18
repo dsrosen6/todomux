@@ -104,7 +104,7 @@ func TestCollectionSettingsDateAndSelectDefaults(t *testing.T) {
 
 		// Aisle: choose Bakery.
 		h.press("down", "enter")
-		h.wantScreen("Dairy", "Bakery")
+		h.wantModal("Groceries · collection settings", "Dairy", "Bakery")
 		h.press("down", "enter")
 
 		want := map[todo.ColumnID]todo.Default{
