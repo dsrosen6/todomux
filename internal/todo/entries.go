@@ -14,16 +14,16 @@ import (
 // always shown, first: its entry, if any, carries only a Width and a
 // Wrap, and its place in the list means nothing.
 type ColumnEntry struct {
-	Column ColumnID
-	Hidden bool
+	Column ColumnID `json:"column"`
+	Hidden bool     `json:"hidden,omitzero"`
 	// Width is the column's width in a Table, in cells: zero means
 	// automatic, otherwise at least [MinColumnWidth]. Title's is the
 	// least it takes; it also takes any spare space.
-	Width int
+	Width int `json:"width,omitzero"`
 	// Wrap is how the column's long values wrap in a Table, for a column
 	// whose type wraps (see [ColumnType.Wraps]); the zero value cuts them
 	// short. Title's also wraps a Checklist's titles.
-	Wrap Wrap
+	Wrap Wrap `json:"wrap,omitzero"`
 }
 
 // Wrap is how a column's long values show: [WrapOff], the zero value,

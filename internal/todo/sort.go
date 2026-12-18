@@ -16,9 +16,9 @@ type Sort struct {
 	// Column is the column sorted by: a built-in column's reserved ID
 	// ([TitleColumnID], [CreatedColumnID], [UpdatedColumnID]) or a custom
 	// column of the view's collection.
-	Column ColumnID
+	Column ColumnID `json:"column"`
 	// Desc sorts in descending order.
-	Desc bool
+	Desc bool `json:"desc,omitzero"`
 }
 
 // Sortable reports whether a view can sort by columns of type t: every

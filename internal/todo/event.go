@@ -60,11 +60,11 @@ const (
 // shows (see [Service.Subscribe]). Only the IDs the kind describes are
 // set.
 type Event struct {
-	Kind         EventKind
-	CollectionID CollectionID
-	TaskIDs      []TaskID
-	ViewID       ViewID
-	CanvasID     CanvasID
+	Kind         EventKind    `json:"kind"`
+	CollectionID CollectionID `json:"collection_id,omitzero"`
+	TaskIDs      []TaskID     `json:"task_ids,omitzero"`
+	ViewID       ViewID       `json:"view_id,omitzero"`
+	CanvasID     CanvasID     `json:"canvas_id,omitzero"`
 }
 
 // Affects reports whether e may change what v shows: it is a Resync, it

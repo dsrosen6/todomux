@@ -122,6 +122,20 @@ _Avoid_: Orphaned, hidden, inactive
 A named arrangement of widgets that the user switches between.
 _Avoid_: Workspace, dashboard, screen, layout
 
+## Server mode
+
+**Server**:
+A todomux started with `todomux serve`, answering todomux on one person's other machines from its database over a private network. The collections, views and canvases are the server's; settings are each machine's own.
+_Avoid_: Backend, host, daemon, API (for the program)
+
+**Client**:
+Whatever uses the collections: the app or a command such as `todomux add`, on the same machine or over the network. Its time zone and week start decide what "today" and "this week" mean.
+_Avoid_: Frontend, user, remote
+
+**Token**:
+The one secret string a server and its clients share. Every request carries it, and whoever has it can read and change everything. todomux never shows it.
+_Avoid_: Password, API key, credentials
+
 ## Input
 
 **Action**:

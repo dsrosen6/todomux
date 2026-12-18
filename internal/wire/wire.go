@@ -1,0 +1,61 @@
+// Package wire is the format a todomux server and its clients speak: the
+// API's paths, requests and replies, and their JSON. Both sides use it, so
+// that there is one definition of the format.
+//
+// The API is plain HTTP. Each [todo.Service] method but Subscribe is a
+// [Method]: a POST of a JSON object holding its arguments, answered with
+// its result as JSON, or with an [Error]. Change events come over
+// [EventsPath] as server-sent events (see [WriteEvent]), and
+// [VersionPath] says which API the server speaks (see [Version]). Every
+// request carries the token, as [SetToken] puts it there.
+package wire
+
+import (
+	"net/http"
+	"strings"
+	"time"
+)
+
+// APIVersion is the version of the API this build speaks. It is separate
+// from todomux's own version, and goes up only when a client and a server
+// on either side of the change couldn't work together. That includes a new
+// field or method a server must understand: servers refuse requests with
+// members they don't know, while clients ignore unknown members of replies.
+const APIVersion = 1
+
+// Paths of the two routes that aren't a [Method]. Both are GETs.
+// [VersionPath], the form of [Version] and the way the token is sent must
+// never change, so that any client can tell that a server is too old or too
+// new for it.
+const (
+	VersionPath = "/api/version"
+	EventsPath  = "/api/events"
+)
+
+// Version is the reply to a GET of [VersionPath].
+type Version struct {
+	// API is the server's [APIVersion].
+	API int `json:"api"`
+	// App is the server's todomux version, as --version prints it, for
+	// telling the user which side to update.
+	App string `json:"app"`
+}
+
+// KeepAlive is how often a server sends something on an open event stream,
+// a comment when there is no event. A client that hears nothing for
+// several times as long can take the connection for dead.
+const KeepAlive = 15 * time.Second
+
+// SetToken puts the token in a request's headers, as a bearer token.
+func SetToken(h http.Header, token string) {
+	h.Set("Authorization", "Bearer "+token)
+}
+
+// Token returns the token in a request's headers, or "" when there is none.
+func Token(h http.Header) string {
+	scheme, token, _ := strings.Cut(h.Get("Authorization"), " ")
+	if !strings.EqualFold(scheme, "Bearer") {
+		return ""
+	}
+	return token
+}

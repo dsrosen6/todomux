@@ -30,6 +30,9 @@ const keyDelimiter = "::"
 type Config struct {
 	// DB is the database file. It is the only setting the service owns.
 	DB string `mapstructure:"db"`
+	// Token is what clients of `todomux serve` must send to be answered.
+	// Empty when none is set.
+	Token Secret `mapstructure:"token"`
 	// WeekStart is the first day of the week for relative dates such as
 	// "this week": monday or sunday. See [Config.Weekday].
 	WeekStart string `mapstructure:"week_start"`
@@ -76,6 +79,20 @@ type Config struct {
 	Bindings keymap.Keymap `mapstructure:"-"`
 }
 
+// A Secret is a setting that is never printed: formatting one gives
+// whether it is set. Convert it to a string to use it.
+type Secret string
+
+func (s Secret) String() string {
+	if s == "" {
+		return "not set"
+	}
+	return "set, not shown"
+}
+
+// GoString is String, for %#v.
+func (s Secret) GoString() string { return s.String() }
+
 // Weekday returns WeekStart as a [time.Weekday].
 func (c Config) Weekday() time.Weekday {
 	if c.WeekStart == "sunday" {
@@ -121,11 +138,15 @@ type setting struct {
 	// boolean is set for a true/false setting, and integer for a whole
 	// number.
 	boolean, integer bool
+	// secret is set for a value that is never printed, in an error or by
+	// `config show`: see [Secret].
+	secret bool
 }
 
 // settings lists every key, in the order `config show` prints them.
 var settings = []setting{
 	{key: "db", label: "Database", flag: "db", want: "a file path", valid: isNonEmptyString},
+	{key: "token", label: "Server token", def: "", secret: true, want: "a string of printable ASCII characters with no spaces", valid: isToken},
 	oneOf("week_start", "monday", "sunday").named("Week starts on"),
 	oneOf("keymap", keymap.Presets()...).named("Keymap"),
 	{key: "keys", label: "Key bindings", def: map[string]any{}, noEnv: true, want: `an object mapping action names to lists of keys, e.g. {"task.add": ["a", "n"]}`, valid: isKeyLists},
@@ -237,6 +258,13 @@ func asBool(v any) (bool, bool) {
 func isNonEmptyString(v any) bool {
 	s, ok := v.(string)
 	return ok && s != ""
+}
+
+// isToken reports whether v can go in an HTTP header as a bearer token. An
+// empty one is no token.
+func isToken(v any) bool {
+	s, ok := v.(string)
+	return ok && !strings.ContainsFunc(s, func(r rune) bool { return r <= ' ' || r > '~' })
 }
 
 // isKeyLists reports whether v is a JSON object of string lists. Whether
@@ -382,6 +410,9 @@ func load(env Environment, cmd *cobra.Command) (*loaded, error) {
 
 	for _, s := range settings {
 		if val := v.Get(s.key); !s.valid(val) {
+			if s.secret {
+				return nil, fmt.Errorf("%s: key %q: want %s", describe(origins[s.key], paths.Config), s.key, s.want)
+			}
 			return nil, fmt.Errorf("%s: key %q: got %#v, want %s",
 				describe(origins[s.key], paths.Config), s.key, val, s.want)
 		}

@@ -646,5 +646,5 @@ func TestCompletion(t *testing.T) {
 }
 
 func TestUnknownCommand(t *testing.T) {
-	wantFailure(t, newHarness(t).run("serve"), `unknown command "serve"`)
+	wantFailure(t, newHarness(t).run("show"), `unknown command "show"`)
 }

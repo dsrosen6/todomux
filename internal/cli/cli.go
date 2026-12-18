@@ -95,7 +95,7 @@ func NewRootCmd(env Environment, runTUI TUIRunner) *cobra.Command {
 	root.PersistentFlags().String("config", "", "config file (default $XDG_CONFIG_HOME/todomux/config.json)")
 	root.PersistentFlags().String("db", "", "database file (default $XDG_DATA_HOME/todomux/todomux.db)")
 
-	root.AddCommand(newAddCmd(env), newConfigCmd(env))
+	root.AddCommand(newAddCmd(env), newConfigCmd(env), newServeCmd(env))
 
 	// Cobra falls back to os.Args when args are nil.
 	args := env.Args
@@ -110,11 +110,16 @@ func NewRootCmd(env Environment, runTUI TUIRunner) *cobra.Command {
 
 // withService loads the configuration, opens the database and calls fn with
 // a service over it and the configuration, closing the database afterwards.
-func withService(cmd *cobra.Command, env Environment, fn func(todo.Service, *loaded) error) (err error) {
+func withService(cmd *cobra.Command, env Environment, fn func(todo.Service, *loaded) error) error {
 	l, err := load(env, cmd)
 	if err != nil {
 		return err
 	}
+	return withLoaded(cmd, l, func(svc todo.Service) error { return fn(svc, l) })
+}
+
+// withLoaded is withService for a configuration already loaded.
+func withLoaded(cmd *cobra.Command, l *loaded, fn func(todo.Service) error) (err error) {
 	store, err := sqlite.Open(cmd.Context(), l.cfg.DB)
 	if err != nil {
 		return err
@@ -126,7 +131,7 @@ func withService(cmd *cobra.Command, env Environment, fn func(todo.Service, *loa
 	}()
 	svc := local.New(store)
 	defer svc.Close() // before the store closes: deferred calls run last-in first-out
-	return fn(svc, l)
+	return fn(svc)
 }
 
 // findCanvas returns the canvas called name, ignoring case. An unknown

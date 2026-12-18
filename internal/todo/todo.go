@@ -4,6 +4,11 @@
 //
 // It imports nothing from the rest of todomux, so the TUI, the CLI and later
 // adapters (an HTTP client, a Postgres store) can all depend on it.
+//
+// The json tags name fields on the wire between a todomux server and its
+// clients. The format itself, and the JSON form of the types that need
+// more than tags ([Value], [Node], [DateOperand], [QueryOptions]), is
+// internal/wire's. Stores have formats of their own and don't use the tags.
 package todo
 
 import "time"
@@ -19,62 +24,64 @@ type (
 
 // A Collection is a user-created set of tasks sharing one schema of columns.
 type Collection struct {
-	ID   CollectionID
-	Name string
+	ID   CollectionID `json:"id"`
+	Name string       `json:"name"`
 	// TitleName is what the collection calls its Title column, the one
 	// built-in column every collection has. It starts as [TitleColumn].
-	TitleName string
+	TitleName string `json:"title_name,omitzero"`
 	// CreatedName and UpdatedName are what the collection calls its
 	// Created and Updated columns, the built-in columns showing when each
 	// task was created and last changed. They start as [CreatedColumn]
 	// and [UpdatedColumn].
-	CreatedName, UpdatedName string
+	CreatedName string `json:"created_name,omitzero"`
+	UpdatedName string `json:"updated_name,omitzero"`
 	// BodyName is what the collection calls its body column, the
 	// built-in Text column holding each task's [Task.Body]. It starts as
 	// [BodyColumn].
-	BodyName string
+	BodyName string `json:"body_name,omitzero"`
 	// TaskCount is the number of tasks in the collection when it was read.
-	TaskCount int
+	TaskCount int `json:"task_count"`
 	// Defaults are what custom columns start as in each new task, by
 	// column ID: the collection's default task. Title has none. A column
 	// with no default starts empty. Nil when there are none.
-	Defaults map[ColumnID]Default
+	Defaults map[ColumnID]Default `json:"defaults,omitzero"`
 	// BodyDefault is the text each new task's body starts as, like a
 	// Notion page template: "" for none.
-	BodyDefault string
+	BodyDefault string `json:"body_default,omitzero"`
 }
 
 // A Task is one row in a collection. Every task has a Title and a body,
 // plus values for its collection's custom columns.
 type Task struct {
-	ID           TaskID
-	CollectionID CollectionID
-	Title        string
+	ID           TaskID       `json:"id,omitzero"`
+	CollectionID CollectionID `json:"collection_id"`
+	Title        string       `json:"title"`
 	// Body is the task's free text, which may run to many lines: the
 	// value of its collection's body column. "" is an empty body.
-	Body string
+	Body string `json:"body,omitzero"`
 	// Values holds the task's custom column values. A missing key means the
 	// value is empty.
-	Values map[ColumnID]Value
+	Values map[ColumnID]Value `json:"values,omitzero"`
 	// Created is when the task was created, and Updated when its title or
 	// values last changed: the values of its collection's Created and
 	// Updated columns. They are kept by the service, which ignores them
 	// in what clients send. A service returns them in the location of its
 	// clock, so that they read as the user's wall clock (see
 	// [ViewColumn.Value]).
-	Created, Updated time.Time
+	Created time.Time `json:"created,omitzero"`
+	Updated time.Time `json:"updated,omitzero"`
 }
 
 // A TaskPatch changes some of a task's fields; nil or empty fields are left
 // unchanged.
 type TaskPatch struct {
-	Title *string
+	Title *string `json:"title,omitzero"`
 	// Body replaces the task's body; a pointer to "" empties it.
-	Body *string
+	Body *string `json:"body,omitzero"`
 	// Set gives custom columns new values.
-	Set map[ColumnID]Value
+	Set map[ColumnID]Value `json:"set,omitzero"`
 	// Clear empties custom columns.
-	Clear []ColumnID
+	Clear []ColumnID `json:"clear,omitzero"`
 }
 
 // Apply returns t with p applied, as a service stores it when p is

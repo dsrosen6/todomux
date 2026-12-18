@@ -21,12 +21,12 @@ import (
 // The zero Check is none: a Checklist shows titles without boxes.
 type Check struct {
 	// Column is a Checkbox or Status column of the view's collection, or 0.
-	Column ColumnID
+	Column ColumnID `json:"column,omitzero"`
 	// Status is the status of a Status column that checks a task.
-	Status OptionID
+	Status OptionID `json:"status,omitzero"`
 	// Category is the category of a Status column whose statuses check a
 	// task.
-	Category CategoryID
+	Category CategoryID `json:"category,omitzero"`
 }
 
 // IsZero reports whether c is no check.

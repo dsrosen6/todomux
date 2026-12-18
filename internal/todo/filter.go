@@ -12,8 +12,8 @@ import (
 // group (see [Condition.Group]), so that richer filters need no change to
 // saved views.
 type Filter struct {
-	Join       Join
-	Conditions []Condition
+	Join       Join        `json:"join,omitzero"`
+	Conditions []Condition `json:"conditions,omitzero"`
 }
 
 // Join says how a filter's conditions combine.
@@ -79,25 +79,25 @@ type Condition struct {
 	// custom column of the view's collection (see [FindColumn]). The
 	// operators it takes follow that column's type; Created and Updated
 	// take a Date's.
-	Column ColumnID
-	Op     Operator
+	Column ColumnID `json:"column,omitzero"`
+	Op     Operator `json:"op,omitzero"`
 
 	// The operand, by the column's type. Only the field the operator
 	// uses is set; operators such as [OpEmpty] take none.
 	//
 	// Text is a Text operand, matched ignoring case and never trimmed.
-	Text string
+	Text string `json:"text,omitzero"`
 	// Number is a Number operand.
-	Number float64
+	Number float64 `json:"number,omitzero"`
 	// Date is a Date operand.
-	Date DateOperand
+	Date DateOperand `json:"date,omitempty"`
 	// Labels are Select, Multi-select and Status operands: option labels,
 	// or status labels, or (for [OpInCategory] and [OpNotInCategory])
 	// category names. A rename follows them.
-	Labels []string
+	Labels []string `json:"labels,omitzero"`
 
 	// Group, when set, makes the condition a nested group.
-	Group *Filter
+	Group *Filter `json:"group,omitzero"`
 }
 
 // Operator is a condition's test. Which operators a column takes depends

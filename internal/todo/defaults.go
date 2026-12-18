@@ -12,12 +12,12 @@ import (
 // empty.
 type Default struct {
 	// Value is a value of the column's type, stored as a task value is.
-	Value Value
+	Value Value `json:"value,omitzero"`
 	// Day, for a Date column instead of Value, is a day relative to the
 	// day a task is created, as words [RelativeDay] reads: "today",
 	// "tomorrow", "fri", "in 3 days", "next week". It never has a time
 	// of day.
-	Day string
+	Day string `json:"day,omitzero"`
 }
 
 // IsZero reports whether d gives no default.

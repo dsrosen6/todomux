@@ -6,11 +6,11 @@ type CanvasID int64
 // A Canvas is a named, tmux-style tiled arrangement of widgets. Canvases
 // are saved and read as whole objects.
 type Canvas struct {
-	ID   CanvasID
-	Name string
+	ID   CanvasID `json:"id,omitzero"`
+	Name string   `json:"name"`
 	// Root is the canvas's layout tree. It is nil for a canvas with no
 	// widgets.
-	Root Node
+	Root Node `json:"root,omitzero"`
 }
 
 // A Node is one node of a canvas's layout tree: a [Split] or a

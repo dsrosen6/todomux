@@ -99,8 +99,13 @@ func (s *Settings) Set(key, value string) (Config, error) {
 	return cfg, nil
 }
 
-// show spells a setting's value as the config file would.
+// show spells a setting's value as the config file would, or a secret's
+// as whether it is set.
 func (s setting) show(v any) string {
+	if s.secret {
+		str, _ := v.(string) // already validated
+		return Secret(str).String()
+	}
 	if s.boolean {
 		b, _ := asBool(v) // already validated
 		return strconv.FormatBool(b)

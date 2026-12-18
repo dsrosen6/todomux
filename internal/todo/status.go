@@ -8,12 +8,12 @@ type CategoryID int64
 // progress". A Status column's categories are ordered, and so are the
 // statuses of each.
 type Category struct {
-	ID   CategoryID
-	Name string
+	ID   CategoryID `json:"id,omitzero"`
+	Name string     `json:"name"`
 	// Statuses are the category's statuses. A status's ID is unique
 	// across all its column's categories, and so is its label (ignoring
 	// case), so a status is known by its label alone.
-	Statuses []Option
+	Statuses []Option `json:"statuses,omitzero"`
 }
 
 // Status is a Status column value: the ID of the task's status. Status

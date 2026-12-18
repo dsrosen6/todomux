@@ -28,6 +28,7 @@ func TestConfigShow(t *testing.T) {
 			want: func(home string) string {
 				return "" +
 					"db             " + home + "/.local/share/todomux/todomux.db  (default)\n" +
+					"token          not set  (default)\n" +
 					"week_start     monday  (default)\n" +
 					"keymap         standard  (default)\n" +
 					"keys           {}  (default)\n" +
@@ -62,6 +63,7 @@ func TestConfigShow(t *testing.T) {
 			want: func(string) string {
 				return "" +
 					"db                /flag/my.db         (flag --db)\n" +
+					"token             not set             (default)\n" +
 					"week_start        sunday              (file)\n" +
 					"keymap            standard            (default)\n" +
 					"keys              {\"task.add\":[\"n\"]}  (file)\n" +
@@ -86,6 +88,7 @@ func TestConfigShow(t *testing.T) {
 			want: func(string) string {
 				return "" +
 					"db                /env/my.db  (env TODOMUX_DB)\n" +
+					"token             not set     (default)\n" +
 					"week_start        monday      (default)\n" +
 					"keymap            standard    (default)\n" +
 					"keys              {}          (default)\n" +
@@ -355,7 +358,7 @@ func TestSettingsSetRejectsOverriddenValue(t *testing.T) {
 func TestSettingsSetRejectsOtherKeysAndValues(t *testing.T) {
 	h := newHarness(t)
 	s := settingsOf(t, h, "")
-	for _, kv := range [][2]string{{"db", "/x.db"}, {"keys", "{}"}, {"keymap", "standard"}, {"week_start", "friday"}, {"colour", "red"}} {
+	for _, kv := range [][2]string{{"db", "/x.db"}, {"token", "x"}, {"keys", "{}"}, {"keymap", "standard"}, {"week_start", "friday"}, {"colour", "red"}} {
 		if _, err := s.Set(kv[0], kv[1]); err == nil {
 			t.Errorf("Set(%q, %q) succeeded", kv[0], kv[1])
 		}

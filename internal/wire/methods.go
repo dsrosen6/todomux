@@ -1,0 +1,149 @@
+package wire
+
+import "github.com/dsrosen6/todomux/internal/todo"
+
+// A Method is one method of [todo.Service] as a route: a POST to its Path
+// of a Req, answered with a Resp.
+type Method[Req, Resp any] struct {
+	name string
+}
+
+// Path returns the method's path on the server.
+func (m Method[Req, Resp]) Path() string { return "/api/" + m.name }
+
+// The methods, each named after [todo.Service]'s.
+var (
+	CreateCollection = Method[CollectionNameRequest, todo.Collection]{"create-collection"}
+	ListCollections  = Method[Empty, []todo.Collection]{"list-collections"}
+	RenameCollection = Method[CollectionNameRequest, todo.Collection]{"rename-collection"}
+	RenameBuiltIn    = Method[RenameBuiltInRequest, todo.Collection]{"rename-built-in"}
+	DeleteCollection = Method[CollectionRequest, Empty]{"delete-collection"}
+	SetDefault       = Method[SetDefaultRequest, todo.Collection]{"set-default"}
+	SetBodyDefault   = Method[SetBodyDefaultRequest, todo.Collection]{"set-body-default"}
+
+	ListColumns      = Method[CollectionRequest, []todo.Column]{"list-columns"}
+	AddColumn        = Method[ColumnRequest, todo.Column]{"add-column"}
+	UpdateColumn     = Method[ColumnRequest, todo.Column]{"update-column"}
+	DeleteColumn     = Method[DeleteColumnRequest, Empty]{"delete-column"}
+	ChangeColumnType = Method[ColumnRequest, todo.Column]{"change-column-type"}
+
+	CreateTask = Method[CreateTaskRequest, todo.Task]{"create-task"}
+	UpdateTask = Method[UpdateTaskRequest, todo.Task]{"update-task"}
+	GetTask    = Method[TaskQueryRequest, todo.Task]{"get-task"}
+	DeleteTask = Method[DeleteTaskRequest, Empty]{"delete-task"}
+
+	SaveView        = Method[SaveViewRequest, todo.View]{"save-view"}
+	GetView         = Method[ViewRequest, todo.View]{"get-view"}
+	ListViews       = Method[Empty, []todo.View]{"list-views"}
+	DuplicateView   = Method[ViewRequest, todo.View]{"duplicate-view"}
+	DeleteView      = Method[ViewRequest, Empty]{"delete-view"}
+	QueryView       = Method[QueryViewRequest, todo.ViewResult]{"query-view"}
+	QueryCollection = Method[QueryCollectionRequest, todo.ViewResult]{"query-collection"}
+	MatchingViews   = Method[TaskQueryRequest, []todo.View]{"matching-views"}
+
+	SaveCanvas   = Method[SaveCanvasRequest, todo.Canvas]{"save-canvas"}
+	GetCanvas    = Method[CanvasRequest, todo.Canvas]{"get-canvas"}
+	ListCanvases = Method[Empty, []todo.Canvas]{"list-canvases"}
+	DeleteCanvas = Method[CanvasRequest, Empty]{"delete-canvas"}
+)
+
+// Empty is a request or a reply that holds nothing.
+type Empty struct{}
+
+// CollectionRequest names a collection.
+type CollectionRequest struct {
+	ID todo.CollectionID `json:"id"`
+}
+
+// CollectionNameRequest names a collection anew. Creating one leaves out
+// the ID.
+type CollectionNameRequest struct {
+	ID   todo.CollectionID `json:"id,omitzero"`
+	Name string            `json:"name"`
+}
+
+// RenameBuiltInRequest is [todo.Service]'s RenameBuiltIn.
+type RenameBuiltInRequest struct {
+	ID     todo.CollectionID `json:"id"`
+	Column todo.ColumnID     `json:"column"`
+	Name   string            `json:"name"`
+}
+
+// SetDefaultRequest is [todo.Service]'s SetDefault.
+type SetDefaultRequest struct {
+	Column  todo.ColumnID `json:"column"`
+	Default todo.Default  `json:"default"`
+}
+
+// SetBodyDefaultRequest is [todo.Service]'s SetBodyDefault.
+type SetBodyDefaultRequest struct {
+	ID   todo.CollectionID `json:"id"`
+	Body string            `json:"body"`
+}
+
+// ColumnRequest holds a whole column.
+type ColumnRequest struct {
+	Column todo.Column `json:"column"`
+}
+
+// DeleteColumnRequest is [todo.Service]'s DeleteColumn.
+type DeleteColumnRequest struct {
+	ID todo.ColumnID `json:"id"`
+}
+
+// CreateTaskRequest is [todo.Service]'s CreateTask.
+type CreateTaskRequest struct {
+	Task    todo.Task `json:"task"`
+	Options Options   `json:"options"`
+}
+
+// UpdateTaskRequest is [todo.Service]'s UpdateTask.
+type UpdateTaskRequest struct {
+	ID      todo.TaskID    `json:"id"`
+	Patch   todo.TaskPatch `json:"patch"`
+	Options Options        `json:"options"`
+}
+
+// TaskQueryRequest asks about a task.
+type TaskQueryRequest struct {
+	ID      todo.TaskID `json:"id"`
+	Options Options     `json:"options"`
+}
+
+// DeleteTaskRequest is [todo.Service]'s DeleteTask.
+type DeleteTaskRequest struct {
+	ID todo.TaskID `json:"id"`
+}
+
+// SaveViewRequest holds a whole view: a new one when its ID is left out.
+type SaveViewRequest struct {
+	View todo.View `json:"view"`
+}
+
+// ViewRequest names a view.
+type ViewRequest struct {
+	ID todo.ViewID `json:"id"`
+}
+
+// QueryViewRequest is [todo.Service]'s QueryView.
+type QueryViewRequest struct {
+	ID      todo.ViewID `json:"id"`
+	Options Options     `json:"options"`
+}
+
+// QueryCollectionRequest is [todo.Service]'s QueryCollection.
+type QueryCollectionRequest struct {
+	ID      todo.CollectionID `json:"id"`
+	Options Options           `json:"options"`
+}
+
+// SaveCanvasRequest holds a whole canvas: a new one when its ID is left
+// out.
+type SaveCanvasRequest struct {
+	Canvas todo.Canvas `json:"canvas"`
+}
+
+// CanvasRequest names a canvas.
+type CanvasRequest struct {
+	ID todo.CanvasID `json:"id"`
+}

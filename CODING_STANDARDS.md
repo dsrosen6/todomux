@@ -18,14 +18,15 @@ here updates the rule in the same commit, or doesn't break it.
   directive. Don't import `pflag` directly (it would become a direct dependency); pass
   `*cobra.Command`.
 - **Package boundaries are fixed** and `deps_test.go` enforces them: `internal/todo` imports no
-  other todomux package, `internal/tui` imports only `todo` (never `local` or `sqlite`), and only
-  `internal/cli` imports cobra or viper. `internal/tui/keymap` and `internal/tui/layout` stay
-  stdlib-only.
+  other todomux package, `internal/tui` imports only `todo` (never `local` or `sqlite`),
+  `internal/wire` imports only `todo`, `internal/httpserver` only `todo` and `wire` (the CLI hands
+  it the `local` service), and only `internal/cli` imports cobra or viper. `internal/tui/keymap`
+  and `internal/tui/layout` stay stdlib-only.
 - **An interface belongs to its consumer.** `local.Store` is defined in `local`; `sqlite` imports
   `local` only because `InTx`'s signature names it. Don't move it into a package of its own.
 - **Later seams stay open, not built:** Postgres is a second `local.Store` adapter with its own
-  goose migration set; server mode is an `httpclient` package implementing `todo.Service`, with the
-  server wrapping `local`. Don't add code for either until it is the task.
+  goose migration set; the client side of server mode is an `httpclient` package implementing
+  `todo.Service` over `internal/wire`. Don't add code for either until it is the task.
 - **No version tags until Danny says so**; the first is 0.1.0, and `--version` reports `dev` until
   then.
 - **Before a commit, `go vet ./...` and `go test -race ./...` pass.** There is no CI to catch it.
@@ -37,7 +38,9 @@ here updates the rule in the same commit, or doesn't break it.
   clock and `todotest.RunClocked` on a settable one (timestamps, clients in other
   zones); any `todo.Service` implementation must pass both, and a new method gets contract tests there.
 - **The rules live in `local`, not the Store,** so every adapter behaves the same. Errors wrap
-  `todo.ErrNotFound`, `ErrInvalid` or `ErrConflict` (each maps to an HTTP status in server mode).
+  `todo.ErrNotFound`, `ErrInvalid` or `ErrConflict`. Over the network each has its own code and
+  HTTP status (`wire.ErrorOf`), and an error wrapping none of them reaches the client as a bare
+  500, so one the user should read must wrap one.
 - **Names are unique ignoring case and trimmed spaces** (collections, views, and a collection's
   columns including its built-in names). `local` checks with `strings.EqualFold` under
   `Service.mu`; the schema's `UNIQUE COLLATE NOCASE` is a backstop mapped to `ErrConflict`.
@@ -46,7 +49,8 @@ here updates the rule in the same commit, or doesn't break it.
   how Created and Updated read, is that instant in the call's `todo.QueryOptions.Zone` (the clock's
   own zone when nil), through `local.nowFor`. Never use `s.now()` for anything a client sees as a
   date. Only `DayChanged` follows the clock's own zone: a client in another works it out itself.
-- **Client settings stay with the client.** `db` is the only service setting; `week_start`
+- **Client settings stay with the client.** `db` is the only service setting (`token` is the
+  server's and its clients' alike); `week_start`
   and the client's time zone travel in `todo.QueryOptions` with every call that reads dates
   (queries, and creating, updating and reading a task), so server mode needs no settings API.
 - **A cascade is one `InTx` and leaves no dangling reference.** Deleting or retyping a column goes
@@ -56,6 +60,27 @@ here updates the rule in the same commit, or doesn't break it.
 - **Only a real task edit bumps Updated.** A cascade that rewrites task values (a column deleted,
   retyped, an option removed, time of day turned off) writes with the Store's `SetValues` or
   `ClearValues`, never `UpdateTask`, which stamps `updated_at`.
+
+## Server
+
+- **`internal/wire` is the one definition of the network format** (paths, requests, replies, JSON,
+  errors, the event stream), for the server and the client alike
+  ([ADR 0008](docs/adr/0008-server-mode-http-with-one-token.md)). A new `todo.Service` method gets
+  a `wire.Method` and a line in `httpserver/methods.go`; a new field on a `todo` type gets a json
+  tag; a new `todo.Value` or `todo.Node` gets a form in `wire/json.go`. Tests fail for a missing
+  route, and for a missing tag or a field that doesn't survive the trip.
+- **The format keeps nil and empty apart** (a nil value in CreateTask means "start empty", an unset
+  `TaskPatch` field "leave alone"). Give optional fields `omitzero`, which drops only the zero
+  value, unless the type has an `IsZero` method that calls more than that zero (`Filter`,
+  `DateOperand`): those take `omitempty`.
+- **Raise `wire.APIVersion` for any change an older client or server couldn't work with**, a new
+  request field or method included: the server refuses request members it doesn't know. The version
+  route and how the token is sent never change.
+- **Every route needs the token**, the version's and unknown ones included, and nothing prints it:
+  not the log, an error, `config show` or the Settings menu. A config value that must not be shown
+  is `secret` in `settings`, and a `Secret` in `Config`.
+- **A request runs to its end once read**, whether or not its client is still there, and stopping
+  the server waits for it; event streams end at once.
 
 ## Built-in columns
 
@@ -296,7 +321,10 @@ here updates the rule in the same commit, or doesn't break it.
   command.
 - **Commands are built by factories, call only `todo.Service`, and print through the command's
   writers**; errors print once to stderr and exit 1.
-- **`serve`, `server`/`--server` and `show` are reserved** for server mode and printing a view.
+- **`server`/`--server` and `show` are reserved** for connecting to a server and printing a view.
+- **`todomux serve` never takes the token as a flag** (it would show in shell history and process
+  lists), listens on this machine only (`127.0.0.1:8636`) unless `--listen` says otherwise, and
+  takes its address before it opens the database.
 
 ## Behaviour decisions
 

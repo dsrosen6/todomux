@@ -22,25 +22,25 @@ const (
 
 // A Column is a typed custom field defined on a collection.
 type Column struct {
-	ID           ColumnID
-	CollectionID CollectionID
-	Name         string
-	Type         ColumnType
+	ID           ColumnID     `json:"id,omitzero"`
+	CollectionID CollectionID `json:"collection_id,omitzero"`
+	Name         string       `json:"name"`
+	Type         ColumnType   `json:"type"`
 	// HasTime reports whether a Date column's values include a time of day.
-	HasTime bool
+	HasTime bool `json:"has_time,omitzero"`
 	// Options are the ordered choices of a Select or Multi-select column.
-	Options []Option
+	Options []Option `json:"options,omitzero"`
 	// Categories are a Status column's ordered categories, each holding
 	// its ordered statuses. A Status column has at least one.
-	Categories []Category
+	Categories []Category `json:"categories,omitzero"`
 }
 
 // An Option is one choice of a Select or Multi-select column. Option IDs
 // are assigned by the service and are unique within their column only;
 // across collections, options are matched by label.
 type Option struct {
-	ID    OptionID
-	Label string
+	ID    OptionID `json:"id,omitzero"`
+	Label string   `json:"label"`
 }
 
 // Option returns the column's option with the given ID: one of a Select

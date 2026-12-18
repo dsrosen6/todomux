@@ -2,7 +2,7 @@ package todo
 
 import "context"
 
-// Service is everything a client (the TUI, the CLI, a future server) can do
+// Service is everything a client (the TUI, the CLI, the server) can do
 // with todomux data. Implementations are safe for concurrent use, and their
 // errors wrap [ErrNotFound], [ErrInvalid] or [ErrConflict] where one applies.
 type Service interface {

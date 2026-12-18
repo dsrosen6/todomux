@@ -29,33 +29,33 @@ func (t ViewType) Valid() bool {
 // A View is a named, saved way of looking at tasks. Views are saved and
 // read as whole objects.
 type View struct {
-	ID   ViewID
-	Name string
-	Type ViewType
+	ID   ViewID   `json:"id,omitzero"`
+	Name string   `json:"name"`
+	Type ViewType `json:"type"`
 	// Collection is the collection whose tasks the view shows. Its
 	// filter, sorts, column entries, Number column and check refer only
 	// to that collection's columns (and to Title).
-	Collection CollectionID
+	Collection CollectionID `json:"collection"`
 	// Sorts order the view's tasks, first key first. With none, tasks
 	// keep creation order.
-	Sorts []Sort
+	Sorts []Sort `json:"sorts,omitzero"`
 	// Columns place the view's columns in a table: their order and which
 	// are hidden. Columns not listed come after the listed ones, shown.
 	// See [ColumnEntry].
-	Columns []ColumnEntry
+	Columns []ColumnEntry `json:"columns,omitzero"`
 	// Pin is the last column of the run pinned to a Table's left edge:
 	// it and every column before it, Title first, stay in view while
 	// the rest scroll sideways. 0 pins nothing; Title pins Title alone.
 	// See [View.Pinned].
-	Pin ColumnID
+	Pin ColumnID `json:"pin,omitzero"`
 	// Number holds a Number view's settings. Other view types keep them,
 	// so switching the type back and forth loses nothing.
-	Number NumberSettings
+	Number NumberSettings `json:"number,omitzero"`
 	// Filter decides which of the collection's tasks the view shows.
-	Filter Filter
+	Filter Filter `json:"filter,omitempty"`
 	// Check is what a Checklist's boxes show and toggle, and what space
 	// toggles in a Table. Other view types keep it, like Number.
-	Check Check
+	Check Check `json:"check,omitzero"`
 }
 
 // Aggregate is how a Number view reduces its tasks to one number.
@@ -106,16 +106,17 @@ func (a Aggregate) NeedsColumn() bool {
 // NumberSettings are what a Number view shows. The zero value counts the
 // view's tasks with no title, prefix or suffix.
 type NumberSettings struct {
-	Aggregate Aggregate
+	Aggregate Aggregate `json:"aggregate,omitzero"`
 	// Column is the Number column that Sum, Avg, Min and Max reduce. 0,
 	// or a column that is not a Number column of the view's collection,
 	// gives no values.
-	Column ColumnID
+	Column ColumnID `json:"column,omitzero"`
 	// Title is shown above the number, if set.
-	Title string
+	Title string `json:"title,omitzero"`
 	// Prefix and Suffix are shown around the number, as in "$120" or
 	// "14 h".
-	Prefix, Suffix string
+	Prefix string `json:"prefix,omitzero"`
+	Suffix string `json:"suffix,omitzero"`
 }
 
 // QueryOptions are how the client reads dates. They go with every call
@@ -139,26 +140,26 @@ type QueryOptions struct {
 // A ViewResult is what a view shows: computed by the service, rendered by
 // the client.
 type ViewResult struct {
-	View View
+	View View `json:"view"`
 	// Collection is the view's collection.
-	Collection Collection
+	Collection Collection `json:"collection"`
 	// Columns are the collection's custom columns and its body, Created
 	// and Updated columns, in the order the view's column entries give;
 	// those with no entry follow, custom columns shown and the built-ins
 	// hidden (see [HiddenByDefault]). Hidden columns are listed too,
 	// flagged: they still work in filters and sorts. Title is not listed: every view shows it, first,
 	// named as Collection's TitleName says.
-	Columns []ViewColumn
+	Columns []ViewColumn `json:"columns,omitzero"`
 	// Tasks are the view's tasks after filtering and sorting. With no
 	// sorts they are in creation order.
-	Tasks []Task
+	Tasks []Task `json:"tasks,omitzero"`
 	// Hidden is how many of the collection's tasks the filter hid, so
 	// that a client can tell an empty view from an over-strict filter.
-	Hidden int
+	Hidden int `json:"hidden,omitzero"`
 	// Number is a Number view's aggregate over Tasks. It is nil for other
 	// view types, and when there is no value: the average, minimum or
 	// maximum of no values. A count or sum of nothing is 0.
-	Number *float64
+	Number *float64 `json:"number,omitzero"`
 }
 
 // A ViewColumn is one column of a view's result, as the view places it:
@@ -167,7 +168,7 @@ type ViewColumn struct {
 	Column
 	// Hidden is set when the view's column entries hide the column: a
 	// Table doesn't show it.
-	Hidden bool
+	Hidden bool `json:"hidden,omitzero"`
 }
 
 // Value returns t's value in the column. ok is false when the value is
