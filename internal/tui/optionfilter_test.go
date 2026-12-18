@@ -341,6 +341,116 @@ func TestOptionFilterScrolls(t *testing.T) {
 	})
 }
 
+// A Table's picker longer than its body scrolls in it, under its title and
+// filter line, with a scrollbar and position in its own border; the wheel
+// and that scrollbar scroll it.
+func TestOptionPickerScrollsInTable(t *testing.T) {
+	for _, place := range []string{"table", "browser"} {
+		t.Run(place, func(t *testing.T) {
+			test(t, func(t *testing.T) {
+				svc := localtest.New(t)
+				v := arrangePage(t, svc)
+				labels := make([]string, 30)
+				for i := range labels {
+					labels[i] = fmt.Sprintf("Room %02d", i)
+				}
+				mustAddColumnWith(t, svc, todo.Column{CollectionID: v.Collection, Name: "Room", Type: todo.TypeSelect, Options: options(labels...)})
+				h := start(t, svc, 80, 20)
+				pickerPlaces[place](h, v, "Room")
+				// box is how many lines the picker takes, frame included.
+				box := func() int {
+					top, bottom := -1, -1
+					for y, l := range strings.Split(h.screen(), "\n") {
+						if i := strings.Index(l, "╭"); i > 0 && strings.Contains(l[i:], "─╮") && y > 0 && top < 0 && strings.Contains(strings.Split(h.screen(), "\n")[y+1], "Room ") {
+							top = y
+						}
+						if top >= 0 && bottom < 0 && y > top && strings.Contains(l, "╰") {
+							bottom = y
+						}
+					}
+					if top < 0 || bottom < 0 {
+						t.Fatalf("no whole picker on screen:\n%s", h.screen())
+					}
+					return bottom - top + 1
+				}
+				tall := box()
+				h.onPicker("type to filter", "Room 00", " of 31")
+				h.offPicker("Room 29", "New option")
+
+				// The thumb is in the picker's border, and dragging it
+				// scrolls the options.
+				x, y := -1, -1
+				for row, l := range strings.Split(h.screen(), "\n") {
+					if i := strings.Index(l, "┃"); i >= 0 && y < 0 {
+						x, y = len([]rune(l[:i])), row
+					}
+				}
+				if y < 0 || x >= 78 || h.edge(x, y-3) != "╮" && h.edge(x, y-3) != "│" {
+					t.Fatalf("no thumb in the picker's border (at %d,%d):\n%s", x, y, h.screen())
+				}
+				if s := screenLine(h.screen(), 0); strings.Contains(s, " of ") {
+					t.Errorf("the frame shows the picker's position: %q", s)
+				}
+				h.click(x, y)
+				h.drag(x, 19)
+				h.release(x, 19)
+				h.onPicker("+ New option…", "–31 of 31")
+				h.offPicker("Room 00")
+
+				h.press("end")
+				h.onPicker("type to filter", "Room 29", "+ New option…", "–31 of 31")
+				h.offPicker("Room 00")
+				h.press("up")
+				h.onPicker("Room 29", "+ New option…")
+
+				for range 40 {
+					h.wheel(40, 9, tea.MouseWheelUp)
+				}
+				h.onPicker("Room 00")
+				h.offPicker("Room 29")
+				h.press("down") // the list goes back to the cursor
+				h.onPicker("+ New option…")
+
+				h.typeText("room 2")
+				h.onPicker("room 2", "Room 02", "Room 20")
+				h.typeText("9")
+				h.onPicker("room 29", "Room 29")
+				h.offPicker(" of 31", " of 2 ")
+				if got := box(); got != tall {
+					t.Errorf("the picker is %d lines narrowed, want %d:\n%s", got, tall, h.screen())
+				}
+				h.press("enter")
+				h.wantPicked(v, "Report", "Room", "Room 29")
+			})
+		})
+	}
+}
+
+// A long Status picker shows a category's heading with its first status.
+func TestStatusPickerScrollsInTable(t *testing.T) {
+	test(t, func(t *testing.T) {
+		svc := localtest.New(t)
+		v := arrangePage(t, svc)
+		var cats []todo.Category
+		for i := range 6 {
+			c := todo.Category{Name: fmt.Sprintf("Group %d", i)}
+			for j := range 4 {
+				c.Statuses = append(c.Statuses, todo.Option{Label: fmt.Sprintf("Step %d%d", i, j)})
+			}
+			cats = append(cats, c)
+		}
+		mustAddColumnWith(t, svc, todo.Column{CollectionID: v.Collection, Name: "Phase", Type: todo.TypeStatus, Categories: cats})
+		h := start(t, svc, 80, 20)
+		h.openCell(v, "Phase")
+		h.press("end")
+		h.onPicker("Step 53", "–30 of 30")
+		h.press("home")
+		h.onPicker("type to filter", "Group 0", "Step 00")
+		h.typeText("zzz")
+		h.onPicker("zzz", "No options match")
+	})
+}
+
 // Clicks are ignored while the Table's picker is open, text typed or not.
 func TestOptionFilterIgnoresClicks(t *testing.T) {
 	test(t, func(t *testing.T) {

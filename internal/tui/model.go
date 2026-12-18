@@ -465,7 +465,7 @@ func (m *Model) canvasLayers(area layout.Rect, dimmed bool) []*lipgloss.Layer {
 		w := c.leaves[id].widget
 		focused := id == c.focus
 		b := m.chrome.body(r)
-		body := w.View(b.W, b.H, focused)
+		body := m.withPopup(w, w.View(b.W, b.H, focused))
 		if m.opts.dimUnfocused && !focused {
 			body = dim(body, widget.Faint)
 		}

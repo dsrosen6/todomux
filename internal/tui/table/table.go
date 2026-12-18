@@ -100,12 +100,13 @@ type Model struct {
 }
 
 var (
-	_ widget.Widget       = (*Model)(nil)
-	_ widget.Dragger      = (*Model)(nil)
-	_ widget.Hoverer      = (*Model)(nil)
-	_ widget.Scroller     = (*Model)(nil)
-	_ widget.SideScroller = (*Model)(nil)
-	_ search.Searcher     = (*Model)(nil)
+	_ widget.Widget        = (*Model)(nil)
+	_ widget.Dragger       = (*Model)(nil)
+	_ widget.Hoverer       = (*Model)(nil)
+	_ widget.Scroller      = (*Model)(nil)
+	_ widget.SideScroller  = (*Model)(nil)
+	_ widget.PopupScroller = (*Model)(nil)
+	_ search.Searcher      = (*Model)(nil)
 )
 
 // New returns a Table showing v. Its data loads in Init.
@@ -246,6 +247,16 @@ func (m *Model) Scroll() widget.Scroll { return m.search.Scroll(m.viewport.Scrol
 
 // ScrollTo implements [widget.Scroller].
 func (m *Model) ScrollTo(first int) { m.viewport.ScrollTo(first) }
+
+// PopupScroll implements [widget.PopupScroller]: an open picker's options.
+func (m *Model) PopupScroll() (widget.Scroller, widget.Box, bool) {
+	if m.picker == nil || !m.picker.viewport.Scroll().Overflows() {
+		return nil, widget.Box{}, false
+	}
+	box := m.picker.box
+	box.Y += m.search.Top()
+	return &m.picker.viewport, box, true
+}
 
 // SideScroll implements [widget.SideScroller]: the columns,
 // in cells.
@@ -455,6 +466,7 @@ func (m *Model) Text(msg tea.KeyPressMsg) tea.Cmd {
 	case m.menu != nil && m.menu.naming():
 		m.menu.field.Key(msg)
 	case m.picker != nil:
+		m.picker.viewport.Follow()
 		m.picker.Key(msg)
 	case m.edit != nil:
 		m.edit.field.Key(msg)
@@ -551,6 +563,7 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 		case m.menu != nil && m.menu.naming():
 			m.menu.field.Paste(msg.Content)
 		case m.picker != nil:
+			m.picker.viewport.Follow()
 			m.picker.Paste(msg.Content)
 		case m.edit != nil:
 			m.edit.field.Paste(msg.Content)

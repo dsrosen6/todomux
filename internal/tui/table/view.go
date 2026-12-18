@@ -142,7 +142,7 @@ func (m *Model) body(width, height int, focused bool) string {
 		box, col, by = m.menu.view(), m.col, headerRows
 	case m.picker != nil:
 		// Below the cell being picked, or above it when there's no room.
-		box, col = m.picker.view(width), m.picker.col
+		box, col = m.picker.view(width, height), m.picker.col
 		top, end := m.linesOf(cursor)
 		by = end
 		if by+lipgloss.Height(box) > height {
@@ -152,6 +152,9 @@ func (m *Model) body(width, height int, focused bool) string {
 		return body
 	}
 	bx := max(0, min(p.spans[col].start, width-lipgloss.Width(box)))
+	if m.picker != nil {
+		m.picker.box = widget.Box{X: bx, Y: by, W: lipgloss.Width(box), H: lipgloss.Height(box)}
+	}
 	return lipgloss.NewCompositor(
 		lipgloss.NewLayer(body),
 		lipgloss.NewLayer(box).X(bx).Y(by),

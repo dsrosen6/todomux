@@ -284,7 +284,7 @@ func (m *Model) overlayLayer(o *openOverlay, dimmed bool) *lipgloss.Layer {
 	case largeOverlay:
 		r := m.largeBox()
 		body := m.chrome.body(r)
-		text := v.View(body.W, body.H) // before scrollOf: it places the list
+		text := m.withPopup(v, v.View(body.W, body.H)) // before scrollOf: it places the list
 		f := frame{focused: !dimmed, scroll: scrollOf(v), side: sideScrollOf(v)}
 		s, o.box = m.chrome.widget(r, v.Frame(), text, f), r
 	case *taskpage.Model:
@@ -408,6 +408,17 @@ func scrollOf(v any) widget.Scroll {
 		return s.Scroll()
 	}
 	return widget.Scroll{}
+}
+
+// withPopup is v's body, just drawn, with the scrollbar and position of the
+// list open in a box over it, if v is a [widget.PopupScroller] with one.
+func (m *Model) withPopup(v any, body string) string {
+	if p, ok := v.(widget.PopupScroller); ok {
+		if s, box, ok := p.PopupScroll(); ok {
+			return m.chrome.popup(body, box, s.Scroll())
+		}
+	}
+	return body
 }
 
 // sideScrollOf is what of v shows across, if it is a

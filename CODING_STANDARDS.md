@@ -184,7 +184,9 @@ here updates the rule in the same commit, or doesn't break it.
   `Follow` when it handles an action, and clicks offset by `First`. It never draws its own
   scrollbar, position or scroll offset: the chrome draws both from its `widget.Scroll`, and the
   canvas scrolls it with the wheel and the scrollbar without moving the cursor. A list inside a
-  list (a picker in an overlay) reports the open one's `Scroll`. A list whose rows can take more
+  list (a picker in an overlay) reports the open one's `Scroll`; one in a
+  bordered box over a widget's body (a Table's picker) is reported apart, by
+  `widget.PopupScroller`, and the chrome draws its scrollbar and position in that box. A list whose rows can take more
   than a line (wrapped cells and titles, a grid Table's rules) places them with
   `Viewport.PlaceRows`: it scrolls and follows the cursor a row at a time while its `Scroll`
   counts lines for the scrollbar and rows (`Scroll.Rows`) for the position, and the widget maps
@@ -433,7 +435,10 @@ Product rules Danny chose or approved. Change one only with his say-so.
   cursor going there only when nothing else matches. A Status's picker adds none: it hides a
   category none of whose statuses match, and says "No options match" when none do. The filter
   line, "type to filter" until something is typed, is always drawn under the title (above the
-  options on the task page), and the list keeps its height as it narrows. Options changed
+  options on the task page), and the list keeps its height as it narrows. In a Table the picker
+  is at most as tall as the table's body: a longer list scrolls under the title and filter line,
+  with the scrollbar and position in the picker's own border, the table's staying in the
+  widget's frame, and the wheel scrolls the list. Options changed
   elsewhere keep the text, and the cursor on its option while that matches.
 - **The command palette** opens with `:` from any widget or an empty canvas (never inside a
   text field) as a centred overlay: a search field over a list filling the box, which

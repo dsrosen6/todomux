@@ -35,6 +35,9 @@ type chrome interface {
 	// each side, so the body is width-4 cells wide. Like a widget's frame,
 	// it shows the scrollbar and position of a body that scrolls.
 	modal(title, body string, width int, s widget.Scroll) string
+	// popup draws the scrollbar and position for s in the border of box,
+	// a box already drawn over a widget's body.
+	popup(body string, box widget.Box, s widget.Scroll) string
 	// scrollTrack returns the cells of the scrollbar drawn for s in the
 	// frame or modal box drawn in r, top to bottom; false when there is
 	// none.
@@ -419,6 +422,24 @@ func (c roundedChrome) rightEdge(n int, s widget.Scroll, side string) []string {
 		}
 	}
 	return edge
+}
+
+// popup implements [chrome]: the scrollbar goes in the box's right edge and
+// the position in its top edge, as in a modal's.
+func (c roundedChrome) popup(body string, box widget.Box, s widget.Scroll) string {
+	layers := []*lipgloss.Layer{lipgloss.NewLayer(body)}
+	if track, ok := c.scrollTrack(layout.Rect(box), s); ok {
+		start, size := s.Thumb(track.H)
+		thumb := strings.TrimSuffix(strings.Repeat(c.scrollbar.thumbs().vertical+"\n", size), "\n")
+		layers = append(layers, lipgloss.NewLayer(widget.Accent.Render(thumb)).X(track.X).Y(track.Y+start))
+	}
+	if pos := c.position(s); pos != "" {
+		// " pos " before the edge's last "─╮".
+		if w := ansi.StringWidth(pos) + 2; w <= box.W-4 {
+			layers = append(layers, lipgloss.NewLayer(" "+widget.Faint.Render(pos)+" ").X(box.X+box.W-2-w).Y(box.Y))
+		}
+	}
+	return lipgloss.NewCompositor(layers...).Render()
 }
 
 // scrollTrack implements [chrome]: the track runs down the right edge,

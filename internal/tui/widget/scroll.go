@@ -98,6 +98,23 @@ type Scroller interface {
 	ScrollTo(first int)
 }
 
+// A PopupScroller is a widget that can have a list open in a box drawn over
+// its body, such as a Table's option picker. While that list overflows,
+// the scrollbar and position are drawn in the box's own border, apart from
+// the widget's in its frame, and the wheel scrolls the list.
+type PopupScroller interface {
+	// PopupScroll returns the list and the box the last View drew it in,
+	// with its Top counted from inside the box; false when none is open
+	// or it fits.
+	PopupScroll() (list Scroller, box Box, ok bool)
+}
+
+// Box is a bordered box drawn over a body: its top left cell in the body,
+// and its size, border included.
+type Box struct {
+	X, Y, W, H int
+}
+
 // A SideScroller is a widget whose content can be wider than its body,
 // such as a Table with more columns than fit. The frame draws a scrollbar
 // in its bottom edge from its [Scroll] across, in cells, and the canvas

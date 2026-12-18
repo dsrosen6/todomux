@@ -24,9 +24,10 @@ type browser struct {
 }
 
 var (
-	_ largeOverlay        = (*browser)(nil)
-	_ widget.HintLabeler  = (*browser)(nil)
-	_ widget.SideScroller = (*browser)(nil)
+	_ largeOverlay         = (*browser)(nil)
+	_ widget.HintLabeler   = (*browser)(nil)
+	_ widget.SideScroller  = (*browser)(nil)
+	_ widget.PopupScroller = (*browser)(nil)
 )
 
 // newBrowser returns the browser of the collection with the given ID.
@@ -113,10 +114,13 @@ func (b *browser) HintLabel(a keymap.Action) string {
 	return ""
 }
 
-// Scroll, ScrollTo, SideScroll, ScrollSideTo and ScrollSide pass the
-// table's scrolling to the frame and the mouse.
-func (b *browser) Scroll() widget.Scroll     { return b.table.Scroll() }
-func (b *browser) ScrollTo(first int)        { b.table.ScrollTo(first) }
+// Scroll, ScrollTo, PopupScroll, SideScroll, ScrollSideTo and ScrollSide
+// pass the table's scrolling to the frame and the mouse.
+func (b *browser) Scroll() widget.Scroll { return b.table.Scroll() }
+func (b *browser) ScrollTo(first int)    { b.table.ScrollTo(first) }
+func (b *browser) PopupScroll() (widget.Scroller, widget.Box, bool) {
+	return b.table.PopupScroll()
+}
 func (b *browser) SideScroll() widget.Scroll { return b.table.SideScroll() }
 func (b *browser) ScrollSideTo(first int)    { b.table.ScrollSideTo(first) }
 func (b *browser) ScrollSide(n int)          { b.table.ScrollSide(n) }

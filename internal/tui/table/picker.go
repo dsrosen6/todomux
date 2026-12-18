@@ -1,6 +1,7 @@
 package table
 
 import (
+	"slices"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -19,6 +20,11 @@ type picker struct {
 	task todo.TaskID
 	col  int // index into columns
 	key  key // the column's key, to find it again after a reload
+	// viewport is where the list is scrolled to when it is longer than
+	// the table's body has room for.
+	viewport widget.Viewport
+	// box is where the picker was last drawn over the body.
+	box widget.Box
 }
 
 // newPicker opens a picker on column col (c) of task t.
@@ -29,6 +35,7 @@ func newPicker(c column, col int, t todo.Task) *picker {
 
 // pickerAction handles an action while the picker is open.
 func (m *Model) pickerAction(a keymap.Action) (tea.Cmd, bool) {
+	m.picker.viewport.Follow()
 	cmd, outcome := m.picker.Action(m.env, a, 1)
 	switch outcome {
 	case optionpicker.Unhandled:
@@ -58,8 +65,11 @@ func (m *Model) savePick() tea.Cmd {
 
 // optionAdded handles the end of adding an option from a picker.
 func (m *Model) optionAdded(msg optionpicker.AddedMsg) tea.Cmd {
-	if m.picker != nil && m.picker.Added(msg) == optionpicker.Save {
-		return m.savePick()
+	if m.picker != nil {
+		m.picker.viewport.Follow()
+		if m.picker.Added(msg) == optionpicker.Save {
+			return m.savePick()
+		}
 	}
 	if msg.Err != nil {
 		return widget.ErrorCmd(msg.Err)
@@ -82,16 +92,35 @@ func (m *Model) reloadPicker() {
 // pickerWidth is the most the picker takes inside its frame.
 const pickerWidth = 28
 
-// view renders the picker in a body width cells wide: a framed box of
-// lines, the filter line under the title.
-func (p *picker) view(width int) string {
+// pickerHead is how many lines are above the list inside the picker's box:
+// the title and the filter line.
+const pickerHead = 2
+
+// view renders the picker in a body of width cells by height lines: a
+// framed box of lines, the filter line under the title. A list too long
+// for the body scrolls under them.
+func (p *picker) view(width, height int) string {
 	width = max(1, min(pickerWidth, width-menuStyle.GetHorizontalFrameSize()))
 	title := func(s string) string { return widget.Bold.Render(widget.Fit(s, width)) }
 	if p.Naming {
+		p.viewport.Place(-1, 0, 0, 0) // no list to scroll
 		return menuStyle.Render(title("New option") + "\n" + p.Field.View(width))
 	}
 	lines := []string{title(p.Column.Name), p.FilterLine(width)}
-	for _, l := range p.Lines(width) {
+	list := p.Lines(width)
+	room := max(1, min(len(list), height-pickerHead-menuStyle.GetVerticalFrameSize()))
+	// Blank lines only keep the box's height: there is nothing to scroll to.
+	total := len(list)
+	for total > 0 && list[total-1].Kind == optionpicker.BlankLine {
+		total--
+	}
+	cursor := slices.IndexFunc(list, func(l optionpicker.Line) bool { return l.Cursor })
+	lead := cursor
+	if cursor > 0 && list[cursor-1].Kind == optionpicker.CategoryLine {
+		lead-- // a category's first status shows with its heading
+	}
+	first := p.viewport.PlaceWith(lead, cursor, total, room, pickerHead)
+	for _, l := range list[first : first+room] {
 		lines = append(lines, p.line(l, width))
 	}
 	return menuStyle.Render(strings.Join(lines, "\n"))

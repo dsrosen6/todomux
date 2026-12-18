@@ -184,7 +184,8 @@ func (m *Model) release() tea.Cmd {
 
 // wheel scrolls a list a line without moving its cursor: open help's or
 // overlay's, wherever the mouse is, or else the widget's under the mouse,
-// without focusing it. Wheeling sideways (or with shift held) scrolls the
+// without focusing it. A list too long for its box over the body, such as
+// a Table's picker, scrolls before the body does. Wheeling sideways (or with shift held) scrolls the
 // widget under the mouse sideways, a step at a time, if it is a
 // [widget.SideScroller], as it does an open large overlay. It does
 // nothing while a confirm is open.
@@ -225,7 +226,11 @@ func (m *Model) wheel(ms tea.Mouse) tea.Cmd {
 		}
 		return nil
 	}
-	if s, _, ok := m.scroller(leaf); ok {
+	s, _, ok := m.popupScroller(leaf)
+	if !ok {
+		s, _, ok = m.scroller(leaf)
+	}
+	if ok {
 		s.ScrollTo(s.Scroll().First + step)
 	}
 	return nil
@@ -239,8 +244,9 @@ type thumbGrab struct {
 	// at is the cell of the thumb held, counted from its top, or from
 	// its left on a sideways scrollbar.
 	at int
-	// side is set for a sideways scrollbar.
-	side bool
+	// side is set for a sideways scrollbar, and popup for that of a list
+	// open in a box over the body (see [Model.popupScroller]).
+	side, popup bool
 }
 
 // scroller returns the list the mouse scrolls and the frame it is drawn
@@ -266,6 +272,23 @@ func (m *Model) scroller(leaf layout.LeafID) (widget.Scroller, layout.Rect, bool
 	}
 	s, ok := v.(widget.Scroller)
 	return s, r, ok
+}
+
+// popupScroller returns the overflowing list open in a box over leaf's
+// body, or the open overlay's for leaf 0, and the box on screen; false when
+// there is none.
+func (m *Model) popupScroller(leaf layout.LeafID) (widget.Scroller, layout.Rect, bool) {
+	v, r, ok := m.scroller(leaf)
+	if !ok {
+		return nil, r, false
+	}
+	p, ok := v.(widget.PopupScroller)
+	if !ok {
+		return nil, r, false
+	}
+	s, box, ok := p.PopupScroll()
+	body := m.chrome.body(r)
+	return s, layout.Rect{X: body.X + box.X, Y: body.Y + box.Y, W: box.W, H: box.H}, ok
 }
 
 // sideScroller returns leaf's widget and the frame it is drawn in, if it
@@ -295,15 +318,23 @@ func (m *Model) sideScroller(leaf layout.LeafID) (widget.SideScroller, layout.Re
 }
 
 // grabThumb holds the thumb of leaf's scrollbar (see [Model.scroller]),
-// or of its sideways scrollbar, if the cell (x, y) is on one. A click on
+// of a list open in a box over it, or of its sideways scrollbar, if the cell (x, y) is on one. A click on
 // the track off the thumb first scrolls so that the thumb's middle is
 // there. It reports whether (x, y) was on a scrollbar.
 func (m *Model) grabThumb(leaf layout.LeafID, x, y int) bool {
-	if s, r, ok := m.scroller(leaf); ok {
+	for _, popup := range []bool{true, false} {
+		scroller := m.scroller
+		if popup {
+			scroller = m.popupScroller
+		}
+		s, r, ok := scroller(leaf)
+		if !ok {
+			continue
+		}
 		sc := s.Scroll()
 		if track, ok := m.chrome.scrollTrack(r, sc); ok && track.Contains(x, y) {
 			at := grab(sc, track.H, y-track.Y, s.ScrollTo)
-			m.thumb = &thumbGrab{leaf: leaf, at: at}
+			m.thumb = &thumbGrab{leaf: leaf, at: at, popup: popup}
 			return true
 		}
 	}
@@ -345,7 +376,11 @@ func (m *Model) dragThumb(x, y int) {
 		}
 		return
 	}
-	s, r, ok := m.scroller(m.thumb.leaf)
+	scroller := m.scroller
+	if m.thumb.popup {
+		scroller = m.popupScroller
+	}
+	s, r, ok := scroller(m.thumb.leaf)
 	if !ok {
 		return
 	}
