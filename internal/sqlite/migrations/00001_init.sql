@@ -1,5 +1,7 @@
--- Until 0.1.0 this is the only migration, edited freely (delete your local
--- database after changing it). From 0.1.0 on, migrations are append-only.
+-- The initial schema. Don't edit it: dev databases already ran it. Until
+-- the first release each change is a new migration after this one; at that
+-- release they are all squashed into one 00001, and from then on a shipped
+-- migration is never edited.
 
 -- +goose Up
 CREATE TABLE collections (
