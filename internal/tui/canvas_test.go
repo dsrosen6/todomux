@@ -23,7 +23,7 @@ func arrangeThreeViews(t *testing.T, svc todo.Service) threeViews {
 	var vs [3]todo.View
 	for i, name := range []string{"A", "B", "C"} {
 		c := mustCreateCollection(t, svc, name)
-		if _, err := svc.CreateTask(t.Context(), todo.Task{CollectionID: c.ID, Title: "Task " + name}); err != nil {
+		if _, err := svc.CreateTask(t.Context(), todo.Task{CollectionID: c.ID, Title: "Task " + name}, todo.QueryOptions{}); err != nil {
 			t.Fatal(err)
 		}
 		vs[i] = mustSaveView(t, svc, todo.View{Name: name, Type: todo.ViewChecklist, Collection: c.ID})
@@ -83,7 +83,7 @@ func TestSameViewInTwoWidgetsStaysInSync(t *testing.T) {
 	test(t, func(t *testing.T) {
 		svc := localtest.New(t)
 		c := mustCreateCollection(t, svc, "Groceries")
-		if _, err := svc.CreateTask(t.Context(), todo.Task{CollectionID: c.ID, Title: "Milk"}); err != nil {
+		if _, err := svc.CreateTask(t.Context(), todo.Task{CollectionID: c.ID, Title: "Milk"}, todo.QueryOptions{}); err != nil {
 			t.Fatal(err)
 		}
 		v := mustSaveView(t, svc, todo.View{Name: "Groceries", Type: todo.ViewChecklist, Collection: c.ID})
@@ -99,7 +99,7 @@ func TestSameViewInTwoWidgetsStaysInSync(t *testing.T) {
 		h.noScreen("[ ] Milk")
 
 		// A change from outside the TUI shows in both.
-		if _, err := svc.CreateTask(t.Context(), todo.Task{CollectionID: c.ID, Title: "Eggs"}); err != nil {
+		if _, err := svc.CreateTask(t.Context(), todo.Task{CollectionID: c.ID, Title: "Eggs"}, todo.QueryOptions{}); err != nil {
 			t.Fatal(err)
 		}
 		h.settle()
@@ -118,7 +118,7 @@ func TestUnrelatedChangeLeavesWidgetAlone(t *testing.T) {
 		// is editing.
 		h.press("e")
 		h.typeText(" edited")
-		if _, err := h.svc.CreateTask(t.Context(), todo.Task{CollectionID: v.b.Collection, Title: "Task B2"}); err != nil {
+		if _, err := h.svc.CreateTask(t.Context(), todo.Task{CollectionID: v.b.Collection, Title: "Task B2"}, todo.QueryOptions{}); err != nil {
 			t.Fatal(err)
 		}
 		h.settle()
@@ -298,7 +298,7 @@ func TestWheelScrollsWidgetUnderMouse(t *testing.T) {
 	test(t, func(t *testing.T) {
 		svc := localtest.New(t)
 		v := arrangeThreeViews(t, svc)
-		if _, err := svc.CreateTask(t.Context(), todo.Task{CollectionID: v.c.Collection, Title: "Task C2"}); err != nil {
+		if _, err := svc.CreateTask(t.Context(), todo.Task{CollectionID: v.c.Collection, Title: "Task C2"}, todo.QueryOptions{}); err != nil {
 			t.Fatal(err)
 		}
 		mustSaveCanvas(t, svc, todo.Canvas{Name: "Main", Root: v.threeWidgets()})
@@ -511,7 +511,7 @@ func TestNarrowTitleBar(t *testing.T) {
 func fourTypes(t *testing.T, svc todo.Service) {
 	t.Helper()
 	c := mustCreateCollection(t, svc, "Home")
-	if _, err := svc.CreateTask(t.Context(), todo.Task{CollectionID: c.ID, Title: "Milk"}); err != nil {
+	if _, err := svc.CreateTask(t.Context(), todo.Task{CollectionID: c.ID, Title: "Milk"}, todo.QueryOptions{}); err != nil {
 		t.Fatal(err)
 	}
 	list := mustSaveView(t, svc, todo.View{Name: "List", Type: todo.ViewChecklist, Collection: c.ID})

@@ -118,8 +118,19 @@ type NumberSettings struct {
 	Prefix, Suffix string
 }
 
-// QueryOptions are the client's settings that affect a view's results.
+// QueryOptions are how the client reads dates. They go with every call
+// whose result depends on them, so that one service can serve clients in
+// different zones and with different settings.
 type QueryOptions struct {
+	// Zone is the client's time zone. The service takes the time from its
+	// own clock and reads it in Zone, for what day it is and for tasks'
+	// Created and Updated. It should be a named zone rather than a fixed
+	// offset, so that times on the other side of a daylight saving change
+	// read right. nil is the service's own zone, that of its clock.
+	//
+	// [time.Local] serves within one process; its name, "Local", means
+	// nothing to another machine.
+	Zone *time.Location
 	// WeekStart is the first day of the week for relative dates such as
 	// "this week".
 	WeekStart time.Weekday

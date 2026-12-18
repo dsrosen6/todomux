@@ -66,7 +66,7 @@ func testDates(t *testing.T, newService func(t *testing.T) todo.Service) {
 					t.Errorf("CreateTask values = %v, want %v", created.Values, vals)
 				}
 				other := mustCreateTask(t, svc, c.ID, "Review")
-				updated, err := svc.UpdateTask(t.Context(), other.ID, todo.TaskPatch{Set: vals})
+				updated, err := svc.UpdateTask(t.Context(), other.ID, todo.TaskPatch{Set: vals}, todo.QueryOptions{})
 				if err != nil {
 					t.Fatalf("UpdateTask: %v", err)
 				}
@@ -104,7 +104,7 @@ func testDates(t *testing.T, newService func(t *testing.T) todo.Service) {
 	t.Run("EmptyDateIsNotStored", func(t *testing.T) {
 		svc, c, _, due, _ := setup(t)
 		task := mustCreateTaskWith(t, svc, todo.Task{CollectionID: c.ID, Title: "Report", Values: values{due.ID: todo.NewDate(2026, time.December, 15)}})
-		got, err := svc.UpdateTask(t.Context(), task.ID, todo.TaskPatch{Set: values{due.ID: todo.Date{}}})
+		got, err := svc.UpdateTask(t.Context(), task.ID, todo.TaskPatch{Set: values{due.ID: todo.Date{}}}, todo.QueryOptions{})
 		if err != nil {
 			t.Fatalf("UpdateTask: %v", err)
 		}
@@ -115,7 +115,7 @@ func testDates(t *testing.T, newService func(t *testing.T) todo.Service) {
 
 	t.Run("RejectsTimeInDateOnlyColumn", func(t *testing.T) {
 		svc, c, _, due, _ := setup(t)
-		_, err := svc.CreateTask(t.Context(), todo.Task{CollectionID: c.ID, Title: "Report", Values: values{due.ID: todo.NewDateTime(2026, time.December, 15, 14, 30)}})
+		_, err := svc.CreateTask(t.Context(), todo.Task{CollectionID: c.ID, Title: "Report", Values: values{due.ID: todo.NewDateTime(2026, time.December, 15, 14, 30)}}, todo.QueryOptions{})
 		if !errors.Is(err, todo.ErrInvalid) {
 			t.Errorf("CreateTask with a time in a date-only column: error = %v, want ErrInvalid", err)
 		}
@@ -156,7 +156,7 @@ func testDates(t *testing.T, newService func(t *testing.T) todo.Service) {
 			t.Errorf("after turning has-time on, tasks = %+v, want %+v", tasks, []todo.Task{timed, dateOnly, empty})
 		}
 		// Now times can be set again.
-		if _, err := svc.UpdateTask(t.Context(), empty.ID, todo.TaskPatch{Set: values{meeting.ID: todo.NewDateTime(2026, time.December, 16, 12, 0)}}); err != nil {
+		if _, err := svc.UpdateTask(t.Context(), empty.ID, todo.TaskPatch{Set: values{meeting.ID: todo.NewDateTime(2026, time.December, 16, 12, 0)}}, todo.QueryOptions{}); err != nil {
 			t.Errorf("setting a time after turning has-time on: %v", err)
 		}
 	})
@@ -271,7 +271,7 @@ func testOptions(t *testing.T, newService func(t *testing.T) todo.Service) {
 			t.Errorf("CreateTask values = %v, want %v", created.Values, vals)
 		}
 		other := mustCreateTask(t, svc, c.ID, "Review")
-		updated, err := svc.UpdateTask(t.Context(), other.ID, todo.TaskPatch{Set: vals})
+		updated, err := svc.UpdateTask(t.Context(), other.ID, todo.TaskPatch{Set: vals}, todo.QueryOptions{})
 		if err != nil {
 			t.Fatalf("UpdateTask: %v", err)
 		}
@@ -314,7 +314,7 @@ func testOptions(t *testing.T, newService func(t *testing.T) todo.Service) {
 		for _, tt := range tests {
 			t.Run(tt.name, func(t *testing.T) {
 				svc, c, _, prio, tags := setup(t)
-				if _, err := svc.CreateTask(t.Context(), todo.Task{CollectionID: c.ID, Title: "Report", Values: tt.set(prio, tags)}); !errors.Is(err, todo.ErrInvalid) {
+				if _, err := svc.CreateTask(t.Context(), todo.Task{CollectionID: c.ID, Title: "Report", Values: tt.set(prio, tags)}, todo.QueryOptions{}); !errors.Is(err, todo.ErrInvalid) {
 					t.Errorf("CreateTask error = %v, want ErrInvalid", err)
 				}
 			})
@@ -352,7 +352,7 @@ func testOptions(t *testing.T, newService func(t *testing.T) todo.Service) {
 		if got, want := mustQueryTasks(t, svc, v.ID), []todo.Task{a, b, d}; !reflect.DeepEqual(got, want) {
 			t.Errorf("after deleting options, tasks = %+v, want %+v", got, want)
 		}
-		if _, err := svc.UpdateTask(t.Context(), b.ID, todo.TaskPatch{Set: values{prio.ID: todo.Select(med)}}); !errors.Is(err, todo.ErrInvalid) {
+		if _, err := svc.UpdateTask(t.Context(), b.ID, todo.TaskPatch{Set: values{prio.ID: todo.Select(med)}}, todo.QueryOptions{}); !errors.Is(err, todo.ErrInvalid) {
 			t.Errorf("setting a deleted option: error = %v, want ErrInvalid", err)
 		}
 	})

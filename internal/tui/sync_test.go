@@ -21,7 +21,7 @@ func TestOtherProcessWriteAppears(t *testing.T) {
 		h.wantScreen("Milk")
 
 		other := localtest.Open(t, path)
-		if _, err := other.CreateTask(t.Context(), todo.Task{CollectionID: v.Collection, Title: "Eggs"}); err != nil {
+		if _, err := other.CreateTask(t.Context(), todo.Task{CollectionID: v.Collection, Title: "Eggs"}, todo.QueryOptions{}); err != nil {
 			t.Fatal(err)
 		}
 		synctest.Sleep(time.Second)

@@ -203,7 +203,7 @@ func testColumns(t *testing.T, newService func(t *testing.T) todo.Service) {
 		if err := svc.DeleteColumn(t.Context(), store.ID); !errors.Is(err, todo.ErrNotFound) {
 			t.Errorf("deleting a column twice: error = %v, want ErrNotFound", err)
 		}
-		if _, err := svc.UpdateTask(t.Context(), milk.ID, todo.TaskPatch{Set: map[todo.ColumnID]todo.Value{store.ID: todo.Text("x")}}); !errors.Is(err, todo.ErrInvalid) {
+		if _, err := svc.UpdateTask(t.Context(), milk.ID, todo.TaskPatch{Set: map[todo.ColumnID]todo.Value{store.ID: todo.Text("x")}}, todo.QueryOptions{}); !errors.Is(err, todo.ErrInvalid) {
 			t.Errorf("setting a deleted column: error = %v, want ErrInvalid", err)
 		}
 	})
@@ -266,7 +266,7 @@ func testValues(t *testing.T, newService func(t *testing.T) todo.Service) {
 				}
 				// Through UpdateTask.
 				eggs := mustCreateTask(t, svc, c.ID, "Eggs")
-				updated, err := svc.UpdateTask(t.Context(), eggs.ID, todo.TaskPatch{Set: values})
+				updated, err := svc.UpdateTask(t.Context(), eggs.ID, todo.TaskPatch{Set: values}, todo.QueryOptions{})
 				if err != nil {
 					t.Fatalf("UpdateTask: %v", err)
 				}
@@ -290,11 +290,11 @@ func testValues(t *testing.T, newService func(t *testing.T) todo.Service) {
 		}
 
 		// Setting an empty value clears it.
-		milk, err := svc.UpdateTask(t.Context(), milk.ID, todo.TaskPatch{Set: map[todo.ColumnID]todo.Value{box.ID: todo.Checkbox(true), text.ID: todo.Text("Aldi")}})
+		milk, err := svc.UpdateTask(t.Context(), milk.ID, todo.TaskPatch{Set: map[todo.ColumnID]todo.Value{box.ID: todo.Checkbox(true), text.ID: todo.Text("Aldi")}}, todo.QueryOptions{})
 		if err != nil {
 			t.Fatalf("UpdateTask: %v", err)
 		}
-		milk, err = svc.UpdateTask(t.Context(), milk.ID, todo.TaskPatch{Set: map[todo.ColumnID]todo.Value{box.ID: todo.Checkbox(false), text.ID: todo.Text("")}})
+		milk, err = svc.UpdateTask(t.Context(), milk.ID, todo.TaskPatch{Set: map[todo.ColumnID]todo.Value{box.ID: todo.Checkbox(false), text.ID: todo.Text("")}}, todo.QueryOptions{})
 		if err != nil {
 			t.Fatalf("UpdateTask: %v", err)
 		}
@@ -311,7 +311,7 @@ func testValues(t *testing.T, newService func(t *testing.T) todo.Service) {
 		milk := mustCreateTaskWith(t, svc, todo.Task{CollectionID: c.ID, Title: "Milk", Values: map[todo.ColumnID]todo.Value{
 			text.ID: todo.Text("Aldi"), num.ID: todo.Number(3), box.ID: todo.Checkbox(true),
 		}})
-		got, err := svc.UpdateTask(t.Context(), milk.ID, todo.TaskPatch{Clear: []todo.ColumnID{text.ID, box.ID}, Title: new("Oat milk")})
+		got, err := svc.UpdateTask(t.Context(), milk.ID, todo.TaskPatch{Clear: []todo.ColumnID{text.ID, box.ID}, Title: new("Oat milk")}, todo.QueryOptions{})
 		if err != nil {
 			t.Fatalf("UpdateTask: %v", err)
 		}
@@ -321,7 +321,7 @@ func testValues(t *testing.T, newService func(t *testing.T) todo.Service) {
 		if !reflect.DeepEqual(got, milk) {
 			t.Errorf("UpdateTask = %+v, want %+v", got, milk)
 		}
-		got, err = svc.UpdateTask(t.Context(), milk.ID, todo.TaskPatch{Clear: []todo.ColumnID{num.ID, text.ID}})
+		got, err = svc.UpdateTask(t.Context(), milk.ID, todo.TaskPatch{Clear: []todo.ColumnID{num.ID, text.ID}}, todo.QueryOptions{})
 		if err != nil {
 			t.Fatalf("UpdateTask: %v", err)
 		}
@@ -338,7 +338,7 @@ func testValues(t *testing.T, newService func(t *testing.T) todo.Service) {
 	t.Run("PatchKeepsOtherValues", func(t *testing.T) {
 		svc, c, _, text, num, _ := setup(t)
 		milk := mustCreateTaskWith(t, svc, todo.Task{CollectionID: c.ID, Title: "Milk", Values: map[todo.ColumnID]todo.Value{text.ID: todo.Text("Aldi")}})
-		got, err := svc.UpdateTask(t.Context(), milk.ID, todo.TaskPatch{Title: new("Oat milk"), Set: map[todo.ColumnID]todo.Value{num.ID: todo.Number(2)}})
+		got, err := svc.UpdateTask(t.Context(), milk.ID, todo.TaskPatch{Title: new("Oat milk"), Set: map[todo.ColumnID]todo.Value{num.ID: todo.Number(2)}}, todo.QueryOptions{})
 		if err != nil {
 			t.Fatalf("UpdateTask: %v", err)
 		}
@@ -346,7 +346,7 @@ func testValues(t *testing.T, newService func(t *testing.T) todo.Service) {
 			t.Errorf("UpdateTask values = %v, want %v", got.Values, want)
 		}
 		// A title-only patch keeps the values too.
-		got, err = svc.UpdateTask(t.Context(), milk.ID, todo.TaskPatch{Title: new("Milk")})
+		got, err = svc.UpdateTask(t.Context(), milk.ID, todo.TaskPatch{Title: new("Milk")}, todo.QueryOptions{})
 		if err != nil {
 			t.Fatalf("UpdateTask: %v", err)
 		}
@@ -380,11 +380,11 @@ func testValues(t *testing.T, newService func(t *testing.T) todo.Service) {
 				other := mustAddColumn(t, svc, work.ID, "Memo", todo.TypeText)
 				values := tt.value(text.ID, num.ID, box.ID, other.ID)
 
-				if _, err := svc.CreateTask(t.Context(), todo.Task{CollectionID: c.ID, Title: "Milk", Values: values}); !errors.Is(err, todo.ErrInvalid) {
+				if _, err := svc.CreateTask(t.Context(), todo.Task{CollectionID: c.ID, Title: "Milk", Values: values}, todo.QueryOptions{}); !errors.Is(err, todo.ErrInvalid) {
 					t.Errorf("CreateTask error = %v, want ErrInvalid", err)
 				}
 				eggs := mustCreateTask(t, svc, c.ID, "Eggs")
-				if _, err := svc.UpdateTask(t.Context(), eggs.ID, todo.TaskPatch{Set: values}); !errors.Is(err, todo.ErrInvalid) {
+				if _, err := svc.UpdateTask(t.Context(), eggs.ID, todo.TaskPatch{Set: values}, todo.QueryOptions{}); !errors.Is(err, todo.ErrInvalid) {
 					t.Errorf("UpdateTask error = %v, want ErrInvalid", err)
 				}
 				if tasks := mustQueryTasks(t, svc, v.ID); !reflect.DeepEqual(tasks, []todo.Task{eggs}) {
@@ -399,7 +399,7 @@ func testValues(t *testing.T, newService func(t *testing.T) todo.Service) {
 		work := mustCreateCollection(t, svc, "Work")
 		other := mustAddColumn(t, svc, work.ID, "Memo", todo.TypeText)
 		milk := mustCreateTask(t, svc, c.ID, "Milk")
-		if _, err := svc.UpdateTask(t.Context(), milk.ID, todo.TaskPatch{Clear: []todo.ColumnID{other.ID}}); !errors.Is(err, todo.ErrInvalid) {
+		if _, err := svc.UpdateTask(t.Context(), milk.ID, todo.TaskPatch{Clear: []todo.ColumnID{other.ID}}, todo.QueryOptions{}); !errors.Is(err, todo.ErrInvalid) {
 			t.Errorf("UpdateTask clearing another collection's column: error = %v, want ErrInvalid", err)
 		}
 	})
@@ -416,7 +416,7 @@ func mustAddColumn(t *testing.T, svc todo.Service, id todo.CollectionID, name st
 
 func mustCreateTaskWith(t *testing.T, svc todo.Service, task todo.Task) todo.Task {
 	t.Helper()
-	got, err := svc.CreateTask(t.Context(), task)
+	got, err := svc.CreateTask(t.Context(), task, todo.QueryOptions{})
 	if err != nil {
 		t.Fatalf("CreateTask(%+v): %v", task, err)
 	}

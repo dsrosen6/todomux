@@ -142,7 +142,11 @@ type Service interface {
 	//
 	// The task's Created and Updated are both the time of creation;
 	// those given are ignored.
-	CreateTask(ctx context.Context, t Task) (Task, error)
+	//
+	// opts say where and how the client reads dates: relative defaults
+	// are resolved on its date (opts.Zone) with its weeks
+	// (opts.WeekStart), and the returned task's times read in its zone.
+	CreateTask(ctx context.Context, t Task, opts QueryOptions) (Task, error)
 	// UpdateTask applies p to the task with the given ID and returns the
 	// task as it now is. Fields p leaves nil are unchanged. A new title is
 	// trimmed and must not be empty; a new body is stored exactly as
@@ -151,11 +155,13 @@ type Service interface {
 	// columns of the task's collection. A missing task is [ErrNotFound].
 	// The task's Updated becomes the time of the update. Nothing else
 	// changes Updated: changes to columns (renaming, retyping, deleting,
-	// editing options) leave it alone, even where they change values.
-	UpdateTask(ctx context.Context, id TaskID, p TaskPatch) (Task, error)
+	// editing options) leave it alone, even where they change values. The
+	// returned task's times read in opts.Zone.
+	UpdateTask(ctx context.Context, id TaskID, p TaskPatch, opts QueryOptions) (Task, error)
 	// GetTask returns the task with the given ID, whichever views show
-	// it. A missing task is [ErrNotFound].
-	GetTask(ctx context.Context, id TaskID) (Task, error)
+	// it, its times reading in opts.Zone. A missing task is
+	// [ErrNotFound].
+	GetTask(ctx context.Context, id TaskID, opts QueryOptions) (Task, error)
 	// DeleteTask deletes the task with the given ID. A missing task is
 	// [ErrNotFound].
 	DeleteTask(ctx context.Context, id TaskID) error
@@ -193,21 +199,27 @@ type Service interface {
 	// view is [ErrNotFound].
 	DeleteView(ctx context.Context, id ViewID) error
 	// QueryView computes what the view shows: its collection's columns,
-	// its tasks and, for a Number view, its aggregate.
+	// its tasks and, for a Number view, its aggregate. Relative dates
+	// in its filter are worked out from the service's clock read in
+	// opts.Zone, with weeks starting on opts.WeekStart, and the tasks'
+	// Created and Updated are filtered and returned as they read in that
+	// zone.
 	QueryView(ctx context.Context, id ViewID, opts QueryOptions) (ViewResult, error)
 	// QueryCollection computes every task of the collection with the
 	// given ID as a fixed Table view that is never saved: no filter, no
 	// sorts (creation order), every custom column shown in creation order,
 	// even those every view hides, then Created and Updated shown and the
 	// body hidden. The result's View has ID 0, the collection's name, type
-	// [ViewTable], no pin, widths or wraps, and no check. A missing
+	// [ViewTable], no pin, widths or wraps, and no check. The tasks'
+	// times read in opts.Zone, as [Service.QueryView]'s do. A missing
 	// collection is [ErrNotFound].
 	QueryCollection(ctx context.Context, id CollectionID, opts QueryOptions) (ViewResult, error)
 	// MatchingViews returns the saved views of the task's collection whose
 	// filter includes the task with the given ID now, in creation order,
 	// whatever their type (a Number view counts the tasks it includes). It
-	// tests the one task against each view's filter, as [QueryView] would.
-	// A missing task is [ErrNotFound].
+	// tests the one task against each view's filter, as
+	// [Service.QueryView] would with the same opts. A missing task is
+	// [ErrNotFound].
 	MatchingViews(ctx context.Context, id TaskID, opts QueryOptions) ([]View, error)
 
 	// SaveCanvas stores c as a whole: a new canvas when c.ID is 0,
@@ -230,5 +242,10 @@ type Service interface {
 	// one that falls behind never blocks writers, and instead receives a
 	// single [Resync] in place of the events it missed. The channel is
 	// closed once ctx is cancelled.
+	//
+	// [DayChanged] comes at midnight in the client's zone. A service in
+	// the client's own process has that zone on its clock; a client of a
+	// service elsewhere works the midnight out itself, and doesn't pass
+	// on the service's.
 	Subscribe(ctx context.Context) <-chan Event
 }

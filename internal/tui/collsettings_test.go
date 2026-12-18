@@ -34,7 +34,7 @@ func arrangeStocked(t *testing.T, svc todo.Service) stocked {
 	s.qty = mustAddColumn(t, svc, s.groceries.ID, "Qty", todo.TypeNumber)
 	milk, err := svc.CreateTask(t.Context(), todo.Task{CollectionID: s.groceries.ID, Title: "Milk", Values: map[todo.ColumnID]todo.Value{
 		s.store.ID: todo.Text("Aldi"), s.qty.ID: todo.Number(2),
-	}})
+	}}, todo.QueryOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -308,7 +308,7 @@ func TestCollectionSettingsLossCounts(t *testing.T) {
 		mustAddColumnWith(t, svc, todo.Column{CollectionID: s.groceries.ID, Name: "Remind", Type: todo.TypeDate, HasTime: true})
 		timed := todo.Date{Time: time.Date(2026, 12, 15, 14, 30, 0, 0, time.UTC), HasTime: true}
 		for _, v := range []todo.Value{timed, timed, todo.Date{Time: time.Date(2026, 12, 15, 0, 0, 0, 0, time.UTC)}} {
-			if _, err := svc.CreateTask(t.Context(), todo.Task{CollectionID: s.groceries.ID, Title: "Errand", Values: map[todo.ColumnID]todo.Value{at.ID: v}}); err != nil {
+			if _, err := svc.CreateTask(t.Context(), todo.Task{CollectionID: s.groceries.ID, Title: "Errand", Values: map[todo.ColumnID]todo.Value{at.ID: v}}, todo.QueryOptions{}); err != nil {
 				t.Fatal(err)
 			}
 		}

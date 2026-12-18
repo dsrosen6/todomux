@@ -30,7 +30,7 @@ func arrangeWide(t *testing.T, svc todo.Service) todo.View {
 		values[col.ID] = todo.Text(fmt.Sprintf("%s value here...", name))
 	}
 	for _, title := range []string{"First", "Second"} {
-		if _, err := svc.CreateTask(t.Context(), todo.Task{CollectionID: c.ID, Title: title, Values: values}); err != nil {
+		if _, err := svc.CreateTask(t.Context(), todo.Task{CollectionID: c.ID, Title: title, Values: values}, todo.QueryOptions{}); err != nil {
 			t.Fatal(err)
 		}
 	}

@@ -23,7 +23,7 @@ func newAddCmd(env Environment) *cobra.Command {
 matched ignoring case.`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return withService(cmd, env, func(svc todo.Service, _ *loaded) error {
+			return withService(cmd, env, func(svc todo.Service, l *loaded) error {
 				cs, err := svc.ListCollections(cmd.Context())
 				if err != nil {
 					return err
@@ -32,7 +32,7 @@ matched ignoring case.`,
 				if err != nil {
 					return err
 				}
-				_, err = svc.CreateTask(cmd.Context(), todo.Task{CollectionID: c.ID, Title: args[0]})
+				_, err = svc.CreateTask(cmd.Context(), todo.Task{CollectionID: c.ID, Title: args[0]}, l.cfg.QueryOptions())
 				return err
 			})
 		},

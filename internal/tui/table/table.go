@@ -445,7 +445,7 @@ func (m *Model) patch(id todo.TaskID, p todo.TaskPatch) tea.Cmd {
 	}
 	env := m.env
 	return func() tea.Msg {
-		_, err := env.Service.UpdateTask(env.Ctx, id, p)
+		_, err := env.Service.UpdateTask(env.Ctx, id, p, env.QueryOptions)
 		return savedMsg{err: err}
 	}
 }
@@ -897,7 +897,7 @@ func (m *Model) create(d *draft) tea.Cmd {
 	}
 	env := m.env
 	return func() tea.Msg {
-		created, err := env.Service.CreateTask(env.Ctx, t)
+		created, err := env.Service.CreateTask(env.Ctx, t, env.QueryOptions)
 		return savedMsg{focus: created.ID, err: err}
 	}
 }

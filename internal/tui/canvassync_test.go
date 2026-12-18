@@ -86,7 +86,7 @@ func TestLayoutChangesFollowOtherWindows(t *testing.T) {
 func TestFollowingKeepsFocusAndCursor(t *testing.T) {
 	test(t, func(t *testing.T) {
 		one, two, v := startTwo(t)
-		if _, err := one.svc.CreateTask(t.Context(), todo.Task{CollectionID: v.c.Collection, Title: "Task C2"}); err != nil {
+		if _, err := one.svc.CreateTask(t.Context(), todo.Task{CollectionID: v.c.Collection, Title: "Task C2"}, todo.QueryOptions{}); err != nil {
 			t.Fatal(err)
 		}
 		settleAll(one, two)

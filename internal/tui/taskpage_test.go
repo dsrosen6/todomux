@@ -34,7 +34,7 @@ func arrangePage(t *testing.T, svc todo.Service) todo.View {
 	doing := stage.Statuses()[1].ID
 	if _, err := svc.UpdateTask(t.Context(), report.ID, todo.TaskPatch{Body: new(body), Set: map[todo.ColumnID]todo.Value{
 		note.ID: todo.Text(notes), stage.ID: todo.Status(doing),
-	}}); err != nil {
+	}}, todo.QueryOptions{}); err != nil {
 		t.Fatal(err)
 	}
 	return v
@@ -417,7 +417,7 @@ func TestTaskPageFollowsChanges(t *testing.T) {
 		report := taskTitled(t, h.svc, v, "Report")
 
 		// A change made elsewhere shows.
-		if _, err := h.svc.UpdateTask(t.Context(), report.ID, todo.TaskPatch{Title: new("Quarterly report")}); err != nil {
+		if _, err := h.svc.UpdateTask(t.Context(), report.ID, todo.TaskPatch{Title: new("Quarterly report")}, todo.QueryOptions{}); err != nil {
 			t.Fatal(err)
 		}
 		h.settle()

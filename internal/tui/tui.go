@@ -66,8 +66,10 @@ func WithKeymap(k keymap.Keymap) Option {
 	return func(o *options) { o.keymap = k }
 }
 
-// WithQueryOptions sets the options sent with every view query. The
-// default week starts on Monday.
+// WithQueryOptions sets the options sent with every call that reads
+// dates. By default the week starts on Monday and the zone is the
+// service's own; a zone given must be this process's ([time.Local] or the
+// same one by name), as dates typed in the app are read on its clock.
 func WithQueryOptions(q todo.QueryOptions) Option {
 	return func(o *options) { o.query = q }
 }

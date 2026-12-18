@@ -38,7 +38,7 @@ type Env struct {
 	Service todo.Service
 	// Keymap is the active keymap, for empty-state and hint key names.
 	Keymap keymap.Keymap
-	// Query holds the client's settings sent with every QueryView.
+	// QueryOptions are sent with every service call that takes them.
 	QueryOptions todo.QueryOptions
 	// Dates is how dates are shown and typed.
 	Dates datefmt.Format

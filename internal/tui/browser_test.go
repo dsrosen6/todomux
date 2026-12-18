@@ -229,7 +229,7 @@ func TestCollectionBrowserMouse(t *testing.T) {
 		box := len([]rune(string(line)[:col("[ ]")]))
 		// Clicking Bread's Done box toggles it.
 		h.click(box+1, y)
-		task, err := h.svc.GetTask(t.Context(), s.bread.ID)
+		task, err := h.svc.GetTask(t.Context(), s.bread.ID, todo.QueryOptions{})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -288,7 +288,7 @@ func TestTaskPageShownIn(t *testing.T) {
 		shopping = mustSaveView(t, svc, shopping)
 		h.settle()
 		h.wantScreen("Shown in:  Groceries, Shopping (not on a canvas), Everything")
-		if _, err := svc.UpdateTask(t.Context(), s.milk.ID, todo.TaskPatch{Set: map[todo.ColumnID]todo.Value{s.store.ID: todo.Text("Lidl")}}); err != nil {
+		if _, err := svc.UpdateTask(t.Context(), s.milk.ID, todo.TaskPatch{Set: map[todo.ColumnID]todo.Value{s.store.ID: todo.Text("Lidl")}}, todo.QueryOptions{}); err != nil {
 			t.Fatal(err)
 		}
 		h.settle()
@@ -322,7 +322,7 @@ func TestTaskPageShownInWraps(t *testing.T) {
 
 func mustCreateTask(t *testing.T, svc todo.Service, id todo.CollectionID, title string) todo.Task {
 	t.Helper()
-	task, err := svc.CreateTask(t.Context(), todo.Task{CollectionID: id, Title: title})
+	task, err := svc.CreateTask(t.Context(), todo.Task{CollectionID: id, Title: title}, todo.QueryOptions{})
 	if err != nil {
 		t.Fatalf("CreateTask(%q): %v", title, err)
 	}

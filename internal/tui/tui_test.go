@@ -87,7 +87,7 @@ func TestGoldenChecklist(t *testing.T) {
 		done := doneColumn(t, svc, c.ID)
 		for _, task := range []todo.Task{{Title: "Milk"}, {Title: "Eggs", Values: checked(done)}, {Title: "Bread"}} {
 			task.CollectionID = c.ID
-			if _, err := svc.CreateTask(t.Context(), task); err != nil {
+			if _, err := svc.CreateTask(t.Context(), task, todo.QueryOptions{}); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -232,7 +232,7 @@ func TestChecklistListsTasksInCreationOrder(t *testing.T) {
 		v := mustSaveView(t, svc, todo.View{Name: "Groceries", Type: todo.ViewChecklist, Collection: c.ID})
 		mustSaveCanvas(t, svc, todo.Canvas{Name: "Main", Root: todo.WidgetNode{ViewID: v.ID}})
 		for _, title := range []string{"Milk", "Eggs"} {
-			if _, err := svc.CreateTask(t.Context(), todo.Task{CollectionID: c.ID, Title: title}); err != nil {
+			if _, err := svc.CreateTask(t.Context(), todo.Task{CollectionID: c.ID, Title: title}, todo.QueryOptions{}); err != nil {
 				t.Fatal(err)
 			}
 		}

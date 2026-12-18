@@ -12,11 +12,12 @@ import (
 )
 
 // RunClocked runs the parts of the contract that need to control the
-// service's clock: the built-in Created and Updated columns. newService
-// must return a fresh, empty service that reads the time from now; it is
+// service's clock: the built-in Created and Updated columns, and dates in
+// a client's own zone. newService must return a fresh, empty service that reads the time from now; it is
 // called once per subtest.
 func RunClocked(t *testing.T, newService func(t *testing.T, now func() time.Time) todo.Service) {
 	t.Run("Stamps", func(t *testing.T) { testStamps(t, newService) })
+	t.Run("Zones", func(t *testing.T) { testZones(t, newService) })
 }
 
 // clock is a settable time for a service under test.
@@ -101,7 +102,7 @@ func testStamps(t *testing.T, newService func(t *testing.T, now func() time.Time
 	t.Run("Values", func(t *testing.T) {
 		svc, clk, home, v := setup(t)
 		milk, err := svc.CreateTask(t.Context(), todo.Task{CollectionID: home.ID, Title: "Milk",
-			Created: start.AddDate(-1, 0, 0), Updated: start.AddDate(1, 0, 0)}) // ignored
+			Created: start.AddDate(-1, 0, 0), Updated: start.AddDate(1, 0, 0)}, todo.QueryOptions{}) // ignored
 		if err != nil {
 			t.Fatalf("CreateTask: %v", err)
 		}
@@ -109,7 +110,7 @@ func testStamps(t *testing.T, newService func(t *testing.T, now func() time.Time
 			t.Errorf("CreateTask times = %v, %v; want both %v", milk.Created, milk.Updated, start)
 		}
 		clk.advance(90 * time.Minute)
-		got, err := svc.UpdateTask(t.Context(), milk.ID, todo.TaskPatch{Title: new("Oat milk")})
+		got, err := svc.UpdateTask(t.Context(), milk.ID, todo.TaskPatch{Title: new("Oat milk")}, todo.QueryOptions{})
 		if err != nil {
 			t.Fatalf("UpdateTask: %v", err)
 		}
@@ -143,7 +144,7 @@ func testStamps(t *testing.T, newService func(t *testing.T, now func() time.Time
 
 		// Checking a task off is a change to its values.
 		clk.advance(time.Hour)
-		checked, err := svc.UpdateTask(t.Context(), milk.ID, todo.CheckPatch(done.ID, true))
+		checked, err := svc.UpdateTask(t.Context(), milk.ID, todo.CheckPatch(done.ID, true), todo.QueryOptions{})
 		if err != nil {
 			t.Fatalf("UpdateTask: %v", err)
 		}
@@ -153,7 +154,7 @@ func testStamps(t *testing.T, newService func(t *testing.T, now func() time.Time
 
 		// So is a change to its body.
 		clk.advance(time.Hour)
-		written, err := svc.UpdateTask(t.Context(), milk.ID, todo.TaskPatch{Body: new("Oat")})
+		written, err := svc.UpdateTask(t.Context(), milk.ID, todo.TaskPatch{Body: new("Oat")}, todo.QueryOptions{})
 		if err != nil {
 			t.Fatalf("UpdateTask: %v", err)
 		}
@@ -213,11 +214,11 @@ func testStamps(t *testing.T, newService func(t *testing.T, now func() time.Time
 		clk.advance(24 * time.Hour)
 		mustCreateTask(t, svc, home.ID, "Bread")
 		clk.advance(time.Hour)
-		if _, err := svc.UpdateTask(t.Context(), milk.ID, todo.TaskPatch{Title: new("Oat milk")}); err != nil {
+		if _, err := svc.UpdateTask(t.Context(), milk.ID, todo.TaskPatch{Title: new("Oat milk")}, todo.QueryOptions{}); err != nil {
 			t.Fatalf("UpdateTask: %v", err)
 		}
 		clk.advance(time.Minute)
-		if _, err := svc.UpdateTask(t.Context(), eggs.ID, todo.TaskPatch{Title: new("Eggs")}); err != nil {
+		if _, err := svc.UpdateTask(t.Context(), eggs.ID, todo.TaskPatch{Title: new("Eggs")}, todo.QueryOptions{}); err != nil {
 			t.Fatalf("UpdateTask: %v", err)
 		}
 		// Now is Wednesday 2026-12-16 10:31.
@@ -318,15 +319,15 @@ func testStamps(t *testing.T, newService func(t *testing.T, now func() time.Time
 		stamp := todo.NewDateTime(2020, time.January, 1, 9, 0)
 		for name, err := range map[string]error{
 			"CreateTask with a value": func() error {
-				_, err := svc.CreateTask(t.Context(), todo.Task{CollectionID: home.ID, Title: "Eggs", Values: map[todo.ColumnID]todo.Value{todo.CreatedColumnID: stamp}})
+				_, err := svc.CreateTask(t.Context(), todo.Task{CollectionID: home.ID, Title: "Eggs", Values: map[todo.ColumnID]todo.Value{todo.CreatedColumnID: stamp}}, todo.QueryOptions{})
 				return err
 			}(),
 			"UpdateTask setting": func() error {
-				_, err := svc.UpdateTask(t.Context(), milk.ID, todo.TaskPatch{Set: map[todo.ColumnID]todo.Value{todo.UpdatedColumnID: stamp}})
+				_, err := svc.UpdateTask(t.Context(), milk.ID, todo.TaskPatch{Set: map[todo.ColumnID]todo.Value{todo.UpdatedColumnID: stamp}}, todo.QueryOptions{})
 				return err
 			}(),
 			"UpdateTask clearing": func() error {
-				_, err := svc.UpdateTask(t.Context(), milk.ID, todo.TaskPatch{Clear: []todo.ColumnID{todo.CreatedColumnID}})
+				_, err := svc.UpdateTask(t.Context(), milk.ID, todo.TaskPatch{Clear: []todo.ColumnID{todo.CreatedColumnID}}, todo.QueryOptions{})
 				return err
 			}(),
 		} {

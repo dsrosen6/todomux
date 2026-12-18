@@ -50,7 +50,7 @@ func testUpdateTask(t *testing.T, newService func(t *testing.T) todo.Service) {
 		for _, tt := range tests {
 			t.Run(tt.name, func(t *testing.T) {
 				svc, v, milk, eggs, doneCol := setup(t)
-				got, err := svc.UpdateTask(t.Context(), milk.ID, tt.patch(doneCol.ID))
+				got, err := svc.UpdateTask(t.Context(), milk.ID, tt.patch(doneCol.ID), todo.QueryOptions{})
 				if err != nil {
 					t.Fatalf("UpdateTask: %v", err)
 				}
@@ -69,7 +69,7 @@ func testUpdateTask(t *testing.T, newService func(t *testing.T) todo.Service) {
 
 	t.Run("Undone", func(t *testing.T) {
 		svc, _, _, eggs, doneCol := setup(t)
-		got, err := svc.UpdateTask(t.Context(), eggs.ID, todo.CheckPatch(doneCol.ID, false))
+		got, err := svc.UpdateTask(t.Context(), eggs.ID, todo.CheckPatch(doneCol.ID, false), todo.QueryOptions{})
 		if err != nil {
 			t.Fatalf("UpdateTask: %v", err)
 		}
@@ -91,7 +91,7 @@ func testUpdateTask(t *testing.T, newService func(t *testing.T) todo.Service) {
 		for _, tt := range tests {
 			t.Run(tt.name, func(t *testing.T) {
 				svc, v, milk, eggs, _ := setup(t)
-				if _, err := svc.UpdateTask(t.Context(), milk.ID, tt.patch); !errors.Is(err, todo.ErrInvalid) {
+				if _, err := svc.UpdateTask(t.Context(), milk.ID, tt.patch, todo.QueryOptions{}); !errors.Is(err, todo.ErrInvalid) {
 					t.Errorf("UpdateTask error = %v, want ErrInvalid", err)
 				}
 				if tasks := mustQueryTasks(t, svc, v.ID); !reflect.DeepEqual(tasks, []todo.Task{milk, eggs}) {
@@ -103,7 +103,7 @@ func testUpdateTask(t *testing.T, newService func(t *testing.T) todo.Service) {
 
 	t.Run("Missing", func(t *testing.T) {
 		svc := newService(t)
-		if _, err := svc.UpdateTask(t.Context(), 999, todo.TaskPatch{Title: new("Oat milk")}); !errors.Is(err, todo.ErrNotFound) {
+		if _, err := svc.UpdateTask(t.Context(), 999, todo.TaskPatch{Title: new("Oat milk")}, todo.QueryOptions{}); !errors.Is(err, todo.ErrNotFound) {
 			t.Errorf("UpdateTask(999) error = %v, want ErrNotFound", err)
 		}
 	})
@@ -127,7 +127,7 @@ func testGetTask(t *testing.T, newService func(t *testing.T) todo.Service) {
 		if tasks := mustQueryTasks(t, svc, v.ID); len(tasks) != 1 {
 			t.Fatalf("the view holds %+v, want only Eggs", tasks)
 		}
-		got, err := svc.GetTask(t.Context(), milk.ID)
+		got, err := svc.GetTask(t.Context(), milk.ID, todo.QueryOptions{})
 		if err != nil {
 			t.Fatalf("GetTask: %v", err)
 		}
@@ -138,7 +138,7 @@ func testGetTask(t *testing.T, newService func(t *testing.T) todo.Service) {
 
 	t.Run("Missing", func(t *testing.T) {
 		svc := newService(t)
-		if _, err := svc.GetTask(t.Context(), 999); !errors.Is(err, todo.ErrNotFound) {
+		if _, err := svc.GetTask(t.Context(), 999, todo.QueryOptions{}); !errors.Is(err, todo.ErrNotFound) {
 			t.Errorf("GetTask(999) error = %v, want ErrNotFound", err)
 		}
 	})
@@ -162,13 +162,13 @@ func testDeleteTask(t *testing.T, newService func(t *testing.T) todo.Service) {
 			t.Errorf("after DeleteTask, the collection counts %d tasks, want 1", n)
 		}
 		// A deleted task is gone for every other call too.
-		if _, err := svc.GetTask(t.Context(), milk.ID); !errors.Is(err, todo.ErrNotFound) {
+		if _, err := svc.GetTask(t.Context(), milk.ID, todo.QueryOptions{}); !errors.Is(err, todo.ErrNotFound) {
 			t.Errorf("GetTask on a deleted task: error = %v, want ErrNotFound", err)
 		}
 		if err := svc.DeleteTask(t.Context(), milk.ID); !errors.Is(err, todo.ErrNotFound) {
 			t.Errorf("deleting a task twice: error = %v, want ErrNotFound", err)
 		}
-		if _, err := svc.UpdateTask(t.Context(), milk.ID, todo.TaskPatch{Title: new("Oat milk")}); !errors.Is(err, todo.ErrNotFound) {
+		if _, err := svc.UpdateTask(t.Context(), milk.ID, todo.TaskPatch{Title: new("Oat milk")}, todo.QueryOptions{}); !errors.Is(err, todo.ErrNotFound) {
 			t.Errorf("UpdateTask on a deleted task: error = %v, want ErrNotFound", err)
 		}
 	})

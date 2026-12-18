@@ -105,11 +105,11 @@ func testDefaults(t *testing.T, newService func(t *testing.T) todo.Service) {
 			t.Errorf("task values = %v, want %v", task.Values, want)
 		}
 		// UpdateTask still takes no nil values.
-		if _, err := svc.UpdateTask(t.Context(), task.ID, todo.TaskPatch{Set: values{cs.text.ID: nil}}); !errors.Is(err, todo.ErrInvalid) {
+		if _, err := svc.UpdateTask(t.Context(), task.ID, todo.TaskPatch{Set: values{cs.text.ID: nil}}, todo.QueryOptions{}); !errors.Is(err, todo.ErrInvalid) {
 			t.Errorf("UpdateTask with a nil value: error = %v, want ErrInvalid", err)
 		}
 		// Updating a task never applies defaults.
-		got, err := svc.UpdateTask(t.Context(), task.ID, todo.TaskPatch{Clear: []todo.ColumnID{cs.text.ID}})
+		got, err := svc.UpdateTask(t.Context(), task.ID, todo.TaskPatch{Clear: []todo.ColumnID{cs.text.ID}}, todo.QueryOptions{})
 		if err != nil || !reflect.DeepEqual(got.Values, values{cs.date.ID: todo.NewDate(2027, 1, 1)}) {
 			t.Errorf("UpdateTask clearing Memo = %+v, %v; want Memo empty", got, err)
 		}

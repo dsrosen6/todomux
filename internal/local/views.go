@@ -244,7 +244,7 @@ func (s *Service) QueryView(ctx context.Context, id todo.ViewID, opts todo.Query
 	if err != nil && !errors.Is(err, todo.ErrNotFound) {
 		return todo.ViewResult{}, err
 	}
-	now := s.now()
+	now := s.nowFor(opts)
 	for i, t := range tasks {
 		tasks[i] = inLocation(t, now.Location())
 	}

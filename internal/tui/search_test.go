@@ -283,7 +283,7 @@ func TestTableSearchesWholeValues(t *testing.T) {
 		v = mustSaveView(t, svc, v.WithWidth(store, 8))
 		h := start(t, svc, 80, 24)
 		milk := taskTitled(t, svc, v, "Milk")
-		if _, err := svc.UpdateTask(t.Context(), milk.ID, todo.TaskPatch{Set: map[todo.ColumnID]todo.Value{store: todo.Text("Aldi\nback shelf")}}); err != nil {
+		if _, err := svc.UpdateTask(t.Context(), milk.ID, todo.TaskPatch{Set: map[todo.ColumnID]todo.Value{store: todo.Text("Aldi\nback shelf")}}, todo.QueryOptions{}); err != nil {
 			t.Fatal(err)
 		}
 		h.settle()

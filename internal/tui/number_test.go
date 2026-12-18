@@ -32,11 +32,11 @@ func arrangeHours(t *testing.T, svc todo.Service, settings todo.NumberSettings, 
 		est   float64
 	}{{"Report", 3}, {"Slides", 4.5}} {
 		task := todo.Task{CollectionID: s.work.ID, Title: e.title, Values: map[todo.ColumnID]todo.Value{s.est.ID: todo.Number(e.est)}}
-		if _, err := svc.CreateTask(t.Context(), task); err != nil {
+		if _, err := svc.CreateTask(t.Context(), task, todo.QueryOptions{}); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if _, err := svc.CreateTask(t.Context(), todo.Task{CollectionID: s.work.ID, Title: "Email"}); err != nil {
+	if _, err := svc.CreateTask(t.Context(), todo.Task{CollectionID: s.work.ID, Title: "Email"}, todo.QueryOptions{}); err != nil {
 		t.Fatal(err)
 	}
 	if settings.Aggregate.NeedsColumn() && settings.Column == 0 {
@@ -161,7 +161,7 @@ func TestNumberFollowsTasks(t *testing.T) {
 		h := start(t, svc, 80, 24, tui.WithNumberStyle(widget.NumberPlain))
 		h.wantScreen("7.5")
 		task := todo.Task{CollectionID: s.work.ID, Title: "Review", Values: map[todo.ColumnID]todo.Value{s.est.ID: todo.Number(2)}}
-		if _, err := svc.CreateTask(t.Context(), task); err != nil {
+		if _, err := svc.CreateTask(t.Context(), task, todo.QueryOptions{}); err != nil {
 			t.Fatal(err)
 		}
 		h.settle()

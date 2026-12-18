@@ -218,7 +218,7 @@ func TestTablePinnedCutWidestFirst(t *testing.T) {
 		svc := localtest.New(t)
 		v := arrangeWide(t, svc)
 		long := "A title long enough to take forty cells of the table"
-		if _, err := svc.CreateTask(t.Context(), todo.Task{CollectionID: v.Collection, Title: long}); err != nil {
+		if _, err := svc.CreateTask(t.Context(), todo.Task{CollectionID: v.Collection, Title: long}, todo.QueryOptions{}); err != nil {
 			t.Fatal(err)
 		}
 		h := start(t, svc, 100, 24)

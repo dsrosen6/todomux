@@ -25,7 +25,7 @@ func arrangeStatus(t *testing.T, svc todo.Service, typ todo.ViewType) todo.View 
 		if task.status != "" {
 			tk.Values = map[todo.ColumnID]todo.Value{st.ID: todo.Status(byLabel[task.status])}
 		}
-		if _, err := svc.CreateTask(t.Context(), tk); err != nil {
+		if _, err := svc.CreateTask(t.Context(), tk, todo.QueryOptions{}); err != nil {
 			t.Fatal(err)
 		}
 	}

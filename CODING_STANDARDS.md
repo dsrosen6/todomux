@@ -34,18 +34,21 @@ here updates the rule in the same commit, or doesn't break it.
 
 - **`todo.Service`'s doc comments are the contract.** A behaviour change updates the comment and
   the contract suite (`internal/todo/todotest`) in the same commit. `todotest.Run` runs on the real
-  clock and `todotest.RunClocked` on a settable one (timestamps); any `todo.Service`
-  implementation must pass both, and a new method gets contract tests there.
+  clock and `todotest.RunClocked` on a settable one (timestamps, clients in other
+  zones); any `todo.Service` implementation must pass both, and a new method gets contract tests there.
 - **The rules live in `local`, not the Store,** so every adapter behaves the same. Errors wrap
   `todo.ErrNotFound`, `ErrInvalid` or `ErrConflict` (each maps to an HTTP status in server mode).
 - **Names are unique ignoring case and trimmed spaces** (collections, views, and a collection's
   columns including its built-in names). `local` checks with `strings.EqualFold` under
   `Service.mu`; the schema's `UNIQUE COLLATE NOCASE` is a backstop mapped to `ErrConflict`.
 - **The service reads time only from its clock** (`local.WithClock`); timestamps are stored as RFC
-  3339 UTC text. "Now" for relative dates is the service's local wall clock.
-- **Client settings stay with the client.** `db` is the only service setting; `week_start` travels
-  with each query in `todo.QueryOptions`, so server mode needs no settings API. (The service's own
-  `WithWeekStart` is only for resolving collection defaults when a task is created.)
+  3339 UTC text. What day it is belongs to the client: "now" for relative dates and defaults, and
+  how Created and Updated read, is that instant in the call's `todo.QueryOptions.Zone` (the clock's
+  own zone when nil), through `local.nowFor`. Never use `s.now()` for anything a client sees as a
+  date. Only `DayChanged` follows the clock's own zone: a client in another works it out itself.
+- **Client settings stay with the client.** `db` is the only service setting; `week_start`
+  and the client's time zone travel in `todo.QueryOptions` with every call that reads dates
+  (queries, and creating, updating and reading a task), so server mode needs no settings API.
 - **A cascade is one `InTx` and leaves no dangling reference.** Deleting or retyping a column goes
   through `local.unref` and `todo.View.DropRefs`, which clean filter conditions, sorts, column
   entries, the pin, the Number column and the check. A new view field that names a column must be added to

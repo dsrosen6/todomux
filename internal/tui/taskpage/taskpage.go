@@ -116,7 +116,7 @@ func (m *Model) Init() tea.Cmd { return m.load() }
 func (m *Model) load() tea.Cmd {
 	env, id := m.env, m.id
 	return func() tea.Msg {
-		t, err := env.Service.GetTask(env.Ctx, id)
+		t, err := env.Service.GetTask(env.Ctx, id, env.QueryOptions)
 		if errors.Is(err, todo.ErrNotFound) {
 			return widget.CloseMsg{}
 		}
@@ -391,7 +391,7 @@ func (m *Model) patch(p todo.TaskPatch) tea.Cmd {
 	m.task = m.task.Apply(p)
 	env, id := m.env, m.id
 	return func() tea.Msg {
-		_, err := env.Service.UpdateTask(env.Ctx, id, p)
+		_, err := env.Service.UpdateTask(env.Ctx, id, p, env.QueryOptions)
 		return savedMsg{err: err}
 	}
 }

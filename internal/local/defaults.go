@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"maps"
 	"reflect"
+	"time"
 
 	"github.com/dsrosen6/todomux/internal/todo"
 )
@@ -131,11 +132,12 @@ func migrateDefault(ctx context.Context, tx Store, old, c todo.Column) error {
 	return tx.SetDefaults(ctx, coll.ID, withDefault(coll.Defaults, c.ID, todo.Default{Value: nv}))
 }
 
-// applyDefaults returns values with the defaults of coll, resolved at now,
-// for every column values leaves out. A column values gives an empty value
-// (nil included) gets no default; the empty value is dropped later.
-func (s *Service) applyDefaults(coll todo.Collection, values map[todo.ColumnID]todo.Value) map[todo.ColumnID]todo.Value {
-	defaults := coll.ResolveDefaults(s.now(), s.weekStart)
+// applyDefaults returns values with the defaults of coll, resolved at now
+// with weeks starting on weekStart, for every column values leaves out. A
+// column values gives an empty value (nil included) gets no default; the
+// empty value is dropped later.
+func applyDefaults(coll todo.Collection, values map[todo.ColumnID]todo.Value, now time.Time, weekStart time.Weekday) map[todo.ColumnID]todo.Value {
+	defaults := coll.ResolveDefaults(now, weekStart)
 	if len(defaults) == 0 {
 		return values
 	}

@@ -20,7 +20,7 @@ func (s *Service) QueryCollection(ctx context.Context, id todo.CollectionID, opt
 	if err != nil {
 		return todo.ViewResult{}, err
 	}
-	now := s.now()
+	now := s.nowFor(opts)
 	for i, t := range tasks {
 		tasks[i] = inLocation(t, now.Location())
 	}
@@ -63,7 +63,7 @@ func (s *Service) MatchingViews(ctx context.Context, id todo.TaskID, opts todo.Q
 	if err != nil {
 		return nil, err
 	}
-	now := s.now()
+	now := s.nowFor(opts)
 	t = inLocation(t, now.Location())
 	all := append(columns, coll.Placed()...)
 	var out []todo.View

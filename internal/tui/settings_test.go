@@ -129,7 +129,7 @@ func TestSettingsCycleDateFormatLive(t *testing.T) {
 		c := mustCreateCollection(t, svc, "Trips")
 		due := mustAddColumn(t, svc, c.ID, "Due", todo.TypeDate)
 		task := todo.Task{CollectionID: c.ID, Title: "Flight", Values: map[todo.ColumnID]todo.Value{due.ID: todo.NewDate(2026, time.December, 15)}}
-		if _, err := svc.CreateTask(t.Context(), task); err != nil {
+		if _, err := svc.CreateTask(t.Context(), task, todo.QueryOptions{}); err != nil {
 			t.Fatal(err)
 		}
 		v := mustSaveView(t, svc, todo.View{Name: "Trips", Type: todo.ViewTable, Collection: c.ID})

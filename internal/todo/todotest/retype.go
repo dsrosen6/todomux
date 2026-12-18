@@ -56,10 +56,10 @@ func testChangeColumnType(t *testing.T, newService func(t *testing.T) todo.Servi
 		}
 
 		// The column takes values of its new type only.
-		if _, err := svc.UpdateTask(t.Context(), eggs.ID, todo.TaskPatch{Set: map[todo.ColumnID]todo.Value{store.ID: todo.Select(2)}}); err != nil {
+		if _, err := svc.UpdateTask(t.Context(), eggs.ID, todo.TaskPatch{Set: map[todo.ColumnID]todo.Value{store.ID: todo.Select(2)}}, todo.QueryOptions{}); err != nil {
 			t.Errorf("setting the new type: %v", err)
 		}
-		if _, err := svc.UpdateTask(t.Context(), eggs.ID, todo.TaskPatch{Set: map[todo.ColumnID]todo.Value{store.ID: todo.Text("x")}}); !errors.Is(err, todo.ErrInvalid) {
+		if _, err := svc.UpdateTask(t.Context(), eggs.ID, todo.TaskPatch{Set: map[todo.ColumnID]todo.Value{store.ID: todo.Text("x")}}, todo.QueryOptions{}); !errors.Is(err, todo.ErrInvalid) {
 			t.Errorf("setting the old type: error = %v, want ErrInvalid", err)
 		}
 

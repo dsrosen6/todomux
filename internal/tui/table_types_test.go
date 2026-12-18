@@ -60,7 +60,7 @@ func arrangeWork(t *testing.T, svc todo.Service, rows ...workRow) todo.View {
 			}
 			task.Values[tags.ID] = ids
 		}
-		if _, err := svc.CreateTask(t.Context(), task); err != nil {
+		if _, err := svc.CreateTask(t.Context(), task, todo.QueryOptions{}); err != nil {
 			t.Fatal(err)
 		}
 	}

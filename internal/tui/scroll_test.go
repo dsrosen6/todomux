@@ -166,7 +166,7 @@ func TestScrollbarWinsOverDivider(t *testing.T) {
 		svc := localtest.New(t)
 		v := arrangeThreeViews(t, svc)
 		for _, title := range numbered(30) {
-			if _, err := svc.CreateTask(t.Context(), todo.Task{CollectionID: v.a.Collection, Title: title}); err != nil {
+			if _, err := svc.CreateTask(t.Context(), todo.Task{CollectionID: v.a.Collection, Title: title}, todo.QueryOptions{}); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -335,7 +335,7 @@ func TestGoldenScrolled(t *testing.T) {
 	golden(t, "scrolled", func(t *testing.T, svc todo.Service) {
 		c := mustCreateCollection(t, svc, "Groceries")
 		for _, title := range numbered(40) {
-			if _, err := svc.CreateTask(t.Context(), todo.Task{CollectionID: c.ID, Title: title}); err != nil {
+			if _, err := svc.CreateTask(t.Context(), todo.Task{CollectionID: c.ID, Title: title}, todo.QueryOptions{}); err != nil {
 				t.Fatal(err)
 			}
 		}

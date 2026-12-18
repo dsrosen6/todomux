@@ -50,7 +50,7 @@ func clientOptions(cfg cli.Config) []tui.Option {
 			Clock: datefmt.Clock(cfg.TimeFormat),
 		}),
 		tui.WithNumberStyle(widget.NumberStyle(cfg.NumberStyle)),
-		tui.WithQueryOptions(todo.QueryOptions{WeekStart: cfg.Weekday()}),
+		tui.WithQueryOptions(cfg.QueryOptions()),
 		tui.WithMouse(cfg.Mouse),
 		tui.WithDimUnfocused(cfg.DimUnfocused),
 		tui.WithScrollbarSize(tui.ScrollbarSize(cfg.ScrollbarSize)),

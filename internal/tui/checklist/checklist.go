@@ -294,7 +294,7 @@ func (m *Model) save() tea.Cmd {
 	m.tasks, m.cursor = m.search.Replace(t, m.tasks, m.cursor)
 	env, id := m.env, e.task
 	return func() tea.Msg {
-		_, err := env.Service.UpdateTask(env.Ctx, id, todo.TaskPatch{Title: &title})
+		_, err := env.Service.UpdateTask(env.Ctx, id, todo.TaskPatch{Title: &title}, env.QueryOptions)
 		return savedMsg{err: err}
 	}
 }
@@ -306,7 +306,7 @@ func (m *Model) create(title string, at int) tea.Cmd {
 	m.tasks, m.cursor = m.search.Insert(at, t)
 	env := m.env
 	return func() tea.Msg {
-		created, err := env.Service.CreateTask(env.Ctx, t)
+		created, err := env.Service.CreateTask(env.Ctx, t, env.QueryOptions)
 		return savedMsg{focus: created.ID, err: err}
 	}
 }
@@ -347,7 +347,7 @@ func (m *Model) toggle() tea.Cmd {
 	m.tasks, m.cursor = m.search.Replace(ticked, m.tasks, m.cursor)
 	env := m.env
 	return tea.Batch(m.linger.Start(env.Ctx, ticked, env.DoneLinger), func() tea.Msg {
-		_, err := env.Service.UpdateTask(env.Ctx, t.ID, p)
+		_, err := env.Service.UpdateTask(env.Ctx, t.ID, p, env.QueryOptions)
 		return savedMsg{err: err}
 	})
 }

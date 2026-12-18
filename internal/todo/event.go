@@ -48,8 +48,8 @@ const (
 	// process's writes. No IDs are set.
 	Resync EventKind = "resync"
 
-	// DayChanged: the local date changed, at midnight or on waking from
-	// sleep, so views with a relative date (see
+	// DayChanged: the client's local date changed, at midnight or on
+	// waking from sleep, so views with a relative date (see
 	// [Filter.UsesRelativeDate]) may show different tasks. No IDs are
 	// set.
 	DayChanged EventKind = "day.changed"

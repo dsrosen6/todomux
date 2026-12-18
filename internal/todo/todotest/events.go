@@ -29,7 +29,7 @@ func testEvents(t *testing.T, newService func(t *testing.T) todo.Service) {
 		milk := mustCreateTask(t, svc, c.ID, "Milk")
 		wantEvent(t, events, todo.Event{Kind: todo.TaskCreated, CollectionID: c.ID, TaskIDs: []todo.TaskID{milk.ID}})
 
-		if _, err := svc.UpdateTask(ctx, milk.ID, todo.TaskPatch{Title: new("Oat milk")}); err != nil {
+		if _, err := svc.UpdateTask(ctx, milk.ID, todo.TaskPatch{Title: new("Oat milk")}, todo.QueryOptions{}); err != nil {
 			t.Fatalf("UpdateTask: %v", err)
 		}
 		wantEvent(t, events, todo.Event{Kind: todo.TaskUpdated, CollectionID: c.ID, TaskIDs: []todo.TaskID{milk.ID}})
@@ -137,8 +137,14 @@ func testEvents(t *testing.T, newService func(t *testing.T) todo.Service) {
 		// Each of these fails, so the next event is the one after them.
 		failures := []func() error{
 			func() error { _, err := svc.CreateCollection(ctx, "groceries"); return err },
-			func() error { _, err := svc.CreateTask(ctx, todo.Task{CollectionID: c.ID, Title: " "}); return err },
-			func() error { _, err := svc.UpdateTask(ctx, 999, todo.TaskPatch{Title: new("X")}); return err },
+			func() error {
+				_, err := svc.CreateTask(ctx, todo.Task{CollectionID: c.ID, Title: " "}, todo.QueryOptions{})
+				return err
+			},
+			func() error {
+				_, err := svc.UpdateTask(ctx, 999, todo.TaskPatch{Title: new("X")}, todo.QueryOptions{})
+				return err
+			},
 			func() error { return svc.DeleteTask(ctx, 999) },
 			func() error { return svc.DeleteCanvas(ctx, 999) },
 			func() error { return svc.DeleteCollection(ctx, 999) },
@@ -199,7 +205,7 @@ func testEvents(t *testing.T, newService func(t *testing.T) todo.Service) {
 		// Nobody reads while the subscriber falls behind; the writes
 		// must still finish.
 		for i := range overflowWrites {
-			if _, err := svc.UpdateTask(ctx, milk.ID, todo.TaskPatch{Title: new(fmt.Sprint("Milk ", i))}); err != nil {
+			if _, err := svc.UpdateTask(ctx, milk.ID, todo.TaskPatch{Title: new(fmt.Sprint("Milk ", i))}, todo.QueryOptions{}); err != nil {
 				t.Fatalf("UpdateTask %d: %v", i, err)
 			}
 		}

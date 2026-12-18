@@ -71,7 +71,7 @@ A quick look through a Checklist's, a Table's or the collection browser's tasks,
 _Avoid_: Filter (for this), find, quick filter
 
 **Relative date**:
-A date given relative to today (e.g. "today", "next week", "fri") rather than as a fixed day: in a filter, worked out at each query; as a Default, worked out when each task is created.
+A date given relative to today (e.g. "today", "next week", "fri") rather than as a fixed day: in a filter, worked out at each query; as a Default, worked out when each task is created. Today is the day in the time zone of the machine todomux is used on.
 _Avoid_: Dynamic date, smart date
 
 **View type**:

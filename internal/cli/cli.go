@@ -124,7 +124,7 @@ func withService(cmd *cobra.Command, env Environment, fn func(todo.Service, *loa
 			err = fmt.Errorf("closing database: %w", cerr)
 		}
 	}()
-	svc := local.New(store, local.WithWeekStart(l.cfg.Weekday()))
+	svc := local.New(store)
 	defer svc.Close() // before the store closes: deferred calls run last-in first-out
 	return fn(svc, l)
 }

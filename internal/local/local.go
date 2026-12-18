@@ -87,9 +87,6 @@ type Store interface {
 type Service struct {
 	store Store
 	now   func() time.Time
-	// weekStart is the first day of the week for relative defaults such
-	// as "next week".
-	weekStart time.Weekday
 
 	// mu serialises writes, so that a check-then-write such as the
 	// unique-name rule can't race within one process. Events are published
@@ -106,23 +103,17 @@ var _ todo.Service = (*Service)(nil)
 type Option func(*Service)
 
 // WithClock makes the service read the time from now instead of
-// [time.Now].
+// [time.Now]. Its location is the zone used for a client that gives none
+// (see [todo.QueryOptions]), and the one whose midnight is a DayChanged.
 func WithClock(now func() time.Time) Option {
 	return func(s *Service) { s.now = now }
-}
-
-// WithWeekStart makes weeks start on day, rather than Monday, when a
-// relative default such as "next week" is resolved for a new task.
-// Queries take theirs from [todo.QueryOptions].
-func WithWeekStart(day time.Weekday) Option {
-	return func(s *Service) { s.weekStart = day }
 }
 
 // New returns a service backed by store. While it has subscribers, it
 // polls the store for other processes' writes; call [Service.Close] when
 // done with it.
 func New(store Store, opts ...Option) *Service {
-	s := &Service{store: store, now: time.Now, weekStart: time.Monday}
+	s := &Service{store: store, now: time.Now}
 	s.poller.interval = defaultPollInterval
 	for _, opt := range opts {
 		opt(s)
@@ -170,7 +161,7 @@ func (s *Service) ListCollections(ctx context.Context) ([]todo.Collection, error
 }
 
 // CreateTask implements [todo.Service].
-func (s *Service) CreateTask(ctx context.Context, t todo.Task) (todo.Task, error) {
+func (s *Service) CreateTask(ctx context.Context, t todo.Task, opts todo.QueryOptions) (todo.Task, error) {
 	t.Title = strings.TrimSpace(t.Title)
 	if t.Title == "" {
 		return todo.Task{}, fmt.Errorf("task title is empty: %w", todo.ErrInvalid)
@@ -187,7 +178,8 @@ func (s *Service) CreateTask(ctx context.Context, t todo.Task) (todo.Task, error
 	if t.Body == "" {
 		t.Body = coll.BodyDefault
 	}
-	given := s.applyDefaults(coll, t.Values)
+	now := s.nowFor(opts)
+	given := applyDefaults(coll, t.Values, now, opts.WeekStart)
 	t.Values = nil
 	if len(given) > 0 {
 		cols, err := s.columnsOf(ctx, t.CollectionID)
@@ -205,7 +197,6 @@ func (s *Service) CreateTask(ctx context.Context, t todo.Task) (todo.Task, error
 		}
 		t.Values = nilIfEmpty(values)
 	}
-	now := s.now()
 	t, err = s.store.CreateTask(ctx, t, now)
 	if err != nil {
 		return todo.Task{}, err
@@ -216,7 +207,7 @@ func (s *Service) CreateTask(ctx context.Context, t todo.Task) (todo.Task, error
 }
 
 // UpdateTask implements [todo.Service].
-func (s *Service) UpdateTask(ctx context.Context, id todo.TaskID, p todo.TaskPatch) (todo.Task, error) {
+func (s *Service) UpdateTask(ctx context.Context, id todo.TaskID, p todo.TaskPatch, opts todo.QueryOptions) (todo.Task, error) {
 	var title string
 	if p.Title != nil {
 		title = strings.TrimSpace(*p.Title)
@@ -258,7 +249,7 @@ func (s *Service) UpdateTask(ctx context.Context, id todo.TaskID, p todo.TaskPat
 	if p.Body != nil {
 		t.Body = *p.Body
 	}
-	now := s.now()
+	now := s.nowFor(opts)
 	if err := s.store.UpdateTask(ctx, t, now); err != nil {
 		return todo.Task{}, err
 	}
@@ -268,21 +259,31 @@ func (s *Service) UpdateTask(ctx context.Context, id todo.TaskID, p todo.TaskPat
 	return t, nil
 }
 
+// nowFor returns the service's time in the zone opts gives, or in its
+// clock's own when opts gives none.
+func (s *Service) nowFor(opts todo.QueryOptions) time.Time {
+	now := s.now()
+	if opts.Zone != nil {
+		now = now.In(opts.Zone)
+	}
+	return now
+}
+
 // inLocation returns t with its Created and Updated times in loc, the
-// location of the service's clock, so that they read as the user's wall
-// clock. Stores return them in UTC.
+// location of [Service.nowFor]'s time, so that they read as the user's
+// wall clock. Stores return them in UTC.
 func inLocation(t todo.Task, loc *time.Location) todo.Task {
 	t.Created, t.Updated = t.Created.In(loc), t.Updated.In(loc)
 	return t
 }
 
 // GetTask implements [todo.Service].
-func (s *Service) GetTask(ctx context.Context, id todo.TaskID) (todo.Task, error) {
+func (s *Service) GetTask(ctx context.Context, id todo.TaskID, opts todo.QueryOptions) (todo.Task, error) {
 	t, err := s.store.GetTask(ctx, id)
 	if err != nil {
 		return todo.Task{}, err
 	}
-	return inLocation(t, s.now().Location()), nil
+	return inLocation(t, s.nowFor(opts).Location()), nil
 }
 
 // DeleteTask implements [todo.Service].

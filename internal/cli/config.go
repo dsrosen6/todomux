@@ -15,6 +15,7 @@ import (
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
 
+	"github.com/dsrosen6/todomux/internal/todo"
 	"github.com/dsrosen6/todomux/internal/tui/keymap"
 )
 
@@ -81,6 +82,12 @@ func (c Config) Weekday() time.Weekday {
 		return time.Sunday
 	}
 	return time.Monday
+}
+
+// QueryOptions are what this client sends the service with each call that
+// reads dates: its week start and this machine's time zone.
+func (c Config) QueryOptions() todo.QueryOptions {
+	return todo.QueryOptions{WeekStart: c.Weekday(), Zone: time.Local}
 }
 
 // Paths are the files todomux reads and writes.

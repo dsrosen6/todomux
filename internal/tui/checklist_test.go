@@ -31,7 +31,7 @@ func arrangeChecklist(t *testing.T, svc todo.Service, titles ...string) todo.Vie
 		if rest, ok := strings.CutPrefix(title, "x "); ok {
 			task.Title, task.Values = rest, checked(done)
 		}
-		if _, err := svc.CreateTask(t.Context(), task); err != nil {
+		if _, err := svc.CreateTask(t.Context(), task, todo.QueryOptions{}); err != nil {
 			t.Fatal(err)
 		}
 	}

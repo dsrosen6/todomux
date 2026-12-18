@@ -52,6 +52,11 @@ type seeder struct {
 	err   error
 }
 
+// opts are the client's options for a new or changed task.
+func (s *seeder) opts() todo.QueryOptions {
+	return todo.QueryOptions{WeekStart: time.Monday, Zone: s.now.Location()}
+}
+
 func (s *seeder) fail(err error) {
 	if s.err == nil {
 		s.err = err
@@ -170,7 +175,7 @@ func (s *seeder) taskWithBody(coll todo.CollectionID, title, body string, values
 			values[id] = nil
 		}
 	}
-	t, err := s.svc.CreateTask(s.ctx, todo.Task{CollectionID: coll, Title: title, Body: body, Values: values})
+	t, err := s.svc.CreateTask(s.ctx, todo.Task{CollectionID: coll, Title: title, Body: body, Values: values}, s.opts())
 	if err != nil {
 		s.fail(fmt.Errorf("creating task %q: %w", title, err))
 	}
@@ -181,7 +186,7 @@ func (s *seeder) update(t todo.Task, p todo.TaskPatch) {
 	if s.err != nil {
 		return
 	}
-	if _, err := s.svc.UpdateTask(s.ctx, t.ID, p); err != nil {
+	if _, err := s.svc.UpdateTask(s.ctx, t.ID, p, s.opts()); err != nil {
 		s.fail(fmt.Errorf("updating task %q: %w", t.Title, err))
 	}
 }

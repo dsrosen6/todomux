@@ -112,7 +112,7 @@ func testTasks(t *testing.T, newService func(t *testing.T) todo.Service) {
 	t.Run("Create", func(t *testing.T) {
 		svc := newService(t)
 		c := mustCreateCollection(t, svc, "Groceries")
-		got, err := svc.CreateTask(t.Context(), todo.Task{CollectionID: c.ID, Title: " Buy milk "})
+		got, err := svc.CreateTask(t.Context(), todo.Task{CollectionID: c.ID, Title: " Buy milk "}, todo.QueryOptions{})
 		if err != nil {
 			t.Fatalf("CreateTask: %v", err)
 		}
@@ -132,7 +132,7 @@ func testTasks(t *testing.T, newService func(t *testing.T) todo.Service) {
 		svc := newService(t)
 		c := mustCreateCollection(t, svc, "Groceries")
 		doneCol := mustDone(t, svc, c.ID)
-		got, err := svc.CreateTask(t.Context(), todo.Task{CollectionID: c.ID, Title: "Buy milk", Values: done(doneCol)})
+		got, err := svc.CreateTask(t.Context(), todo.Task{CollectionID: c.ID, Title: "Buy milk", Values: done(doneCol)}, todo.QueryOptions{})
 		if err != nil {
 			t.Fatalf("CreateTask: %v", err)
 		}
@@ -163,7 +163,7 @@ func testTasks(t *testing.T, newService func(t *testing.T) todo.Service) {
 		svc := newService(t)
 		c := mustCreateCollection(t, svc, "Groceries")
 		for _, title := range []string{"", "  "} {
-			if _, err := svc.CreateTask(t.Context(), todo.Task{CollectionID: c.ID, Title: title}); !errors.Is(err, todo.ErrInvalid) {
+			if _, err := svc.CreateTask(t.Context(), todo.Task{CollectionID: c.ID, Title: title}, todo.QueryOptions{}); !errors.Is(err, todo.ErrInvalid) {
 				t.Errorf("CreateTask(title %q) error = %v, want ErrInvalid", title, err)
 			}
 		}
@@ -173,14 +173,14 @@ func testTasks(t *testing.T, newService func(t *testing.T) todo.Service) {
 		svc := newService(t)
 		c := mustCreateCollection(t, svc, "Groceries")
 		task := todo.Task{CollectionID: c.ID, Title: "Milk", Values: map[todo.ColumnID]todo.Value{999: todo.Text("x")}}
-		if _, err := svc.CreateTask(t.Context(), task); !errors.Is(err, todo.ErrInvalid) {
+		if _, err := svc.CreateTask(t.Context(), task, todo.QueryOptions{}); !errors.Is(err, todo.ErrInvalid) {
 			t.Errorf("CreateTask with an unknown column error = %v, want ErrInvalid", err)
 		}
 	})
 
 	t.Run("MissingCollection", func(t *testing.T) {
 		svc := newService(t)
-		if _, err := svc.CreateTask(t.Context(), todo.Task{CollectionID: 999, Title: "Milk"}); !errors.Is(err, todo.ErrNotFound) {
+		if _, err := svc.CreateTask(t.Context(), todo.Task{CollectionID: 999, Title: "Milk"}, todo.QueryOptions{}); !errors.Is(err, todo.ErrNotFound) {
 			t.Errorf("CreateTask in a missing collection error = %v, want ErrNotFound", err)
 		}
 	})
@@ -197,7 +197,7 @@ func mustCreateCollection(t *testing.T, svc todo.Service, name string) todo.Coll
 
 func mustCreateTask(t *testing.T, svc todo.Service, id todo.CollectionID, title string) todo.Task {
 	t.Helper()
-	task, err := svc.CreateTask(t.Context(), todo.Task{CollectionID: id, Title: title})
+	task, err := svc.CreateTask(t.Context(), todo.Task{CollectionID: id, Title: title}, todo.QueryOptions{})
 	if err != nil {
 		t.Fatalf("CreateTask(%q): %v", title, err)
 	}

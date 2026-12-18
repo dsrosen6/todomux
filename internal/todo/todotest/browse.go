@@ -108,7 +108,7 @@ func testMatchingViews(t *testing.T, newService func(t *testing.T) todo.Service)
 		}
 
 		// An edit moves the task in or out of a filter.
-		if _, err := svc.UpdateTask(t.Context(), eggs.ID, todo.TaskPatch{Set: map[todo.ColumnID]todo.Value{room.ID: todo.Text("Kitchen")}}); err != nil {
+		if _, err := svc.UpdateTask(t.Context(), eggs.ID, todo.TaskPatch{Set: map[todo.ColumnID]todo.Value{room.ID: todo.Text("Kitchen")}}, todo.QueryOptions{}); err != nil {
 			t.Fatalf("UpdateTask: %v", err)
 		}
 		got, err := svc.MatchingViews(t.Context(), eggs.ID, todo.QueryOptions{})

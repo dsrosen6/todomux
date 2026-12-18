@@ -21,7 +21,7 @@ func arrangeShared(t *testing.T, svc todo.Service) shared {
 	var s shared
 	s.groceries = mustCreateCollection(t, svc, "Groceries")
 	s.work = mustCreateCollection(t, svc, "Work")
-	if _, err := svc.CreateTask(t.Context(), todo.Task{CollectionID: s.groceries.ID, Title: "Milk"}); err != nil {
+	if _, err := svc.CreateTask(t.Context(), todo.Task{CollectionID: s.groceries.ID, Title: "Milk"}, todo.QueryOptions{}); err != nil {
 		t.Fatal(err)
 	}
 	s.view = mustSaveView(t, svc, todo.View{Name: "Groceries", Type: todo.ViewChecklist, Collection: s.groceries.ID})

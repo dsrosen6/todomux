@@ -48,7 +48,7 @@ func arrangeTable(t *testing.T, svc todo.Service, rows ...tableRow) todo.View {
 		if r.urgent {
 			task.Values[urgent.ID] = todo.Checkbox(true)
 		}
-		if _, err := svc.CreateTask(t.Context(), task); err != nil {
+		if _, err := svc.CreateTask(t.Context(), task, todo.QueryOptions{}); err != nil {
 			t.Fatal(err)
 		}
 	}

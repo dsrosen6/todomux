@@ -187,12 +187,12 @@ func testStatus(t *testing.T, newService func(t *testing.T) todo.Service) {
 		if got := mustQueryTasks(t, f.svc, f.view.ID); !reflect.DeepEqual(got, []todo.Task{task}) {
 			t.Errorf("QueryView = %+v, want %+v", got, []todo.Task{task})
 		}
-		got, err := f.svc.UpdateTask(t.Context(), task.ID, todo.TaskPatch{Set: values{f.status.ID: todo.Status(0)}})
+		got, err := f.svc.UpdateTask(t.Context(), task.ID, todo.TaskPatch{Set: values{f.status.ID: todo.Status(0)}}, todo.QueryOptions{})
 		if err != nil || got.Values != nil {
 			t.Errorf("setting Status(0) = %+v, %v; want no values", got.Values, err)
 		}
 		for name, v := range map[string]todo.Value{"unknown status": todo.Status(99), "a Select": todo.Select(doing)} {
-			if _, err := f.svc.UpdateTask(t.Context(), task.ID, todo.TaskPatch{Set: values{f.status.ID: v}}); !errors.Is(err, todo.ErrInvalid) {
+			if _, err := f.svc.UpdateTask(t.Context(), task.ID, todo.TaskPatch{Set: values{f.status.ID: v}}, todo.QueryOptions{}); !errors.Is(err, todo.ErrInvalid) {
 				t.Errorf("setting %s: error = %v, want ErrInvalid", name, err)
 			}
 		}
@@ -390,7 +390,7 @@ func testStatus(t *testing.T, newService func(t *testing.T) todo.Service) {
 			if !ok {
 				t.Fatalf("%q: ToggleCheck not ok", tc.from)
 			}
-			got, err := f.svc.UpdateTask(t.Context(), task.ID, p)
+			got, err := f.svc.UpdateTask(t.Context(), task.ID, p, todo.QueryOptions{})
 			if err != nil {
 				t.Fatal(err)
 			}

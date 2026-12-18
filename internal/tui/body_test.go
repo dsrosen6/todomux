@@ -89,7 +89,7 @@ func TestChecklistMarksBody(t *testing.T) {
 		h, v := checklistApp(t, "Milk", "Eggs")
 		h.noScreen("≡")
 		milk := taskTitled(t, h.svc, v, "Milk")
-		if _, err := h.svc.UpdateTask(t.Context(), milk.ID, todo.TaskPatch{Body: new("Oat, not dairy")}); err != nil {
+		if _, err := h.svc.UpdateTask(t.Context(), milk.ID, todo.TaskPatch{Body: new("Oat, not dairy")}, todo.QueryOptions{}); err != nil {
 			t.Fatal(err)
 		}
 		h.settle()
@@ -103,7 +103,7 @@ func TestBodyMarkFollowsWrappedTitle(t *testing.T) {
 		const long = "Buy the oat milk that comes in the blue carton from the shop on the corner of the high street"
 		h, v := checklistApp(t, long)
 		milk := taskTitled(t, h.svc, v, long)
-		if _, err := h.svc.UpdateTask(t.Context(), milk.ID, todo.TaskPatch{Body: new("Two cartons")}); err != nil {
+		if _, err := h.svc.UpdateTask(t.Context(), milk.ID, todo.TaskPatch{Body: new("Two cartons")}, todo.QueryOptions{}); err != nil {
 			t.Fatal(err)
 		}
 		mustSaveView(t, h.svc, v.WithWrap(todo.TitleColumnID, todo.WrapFull))

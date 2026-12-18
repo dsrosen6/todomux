@@ -52,7 +52,7 @@ func testBody(t *testing.T, newService func(t *testing.T) todo.Service) {
 		if milk.Body != text || eggs.Body != "" {
 			t.Errorf("CreateTask bodies = %q and %q, want %q and none", milk.Body, eggs.Body, text)
 		}
-		if got, err := svc.GetTask(t.Context(), milk.ID); err != nil || got.Body != text {
+		if got, err := svc.GetTask(t.Context(), milk.ID, todo.QueryOptions{}); err != nil || got.Body != text {
 			t.Errorf("GetTask = %+v, %v; want body %q", got, err, text)
 		}
 		col, _ := mustQuery(t, svc, v.ID).FindColumn(todo.BodyColumnID)
@@ -65,14 +65,14 @@ func testBody(t *testing.T, newService func(t *testing.T) todo.Service) {
 
 		// UpdateTask sets it, leaves it alone when the patch doesn't, and
 		// "" empties it.
-		got, err := svc.UpdateTask(t.Context(), eggs.ID, todo.TaskPatch{Body: new("A dozen")})
+		got, err := svc.UpdateTask(t.Context(), eggs.ID, todo.TaskPatch{Body: new("A dozen")}, todo.QueryOptions{})
 		if err != nil || got.Body != "A dozen" {
 			t.Fatalf("UpdateTask = %+v, %v; want body %q", got, err, "A dozen")
 		}
-		if got, err = svc.UpdateTask(t.Context(), eggs.ID, todo.TaskPatch{Title: new("Free-range eggs")}); err != nil || got.Body != "A dozen" {
+		if got, err = svc.UpdateTask(t.Context(), eggs.ID, todo.TaskPatch{Title: new("Free-range eggs")}, todo.QueryOptions{}); err != nil || got.Body != "A dozen" {
 			t.Errorf("UpdateTask of the title = %+v, %v; want the body kept", got, err)
 		}
-		if got, err = svc.UpdateTask(t.Context(), eggs.ID, todo.TaskPatch{Body: new("")}); err != nil || got.Body != "" {
+		if got, err = svc.UpdateTask(t.Context(), eggs.ID, todo.TaskPatch{Body: new("")}, todo.QueryOptions{}); err != nil || got.Body != "" {
 			t.Errorf("UpdateTask emptying = %+v, %v; want no body", got, err)
 		}
 		if tasks := mustQueryTasks(t, svc, v.ID); tasks[0].Body != text || tasks[1].Body != "" {
@@ -83,15 +83,15 @@ func testBody(t *testing.T, newService func(t *testing.T) todo.Service) {
 		for name, err := range map[string]error{
 			"CreateTask with a value": func() error {
 				_, err := svc.CreateTask(t.Context(), todo.Task{CollectionID: home.ID, Title: "Bread",
-					Values: map[todo.ColumnID]todo.Value{todo.BodyColumnID: todo.Text("Rye")}})
+					Values: map[todo.ColumnID]todo.Value{todo.BodyColumnID: todo.Text("Rye")}}, todo.QueryOptions{})
 				return err
 			}(),
 			"UpdateTask setting": func() error {
-				_, err := svc.UpdateTask(t.Context(), milk.ID, todo.TaskPatch{Set: map[todo.ColumnID]todo.Value{todo.BodyColumnID: todo.Text("Rye")}})
+				_, err := svc.UpdateTask(t.Context(), milk.ID, todo.TaskPatch{Set: map[todo.ColumnID]todo.Value{todo.BodyColumnID: todo.Text("Rye")}}, todo.QueryOptions{})
 				return err
 			}(),
 			"UpdateTask clearing": func() error {
-				_, err := svc.UpdateTask(t.Context(), milk.ID, todo.TaskPatch{Clear: []todo.ColumnID{todo.BodyColumnID}})
+				_, err := svc.UpdateTask(t.Context(), milk.ID, todo.TaskPatch{Clear: []todo.ColumnID{todo.BodyColumnID}}, todo.QueryOptions{})
 				return err
 			}(),
 		} {
