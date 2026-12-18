@@ -316,7 +316,7 @@ func (m *Model) key(msg tea.KeyPressMsg) tea.Cmd {
 			return tea.Tick(time.Until(deadline), func(time.Time) tea.Msg { return expireMsg{} })
 		}
 	case keymap.Unbound:
-		if stack[0].IsText() {
+		if slices.ContainsFunc(stack, keymap.Context.IsText) {
 			if m.help != nil {
 				m.help.text(msg)
 				return nil

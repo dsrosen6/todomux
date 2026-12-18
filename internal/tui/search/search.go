@@ -7,6 +7,8 @@
 // displayed. It is the one narrow exception to the service computing what
 // a view shows (docs/adr/0001-service-computes-view-results.md): it is
 // never saved, and filters stay in the service.
+//
+// Its matching, [Query], is also how an option picker filters its options.
 package search
 
 import (

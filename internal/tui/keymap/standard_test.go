@@ -195,6 +195,17 @@ func TestStandardMatchesSpec(t *testing.T) {
 		{searching, CursorUp, []string{"up"}}, // k is typed
 		{searching, CursorDown, []string{"down"}},
 		{searching, FilterItems, nil}, // / is typed
+		{[]Context{Picker, OptionFilter, Global}, ToggleItem, []string{"space"}},
+		{[]Context{OptionFilter, Global}, ToggleItem, nil}, // space is typed
+		{[]Context{OptionFilter, Global}, Select, []string{"enter"}},
+		{[]Context{OptionFilter, Global}, CursorUp, []string{"up"}}, // k is typed
+		{[]Context{OptionFilter, Global}, CursorDown, []string{"down"}},
+		{[]Context{OptionFilter, Global}, CursorTop, []string{"home"}},
+		{[]Context{OptionFilter, Global}, CursorBottom, []string{"end"}},
+		{[]Context{OptionFilter, Global}, Cancel, []string{"esc"}},
+		{[]Context{OptionFilter, Global}, DeleteWord, []string{"ctrl+w"}},
+		{[]Context{OptionFilter, Global}, Quit, []string{"ctrl+c"}},
+		{[]Context{Picker, OptionFilter, Global}, Help, nil}, // ? is typed
 		{[]Context{TaskPage, List, Global}, EditField, []string{"enter", "e"}},
 		{[]Context{TaskPage, List, Global}, ToggleCell, []string{"space"}},
 		{[]Context{TaskPage, List, Global}, Cancel, []string{"esc"}},

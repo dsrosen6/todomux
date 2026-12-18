@@ -4,14 +4,22 @@
 // the field that names a new option; its owner draws it and saves the
 // value.
 //
-// For a Select or a Status, enter chooses the option under the cursor and
-// space toggles it (choosing it, or clearing the value when it is the one
-// chosen); either saves. For a Multi-select, space toggles options and
-// enter saves the choice. esc closes without saving.
+// Typing filters the options, matching as a search of tasks does
+// ([search.Query]): they keep the column's order, and the cursor goes to the
+// best match.
+//
+// With nothing typed, enter chooses a Select's or a Status's option under
+// the cursor and space toggles it (choosing it, or clearing the value when
+// it is the one chosen); either saves. For a Multi-select, space toggles
+// options and enter saves the choice. esc closes without saving. With text
+// typed, space is text, enter chooses as before but toggles a
+// Multi-select's option and clears the text, and esc clears the text.
 //
 // The entries end in "+ New option…", which asks for a label and adds it
-// to the column. A Status has no such entry: statuses are added in the
-// column's status editor, which needs a category for each.
+// to the column, or with text typed that no option is labelled,
+// "+ New option "text"", which adds that. A Status has no such entry:
+// statuses are added in the column's status editor, which needs a category
+// for each.
 package optionpicker
 
 import (
@@ -23,16 +31,19 @@ import (
 
 	"github.com/dsrosen6/todomux/internal/todo"
 	"github.com/dsrosen6/todomux/internal/tui/keymap"
+	"github.com/dsrosen6/todomux/internal/tui/search"
 	"github.com/dsrosen6/todomux/internal/tui/textfield"
 	"github.com/dsrosen6/todomux/internal/tui/widget"
 )
 
-// NewOption is the entry that adds an option.
-const NewOption = "+ New option…"
+// newOption is the entry that adds an option with nothing typed.
+const newOption = "+ New option…"
 
-// Keymap stacks: choosing, and naming a new option.
+// Keymap stacks: choosing with nothing typed, when Picker's toggle key
+// isn't text; choosing with text typed; and naming a new option.
 var (
-	contexts       = []keymap.Context{keymap.Picker, keymap.List}
+	contexts       = []keymap.Context{keymap.Picker, keymap.OptionFilter}
+	typedContexts  = []keymap.Context{keymap.OptionFilter}
 	namingContexts = []keymap.Context{keymap.Editing, keymap.Picker, keymap.List}
 )
 
@@ -40,15 +51,21 @@ var (
 type Picker struct {
 	// Column is the column, as last loaded.
 	Column todo.Column
-	// Cursor is the entry under the cursor: an index into Options, or
-	// one past them on NewOption.
-	Cursor int
 	// Naming is set while a new option's label is typed in Field.
 	Naming bool
 	Field  textfield.Field
 
-	// chosen is the choice so far. It may hold options deleted
-	// meanwhile, which Value leaves out.
+	// filter is the text typed to filter the options; text that is only
+	// spaces is dropped, so it is empty when nothing is typed.
+	filter textfield.Field
+	// cursor is the entry under the cursor: an index into matches, or one
+	// past them on the entry that adds an option.
+	cursor int
+	// last is the option the cursor was last on, to go back to when the
+	// text is cleared; 0 for none.
+	last todo.OptionID
+	// chosen is the choice so far. It may hold options the filter hides,
+	// and options deleted meanwhile, which Value leaves out.
 	chosen []todo.OptionID
 	// busy is set while a new option is saved.
 	busy bool
@@ -90,8 +107,9 @@ func New(c todo.Column, v todo.Value) *Picker {
 		p.chosen = slices.Clone(v)
 	}
 	if len(p.chosen) > 0 {
-		p.Cursor = max(0, p.index(p.chosen[0]))
+		p.cursor = max(0, p.index(p.chosen[0]))
 	}
+	p.note()
 	return p
 }
 
@@ -133,11 +151,49 @@ func (p *Picker) Value() todo.Value {
 	return todo.Select(ids[0])
 }
 
-// Contexts returns the picker's keymap contexts. While a new option is
-// named, keys they leave unbound go to [Picker.Key].
+// typed reports whether there is text filtering the options.
+func (p *Picker) typed() bool { return p.filter.Value() != "" }
+
+// text is what is typed, as the label of a new option.
+func (p *Picker) text() string { return strings.TrimSpace(p.filter.Value()) }
+
+// matches are the options the filter leaves, in the column's order.
+func (p *Picker) matches() []todo.Option {
+	opts := p.Options()
+	if !p.typed() {
+		return opts
+	}
+	q := search.NewQuery(p.filter.Value())
+	var out []todo.Option
+	for _, o := range opts {
+		if _, ok := q.Score(o.Label); ok {
+			out = append(out, o)
+		}
+	}
+	return out
+}
+
+// best returns the position among matches of the best one, the first of
+// equals; with none, 0 is the entry that adds an option, if there is one.
+func (p *Picker) best() int {
+	q := search.NewQuery(p.filter.Value())
+	at, high := 0, -1
+	for i, o := range p.matches() {
+		if n, _ := q.Score(o.Label); n > high {
+			at, high = i, n
+		}
+	}
+	return at
+}
+
+// Contexts returns the picker's keymap contexts. Keys they leave unbound
+// go to [Picker.Key].
 func (p *Picker) Contexts() []keymap.Context {
-	if p.Naming {
+	switch {
+	case p.Naming:
 		return namingContexts
+	case p.typed():
+		return typedContexts
 	}
 	return contexts
 }
@@ -147,24 +203,90 @@ func (p *Picker) Hints() []keymap.Action {
 	switch {
 	case p.Naming:
 		return []keymap.Action{keymap.SaveEdit, keymap.CancelEdit}
+	case p.typed() && p.size() == 0:
+		return []keymap.Action{keymap.Cancel}
+	case p.typed():
+		return []keymap.Action{keymap.Select, keymap.Cancel}
 	case p.Multi():
 		return []keymap.Action{keymap.ToggleItem, keymap.Select, keymap.Cancel}
 	}
 	return []keymap.Action{keymap.Select, keymap.ToggleItem, keymap.Cancel}
 }
 
-// Key applies a key to the new option's label, if one is being typed.
+// HintLabel words a hint by what its key does now, or returns "" for the
+// action's own description.
+func (p *Picker) HintLabel(a keymap.Action) string {
+	switch {
+	case p.Naming:
+		return ""
+	case a == keymap.Cancel && p.typed():
+		return "clear text"
+	case a != keymap.Select:
+		return ""
+	case p.onNew():
+		return "add option"
+	case p.Multi() && p.typed():
+		return "toggle"
+	case p.Multi():
+		return "save"
+	}
+	return ""
+}
+
+// Key types a key into the filter, or into the new option's label while
+// one is named.
 func (p *Picker) Key(msg tea.KeyPressMsg) {
+	p.edit(func(f *textfield.Field) { f.Key(msg) })
+}
+
+// Paste pastes s where [Picker.Key] types.
+func (p *Picker) Paste(s string) {
+	p.edit(func(f *textfield.Field) { f.Paste(s) })
+}
+
+// edit applies fn to the text being typed: the new option's label, or the
+// filter. When the filter's words change, the cursor goes to the best
+// match; when they go, it goes back to the option it was last on.
+func (p *Picker) edit(fn func(*textfield.Field)) {
 	if p.Naming {
-		p.Field.Key(msg)
+		fn(&p.Field)
+		return
+	}
+	before := strings.Fields(p.filter.Value())
+	p.note()
+	fn(&p.filter)
+	now := strings.Fields(p.filter.Value())
+	if len(now) == 0 {
+		p.filter = textfield.Field{}
+	}
+	switch {
+	case slices.Equal(now, before):
+	case len(now) == 0:
+		p.cursor = max(0, p.index(p.last))
+	default:
+		p.cursor = p.best()
+	}
+	p.cursor = max(0, min(p.cursor, p.size()-1))
+}
+
+// clear empties the filter, the cursor staying on its option.
+func (p *Picker) clear() {
+	p.edit(func(f *textfield.Field) { *f = textfield.Field{} })
+}
+
+// note remembers the option under the cursor, if it is on one.
+func (p *Picker) note() {
+	if o, ok := p.under(); ok {
+		p.last = o.ID
 	}
 }
 
-// Paste pastes s into the new option's label, if one is being typed.
-func (p *Picker) Paste(s string) {
-	if p.Naming {
-		p.Field.Paste(s)
+// under returns the option under the cursor, if it is on one.
+func (p *Picker) under() (todo.Option, bool) {
+	if opts := p.matches(); p.cursor < len(opts) {
+		return opts[p.cursor], true
 	}
+	return todo.Option{}, false
 }
 
 // Action handles an action, moving the cursor count entries at a time.
@@ -173,7 +295,7 @@ func (p *Picker) Action(env widget.Env, a keymap.Action, count int) (tea.Cmd, Ou
 	if p.Naming {
 		switch a {
 		case keymap.SaveEdit, keymap.SaveEditNext:
-			return p.add(env)
+			return p.add(env, p.Field.Value())
 		case keymap.CancelEdit:
 			p.Naming = false
 		case keymap.DeleteWord:
@@ -186,44 +308,56 @@ func (p *Picker) Action(env widget.Env, a keymap.Action, count int) (tea.Cmd, Ou
 	steps := max(1, count)
 	switch a {
 	case keymap.CursorUp:
-		p.Cursor = max(0, p.Cursor-steps)
+		p.cursor = max(0, p.cursor-steps)
 	case keymap.CursorDown:
-		p.Cursor = max(0, min(p.size()-1, p.Cursor+steps))
-	case keymap.CursorTop:
-		p.Cursor = 0
-	case keymap.CursorBottom:
-		p.Cursor = max(0, p.size()-1)
+		p.cursor = max(0, min(p.size()-1, p.cursor+steps))
+	case keymap.CursorTop, keymap.CursorPageUp:
+		p.cursor = 0
+	case keymap.CursorBottom, keymap.CursorPageDown:
+		p.cursor = max(0, p.size()-1)
 	case keymap.Select, keymap.ToggleItem:
-		return nil, p.pick(a == keymap.ToggleItem)
+		return p.pick(env, a == keymap.ToggleItem)
+	case keymap.DeleteWord:
+		p.edit((*textfield.Field).DeleteWord)
 	case keymap.Cancel:
-		return nil, Close
+		if !p.typed() {
+			return nil, Close
+		}
+		p.clear()
 	default:
 		return nil, Unhandled
 	}
 	return nil, Open
 }
 
-// pick acts on the entry under the cursor: toggling it, or choosing it.
-func (p *Picker) pick(toggle bool) Outcome {
+// pick acts on the entry under the cursor: toggling it, or choosing it. A
+// Multi-select's choosing saves the choice, unless text is typed: then it
+// toggles the option and clears the text, for the next one.
+func (p *Picker) pick(env widget.Env, toggle bool) (tea.Cmd, Outcome) {
+	o, ok := p.under()
 	switch {
-	case p.busy, p.Cursor >= p.size():
-		return Open
+	case p.busy:
+		return nil, Open
+	case p.onNew() && p.typed():
+		return p.add(env, p.filter.Value())
 	case p.onNew():
 		p.Naming, p.Field = true, textfield.Field{}
-		return Open
-	case p.Multi() && !toggle:
-		return Save
+		return nil, Open
+	case !ok:
+		return nil, Open
+	case p.Multi() && !toggle && !p.typed():
+		return nil, Save
 	}
-	id := p.Options()[p.Cursor].ID
-	if toggle && p.Chosen(id) {
-		p.chosen = slices.DeleteFunc(p.chosen, func(c todo.OptionID) bool { return c == id })
+	if (toggle || p.Multi()) && p.Chosen(o.ID) {
+		p.chosen = slices.DeleteFunc(p.chosen, func(c todo.OptionID) bool { return c == o.ID })
 	} else {
-		p.choose(id)
+		p.choose(o.ID)
 	}
 	if p.Multi() {
-		return Open
+		p.clear()
+		return nil, Open
 	}
-	return Save
+	return nil, Save
 }
 
 // choose puts option id in the choice, in place of any other unless
@@ -237,16 +371,15 @@ func (p *Picker) choose(id todo.OptionID) {
 	}
 }
 
-// add adds the typed label as a new option of the column. A label the
-// column already has is chosen instead; a blank one leaves the field
-// open.
-func (p *Picker) add(env widget.Env) (tea.Cmd, Outcome) {
-	label := strings.TrimSpace(p.Field.Value())
+// add adds text as a new option of the column. A label the column already
+// has is chosen instead; a blank one does nothing.
+func (p *Picker) add(env widget.Env, text string) (tea.Cmd, Outcome) {
+	label := strings.TrimSpace(text)
 	if label == "" || p.busy {
 		return nil, Open
 	}
 	if i := labelled(p.Column, label); i >= 0 {
-		return nil, p.named(i)
+		return nil, p.named(p.Column.Options[i])
 	}
 	p.busy = true
 	col := p.Column
@@ -276,9 +409,9 @@ func addOption(env widget.Env, col todo.Column, label string) (todo.Column, erro
 	return env.Service.UpdateColumn(env.Ctx, c)
 }
 
-// Added handles the end of adding an option: the new option is chosen.
-// On failure the field stays open as typed. A result for another picker,
-// closed since, is ignored.
+// Added handles the end of adding an option: the new option is chosen. On
+// failure its label stays as typed. A result for another picker, closed
+// since, is ignored.
 func (p *Picker) Added(msg AddedMsg) Outcome {
 	if msg.picker != p {
 		return Open
@@ -289,62 +422,83 @@ func (p *Picker) Added(msg AddedMsg) Outcome {
 	}
 	// A reload may have brought the option already, and later changes.
 	if labelled(p.Column, msg.label) < 0 {
-		p.Column = msg.column
+		p.load(msg.column)
 	}
 	i := labelled(p.Column, msg.label)
 	if i < 0 {
 		return Open
 	}
-	return p.named(i)
+	return p.named(p.Column.Options[i])
 }
 
-// named chooses option i after its label was typed: a Select is saved; a
-// Multi-select takes it into the choice and stays open.
-func (p *Picker) named(i int) Outcome {
-	p.Naming, p.Cursor = false, i
-	p.choose(p.Column.Options[i].ID)
-	if p.Multi() {
-		return Open
+// named chooses option o after its label was typed: a Select is saved; a
+// Multi-select takes it into the choice and stays open, its label cleared
+// from the filter. Text typed there since is kept, with the cursor on its
+// matches.
+func (p *Picker) named(o todo.Option) Outcome {
+	p.choose(o.ID)
+	if !p.Multi() {
+		return Save
 	}
-	return Save
+	p.Naming = false
+	if strings.EqualFold(p.text(), o.Label) {
+		p.filter = textfield.Field{}
+	}
+	if !p.typed() {
+		p.cursor = max(0, p.index(o.ID))
+	}
+	return Open
 }
 
-// Reload keeps the picker in step with its column as it now is, c, the
-// cursor staying on its entry. It reports false when the column has
-// changed type, and the picker should close.
+// Reload keeps the picker in step with its column as it now is, c: the
+// text typed stays, and the cursor stays on its entry, or goes to the best
+// match when that has gone. It reports false when the column has changed
+// type, and the picker should close.
 func (p *Picker) Reload(c todo.Column) bool {
 	if c.Type != p.Column.Type {
 		return false
 	}
-	onNew := p.onNew()
-	var at todo.OptionID
-	if opts := p.Options(); p.Cursor < len(opts) {
-		at = opts[p.Cursor].ID
-	}
-	p.Column = c
-	if i := p.index(at); i >= 0 {
-		p.Cursor = i
-	} else if onNew {
-		p.Cursor = p.size() - 1
-	}
-	p.Cursor = max(0, min(p.Cursor, p.size()-1))
+	p.load(c)
 	return true
 }
 
-// size is the number of entries: the options and NewOption (but for a
-// Status).
-func (p *Picker) size() int {
-	n := len(p.Options())
-	if p.Status() {
-		return n
+// load takes c as the column: see [Picker.Reload].
+func (p *Picker) load(c todo.Column) {
+	o, onOption := p.under()
+	onNew := p.onNew()
+	p.Column = c
+	i := slices.IndexFunc(p.matches(), func(m todo.Option) bool { return m.ID == o.ID })
+	switch {
+	case onOption && i >= 0:
+		p.cursor = i
+	case onNew && p.hasNew():
+		p.cursor = p.size() - 1
+	case p.typed():
+		p.cursor = p.best()
 	}
-	return n + 1
+	p.cursor = max(0, min(p.cursor, p.size()-1))
 }
 
-// onNew reports whether the cursor is on NewOption.
-func (p *Picker) onNew() bool { return !p.Status() && p.Cursor == len(p.Column.Options) }
+// size is the number of entries: the options that match, and the one that
+// adds an option.
+func (p *Picker) size() int {
+	n := len(p.matches())
+	if p.hasNew() {
+		n++
+	}
+	return n
+}
 
-// index returns the position of option id, or -1.
+// hasNew reports whether the last entry adds an option: not for a Status,
+// nor when an option is labelled as typed.
+func (p *Picker) hasNew() bool {
+	return !p.Status() && (!p.typed() || labelled(p.Column, p.text()) < 0)
+}
+
+// onNew reports whether the cursor is on the entry that adds an option.
+func (p *Picker) onNew() bool { return p.hasNew() && p.cursor == len(p.matches()) }
+
+// index returns the position of option id among all the options, or -1.
 func (p *Picker) index(id todo.OptionID) int {
 	return slices.IndexFunc(p.Options(), func(o todo.Option) bool { return o.ID == id })
 }

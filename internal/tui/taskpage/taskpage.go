@@ -55,6 +55,8 @@ var (
 	areaContexts  = []keymap.Context{keymap.EditingLines, keymap.TaskPage, keymap.List}
 )
 
+var _ widget.HintLabeler = (*Model)(nil)
+
 // Model is the task page.
 type Model struct {
 	env widget.Env
@@ -230,6 +232,15 @@ func (m *Model) Hints() []keymap.Action {
 	return []keymap.Action{keymap.EditField, keymap.Cancel, keymap.CycleSize}
 }
 
+// HintLabel implements [widget.HintLabeler]: an open picker's keys say what
+// they do as text is typed into it.
+func (m *Model) HintLabel(a keymap.Action) string {
+	if m.pick != nil {
+		return m.pick.HintLabel(a)
+	}
+	return ""
+}
+
 // Scroll implements [widget.Scroller].
 func (m *Model) Scroll() widget.Scroll { return m.viewport.Scroll() }
 
@@ -385,8 +396,7 @@ func (m *Model) patch(p todo.TaskPatch) tea.Cmd {
 	}
 }
 
-// Text receives a key for the open text field or area, or the picker's
-// new option.
+// Text receives a key for the open text field or area, or the picker.
 func (m *Model) Text(msg tea.KeyPressMsg) tea.Cmd {
 	switch {
 	case m.field != nil:
@@ -477,16 +487,17 @@ func (m *Model) View(width, maxHeight int) string {
 	if !m.loaded {
 		return widget.Block([]string{"", widget.Faint.Render("  Loading…"), ""}, width, 3)
 	}
-	lines, cursorLine := m.page(width)
+	lines, lead, cursorLine := m.page(width)
 	room := max(1, maxHeight)
-	first := m.viewport.Place(cursorLine, len(lines), room, 0)
+	first := m.viewport.PlaceWith(lead, cursorLine, len(lines), room, 0)
 	out := lines[first : first+m.viewport.Scroll().Shown]
 	return widget.Block(out, width, len(out))
 }
 
 // page renders every line of the page, returning the line the cursor is
-// on.
-func (m *Model) page(width int) ([]string, int) {
+// on, and the line to keep in view with it: an open picker's filter line,
+// or else the same one.
+func (m *Model) page(width int) (lines []string, lead, cursorLine int) {
 	fields := m.fields()
 	cur := m.selected()
 	browsing := !m.editing()
@@ -502,8 +513,8 @@ func (m *Model) page(width int) ([]string, int) {
 	indent := 2 + lw + 2
 	vw := max(1, width-indent)
 
-	lines := []string{""}
-	cursorLine := 0
+	lines = []string{""}
+	filterLine := 0 // an open picker's
 	// add adds a field's lines, marked and highlighted under the cursor
 	// while browsing.
 	add := func(c todo.Column, field []string) {
@@ -570,7 +581,8 @@ func (m *Model) page(width int) ([]string, int) {
 		}
 		if c.ID == cur.ID && m.pick != nil {
 			entries, at := pickerLines(m.pick, width-indent)
-			cursorLine = len(lines) + at
+			filterLine = len(lines)
+			cursorLine = filterLine + at
 			for _, e := range entries {
 				lines = append(lines, strings.Repeat(" ", indent)+e)
 			}
@@ -605,7 +617,10 @@ func (m *Model) page(width int) ([]string, int) {
 	if browsing && cur.ID == body.ID {
 		cursorLine = len(lines) - 1 // the last field shows the page's end
 	}
-	return lines, cursorLine
+	if m.pick != nil {
+		return lines, filterLine, cursorLine
+	}
+	return lines, cursorLine, cursorLine
 }
 
 // infoHeading heads the fields the page shows but can't edit.

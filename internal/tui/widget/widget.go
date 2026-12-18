@@ -99,7 +99,8 @@ type Widget interface {
 	// Contexts returns the keymap contexts the widget adds to the stack,
 	// most specific first, without the Canvas and Global contexts the
 	// canvas adds below them. A widget with a text field open puts a
-	// text context (keymap.Editing) first.
+	// text context (keymap.Editing) first, or after a context whose keys
+	// aren't text for now (an option picker's toggle).
 	Contexts() []keymap.Context
 
 	// Action handles a resolved action with its count (0 when none

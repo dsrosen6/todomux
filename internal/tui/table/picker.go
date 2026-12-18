@@ -13,10 +13,7 @@ import (
 )
 
 // picker edits a Select, Multi-select or Status cell: an
-// [optionpicker.Picker] drawn as a list below the cell, ending in an
-// entry that adds a new option. A Status cell lists the column's statuses
-// under their category names (faint headings, not selectable), with no
-// entry to add one.
+// [optionpicker.Picker] drawn as a list below the cell.
 type picker struct {
 	*optionpicker.Picker
 	task todo.TaskID
@@ -82,65 +79,52 @@ func (m *Model) reloadPicker() {
 	p.col = col
 }
 
-// pickerWidth is the width inside the picker's frame.
-const pickerWidth = 22
+// pickerWidth is the most the picker takes inside its frame.
+const pickerWidth = 28
 
-// view renders the picker: a framed box of lines.
-func (p *picker) view() string {
-	title := p.Column.Name
+// view renders the picker in a body width cells wide: a framed box of
+// lines, the filter line under the title.
+func (p *picker) view(width int) string {
+	width = max(1, min(pickerWidth, width-menuStyle.GetHorizontalFrameSize()))
+	title := func(s string) string { return widget.Bold.Render(widget.Fit(s, width)) }
 	if p.Naming {
-		title = "New option"
+		return menuStyle.Render(title("New option") + "\n" + p.Field.View(width))
 	}
-	lines := []string{widget.Bold.Render(widget.Fit(title, pickerWidth))}
-	if p.Naming {
-		lines = append(lines, p.Field.View(pickerWidth))
-		return menuStyle.Render(strings.Join(lines, "\n"))
+	lines := []string{title(p.Column.Name), p.FilterLine(width)}
+	for _, l := range p.Lines(width) {
+		lines = append(lines, p.line(l, width))
 	}
-	if p.Status() {
-		return menuStyle.Render(strings.Join(append(lines, p.statusLines()...), "\n"))
-	}
-	for i, o := range p.Column.Options {
-		mark := "( ) "
-		if p.Multi() {
-			mark = "[ ] "
-		}
-		if p.Chosen(o.ID) {
-			mark = "(•) "
-			if p.Multi() {
-				mark = "[x] "
-			}
-		}
-		lines = append(lines, p.entry(i, mark+o.Label))
-	}
-	lines = append(lines, p.entry(len(p.Column.Options), optionpicker.NewOption))
 	return menuStyle.Render(strings.Join(lines, "\n"))
 }
 
-// statusLines are a Status picker's entries: each category's name as a
-// faint heading, then its statuses.
-func (p *picker) statusLines() []string {
-	var lines []string
-	i := 0
-	for _, k := range p.Column.Categories {
-		lines = append(lines, widget.Faint.Render(widget.Fit(k.Name, pickerWidth)))
-		for _, s := range k.Statuses {
-			mark := "( ) "
-			if p.Chosen(s.ID) {
-				mark = "(•) "
-			}
-			lines = append(lines, p.entry(i, "  "+mark+s.Label))
-			i++
+// line draws one line of the list.
+func (p *picker) line(l optionpicker.Line, width int) string {
+	s := l.Text
+	switch l.Kind {
+	case optionpicker.CategoryLine, optionpicker.NoteLine:
+		return widget.Faint.Render(widget.Fit(s, width))
+	case optionpicker.OptionLine:
+		s = p.mark(l.Chosen) + s
+		if p.Status() {
+			s = "  " + s
 		}
 	}
-	if i == 0 {
-		lines = append(lines, widget.Faint.Render(widget.Fit("No statuses yet", pickerWidth)))
+	if l.Cursor {
+		return widget.Highlight(s, width)
 	}
-	return lines
+	return widget.Fit(s, width)
 }
 
-func (p *picker) entry(i int, s string) string {
-	if i == p.Cursor {
-		return widget.Highlight(s, pickerWidth)
+// mark is the box before an option: a check box when several can be
+// chosen, else a radio button.
+func (p *picker) mark(chosen bool) string {
+	switch {
+	case p.Multi() && chosen:
+		return "[x] "
+	case p.Multi():
+		return "[ ] "
+	case chosen:
+		return "(•) "
 	}
-	return widget.Fit(s, pickerWidth)
+	return "( ) "
 }

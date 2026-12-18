@@ -87,7 +87,7 @@ func TestTaskPageSelectAddsOption(t *testing.T) {
 		h.wantPageText("Low Med › ✓ High + New option…")
 		h.press("down")
 		h.wantPageText("✓ High › + New option…")
-		h.wantFooter("enter select · space toggle · esc cancel · ? help")
+		h.wantFooter("enter add option · space toggle · esc cancel")
 
 		// Naming it: its keys are text, and esc goes back to the list.
 		h.press("enter")
@@ -96,7 +96,7 @@ func TestTaskPageSelectAddsOption(t *testing.T) {
 		h.wantPageText("› + zq j")
 		h.press("esc")
 		h.wantPageText("› + New option…")
-		h.wantFooter("enter select · space toggle · esc cancel · ? help")
+		h.wantFooter("enter add option · space toggle · esc cancel")
 
 		// A blank label leaves the field open; space opens it too.
 		h.press("space")
@@ -132,7 +132,7 @@ func TestTaskPageMultiSelectAddsOption(t *testing.T) {
 		h.press("enter")
 		// It joins the choice, and nothing is saved until enter.
 		h.wantPageText("✓ work ✓ urgent › ✓ errand + New option…")
-		h.wantFooter("space toggle · enter select · esc cancel · ? help")
+		h.wantFooter("space toggle · enter save · esc cancel")
 		h.wantPicked(v, "Report", "Tags", "work,urgent")
 		// One it has and that isn't chosen joins too; one already chosen
 		// stays.
@@ -156,7 +156,7 @@ func TestTaskPagePickerWithoutOptions(t *testing.T) {
 		mustAddColumn(t, svc, v.Collection, "Area", todo.TypeSelect)
 		h := start(t, svc, 120, 40)
 		h.openField(8)
-		h.wantPageText("Area: empty › + New option…")
+		h.wantPageText("Area: empty type to filter › + New option…")
 		h.press("enter")
 		h.typeText("Garden")
 		h.press("enter")
@@ -285,11 +285,11 @@ func TestTaskPagePickerFollowsColumn(t *testing.T) {
 		h.openField(4)
 		// The cursor stays on its option, and on the new one's label.
 		update(h, v, func(c *todo.Column) { c.Options = c.Options[1:] })
-		h.wantPageText("Priority: High Med › ✓ High + New option…")
+		h.wantPageText("Priority: High type to filter Med › ✓ High + New option…")
 		h.press("down", "enter")
 		h.typeText("Some")
 		update(h, v, func(c *todo.Column) { c.Options = nil })
-		h.wantPageText("Priority: empty › + Some")
+		h.wantPageText("Priority: empty type to filter › + Some")
 		h.typeText("day")
 		h.press("enter")
 		h.wantPicked(v, "Report", "Priority", "Someday")

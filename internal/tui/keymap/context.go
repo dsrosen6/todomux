@@ -27,6 +27,11 @@ const (
 	// It is a text context too, binding the keys that move the cursor
 	// through the rows meanwhile.
 	Searching Context = "searching"
+	// OptionFilter is the filter line of a Select, Multi-select or Status
+	// value's picker. It is a text context too, binding the keys that move
+	// through and choose the options. While nothing is typed, Picker goes
+	// in front of it for the key that toggles an option.
+	OptionFilter Context = "option-filter"
 
 	// Overlays.
 	Confirm      Context = "confirm"
@@ -68,13 +73,13 @@ const (
 )
 
 var contexts = []Context{
-	Editing, EditingLines, CommandPalette, Searching, Confirm, SettingsMenu, ManagerList, CanvasList, ViewForm, CollectionForm, Picker, TaskPage, Browser, HelpPage,
+	Editing, EditingLines, CommandPalette, Searching, OptionFilter, Confirm, SettingsMenu, ManagerList, CanvasList, ViewForm, CollectionForm, Picker, TaskPage, Browser, HelpPage,
 	Checklist, Table, Number, ColumnResizing, List, Widget, Canvas, Global,
 }
 
 // IsText reports whether keys c doesn't bind belong to a text field.
 func (c Context) IsText() bool {
-	return c == Editing || c == EditingLines || c == CommandPalette || c == Searching
+	return c == Editing || c == EditingLines || c == CommandPalette || c == Searching || c == OptionFilter
 }
 
 // isPrefix reports whether sequences started in c never time out.

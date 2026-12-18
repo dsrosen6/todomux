@@ -208,6 +208,7 @@ var contextTitles = map[keymap.Context]string{
 	keymap.EditingLines:   "Editing lines of text",
 	keymap.CommandPalette: "Command palette",
 	keymap.Searching:      "Search",
+	keymap.OptionFilter:   "Filtering options",
 	keymap.Confirm:        "Confirm",
 	keymap.SettingsMenu:   "Settings",
 	keymap.ManagerList:    "Collections",

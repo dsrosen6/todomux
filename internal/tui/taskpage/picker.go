@@ -15,12 +15,6 @@ import (
 // pickAction handles an action while the picker is open under the field
 // under the cursor.
 func (m *Model) pickAction(a keymap.Action, count int) (tea.Cmd, bool) {
-	switch a {
-	case keymap.CursorPageUp:
-		a = keymap.CursorTop
-	case keymap.CursorPageDown:
-		a = keymap.CursorBottom
-	}
 	cmd, outcome := m.pick.Action(m.env, a, count)
 	switch outcome {
 	case optionpicker.Unhandled:
@@ -63,48 +57,44 @@ func (m *Model) optionAdded(msg optionpicker.AddedMsg) tea.Cmd {
 	return nil
 }
 
-// pickerLines renders picker p's entries width cells wide, marking those
-// chosen, and returns the line the cursor is on. A Status's statuses come
-// under faint category headings. A new option is named in place of the
-// entry that adds one.
+// pickerLines renders picker p width cells wide: its filter line, then its
+// entries, marking those chosen. It returns the line the cursor is on. A
+// new option is named in place of the entry that adds one.
 func pickerLines(p *optionpicker.Picker, width int) ([]string, int) {
-	var lines []string
+	lines := []string{"  " + p.FilterLine(width-2)}
 	cursor := 0
-	// add adds entry i, marked when the cursor is on it.
-	add := func(i int, indent, s string) {
-		if i != p.Cursor {
-			lines = append(lines, widget.Fit(indent+"  "+s, width))
-			return
+	for _, l := range p.Lines(width - 2) {
+		if l.Cursor {
+			cursor = len(lines)
 		}
-		cursor = len(lines)
-		lines = append(lines, widget.Highlight(indent+"› "+s, width))
-	}
-	option := func(o todo.Option) string {
-		if p.Chosen(o.ID) {
-			return widget.Accent.Render("✓ ") + o.Label
+		if l.Kind == optionpicker.AddLine && p.Naming {
+			lines = append(lines, "› + "+p.Field.View(width-4))
+			continue
 		}
-		return "  " + o.Label
-	}
-	if !p.Status() {
-		for i, o := range p.Column.Options {
-			add(i, "", option(o))
-		}
-		if p.Naming {
-			return append(lines, "› + "+p.Field.View(width-4)), len(lines)
-		}
-		add(len(p.Column.Options), "", optionpicker.NewOption)
-		return lines, cursor
-	}
-	i := 0
-	for _, k := range p.Column.Categories {
-		lines = append(lines, widget.Faint.Render(widget.Fit(k.Name, width)))
-		for _, s := range k.Statuses {
-			add(i, "  ", option(s))
-			i++
-		}
-	}
-	if i == 0 {
-		lines = append(lines, widget.Faint.Render(widget.Fit("No statuses yet", width)))
+		lines = append(lines, pickerLine(l, p.Status(), width))
 	}
 	return lines, cursor
+}
+
+// pickerLine draws one line of a picker's list, a Status's statuses
+// indented under their categories.
+func pickerLine(l optionpicker.Line, status bool, width int) string {
+	s, indent := l.Text, ""
+	switch l.Kind {
+	case optionpicker.CategoryLine, optionpicker.NoteLine, optionpicker.BlankLine:
+		return widget.Faint.Render(widget.Fit(s, width))
+	case optionpicker.OptionLine:
+		if l.Chosen {
+			s = widget.Accent.Render("✓ ") + s
+		} else {
+			s = "  " + s
+		}
+		if status {
+			indent = "  "
+		}
+	}
+	if l.Cursor {
+		return widget.Highlight(indent+"› "+s, width)
+	}
+	return widget.Fit(indent+"  "+s, width)
 }

@@ -329,7 +329,7 @@ func TestTableMultiSelectPicker(t *testing.T) {
 		rows := []workRow{work[0], work[1], work[2]}
 
 		h.press("down", "right", "right", "right", "right", "right", "enter")
-		h.wantScreen("[x] home", "[ ] work", "[ ] urgent", "space toggle", "enter select")
+		h.wantScreen("[x] home", "[ ] work", "[ ] urgent", "space toggle", "enter save")
 		// space toggles and stays open; enter saves.
 		h.press("down", "down", "space", "up", "up", "space")
 		h.wantScreen("[ ] home", "[x] urgent")

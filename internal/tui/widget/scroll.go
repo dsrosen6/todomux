@@ -140,6 +140,13 @@ type rows struct {
 // the first line to draw. Call it as the list draws. With no room, no
 // line shows.
 func (v *Viewport) Place(cursor, total, room, top int) int {
+	return v.PlaceWith(cursor, cursor, total, room, top)
+}
+
+// PlaceWith is [Viewport.Place] for a list whose line lead, above the
+// cursor's, belongs with it, such as the text being typed that moves the
+// cursor: following the cursor shows both when they fit.
+func (v *Viewport) PlaceWith(lead, cursor, total, room, top int) int {
 	v.rows = nil
 	if cursor != v.cursor {
 		v.cursor, v.free = cursor, false
@@ -154,6 +161,9 @@ func (v *Viewport) Place(cursor, total, room, top int) int {
 			first = cursor
 		} else if cursor >= first+room {
 			first = cursor - room + 1
+		}
+		if lead < first && cursor-lead < room {
+			first = lead
 		}
 	}
 	first = max(first, 0)

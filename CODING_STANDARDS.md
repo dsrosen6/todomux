@@ -129,7 +129,9 @@ here updates the rule in the same commit, or doesn't break it.
 - **A view type is a `widget.Widget`** wired in `Model.viewWidget`. `Contexts()` leaves out Canvas
   and Global and puts a text context first while a text field is open (`keymap.Editing`, or
   `keymap.EditingLines` for several lines, or `keymap.Searching` for a search); keys it leaves
-  unbound go to `Text`.
+  unbound go to `Text`. An option picker's is `keymap.OptionFilter`, with `keymap.Picker` in front
+  of it while nothing is typed: that is how `space` (or what `item.toggle` is remapped to, a
+  letter included) toggles only then.
 - **Searching a widget's tasks is `internal/tui/search`**, shared by the Checklist and the Table (and
   so the browser). `search.Search` holds every task loaded; the widget's own `tasks` are only the
   rows shown, so its cursor can't act on a hidden task. Anything that changes the tasks or the
@@ -250,7 +252,7 @@ here updates the rule in the same commit, or doesn't break it.
   mode), as `j`/`k` do up and down; `H`/`L` stay focus moves, and a text field types them.
 - **No binding may be a prefix of another in the same context** (`g` and `gg`), so nothing
   resolves on a timeout. The `ctrl+w` prefix waits indefinitely; other sequences time out after
-  1s. Printable keys are never actions in the Editing context.
+  1s. Printable keys are never actions in a text context.
 
 ## Tests and goldens
 
@@ -378,9 +380,7 @@ Product rules Danny chose or approved. Change one only with his say-so.
   body, opens the task page on it, and moving to the next cell skips it. A faint ` ≡` follows a
   task's title in Checklists and Tables when its body isn't empty. Collection settings lists the
   body's default last in "New tasks start with", edited in a text area as on the task page.
-  A Select or Multi-select's picker adds options as the Table's does, from a last `+ New option…`
-  row that turns into a field for the label (a Status's adds none); both are an
-  `optionpicker.Picker`, each drawn its own way.
+  Its option pickers are the Table's, drawn its own way.
   "Shown in" names, comma-separated and wrapped only between names, the collection's
   Checklist and Table views whose filter includes the task now (`Service.MatchingViews`, testing
   the one task, never re-running each view's query), each on no canvas followed by a faint
@@ -417,6 +417,24 @@ Product rules Danny chose or approved. Change one only with his say-so.
   a ticked one lingers as without a search. Each widget has its own search, which survives focus
   moves, canvas switches, Settings and View settings changes, and ends when cleared, when the widget
   shows another view, or on restart.
+- **Typing in an option picker filters its options** (Select, Multi-select and Status values, in a
+  Table's and the browser's cells and on the task page: one `optionpicker.Picker`, which each
+  draws from its `FilterLine` and `Lines`), with no `/` first: letters are text and the arrow keys,
+  `home` and `end` move the cursor. A label matches by the rule `/` searches tasks by
+  (`search.Query`). Options keep the column's order and the cursor goes to the best match: the
+  whole label, then one starting with what was typed, then words that start with it, then
+  straight runs, then skipped letters (`Query.Score`), the first of equals. With nothing typed
+  `space` toggles, `enter` chooses and closes (a Multi-select saves) and `esc` closes without
+  saving; with text typed `space` is text, `enter` chooses and closes (a Multi-select toggles the
+  option and clears the text) and `esc` clears the text, the cursor staying on its option. So
+  tagging Urgent and Home is `urg` `enter` `hom` `enter` `enter`; choices the filter hides are
+  saved too. The last row, `+ New option…`, turns into a field for the label; with text typed that
+  is no option's label, ignoring case, it is `+ New option "follow up"` and adds that at once, the
+  cursor going there only when nothing else matches. A Status's picker adds none: it hides a
+  category none of whose statuses match, and says "No options match" when none do. The filter
+  line, "type to filter" until something is typed, is always drawn under the title (above the
+  options on the task page), and the list keeps its height as it narrows. Options changed
+  elsewhere keep the text, and the cursor on its option while that matches.
 - **The command palette** opens with `:` from any widget or an empty canvas (never inside a
   text field) as a centred overlay: a search field over a list filling the box, which
   narrows as you type: every word, in any order, ignoring case, a word matching when its letters

@@ -40,6 +40,10 @@ _Avoid_: Completed
 A column type whose value is one of the column's own statuses, such as "Doing". Each status belongs to one category. A new Status column starts with Not started (To do), In progress (Doing) and Complete (Done, Cancelled); its categories and statuses can be added, renamed, reordered and deleted, and a status can move to another category. Status labels are unique across the whole column.
 _Avoid_: State, stage, option (for a status)
 
+**Option picker**:
+The list of a Select, Multi-select or Status column's options that opens to choose a value, in a Table cell or on the task page. Typing in it filters the options by the rule a Search finds tasks by; nothing of that is saved, unlike a view's Filter. For a Select or Multi-select it can also add an option.
+_Avoid_: Dropdown, menu, combo box
+
 **Category**:
 One of a Status column's ordered groups of statuses, such as "Complete". Filters can test whether a task's status is in a category, sorts go by category then status, and a view's Done when can be a category. A Status column has at least one.
 _Avoid_: Status group, status type

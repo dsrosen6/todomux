@@ -57,6 +57,60 @@ func (q Query) Matches(texts []string) bool {
 	return true
 }
 
+// Score reports whether every word matches in text, and if so how well:
+// higher is better. Best is a text that is what was typed, then one that
+// starts with it; then it goes by how many words start a word of the text,
+// and how many are anywhere in it as a straight run.
+func (q Query) Score(text string) (score int, ok bool) {
+	t := fold(text)
+	var typed []rune
+	for i, w := range q.words {
+		n := w.score(t)
+		if n == 0 {
+			return 0, false
+		}
+		score += n
+		if i > 0 {
+			typed = append(typed, ' ')
+		}
+		typed = append(typed, w.runes...)
+	}
+	// More than the words can score between them.
+	whole := len(q.words)*wordStart + 1
+	switch {
+	case slices.Equal(t, typed):
+		score += 2 * whole
+	case len(t) > len(typed) && slices.Equal(t[:len(typed)], typed):
+		score += whole
+	}
+	return score, true
+}
+
+// How well one word matches a text, worst first; 0 is not at all.
+const (
+	skipped   = iota + 1 // its letters skip some
+	run                  // a straight run inside a word
+	wordStart            // a straight run from a word's start
+)
+
+// score says how well w matches in text.
+func (w word) score(text []rune) int {
+	best := 0
+	for i := 0; i+len(w.runes) <= len(text); i++ {
+		if !slices.Equal(text[i:i+len(w.runes)], w.runes) {
+			continue
+		}
+		if i == 0 || !isWordRune(text[i-1]) {
+			return wordStart
+		}
+		best = run
+	}
+	if best == 0 && w.mark(text, nil) {
+		return skipped
+	}
+	return best
+}
+
 // marks returns which runes of text the query's words match, or nil when
 // none does.
 func (q Query) marks(text string) []bool {

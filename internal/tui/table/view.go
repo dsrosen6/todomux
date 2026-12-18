@@ -142,7 +142,7 @@ func (m *Model) body(width, height int, focused bool) string {
 		box, col, by = m.menu.view(), m.col, headerRows
 	case m.picker != nil:
 		// Below the cell being picked, or above it when there's no room.
-		box, col = m.picker.view(), m.picker.col
+		box, col = m.picker.view(width), m.picker.col
 		top, end := m.linesOf(cursor)
 		by = end
 		if by+lipgloss.Height(box) > height {

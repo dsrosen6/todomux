@@ -48,6 +48,19 @@ var standardBindings = []struct {
 	{Searching, DeleteWord, []string{"ctrl+w"}},
 	{Searching, Quit, []string{"ctrl+c"}},
 
+	// An option picker: typing filters, and these move through and choose
+	// the options. home and end are the list's, as the text is short.
+	{OptionFilter, Select, []string{"enter"}},
+	{OptionFilter, CursorUp, []string{"up"}},
+	{OptionFilter, CursorDown, []string{"down"}},
+	{OptionFilter, CursorTop, []string{"home"}},
+	{OptionFilter, CursorBottom, []string{"end"}},
+	{OptionFilter, CursorPageUp, []string{"pgup"}},
+	{OptionFilter, CursorPageDown, []string{"pgdown"}},
+	{OptionFilter, Cancel, []string{"esc"}},
+	{OptionFilter, DeleteWord, []string{"ctrl+w"}},
+	{OptionFilter, Quit, []string{"ctrl+c"}},
+
 	// Overlays.
 	{Confirm, ConfirmYes, []string{"y"}},
 	{Confirm, ConfirmNo, []string{"n"}},

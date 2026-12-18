@@ -14,6 +14,7 @@
 │         │              Check the totals against last year's report before it goes out, and fix the chart   │         │
 │         │              labels.                                                                             │         │
 │         │ › Stage:     Doing                                                                               │         │
+│         │                type to filter                                                                    │         │
 │         │              Not started                                                                         │         │
 │         │                    To do                                                                         │         │
 │         │              In progress                                                                         │         │
@@ -33,8 +34,7 @@
 │         │                                                                                                  │         │
 │         │                                                                                                  │         │
 │         │                                                                                                  │         │
-│         │                                                                                                  │         │
 │         ╰──────────────────────────────────────────────────────────────────────────────────────────────────╯         │
 │                                                                                                                      │
 ╰━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━─────╯
- ◆ Main                                                               enter select · space toggle · esc cancel · ? help
+ ◆ Main                                                                        enter select · space toggle · esc cancel

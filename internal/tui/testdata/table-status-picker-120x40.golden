@@ -2,17 +2,17 @@
 │  Title                │ Done │ Status                                                                                │
 │ ──────────────────────┼──────┼────────────────────────────────────────────────────────────────────────────────────── │
 │  Report               │ [ ]  │ Doing                                                                                 │
-│  Taxes                │ [ ]  │ ╭────────────────────────╮                                                            │
-│  Dishes               │ [ ]  │ │ Status                 │                                                            │
-│                                │ Not started            │                                                            │
-│                                │   ( ) To do            │                                                            │
-│                                │ In progress            │                                                            │
-│                                │   (•) Doing            │                                                            │
-│                                │ Complete               │                                                            │
-│                                │   ( ) Done             │                                                            │
-│                                │   ( ) Cancelled        │                                                            │
-│                                ╰────────────────────────╯                                                            │
-│                                                                                                                      │
+│  Taxes                │ [ ]  │ ╭──────────────────────────────╮                                                      │
+│  Dishes               │ [ ]  │ │ Status                       │                                                      │
+│                                │ type to filter               │                                                      │
+│                                │ Not started                  │                                                      │
+│                                │   ( ) To do                  │                                                      │
+│                                │ In progress                  │                                                      │
+│                                │   (•) Doing                  │                                                      │
+│                                │ Complete                     │                                                      │
+│                                │   ( ) Done                   │                                                      │
+│                                │   ( ) Cancelled              │                                                      │
+│                                ╰──────────────────────────────╯                                                      │
 │                                                                                                                      │
 │                                                                                                                      │
 │                                                                                                                      │
@@ -37,4 +37,4 @@
 │                                                                                                                      │
 │                                                                                                                      │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
- ◆ Main                                                               enter select · space toggle · esc cancel · ? help
+ ◆ Main                                                                        enter select · space toggle · esc cancel

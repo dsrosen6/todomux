@@ -131,3 +131,34 @@ func TestPaintKeepsCharactersWhole(t *testing.T) {
 		t.Errorf("Paint split an accent from its letter: %q", got)
 	}
 }
+
+func TestQueryScore(t *testing.T) {
+	// Each text matches better than the one after it.
+	tests := []struct {
+		query string
+		texts []string
+	}{
+		{"in", []string{"In", "In progress", "Check in", "Waiting", "Icon"}},
+		{"follow up", []string{"Follow up", "Follow up later", "Up to follow", "Follow the pup"}},
+		{"v1.2", []string{"v1.2", "v1.2.0", "Ship v1.2", "rev1.2"}},
+	}
+	for _, tt := range tests {
+		q := search.NewQuery(tt.query)
+		last := 0
+		for i, text := range tt.texts {
+			n, ok := q.Score(text)
+			if !ok || !q.Matches([]string{text}) {
+				t.Errorf("%q doesn't match %q", tt.query, text)
+			}
+			if i > 0 && n >= last {
+				t.Errorf("%q scores %d on %q, not below %d on %q", tt.query, n, text, last, tt.texts[i-1])
+			}
+			last = n
+		}
+	}
+	for _, text := range []string{"", "Winter", "Ni"} {
+		if _, ok := search.NewQuery("in x").Score(text); ok {
+			t.Errorf(`"in x" matches %q`, text)
+		}
+	}
+}

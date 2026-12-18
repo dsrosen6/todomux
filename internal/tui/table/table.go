@@ -650,7 +650,10 @@ func (m *Model) Title() widget.Title {
 // column under the cursor being the one resized, and in resize mode the
 // column keys move to another column to resize.
 func (m *Model) HintLabel(a keymap.Action) string {
-	if l := m.search.HintLabel(a); l != "" && m.menu == nil && m.picker == nil && m.edit == nil && !m.mode {
+	if m.menu == nil && m.picker != nil {
+		return m.picker.HintLabel(a)
+	}
+	if l := m.search.HintLabel(a); l != "" && m.menu == nil && m.edit == nil && !m.mode {
 		return l
 	}
 	switch a {
@@ -669,7 +672,7 @@ func (m *Model) HintLabel(a keymap.Action) string {
 			return "previous column"
 		}
 	}
-	adding := m.menu == nil && m.picker == nil && m.edit != nil && m.edit.draft != nil
+	adding := m.menu == nil && m.edit != nil && m.edit.draft != nil
 	if adding && a == keymap.SaveEditNext {
 		return "next cell"
 	}
