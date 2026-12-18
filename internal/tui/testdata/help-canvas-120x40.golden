@@ -1,38 +1,38 @@
 
 
 
-                                         ╭─ Help ─────────────────────────────╮
-                                         │ Canvas                             │
-                                         │   shift+left, H   focus left       │
-                                         │   shift+right, L  focus right      │
-                                         │   shift+up, K     focus up         │
-                                         │   shift+down, J   focus down       │
-                                         │   z               zoom widget      │
-                                         │   ]               next canvas      │
-                                         │   [               previous canvas  │
-                                         │   M               collections      │
-                                         │   ,               settings         │
-                                         │   :               command palette  │
-                                         │                                    │
-                                         │ Canvas · ctrl+w, then              │
-                                         │   |            split right         │
-                                         │   -            split below         │
-                                         │   shift+left   resize left         │
-                                         │   shift+right  resize right        │
-                                         │   shift+up     resize up           │
-                                         │   shift+down   resize down         │
-                                         │   x            close widget        │
-                                         │   c            new canvas          │
-                                         │   s            canvas picker       │
-                                         │   r            rename canvas       │
-                                         │                                    │
-                                         │ Everywhere                         │
-                                         │   q, ctrl+c  quit                  │
-                                         │   esc        cancel                │
-                                         │   ?          help                  │
-                                         │   tab        focus next widget     │
-                                         │   shift+tab  focus previous widget │
-                                         ╰────────────────────────────────────╯
+
+
+
+
+
+
+
+                     ╭─ Help ────────────────────────────────────────────────────────────────────╮
+                     │ Canvas                               Canvas · ctrl+w, then                │
+                     │   shift+left, H   focus left           shift+left   resize left           │
+                     │   shift+right, L  focus right          shift+right  resize right          │
+                     │   shift+up, K     focus up             shift+up     resize up             │
+                     │   shift+down, J   focus down           shift+down   resize down           │
+                     │   z               zoom widget          x            close widget          │
+                     │   ]               next canvas          c            new canvas            │
+                     │   [               previous canvas      s            canvas picker         │
+                     │   M               collections          r            rename canvas         │
+                     │   ,               settings                                                │
+                     │   :               command palette    Everywhere                           │
+                     │                                        q, ctrl+c    quit                  │
+                     │ Canvas · ctrl+w, then                  esc          cancel                │
+                     │   |               split right          ?            help                  │
+                     │   -               split below          tab          focus next widget     │
+                     │                                        shift+tab    focus previous widget │
+                     ╰───────────────────────────────────────────────────────────────────────────╯
+
+
+
+
+
+
+
 
 
 

@@ -228,8 +228,11 @@ type Settings interface {
 
 // Setting is one client setting as the Settings menu shows it.
 type Setting struct {
-	// Key is the setting's name, e.g. "week_start".
+	// Key is the setting's name in the config file, e.g. "week_start".
 	Key string
+	// Label is its name in the menu, e.g. "Week starts on". The menu
+	// shows Key when it is empty.
+	Label string
 	// Value is the current value.
 	Value string
 	// Values are the allowed values, in the order the menu cycles them.

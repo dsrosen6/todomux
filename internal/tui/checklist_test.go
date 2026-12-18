@@ -466,6 +466,37 @@ func TestChecklistWrapsTitles(t *testing.T) {
 	})
 }
 
+// A Checklist's Wrap row steps along Off, Full and Up to N lines with ←
+// and →; the last asks for N.
+func TestChecklistWrapArrows(t *testing.T) {
+	test(t, func(t *testing.T) {
+		h, v := checklistApp(t, "Milk")
+		h.press("v", "down", "down", "down", "down", "down", "down")
+		h.wantScreen("Wrap        Off")
+		h.press("right")
+		h.wantScreen("Wrap        Full")
+		h.press("right")
+		h.typeText("3")
+		h.press("enter")
+		h.wantScreen("Wrap        Up to 3 lines")
+		if got := h.view(v.ID).Wrap(todo.TitleColumnID); got.Lines() != 3 {
+			t.Errorf("Title wrap = %v, want up to 3 lines", got)
+		}
+		h.press("right")
+		h.wantScreen("Wrap        Off")
+		// Round the other way, from Off to Up to N lines, which asks;
+		// esc keeps it off.
+		h.press("left")
+		h.wantScreen("enter save · esc cancel edit")
+		h.press("esc")
+		h.wantScreen("Wrap        Off")
+		h.press("l")
+		h.wantScreen("Wrap        Full")
+		h.press("h")
+		h.wantScreen("Wrap        Off")
+	})
+}
+
 func TestGoldenChecklistWrapped(t *testing.T) {
 	golden(t, "checklist-wrapped", func(t *testing.T, svc todo.Service) {
 		v := arrangeChecklist(t, svc,

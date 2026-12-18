@@ -86,8 +86,8 @@ func dim(s string, style lipgloss.Style) string {
 }
 
 // settingsMenu is the Settings overlay: each client setting with its
-// value. enter or space cycles the value under the cursor, saving it at
-// once; a value forced from outside the config file is read-only and says
+// value. enter or space cycles the value under the cursor, and ← and →
+// step it back and forth, saving it at once; a value forced from outside the config file is read-only and says
 // what sets it.
 type settingsMenu struct {
 	settings Settings
@@ -134,27 +134,35 @@ func (s *settingsMenu) action(a keymap.Action, _ int) (tea.Cmd, bool) {
 		s.cursor = 0
 	case keymap.CursorBottom, keymap.CursorPageDown:
 		s.cursor = max(0, last)
-	case keymap.CycleSetting:
-		return s.cycle(), true
+	case keymap.CycleSetting, keymap.NextChoice:
+		return s.step(1), true
+	case keymap.PrevChoice:
+		return s.step(-1), true
 	default:
 		return nil, false
 	}
 	return nil, true
 }
 
-// cycle saves the next value of the setting under the cursor.
-func (s *settingsMenu) cycle() tea.Cmd {
+// step saves the value by values away from the setting under the
+// cursor's, going round at either end: 1 for the next, -1 for the one
+// before.
+func (s *settingsMenu) step(by int) tea.Cmd {
 	if s.saving || s.cursor >= len(s.list) {
 		return nil
 	}
 	st := s.list[s.cursor]
 	if st.SetBy != "" {
-		return widget.ErrorCmd(fmt.Errorf("%s is set by %s", st.Key, st.SetBy))
+		return widget.ErrorCmd(fmt.Errorf("%s is set by %s", st.label(), st.SetBy))
 	}
 	if len(st.Values) == 0 {
-		return widget.ErrorCmd(errors.New(st.Key + " has no values to choose from"))
+		return widget.ErrorCmd(errors.New(st.label() + " has no values to choose from"))
 	}
-	next := st.Values[(slices.Index(st.Values, st.Value)+1)%len(st.Values)]
+	n, i := len(st.Values), slices.Index(st.Values, st.Value)
+	if i < 0 && by < 0 {
+		i = 0 // an unknown value steps back to the last
+	}
+	next := st.Values[((i+by)%n+n)%n]
 	s.saving = true
 	settings := s.settings
 	return func() tea.Msg {
@@ -179,28 +187,47 @@ func (s *settingsMenu) Hints() []keymap.Action {
 	return []keymap.Action{keymap.CycleSetting, keymap.Cancel}
 }
 
-// View lists the settings, the key on the left and the value beside it,
-// with what sets a read-only value after it, scrolled to keep the cursor
-// in view.
+// View lists the settings, each name on the left and its value beside
+// it, with what sets a read-only value after it, scrolled to keep the
+// cursor in view. The cursor row also names the setting's config key,
+// faint, in a column after the widest value (after the note on a
+// read-only row), when there is room.
 func (s *settingsMenu) View(width, maxHeight int) string {
-	keyWidth := 0
+	labelWidth, valueWidth := 0, 0
 	for _, st := range s.list {
-		keyWidth = max(keyWidth, ansi.StringWidth(st.Key))
+		labelWidth = max(labelWidth, ansi.StringWidth(st.label()))
+		for _, v := range append([]string{st.Value}, st.Values...) {
+			valueWidth = max(valueWidth, ansi.StringWidth(v))
+		}
 	}
 	top := s.viewport.Place(s.cursor, len(s.list), maxHeight, 0)
 	var lines []string
 	for i := top; i < top+s.viewport.Scroll().Shown; i++ {
 		st := s.list[i]
-		text := widget.Fit(st.Key, keyWidth+2) + st.Value
-		var note string
+		text := widget.Fit(st.label(), labelWidth+2) + st.Value
 		if st.SetBy != "" {
-			note = "  set by " + st.SetBy
+			text += widget.Faint.Render("  set by " + st.SetBy)
 		}
-		if i == s.cursor {
-			lines = append(lines, widget.Highlight(text+widget.Faint.Render(note), width))
-		} else {
-			lines = append(lines, widget.Fit(text+widget.Faint.Render(note), width))
+		if i != s.cursor {
+			lines = append(lines, widget.Fit(text, width))
+			continue
 		}
+		if st.Label != "" {
+			pad := max(2, labelWidth+2+valueWidth+3-ansi.StringWidth(text))
+			if key := strings.Repeat(" ", pad) + st.Key; ansi.StringWidth(text+key) <= width {
+				text += widget.Faint.Render(key)
+			}
+		}
+		lines = append(lines, widget.Highlight(text, width))
 	}
 	return strings.Join(lines, "\n")
+}
+
+// label is the setting's name in the menu: its label, or its key when it
+// has none.
+func (st Setting) label() string {
+	if st.Label != "" {
+		return st.Label
+	}
+	return st.Key
 }

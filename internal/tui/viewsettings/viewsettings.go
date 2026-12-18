@@ -167,7 +167,8 @@ func (m *Model) sections() [][]row {
 }
 
 // showAs is the Show as row: the view's type among every type, which
-// switches it to the next type in place, keeping its collection, filter
+// enter and space switch to the next type in place (← and → to the type
+// before or after), keeping its collection, filter
 // and sorts. A view switched to Number for the first time counts its tasks
 // (the zero Number settings).
 func (m *Model) showAs() []row {
@@ -180,15 +181,38 @@ func (m *Model) showAs() []row {
 	}
 	r := row{label: "Show as", value: strings.Join(names, "  "), hints: []keymap.Action{keymap.ToggleItem}}
 	r.act = func(a keymap.Action) (tea.Cmd, bool) {
-		if a != keymap.Select && a != keymap.ToggleItem {
+		by := choiceStep(a)
+		if a == keymap.Select || a == keymap.ToggleItem {
+			by = 1
+		}
+		if by == 0 {
 			return nil, false
 		}
 		v := m.view
-		i := slices.Index(viewTypes, v.Type)
-		v.Type = viewTypes[(i+1)%len(viewTypes)]
+		v.Type = viewTypes[stepIndex(slices.Index(viewTypes, v.Type), by, len(viewTypes))]
 		return m.save(v), true
 	}
 	return []row{r}
+}
+
+// choiceStep is how far an action moves a row that picks one of several
+// choices: 1 for the next choice, -1 for the one before, 0 for an
+// action that doesn't step it. enter and space step forward too, but each
+// row says which of them it takes.
+func choiceStep(a keymap.Action) int {
+	switch a {
+	case keymap.NextChoice:
+		return 1
+	case keymap.PrevChoice:
+		return -1
+	}
+	return 0
+}
+
+// stepIndex moves index i of n choices by steps, going round at either
+// end.
+func stepIndex(i, by, n int) int {
+	return ((i+by)%n + n) % n
 }
 
 // general is the Name row.
@@ -338,10 +362,13 @@ func (m *Model) number() []row {
 	s := m.view.Number
 	agg := row{label: "Aggregate", value: s.Aggregate.String(), hints: []keymap.Action{keymap.ToggleItem}}
 	agg.act = func(a keymap.Action) (tea.Cmd, bool) {
+		if by := choiceStep(a); by != 0 {
+			return m.stepAggregate(by), true
+		}
 		if a != keymap.Select && a != keymap.ToggleItem {
 			return nil, false
 		}
-		return m.cycleAggregate(), true
+		return m.stepAggregate(1), true
 	}
 	rows := []row{agg}
 	if s.Aggregate.NeedsColumn() {
@@ -350,10 +377,13 @@ func (m *Model) number() []row {
 			col.value = c.Name
 		}
 		col.act = func(a keymap.Action) (tea.Cmd, bool) {
+			if by := choiceStep(a); by != 0 {
+				return m.stepColumn(by), true
+			}
 			if a != keymap.Select && a != keymap.ToggleItem {
 				return nil, false
 			}
-			return m.cycleColumn(), true
+			return m.stepColumn(1), true
 		}
 		rows = append(rows, col)
 	}
@@ -409,12 +439,13 @@ func (m *Model) numberColumn(id todo.ColumnID) (todo.ViewColumn, bool) {
 	return cols[i], true
 }
 
-// cycleAggregate moves to the next aggregate. One that reduces a column
-// starts on the view's first Number column when it has none chosen.
-func (m *Model) cycleAggregate() tea.Cmd {
+// stepAggregate moves by aggregates, 1 to the next and -1 to the one
+// before, going round at the ends. One that reduces a column starts on
+// the view's first Number column when it has none chosen.
+func (m *Model) stepAggregate(by int) tea.Cmd {
 	v := m.view
 	i := slices.Index(todo.Aggregates, cmp.Or(v.Number.Aggregate, todo.AggCount))
-	v.Number.Aggregate = todo.Aggregates[(i+1)%len(todo.Aggregates)]
+	v.Number.Aggregate = todo.Aggregates[stepIndex(i, by, len(todo.Aggregates))]
 	if _, ok := m.numberColumn(v.Number.Column); v.Number.Aggregate.NeedsColumn() && !ok {
 		if cols := m.numberColumns(); len(cols) > 0 {
 			v.Number.Column = cols[0].ID
@@ -423,15 +454,19 @@ func (m *Model) cycleAggregate() tea.Cmd {
 	return m.save(v)
 }
 
-// cycleColumn moves to the view's next Number column.
-func (m *Model) cycleColumn() tea.Cmd {
+// stepColumn moves by the view's Number columns, 1 to the next and -1
+// to the one before, going round at the ends.
+func (m *Model) stepColumn(by int) tea.Cmd {
 	cols := m.numberColumns()
 	if len(cols) == 0 {
 		return widget.ErrorCmd(errors.New("this view's collection has no Number column"))
 	}
 	v := m.view
 	i := slices.IndexFunc(cols, func(c todo.ViewColumn) bool { return c.ID == v.Number.Column })
-	v.Number.Column = cols[(i+1)%len(cols)].ID
+	if i < 0 && by < 0 {
+		i = 0 // none chosen: back to the last
+	}
+	v.Number.Column = cols[stepIndex(i, by, len(cols))].ID
 	return m.save(v)
 }
 

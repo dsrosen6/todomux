@@ -54,7 +54,7 @@ func (m *Model) filter() []row {
 		}
 		join.act = func(a keymap.Action) (tea.Cmd, bool) {
 			switch a {
-			case keymap.Select, keymap.ToggleItem:
+			case keymap.Select, keymap.ToggleItem, keymap.PrevChoice, keymap.NextChoice:
 				return m.toggleJoin(), true
 			case keymap.AddItem:
 				return m.startFilter(-1), true

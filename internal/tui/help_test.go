@@ -268,3 +268,30 @@ func TestHelpOverOverlay(t *testing.T) {
 		h.wantScreen("View settings")
 	})
 }
+
+// Descriptions start in one column across a help column's sections,
+// however long each section's keys are.
+func TestHelpAlignsDescriptions(t *testing.T) {
+	test(t, func(t *testing.T) {
+		svc := localtest.New(t)
+		arrangeChecklist(t, svc, "Milk")
+		h := start(t, svc, 80, 24)
+		h.press("?")
+		at := func(text string) int {
+			for _, l := range strings.Split(h.screen(), "\n") {
+				if i := strings.Index(l, text); i >= 0 {
+					return len([]rune(l[:i]))
+				}
+			}
+			t.Fatalf("help doesn't show %q:\n%s", text, h.screen())
+			return -1
+		}
+		// Checklist, Rows, Every view and Canvas share the first column.
+		want := at("add task")
+		for _, desc := range []string{"page down", "view settings", "focus left"} {
+			if got := at(desc); got != want {
+				t.Errorf("%q starts at %d, want %d as add task does:\n%s", desc, got, want, h.screen())
+			}
+		}
+	})
+}

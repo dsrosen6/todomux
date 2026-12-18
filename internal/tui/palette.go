@@ -1,6 +1,8 @@
 package tui
 
 import (
+	"math"
+	"slices"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -157,25 +159,101 @@ func (m *Model) showView(leaf layout.LeafID, v todo.View) tea.Cmd {
 }
 
 // matches returns the entries whose label holds every word typed,
-// ignoring case, in any order.
+// ignoring case, in any order: a word matches when its letters appear in
+// the label in order, not necessarily together ("wrk" finds "Work").
+// Better matches come first (see [fuzzyScore]); ties keep the entries'
+// order.
 func (p *palette) matches() []paletteEntry {
 	words := strings.Fields(strings.ToLower(p.field.Value()))
-	var out []paletteEntry
+	type scored struct {
+		e     paletteEntry
+		score int
+	}
+	var found []scored
 	for _, e := range p.entries() {
-		label := strings.ToLower(e.label)
-		ok := true
+		label := []rune(strings.ToLower(e.label))
+		total, ok := 0, true
 		for _, w := range words {
-			if !strings.Contains(label, w) {
+			s, hit := fuzzyScore([]rune(w), label)
+			if !hit {
 				ok = false
 				break
 			}
+			total += s
 		}
 		if ok {
-			out = append(out, e)
+			found = append(found, scored{e, total})
 		}
+	}
+	slices.SortStableFunc(found, func(a, b scored) int { return b.score - a.score })
+	out := make([]paletteEntry, len(found))
+	for i, f := range found {
+		out[i] = f.e
 	}
 	return out
 }
+
+// Weights of [fuzzyScore]: a letter that follows the previous one
+// matched, one at the start of a word of the label, and how far into the
+// label the first letter may sit before it costs a point.
+const (
+	fuzzyLetter      = 1
+	fuzzyConsecutive = 4
+	fuzzyWordStart   = 6
+	fuzzyLateEvery   = 4
+)
+
+// fuzzyScore reports whether word's letters appear in label in order,
+// and how well: each letter scores, more when it follows the previous
+// one directly or starts a word of the label, and the later the first
+// letter sits the less it scores. It takes the best-scoring way through
+// the label. Both are already lower-case.
+func fuzzyScore(word, label []rune) (int, bool) {
+	if len(word) == 0 {
+		return 0, true
+	}
+	const none = math.MinInt / 2
+	// prev[j] is the best score of word[:i] with word[i-1] at label[j].
+	prev := make([]int, len(label))
+	cur := make([]int, len(label))
+	for i, r := range word {
+		// best is the best prev[k] for k < j-1, carried along j.
+		best := none
+		for j, l := range label {
+			if j >= 2 {
+				best = max(best, prev[j-2])
+			}
+			cur[j] = none
+			if l != r {
+				continue
+			}
+			gain := fuzzyLetter
+			if j == 0 || !isWordRune(label[j-1]) {
+				gain += fuzzyWordStart
+			}
+			if i == 0 {
+				cur[j] = gain - j/fuzzyLateEvery
+				continue
+			}
+			from := best
+			if j >= 1 && prev[j-1] > none {
+				from = max(from, prev[j-1]+fuzzyConsecutive)
+			}
+			if from > none {
+				cur[j] = from + gain
+			}
+		}
+		prev, cur = cur, prev
+	}
+	score := none
+	for _, s := range prev {
+		score = max(score, s)
+	}
+	return score, score > none
+}
+
+// isWordRune reports whether r is part of a word: a letter or digit.
+func isWordRune(r rune) bool { return unicode.IsLetter(r) || unicode.IsDigit(r) }
 
 // capitalize upper-cases s's first letter: "split right" is listed as
 // "Split right".

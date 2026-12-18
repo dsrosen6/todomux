@@ -103,6 +103,9 @@ func (m *Model) titleWrap() []row {
 		r.value = widget.Faint.Render(r.value)
 	}
 	r.act = func(a keymap.Action) (tea.Cmd, bool) {
+		if by := choiceStep(a); by != 0 {
+			return m.stepWrap(todo.TitleColumnID, by), true
+		}
 		if a != keymap.Select && a != keymap.ToggleItem && a != keymap.ColumnWrap {
 			return nil, false
 		}
@@ -110,6 +113,36 @@ func (m *Model) titleWrap() []row {
 		return nil, true
 	}
 	return []row{r}
+}
+
+// stepWrap moves the column with the given ID by choices along Off,
+// Full and Up to N lines, going round at the ends. Up to N lines opens
+// the field for N, as choosing it in the picker does.
+func (m *Model) stepWrap(id todo.ColumnID, by int) tea.Cmd {
+	cur := m.view.Wrap(id)
+	choices, i := widget.WrapChoices(cur)
+	if cur == todo.WrapOff {
+		i = 0
+	}
+	next := stepIndex(i, by, len(choices))
+	if w, ok := widget.WrapChosen(next); ok {
+		return m.setWrap(id, w)
+	}
+	m.askWrapLines(id, cur)
+	return nil
+}
+
+// askWrapLines opens the field for the number of lines the column with
+// the given ID wraps onto, starting with cur's.
+func (m *Model) askWrapLines(id todo.ColumnID, cur todo.Wrap) {
+	m.edit = &editor{field: textfield.New(widget.WrapLinesText(cur)), done: func(text string) tea.Cmd {
+		w, err := widget.ParseWrapLines(text)
+		if err != nil {
+			return widget.ErrorCmd(err) // the field stays open
+		}
+		m.edit = nil
+		return m.setWrap(id, w)
+	}}
 }
 
 // openWrapPicker lists Off, Full and "Up to N lines…" for the column with
@@ -121,14 +154,7 @@ func (m *Model) openWrapPicker(name string, id todo.ColumnID) {
 		if w, ok := widget.WrapChosen(i); ok {
 			return m.setWrap(id, w)
 		}
-		m.edit = &editor{field: textfield.New(widget.WrapLinesText(cur)), done: func(text string) tea.Cmd {
-			w, err := widget.ParseWrapLines(text)
-			if err != nil {
-				return widget.ErrorCmd(err) // the field stays open
-			}
-			m.edit = nil
-			return m.setWrap(id, w)
-		}}
+		m.askWrapLines(id, cur)
 		return nil
 	}}
 }

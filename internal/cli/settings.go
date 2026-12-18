@@ -31,6 +31,8 @@ type Settings struct {
 // SettingInfo is one setting as the Settings menu shows it.
 type SettingInfo struct {
 	Key string
+	// Label is the setting's name in the menu, such as "Date format".
+	Label string
 	// Value is the effective value, as the config file spells it.
 	Value string
 	// Values are the allowed values, in the order the menu cycles them.
@@ -48,7 +50,7 @@ func (s *Settings) List() []SettingInfo {
 	var out []SettingInfo
 	for _, key := range menuKeys() {
 		st, _ := lookupSetting(key)
-		info := SettingInfo{Key: key, Value: st.show(s.l.v.Get(key)), Values: st.values}
+		info := SettingInfo{Key: key, Label: st.label, Value: st.show(s.l.v.Get(key)), Values: st.values}
 		if o := s.l.origins[key]; o.overridden() {
 			info.SetBy = o.name
 		}

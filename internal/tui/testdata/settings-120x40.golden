@@ -11,18 +11,18 @@
 │                                                                                                                      │
 │                                                                                                                      │
 │                           ╭─ Settings ───────────────────────────────────────────────────╮                           │
-│                           │ week_start        monday  set by TODOMUX_WEEK_START          │                           │
-│                           │ mouse             true                                       │                           │
-│                           │ date_format       iso                                        │                           │
-│                           │ time_format       24h                                        │                           │
-│                           │ dim_unfocused     false                                      │                           │
-│                           │ number_style      big                                        │                           │
-│                           │ scrollbar_size    thin                                       │                           │
-│                           │ scroll_indicator  both                                       │                           │
-│                           │ column_markers    true                                       │                           │
-│                           │ table_dividers    full                                       │                           │
-│                           │ task_page_size    centered                                   │                           │
-│                           │ browser_size      large                                      │                           │
+│                           │ Week starts on           monday  set by TODOMUX_WEEK_START   │                           │
+│                           │ Mouse                    true        mouse                   │                           │
+│                           │ Date format              iso                                 │                           │
+│                           │ Time format              24h                                 │                           │
+│                           │ Dim unfocused widgets    false                               │                           │
+│                           │ Number style             big                                 │                           │
+│                           │ Scrollbar size           thin                                │                           │
+│                           │ Scroll indicator         both                                │                           │
+│                           │ Column markers           true                                │                           │
+│                           │ Table dividers           full                                │                           │
+│                           │ Task page size           centered                            │                           │
+│                           │ Collection browser size  large                               │                           │
 │                           ╰──────────────────────────────────────────────────────────────╯                           │
 │                                                                                                                      │
 │                                                                                                                      │

@@ -72,7 +72,7 @@ func (s settings) List() []tui.Setting {
 	infos := s.s.List()
 	out := make([]tui.Setting, len(infos))
 	for i, in := range infos {
-		out[i] = tui.Setting{Key: in.Key, Value: in.Value, Values: in.Values, SetBy: in.SetBy}
+		out[i] = tui.Setting{Key: in.Key, Label: in.Label, Value: in.Value, Values: in.Values, SetBy: in.SetBy}
 	}
 	return out
 }

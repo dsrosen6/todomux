@@ -175,7 +175,7 @@ func TestManagerHelp(t *testing.T) {
 	test(t, func(t *testing.T) {
 		h, _ := startManaged(t)
 		h.press("?")
-		h.wantScreen("│ Collections ", "r  rename ", "d  delete ")
+		h.wantScreen("│ Collections ", "rename", "delete")
 		h.noScreen("filter", "fold")
 	})
 }

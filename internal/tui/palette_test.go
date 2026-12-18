@@ -189,3 +189,29 @@ func mustViewNamed(t *testing.T, svc todo.Service, name string) todo.View {
 	t.Fatalf("no view %q", name)
 	return todo.View{}
 }
+
+func TestPaletteMatchesLettersInOrder(t *testing.T) {
+	test(t, func(t *testing.T) {
+		svc := localtest.New(t)
+		arrangeManaged(t, svc)
+		h := start(t, svc, 120, 40)
+		h.press(":")
+		// Each word's letters need only appear in order.
+		h.typeText("browse wrk")
+		h.wantScreen("Browse tasks: Work")
+		h.noScreen("Browse tasks: Groceries", "No matches")
+		h.press("enter")
+		h.wantScreen("Work · all tasks")
+		h.press("esc")
+
+		// Better matches come first: a canvas's name, at the start of its
+		// label, ranks above the canvas actions that mention it later.
+		h.press(":")
+		h.typeText("canvas")
+		got := h.modal("Command palette")
+		canvas, action := strings.Index(got, "Canvas: Main"), strings.Index(got, "New canvas")
+		if canvas < 0 || action < 0 || canvas > action {
+			t.Errorf("palette reads %q, want Canvas: Main before New canvas", got)
+		}
+	})
+}

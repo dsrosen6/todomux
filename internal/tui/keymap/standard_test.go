@@ -194,6 +194,11 @@ func TestStandardMatchesSpec(t *testing.T) {
 		{managerStack, Select, []string{"enter"}},
 		{[]Context{CanvasList, List, Global}, DeleteItem, []string{"d"}},
 		{[]Context{SettingsMenu, List, Global}, CycleSetting, []string{"enter", "space"}},
+		{[]Context{SettingsMenu, List, Global}, PrevChoice, []string{"left", "h"}},
+		{[]Context{SettingsMenu, List, Global}, NextChoice, []string{"right", "l"}},
+		{[]Context{ViewForm, List, Global}, PrevChoice, []string{"left", "h"}},
+		{[]Context{ViewForm, List, Global}, NextChoice, []string{"right", "l"}},
+		{[]Context{Editing, ViewForm, List, Global}, NextChoice, nil}, // right moves in the text
 	}
 	k := Standard()
 	for _, tt := range tests {

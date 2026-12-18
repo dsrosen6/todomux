@@ -193,6 +193,13 @@ func TestViewSettingsNumber(t *testing.T) {
 			t.Fatalf("after cycling the aggregate, Number = %+v, want %+v (the first Number column chosen)", got, want)
 		}
 		h.wantScreen("Aggregate   Sum", "Column      Est")
+		// ← and → step the aggregate too.
+		h.press("right")
+		h.wantScreen("Aggregate   Average")
+		h.press("left", "left")
+		h.wantScreen("Aggregate   Count")
+		h.press("l")
+		h.wantScreen("Aggregate   Sum", "Column      Est")
 
 		// Title, then a suffix with its leading space kept.
 		h.press("down", "down", "enter")

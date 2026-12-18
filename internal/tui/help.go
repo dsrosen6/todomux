@@ -19,7 +19,8 @@ import (
 // that help works there too. It lists the bindings reachable from the
 // context stack that was focused when it opened, generated from the
 // active keymap, so it is always accurate after remapping. It lays them out
-// in as many columns as fit and scrolls what is still too tall.
+// in columns across the screen (see [help.layout]), each with its
+// descriptions lined up, and scrolls what is still too tall.
 type help struct {
 	sections []helpSection
 	// rows scroll when the content is taller than the box. Help has no
@@ -161,8 +162,13 @@ func commonPrefix(bindings []keymap.Binding) string {
 	return best
 }
 
-// helpGap is the space between columns.
-const helpGap = 2
+// helpGap is the space between columns; helpWideGap is used instead
+// when it fits. helpMaxColumns is the most columns help lays out.
+const (
+	helpGap        = 2
+	helpWideGap    = 4
+	helpMaxColumns = 4
+)
 
 var helpHeading = lipgloss.NewStyle().Bold(true)
 
@@ -175,7 +181,6 @@ func (h *help) Text(tea.KeyPressMsg) tea.Cmd              { return nil }
 func (h *help) Update(tea.Msg) tea.Cmd                    { return nil }
 func (h *help) Hints() []keymap.Action                    { return []keymap.Action{keymap.Cancel} }
 func (h *help) Title() string                             { return "Help" }
-func (h *help) lines() ([]string, map[int]bool)           { return helpLines(h.sections) }
 
 // Scroll and ScrollTo implement [widget.Scroller].
 func (h *help) Scroll() widget.Scroll { return h.rows.Scroll() }
@@ -205,105 +210,170 @@ func (h *help) scroll(a keymap.Action, count int) {
 
 // BodyWidth implements [wideOverlay]: as wide as the columns help needs.
 func (h *help) BodyWidth(maxWidth, maxHeight int) int {
-	cols, colW := h.columns(maxWidth, maxHeight)
-	return max(20, min(maxWidth, len(cols)*colW+(len(cols)-1)*helpGap))
+	return max(20, min(maxWidth, h.layout(maxWidth, maxHeight).width()))
 }
 
-// columns lays the content out in the fewest columns that fit in
-// maxHeight lines, or failing that, the fewest rows; colW is each
-// column's width.
-func (h *help) columns(maxWidth, maxHeight int) (cols [][]string, colW int) {
-	lines, heads := h.lines()
-	for _, l := range lines {
-		colW = max(colW, ansi.StringWidth(l))
+// helpLayout is help's content laid out in columns: each column's lines,
+// and the space between columns.
+type helpLayout struct {
+	cols [][]string
+	gap  int
+}
+
+// width is the layout's width: its columns' and the gaps between them.
+func (l helpLayout) width() int {
+	w := l.gap * (len(l.cols) - 1)
+	for _, c := range l.cols {
+		w += colWidth(c)
 	}
-	colW = max(1, min(colW, maxWidth))
-	cols = [][]string{lines}
-	for n := 2; colRows(cols) > maxHeight && n*colW+(n-1)*helpGap <= maxWidth; n++ {
-		if c := helpColumns(lines, heads, n); colRows(c) < colRows(cols) {
-			cols = c
+	return w
+}
+
+// layout lays the content out in columns across maxWidth: as many as fit
+// side by side, up to [helpMaxColumns], while more of them make help
+// shorter and it is still taller than half of maxHeight; so a wide screen
+// shows more at once, and a short list stays in one column.
+func (h *help) layout(maxWidth, maxHeight int) helpLayout {
+	lines := helpLines(h.sections)
+	best := helpLayout{cols: [][]string{renderHelpColumn(lines)}}
+	for n := 2; n <= helpMaxColumns && colRows(best.cols) > maxHeight/2; n++ {
+		l, ok := helpColumns(lines, n, maxWidth)
+		if !ok || colRows(l.cols) >= colRows(best.cols) {
+			break
 		}
+		best = l
 	}
-	return cols, colW
+	return best
 }
 
 // View implements [overlay].
 func (h *help) View(width, maxHeight int) string {
-	cols, colW := h.columns(width, maxHeight)
-	first := h.rows.Place(-1, colRows(cols), maxHeight, 0)
+	l := h.layout(width, maxHeight)
+	first := h.rows.Place(-1, colRows(l.cols), maxHeight, 0)
 	shown := h.rows.Scroll().Shown
+	widths := make([]int, len(l.cols))
+	for i, c := range l.cols {
+		widths[i] = colWidth(c)
+	}
 	body := make([]string, 0, shown)
 	for r := first; r < first+shown; r++ {
-		parts := make([]string, len(cols))
-		for i, col := range cols {
-			var l string
+		parts := make([]string, len(l.cols))
+		for i, col := range l.cols {
+			var line string
 			if r < len(col) {
-				l = col[r]
+				line = col[r]
 			}
-			parts[i] = widget.Fit(l, colW)
+			parts[i] = widget.Fit(line, widths[i])
 		}
-		body = append(body, strings.Join(parts, strings.Repeat(" ", helpGap)))
+		body = append(body, widget.Fit(strings.Join(parts, strings.Repeat(" ", l.gap)), width))
 	}
 	return strings.Join(body, "\n")
 }
 
-// helpLines renders the sections as lines: a heading, then one line per
-// entry with the keys aligned, and a blank line between sections. heads
-// marks the heading lines.
-func helpLines(sections []helpSection) (lines []string, heads map[int]bool) {
-	heads = map[int]bool{}
+// helpLine is one line of help: a section's heading, an entry, or the
+// blank line between sections.
+type helpLine struct {
+	heading string
+	entry   *helpEntry
+}
+
+// blank reports whether l is the blank line between sections.
+func (l helpLine) blank() bool { return l.heading == "" && l.entry == nil }
+
+// helpLines lists the sections as lines: a heading, then one line per
+// entry, and a blank line between sections.
+func helpLines(sections []helpSection) []helpLine {
+	var lines []helpLine
 	for i, s := range sections {
 		if i > 0 {
-			lines = append(lines, "")
+			lines = append(lines, helpLine{})
 		}
 		heading := s.title
 		if s.prefix != "" {
 			heading += " · " + s.prefix + ", then"
 		}
-		heads[len(lines)] = true
-		lines = append(lines, helpHeading.Render(heading))
-		keyW := 0
+		lines = append(lines, helpLine{heading: heading})
 		for _, e := range s.entries {
-			keyW = max(keyW, ansi.StringWidth(e.keys))
-		}
-		for _, e := range s.entries {
-			lines = append(lines, "  "+widget.Fit(e.keys, keyW)+"  "+e.desc)
+			lines = append(lines, helpLine{entry: &e})
 		}
 	}
-	return lines, heads
+	return lines
 }
 
-// helpColumns flows lines into at most n columns of about equal height,
-// never ending a column with a heading or starting one with a blank line.
-func helpColumns(lines []string, heads map[int]bool, n int) [][]string {
-	for target := (len(lines) + n - 1) / n; ; target++ {
-		if cols := flow(lines, heads, target); len(cols) <= n {
-			return cols
+// renderHelpColumn draws one column of help. Every entry's keys start in
+// one column and its description in another, across all the column's
+// sections.
+func renderHelpColumn(lines []helpLine) []string {
+	keyW := 0
+	for _, l := range lines {
+		if l.entry != nil {
+			keyW = max(keyW, ansi.StringWidth(l.entry.keys))
 		}
 	}
-}
-
-// flow fills columns of up to target lines in order. A column that
-// starts inside a section repeats its heading.
-func flow(lines []string, heads map[int]bool, target int) [][]string {
-	var cols [][]string
-	var col []string
-	heading := ""
+	out := make([]string, len(lines))
 	for i, l := range lines {
-		if heads[i] {
-			heading = l
+		switch {
+		case l.entry != nil:
+			out[i] = "  " + widget.Fit(l.entry.keys, keyW) + "  " + l.entry.desc
+		case l.heading != "":
+			out[i] = helpHeading.Render(l.heading)
 		}
-		if len(col) == 0 && l == "" {
+	}
+	return out
+}
+
+// helpColumns flows lines into n columns of about equal height that fit
+// in maxWidth together, never ending a column with a heading or starting
+// one with a blank line. Where a column breaks changes how wide it is, so
+// it tries taller columns until n fit, reporting false when they don't.
+func helpColumns(lines []helpLine, n, maxWidth int) (helpLayout, bool) {
+	for target := (len(lines) + n - 1) / n; ; target++ {
+		flowed := flow(lines, target)
+		if len(flowed) < n {
+			return helpLayout{}, false
+		}
+		if len(flowed) > n {
 			continue
 		}
-		full := len(col) >= target || (heads[i] && len(col)+1 >= target)
+		l := helpLayout{gap: helpWideGap}
+		for _, c := range flowed {
+			l.cols = append(l.cols, renderHelpColumn(c))
+		}
+		if l.width() > maxWidth {
+			l.gap = helpGap
+		}
+		if l.width() <= maxWidth {
+			return l, true
+		}
+	}
+}
+
+// flow fills columns of up to target lines in order, or one more to keep
+// a section's last entry with the rest. A column that starts inside a
+// section repeats its heading.
+func flow(lines []helpLine, target int) [][]helpLine {
+	var cols [][]helpLine
+	var col []helpLine
+	var heading helpLine
+	for i, l := range lines {
+		head := l.heading != ""
+		if head {
+			heading = l
+		}
+		if len(col) == 0 && l.blank() {
+			continue
+		}
+		full := len(col) >= target || (head && len(col)+1 >= target)
+		if last := i+1 == len(lines) || lines[i+1].blank(); l.entry != nil && last && len(col) == target {
+			full = false // a section's last entry stays with it, one line over
+		}
 		if full && len(col) > 0 {
 			cols = append(cols, col)
 			col = nil
-			if l == "" {
+			if l.blank() {
 				continue
 			}
-			if !heads[i] {
+			if !head {
 				col = append(col, heading)
 			}
 		}
@@ -315,8 +385,17 @@ func flow(lines []string, heads map[int]bool, target int) [][]string {
 	return cols
 }
 
+// colWidth is the width of a column's widest line.
+func colWidth(col []string) int {
+	w := 0
+	for _, l := range col {
+		w = max(w, ansi.StringWidth(l))
+	}
+	return w
+}
+
 // colRows is the height of the tallest column.
-func colRows(cols [][]string) int {
+func colRows[T any](cols [][]T) int {
 	rows := 0
 	for _, c := range cols {
 		rows = max(rows, len(c))

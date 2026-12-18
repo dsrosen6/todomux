@@ -213,6 +213,25 @@ func TestSettingsList(t *testing.T) {
 	}
 }
 
+// TestSettingsListLabels checks that every setting the menu shows
+// declares its friendly name, so a new one can't show up as its key.
+func TestSettingsListLabels(t *testing.T) {
+	s := settingsOf(t, newHarness(t), "")
+	labels := map[string]bool{}
+	for _, info := range s.List() {
+		if info.Label == "" || info.Label == info.Key {
+			t.Errorf("%s has label %q; give it one with named()", info.Key, info.Label)
+		}
+		if labels[info.Label] {
+			t.Errorf("label %q is used twice", info.Label)
+		}
+		labels[info.Label] = true
+	}
+	if got := s.List()[0]; got.Key != "week_start" || got.Label != "Week starts on" {
+		t.Errorf("first setting = %s %q, want week_start \"Week starts on\"", got.Key, got.Label)
+	}
+}
+
 func TestSettingsSetWritesOneKey(t *testing.T) {
 	h := newHarness(t)
 	s := settingsOf(t, h, "") // no config file yet

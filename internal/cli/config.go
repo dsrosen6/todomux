@@ -94,6 +94,10 @@ type Paths struct {
 // entry here and a field to Config.
 type setting struct {
 	key string
+	// label is the setting's name in the Settings menu, such as "Week
+	// starts on" for week_start: see [setting.named]. Every setting the
+	// menu shows has one.
+	label string
 	// def is the default value; nil means loadConfig sets one itself.
 	def any
 	// flag is the command-line flag that sets the key, if any.
@@ -114,22 +118,29 @@ type setting struct {
 
 // settings lists every key, in the order `config show` prints them.
 var settings = []setting{
-	{key: "db", flag: "db", want: "a file path", valid: isNonEmptyString},
-	oneOf("week_start", "monday", "sunday"),
-	oneOf("keymap", keymap.Presets()...),
-	{key: "keys", def: map[string]any{}, noEnv: true, want: `an object mapping action names to lists of keys, e.g. {"task.add": ["a", "n"]}`, valid: isKeyLists},
-	boolean("mouse", true),
-	oneOf("date_format", "iso", "us", "eu"),
-	oneOf("time_format", "24h", "12h"),
-	boolean("dim_unfocused", false),
-	oneOf("number_style", "big", "plain"),
-	oneOf("scrollbar_size", "thin", "large"),
-	oneOf("scroll_indicator", "both", "scrollbar", "position"),
-	boolean("column_markers", true),
-	oneOf("table_dividers", "full", "header", "grid", "underline", "stripes"),
-	seconds("done_linger", 2, 60, "0", "1", "2", "3", "5", "10"),
-	oneOf("task_page_size", "centered", "side", "full"),
-	oneOf("browser_size", "large", "full"),
+	{key: "db", label: "Database", flag: "db", want: "a file path", valid: isNonEmptyString},
+	oneOf("week_start", "monday", "sunday").named("Week starts on"),
+	oneOf("keymap", keymap.Presets()...).named("Keymap"),
+	{key: "keys", label: "Key bindings", def: map[string]any{}, noEnv: true, want: `an object mapping action names to lists of keys, e.g. {"task.add": ["a", "n"]}`, valid: isKeyLists},
+	boolean("mouse", true).named("Mouse"),
+	oneOf("date_format", "iso", "us", "eu").named("Date format"),
+	oneOf("time_format", "24h", "12h").named("Time format"),
+	boolean("dim_unfocused", false).named("Dim unfocused widgets"),
+	oneOf("number_style", "big", "plain").named("Number style"),
+	oneOf("scrollbar_size", "thin", "large").named("Scrollbar size"),
+	oneOf("scroll_indicator", "both", "scrollbar", "position").named("Scroll indicator"),
+	boolean("column_markers", true).named("Column markers"),
+	oneOf("table_dividers", "full", "header", "grid", "underline", "stripes").named("Table dividers"),
+	seconds("done_linger", 2, 60, "0", "1", "2", "3", "5", "10").named("Checked tasks linger (seconds)"),
+	oneOf("task_page_size", "centered", "side", "full").named("Task page size"),
+	oneOf("browser_size", "large", "full").named("Collection browser size"),
+}
+
+// named gives s its label in the Settings menu: a short, sentence-case
+// name such as "Date format", where the key is date_format.
+func (s setting) named(label string) setting {
+	s.label = label
+	return s
 }
 
 // lookupSetting returns the setting with key.

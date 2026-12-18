@@ -262,8 +262,9 @@ here updates the rule in the same commit, or doesn't break it.
 ## CLI and config
 
 - **A setting is an entry in `settings` in `internal/cli/config.go`** plus a `Config` field; use the
-  `oneOf` and `boolean` helpers. A client setting the Settings menu changes live is also mapped in
-  `main.go`'s `clientOptions`.
+  `oneOf` and `boolean` helpers, and name it for the Settings menu with `.named("Date format")`
+  (`TestSettingsListLabels` fails for a menu setting without one). A client setting the Settings
+  menu changes live is also mapped in `main.go`'s `clientOptions`.
 - **Precedence is flag > env > file > default.** Env vars (`TODOMUX_` prefix) are read through the
   injected `LookupEnv`, never viper's `AutomaticEnv`, so tests stay hermetic and `config show` can
   name each value's source. Non-scalar keys (`keys`) are `noEnv`. viper's key delimiter is `::`
@@ -292,7 +293,16 @@ Product rules Danny chose or approved. Change one only with his say-so.
 - **View settings save on every change**, with no Save button, so every widget showing the view
   follows live. Duplicate view switches the widget it was opened from to the copy.
 - **A Settings change is written before it applies, and rebuilds every widget** (cursors reset).
-  Other running processes pick it up only on restart.
+  Other running processes pick it up only on restart. The Settings overlay lists each setting by
+  its name ("Week starts on"), not its config key; the cursor row shows the key faint after the
+  values, and a value forced from outside the file says what sets it ("set by TODOMUX_…").
+- **A row that picks one of several choices steps with `←`/`→` (and `h`/`l`)**, going round at
+  the ends, as well as with its `enter`/`space`: every Settings value, and in View settings Show
+  as, a Checklist's Wrap (Up to N lines asks for N), a Number view's Aggregate and Column, and the
+  filter's AND/OR. A new such row takes `keymap.PrevChoice` and `NextChoice`.
+- **Help aligns** each help column's descriptions in one column across its sections, and lays out
+  in as many columns as fit side by side (up to 4) while that makes it shorter and it is taller
+  than half the screen.
 - **Zoom is never saved**; focus moves, splits and closes end it, and resize does nothing while
   zoomed.
 - **Scrolling**: a list that overflows shows a scrollbar in its frame's right edge and its position
@@ -364,7 +374,10 @@ Product rules Danny chose or approved. Change one only with his say-so.
   closes when its collection is deleted.
 - **The command palette** opens with `:` from any widget or an empty canvas (never inside a
   text field) as a centred overlay: a search field over a list a fixed 12 rows tall, which
-  narrows as you type (every word, in any order, ignoring case). It lists the focused widget's
+  narrows as you type: every word, in any order, ignoring case, a word matching when its letters
+  appear in the entry's name in order (`browse wrk` finds "Browse tasks: Work"). Better matches
+  come first (letters together, at the start of a word, early in the name; `fuzzyScore` in
+  `palette.go`), ties in the order below. The matching is written by hand, no library. It lists the focused widget's
   actions (its own first, then the canvas's and global ones; each key faint on the right, as
   rebound), each canvas ("Canvas: Work"), each collection ("Collection settings: Groceries",
   "Browse tasks: Groceries") and,

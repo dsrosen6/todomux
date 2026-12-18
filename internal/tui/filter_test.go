@@ -67,6 +67,11 @@ func TestFilterAddCondition(t *testing.T) {
 		if got := h.view(v.ID).Filter.Join; got != todo.Or {
 			t.Errorf("join = %q, want or", got)
 		}
+		// ← and → switch it too.
+		h.press("left")
+		h.wantScreen("Match all conditions (AND)")
+		h.press("right")
+		h.wantScreen("Match any condition (OR)")
 		h.press("esc")
 		h.wantScreen("Report", "Dishes")
 		h.noScreen("Taxes")

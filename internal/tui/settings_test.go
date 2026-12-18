@@ -28,18 +28,18 @@ type fakeSettings struct {
 
 func newFakeSettings() *fakeSettings {
 	return &fakeSettings{list: []tui.Setting{
-		{Key: "week_start", Value: "monday", Values: []string{"monday", "sunday"}},
-		{Key: "mouse", Value: "true", Values: []string{"true", "false"}},
-		{Key: "date_format", Value: "iso", Values: []string{"iso", "us", "eu"}},
-		{Key: "time_format", Value: "24h", Values: []string{"24h", "12h"}},
-		{Key: "dim_unfocused", Value: "false", Values: []string{"true", "false"}},
-		{Key: "number_style", Value: "big", Values: []string{"big", "plain"}},
-		{Key: "scrollbar_size", Value: "thin", Values: []string{"thin", "large"}},
-		{Key: "scroll_indicator", Value: "both", Values: []string{"both", "scrollbar", "position"}},
-		{Key: "column_markers", Value: "true", Values: []string{"true", "false"}},
-		{Key: "table_dividers", Value: "full", Values: []string{"full", "header", "grid", "underline", "stripes"}},
-		{Key: "task_page_size", Value: "centered", Values: []string{"centered", "side", "full"}},
-		{Key: "browser_size", Value: "large", Values: []string{"large", "full"}},
+		{Key: "week_start", Label: "Week starts on", Value: "monday", Values: []string{"monday", "sunday"}},
+		{Key: "mouse", Label: "Mouse", Value: "true", Values: []string{"true", "false"}},
+		{Key: "date_format", Label: "Date format", Value: "iso", Values: []string{"iso", "us", "eu"}},
+		{Key: "time_format", Label: "Time format", Value: "24h", Values: []string{"24h", "12h"}},
+		{Key: "dim_unfocused", Label: "Dim unfocused widgets", Value: "false", Values: []string{"true", "false"}},
+		{Key: "number_style", Label: "Number style", Value: "big", Values: []string{"big", "plain"}},
+		{Key: "scrollbar_size", Label: "Scrollbar size", Value: "thin", Values: []string{"thin", "large"}},
+		{Key: "scroll_indicator", Label: "Scroll indicator", Value: "both", Values: []string{"both", "scrollbar", "position"}},
+		{Key: "column_markers", Label: "Column markers", Value: "true", Values: []string{"true", "false"}},
+		{Key: "table_dividers", Label: "Table dividers", Value: "full", Values: []string{"full", "header", "grid", "underline", "stripes"}},
+		{Key: "task_page_size", Label: "Task page size", Value: "centered", Values: []string{"centered", "side", "full"}},
+		{Key: "browser_size", Label: "Collection browser size", Value: "large", Values: []string{"large", "full"}},
 	}}
 }
 
@@ -112,7 +112,7 @@ func TestSettingsCycleNumberStyleLive(t *testing.T) {
 		if !slices.Equal(f.saved, []string{"number_style=plain"}) {
 			t.Errorf("saved %q, want number_style=plain", f.saved)
 		}
-		h.wantScreen("number_style      plain")
+		h.wantScreen("Number style             plain")
 		h.press("esc")
 		h.wantScreen("7.5 h")
 
@@ -209,9 +209,9 @@ func TestSettingsSetByEnvIsReadOnly(t *testing.T) {
 		f := newFakeSettings().setBy("week_start", "TODOMUX_WEEK_START")
 		h := start(t, localtest.New(t), 80, 24, tui.WithSettings(f))
 		h.openSettings(f, "week_start")
-		h.wantScreen("week_start        monday  set by TODOMUX_WEEK_START")
+		h.wantScreen("Week starts on           monday  set by TODOMUX_WEEK_START")
 		h.press("enter")
-		h.wantScreen("week_start is set by TODOMUX_WEEK_START")
+		h.wantScreen("Week starts on is set by TODOMUX_WEEK_START")
 		if len(f.saved) != 0 || f.value("week_start") != "monday" {
 			t.Errorf("an env-set value was changed: saved %q", f.saved)
 		}
@@ -227,9 +227,36 @@ func TestSettingsSaveFailureKeepsValue(t *testing.T) {
 		h := start(t, svc, 80, 24, tui.WithSettings(f))
 		h.openSettings(f, "number_style")
 		h.press("enter")
-		h.wantScreen("permission denied", "number_style      big")
+		h.wantScreen("permission denied", "Number style             big")
 		h.press("esc")
 		h.noScreen("7.5 h") // still big digits
+	})
+}
+
+func TestSettingsArrowsStepValues(t *testing.T) {
+	test(t, func(t *testing.T) {
+		f := newFakeSettings()
+		h := start(t, localtest.New(t), 120, 40, tui.WithSettings(f))
+		h.openSettings(f, "table_dividers")
+		// The cursor row names the config key, faint at its right.
+		h.wantScreen("Table dividers           full")
+		if got := h.modal("Settings"); !strings.Contains(got, "table_dividers") || strings.Contains(got, "date_format") {
+			t.Errorf("Settings reads %q, want only the cursor row's key", got)
+		}
+		h.press("right")
+		h.wantScreen("Table dividers           header")
+		h.press("l", "l")
+		h.wantScreen("Table dividers           underline")
+		h.press("left", "h")
+		h.wantScreen("Table dividers           header")
+		// Round from the first to the last.
+		h.press("left", "left")
+		h.wantScreen("Table dividers           stripes")
+		want := []string{"table_dividers=header", "table_dividers=grid", "table_dividers=underline", "table_dividers=grid",
+			"table_dividers=header", "table_dividers=full", "table_dividers=stripes"}
+		if !slices.Equal(f.saved, want) {
+			t.Errorf("saved %q, want %q", f.saved, want)
+		}
 	})
 }
 

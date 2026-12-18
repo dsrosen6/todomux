@@ -124,8 +124,13 @@ const (
 	MoveItemUp   Action = "item.move-up"
 	MoveItemDown Action = "item.move-down"
 	CycleSetting Action = "setting.cycle"
-	ConfirmYes   Action = "confirm.yes"
-	ConfirmNo    Action = "confirm.no"
+	// PrevChoice and NextChoice step a row that picks one of several
+	// choices, such as View settings' Show as or a Settings value, to the
+	// choice before or after its own, going round at the ends.
+	PrevChoice Action = "choice.prev"
+	NextChoice Action = "choice.next"
+	ConfirmYes Action = "confirm.yes"
+	ConfirmNo  Action = "confirm.no"
 )
 
 // Text-editing actions. Keys not bound to one of these go to the text field.
@@ -211,6 +216,8 @@ var actions = []struct {
 	{MoveItemUp, "move up"},
 	{MoveItemDown, "move down"},
 	{CycleSetting, "change value"},
+	{PrevChoice, "previous choice"},
+	{NextChoice, "next choice"},
 	{ConfirmYes, "yes"},
 	{ConfirmNo, "no"},
 

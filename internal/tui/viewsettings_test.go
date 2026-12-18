@@ -134,6 +134,27 @@ func TestViewSettingsShowAs(t *testing.T) {
 	})
 }
 
+// Show as steps along its line with ← and → (h and l), going round at
+// the ends.
+func TestViewSettingsShowAsArrows(t *testing.T) {
+	test(t, func(t *testing.T) {
+		h, s := startShared(t)
+		h.press("v", "right")
+		h.wantScreen("Show as     Checklist  ● Table  Number")
+		h.press("l")
+		h.wantScreen("Show as     Checklist  Table  ● Number")
+		h.press("right")
+		h.wantScreen("Show as     ● Checklist  Table  Number")
+		h.press("left")
+		h.wantScreen("Show as     Checklist  Table  ● Number")
+		h.press("h")
+		h.wantScreen("Show as     Checklist  ● Table  Number")
+		if got := h.view(s.view.ID).Type; got != todo.ViewTable {
+			t.Errorf("view type = %q, want table", got)
+		}
+	})
+}
+
 func TestShowAsKeepsTheView(t *testing.T) {
 	test(t, func(t *testing.T) {
 		svc := localtest.New(t)
