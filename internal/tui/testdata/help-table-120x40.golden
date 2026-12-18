@@ -22,12 +22,12 @@
 │   <           narrow column             shift+right, L  focus right                                                  │
 │   >           widen column              shift+up, K     focus up               Everywhere                            │
 │   =           automatic width           shift+down, J   focus down               q, ctrl+c    quit                   │
-│                                         z               zoom widget              esc          cancel                 │
-│ Rows                                    ]               next canvas              ?            help                   │
-│   up, k       up                        [               previous canvas          tab          focus next widget      │
-│   down, j     down                      M               collections              shift+tab    focus previous widget  │
-│   home        top                       ,               settings                                                     │
-│                                         :               command palette                                              │
+│   /           search                    z               zoom widget              esc          cancel                 │
+│                                         ]               next canvas              ?            help                   │
+│ Rows                                    [               previous canvas          tab          focus next widget      │
+│   up, k       up                        M               collections              shift+tab    focus previous widget  │
+│   down, j     down                      ,               settings                                                     │
+│   home        top                       :               command palette                                              │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 │                                                                                                                      │
 │                                                                                                                      │

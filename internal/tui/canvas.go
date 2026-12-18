@@ -13,6 +13,7 @@ import (
 	"github.com/dsrosen6/todomux/internal/tui/emptywidget"
 	"github.com/dsrosen6/todomux/internal/tui/layout"
 	"github.com/dsrosen6/todomux/internal/tui/number"
+	"github.com/dsrosen6/todomux/internal/tui/search"
 	"github.com/dsrosen6/todomux/internal/tui/table"
 	"github.com/dsrosen6/todomux/internal/tui/widget"
 )
@@ -44,17 +45,43 @@ type leaf struct {
 	// viewType is the type of the view shown, "" for an empty widget.
 	// When a view's type changes, its widgets are rebuilt.
 	viewType todo.ViewType
+	// search is the widget's search, kept here while the widget is
+	// rebuilt and while its view is of a type that has none (a Number).
+	// Ask for it with [leaf.searching].
+	search search.State
 }
 
-// show makes l show v, with a new widget for v's type.
+// searching is l's search, to carry to the widget that replaces it.
+func (l *leaf) searching() search.State {
+	if s, ok := l.widget.(search.Searcher); ok {
+		return s.SearchState()
+	}
+	return l.search
+}
+
+// show makes l show v, with a new widget for v's type. A widget that
+// showed v already keeps its search.
 func (m *Model) show(l *leaf, v todo.View) {
+	st := search.State{}
+	if l.node.ViewID == v.ID {
+		st = l.searching()
+	}
 	l.node.ViewID, l.viewType = v.ID, v.Type
 	l.widget = m.viewWidget(v)
+	l.restore(st)
+}
+
+// restore gives l's widget the search st.
+func (l *leaf) restore(st search.State) {
+	l.search = st
+	if s, ok := l.widget.(search.Searcher); ok {
+		s.RestoreSearch(st)
+	}
 }
 
 // empty makes l an empty widget.
 func (m *Model) empty(l *leaf) {
-	l.node, l.viewType = todo.WidgetNode{}, ""
+	l.node, l.viewType, l.search = todo.WidgetNode{}, "", search.State{}
 	l.widget = emptywidget.New(m.env)
 }
 
@@ -214,11 +241,14 @@ func viewIDs(n todo.Node) []todo.ViewID {
 
 // open makes msg's canvas the open one, focusing its first widget, and
 // returns the widgets' first commands. The canvas is remembered for the
-// next launch.
+// next launch. Its widgets' searches are as they were when it was last
+// open.
 func (m *Model) open(msg canvasLoadedMsg) tea.Cmd {
+	m.keepSearches()
 	c := &canvas{id: msg.canvas.ID, name: msg.canvas.Name, leaves: map[layout.LeafID]*leaf{}}
 	c.root = m.fromTodo(c, msg.canvas.Root, msg.views)
 	m.canvas = c
+	m.restoreSearches()
 	m.setCanvases(msg.list)
 
 	cmds := []tea.Cmd{m.remember(c.name)}

@@ -103,6 +103,7 @@ func TestLegacyProblem(t *testing.T) {
 // TestStandardMatchesSpec pins every binding the spec lists.
 func TestStandardMatchesSpec(t *testing.T) {
 	editing := append([]Context{Editing}, tableStack...)
+	searching := append([]Context{Searching}, tableStack...)
 	tests := []struct {
 		stack  []Context
 		action Action
@@ -183,6 +184,17 @@ func TestStandardMatchesSpec(t *testing.T) {
 		{editing, CancelEdit, []string{"esc"}},
 		{editing, DeleteWord, []string{"ctrl+w"}},
 		{editing, SplitRight, nil}, // ctrl+w deletes a word instead
+		{editing, CursorUp, nil},   // only a search's field moves through the rows
+		{checklistStack, FilterItems, []string{"/"}},
+		{tableStack, FilterItems, []string{"/"}},
+		{numberStack, FilterItems, nil},
+		{searching, SaveEdit, []string{"enter"}},
+		{searching, CancelEdit, []string{"esc"}},
+		{searching, DeleteWord, []string{"ctrl+w"}},
+		{searching, Quit, []string{"ctrl+c"}},
+		{searching, CursorUp, []string{"up"}}, // k is typed
+		{searching, CursorDown, []string{"down"}},
+		{searching, FilterItems, nil}, // / is typed
 		{[]Context{TaskPage, List, Global}, EditField, []string{"enter", "e"}},
 		{[]Context{TaskPage, List, Global}, ToggleCell, []string{"space"}},
 		{[]Context{TaskPage, List, Global}, Cancel, []string{"esc"}},
@@ -229,7 +241,7 @@ func TestSingleCanvasKeys(t *testing.T) {
 			if got := r.Feed(key, stack, time.Time{}); got.Outcome != Resolved || got.Action != want {
 				t.Errorf("%s: %q = %+v, want %s", name, key, got, want)
 			}
-			for _, text := range []Context{Editing, EditingLines, CommandPalette} {
+			for _, text := range []Context{Editing, EditingLines, CommandPalette, Searching} {
 				r := NewResolver(k)
 				if got := r.Feed(key, append([]Context{text}, stack...), time.Time{}); got.Outcome != Unbound {
 					t.Errorf("%s, %s: %q = %+v, want text", name, text, key, got)

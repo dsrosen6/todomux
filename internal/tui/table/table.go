@@ -20,15 +20,18 @@ import (
 
 	"github.com/dsrosen6/todomux/internal/todo"
 	"github.com/dsrosen6/todomux/internal/tui/keymap"
+	"github.com/dsrosen6/todomux/internal/tui/search"
 	"github.com/dsrosen6/todomux/internal/tui/textfield"
 	"github.com/dsrosen6/todomux/internal/tui/values"
 	"github.com/dsrosen6/todomux/internal/tui/widget"
 )
 
-// Keymap stacks above Canvas and Global: browsing, and editing a cell.
+// Keymap stacks above Canvas and Global: browsing, editing a cell, and
+// typing a search.
 var (
-	contexts        = []keymap.Context{keymap.Table, keymap.List, keymap.Widget}
-	editingContexts = []keymap.Context{keymap.Editing, keymap.Table, keymap.List, keymap.Widget}
+	contexts          = []keymap.Context{keymap.Table, keymap.List, keymap.Widget}
+	editingContexts   = []keymap.Context{keymap.Editing, keymap.Table, keymap.List, keymap.Widget}
+	searchingContexts = []keymap.Context{keymap.Searching, keymap.Table, keymap.List, keymap.Widget}
 )
 
 // Model is a Table widget. It implements [widget.Widget].
@@ -42,9 +45,12 @@ type Model struct {
 	// service ordered them; columns are those shown, Title included.
 	all     []todo.ViewColumn
 	columns []column
-	tasks   []todo.Task
-	hidden  int // tasks the view's filter hid
-	loaded  bool
+	// tasks are the rows: the view's tasks, or those search leaves of
+	// them.
+	tasks  []todo.Task
+	search search.Search
+	hidden int // tasks the view's filter hid
+	loaded bool
 
 	// row and col are the cell cursor: indexes into tasks and columns.
 	row, col int
@@ -98,12 +104,34 @@ var (
 	_ widget.Hoverer      = (*Model)(nil)
 	_ widget.Scroller     = (*Model)(nil)
 	_ widget.SideScroller = (*Model)(nil)
+	_ search.Searcher     = (*Model)(nil)
 )
 
 // New returns a Table showing v. Its data loads in Init.
 func New(env widget.Env, v todo.View) *Model {
-	return &Model{env: env, view: v, columns: columnsOf(todo.ViewResult{}, env.Dates), hover: -1}
+	m := &Model{env: env, view: v, columns: columnsOf(todo.ViewResult{}, env.Dates), hover: -1}
+	m.search = search.New(m.texts)
+	return m
 }
+
+// texts are what a search of task t reads: the whole value of each column
+// shown, as its cell shows it. Checkboxes are left out: they hold no text,
+// and an "x" typed would find every ticked one.
+func (m *Model) texts(t todo.Task) []string {
+	out := make([]string, 0, len(m.columns))
+	for _, c := range m.columns {
+		if !c.toggled() {
+			out = append(out, c.full(t))
+		}
+	}
+	return out
+}
+
+// SearchState implements [search.Searcher].
+func (m *Model) SearchState() search.State { return m.search.State() }
+
+// RestoreSearch implements [search.Searcher].
+func (m *Model) RestoreSearch(s search.State) { m.search.Restore(s) }
 
 // NewCollection returns a Table of every task in the collection with the
 // given ID, with the fixed layout of [todo.Service.QueryCollection]:
@@ -164,13 +192,16 @@ func (m *Model) Contexts() []keymap.Context {
 		return editingContexts
 	case m.mode:
 		return []keymap.Context{keymap.ColumnResizing}
+	case m.search.Typing():
+		return searchingContexts
 	}
 	return contexts
 }
 
 // Action implements [widget.Widget]. An action it handles shows the
 // cursor's row and column again if the table was scrolled away from them.
-// A task lingering after its toggle goes once the cursor has left it.
+// A task lingering after its toggle goes once the cursor has left it, as
+// does one edited so that the search no longer finds it.
 func (m *Model) Action(a keymap.Action, count int) (tea.Cmd, bool) {
 	m.leaveLinger()
 	cmd, ok := m.action(a, count)
@@ -182,8 +213,10 @@ func (m *Model) Action(a keymap.Action, count int) (tea.Cmd, bool) {
 	return cmd, ok
 }
 
-// leaveLinger ends the linger once the cursor is off the lingering task.
+// leaveLinger ends the linger once the cursor is off the lingering task,
+// and likewise drops a task the search only kept for the cursor.
 func (m *Model) leaveLinger() {
+	m.tasks, m.row = m.search.Leave(m.tasks, m.row)
 	if id := m.linger.ID(); id != 0 {
 		if t, ok := m.current(); !ok || t.ID != id {
 			m.dropLinger()
@@ -194,18 +227,21 @@ func (m *Model) leaveLinger() {
 // dropLinger ends the linger, dropping the lingering task's row if only
 // the linger kept it; the cursor stays on its task.
 func (m *Model) dropLinger() {
-	id := m.linger.Stop()
-	if i := m.index(id); id != 0 && i >= 0 {
-		m.tasks = slices.Delete(slices.Clone(m.tasks), i, i+1)
-		if i < m.row {
-			m.row--
-		}
-		m.moveTo(m.row)
+	if id := m.linger.Stop(); id != 0 {
+		m.tasks, m.row = m.search.Remove(id, m.tasks, m.row)
 	}
 }
 
+// narrow shows the rows the search leaves after a change to it, with the
+// cursor's row in view.
+func (m *Model) narrow() {
+	m.tasks, m.row = m.search.Narrow(m.tasks, m.row)
+	m.viewport.Follow()
+	m.leaveLinger()
+}
+
 // Scroll implements [widget.Scroller].
-func (m *Model) Scroll() widget.Scroll { return m.viewport.Scroll() }
+func (m *Model) Scroll() widget.Scroll { return m.search.Scroll(m.viewport.Scroll()) }
 
 // ScrollTo implements [widget.Scroller].
 func (m *Model) ScrollTo(first int) { m.viewport.ScrollTo(first) }
@@ -256,6 +292,9 @@ func (m *Model) action(a keymap.Action, count int) (tea.Cmd, bool) {
 		return m.pickerAction(a)
 	case m.edit != nil:
 		return m.editAction(a)
+	case !m.mode && m.search.Action(a):
+		m.narrow()
+		return nil, true
 	case !m.loaded:
 		return nil, false
 	case m.mode:
@@ -299,6 +338,10 @@ func (m *Model) action(a keymap.Action, count int) (tea.Cmd, bool) {
 			return widget.Copy(c.full(t), c.name()), true
 		}
 	case keymap.AddTask:
+		if m.search.Active() {
+			m.search.Clear()
+			m.narrow()
+		}
 		m.add()
 	case keymap.DeleteTask:
 		t, ok := m.current()
@@ -386,7 +429,7 @@ func (m *Model) toggled(id todo.TaskID, p todo.TaskPatch) tea.Cmd {
 // through the service.
 func (m *Model) patch(id todo.TaskID, p todo.TaskPatch) tea.Cmd {
 	if i := m.index(id); i >= 0 {
-		m.tasks[i] = m.tasks[i].Apply(p)
+		m.tasks, m.row = m.search.Replace(m.tasks[i].Apply(p), m.tasks, m.row)
 	}
 	env := m.env
 	return func() tea.Msg {
@@ -414,6 +457,9 @@ func (m *Model) Text(msg tea.KeyPressMsg) tea.Cmd {
 		m.picker.field.Key(msg)
 	case m.edit != nil:
 		m.edit.field.Key(msg)
+	case m.search.Typing():
+		m.search.Key(msg)
+		m.narrow()
 	}
 	return nil
 }
@@ -423,8 +469,10 @@ func (m *Model) Text(msg tea.KeyPressMsg) tea.Cmd {
 // opens its task. Pressing a divider starts
 // dragging it, and pressing it twice makes its column automatic: see
 // [Model.pressDivider]. Neither scrolls the table. Clicks are ignored
-// while a cell is being edited or the column menu or a picker is open.
+// while a cell is being edited or the column menu or a picker is open, and
+// on the search line; they work on the rows while a search is typed.
 func (m *Model) Click(x, y int) tea.Cmd {
+	y -= m.search.Top()
 	if m.edit != nil || m.menu != nil || m.picker != nil || !m.loaded {
 		return nil
 	}
@@ -505,6 +553,9 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 			m.picker.field.Paste(msg.Content)
 		case m.edit != nil:
 			m.edit.field.Paste(msg.Content)
+		case m.search.Typing():
+			m.search.Paste(msg.Content)
+			m.narrow()
 		}
 	}
 	return nil
@@ -512,13 +563,9 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 
 // load shows a fresh result. The cursor stays on the task and column it
 // was on (or moves to those being followed); if one has gone, the cursor
-// keeps its place.
+// keeps its place. See [search.Search.Load] for what a search does to
+// this.
 func (m *Model) load(r todo.ViewResult) {
-	want := m.follow
-	if t, ok := m.current(); ok && want == 0 {
-		want = t.ID
-	}
-	m.follow = 0
 	wantCol := m.columns[m.col].key()
 	editCol := key{}
 	if m.edit != nil {
@@ -530,16 +577,20 @@ func (m *Model) load(r todo.ViewResult) {
 	}
 	at := -1
 	if id := m.linger.ID(); id != 0 {
-		at = m.index(id)
+		at = m.search.Index(id)
 	}
 	tasks := m.linger.Keep(r.Tasks, at)
-	m.view, m.collection, m.tasks, m.hidden, m.loaded = r.View, r.Collection, tasks, r.Hidden, true
+	m.view, m.collection, m.hidden, m.loaded = r.View, r.Collection, r.Hidden, true
 	m.all, m.columns = r.Columns, columnsOf(r, m.env.Dates)
-	if i := m.index(want); want != 0 && i >= 0 {
-		m.row = i
-	} else {
-		m.moveTo(m.row)
+	var open todo.TaskID
+	switch {
+	case m.edit != nil:
+		open = m.edit.task
+	case m.picker != nil:
+		open = m.picker.task
 	}
+	m.tasks, m.row = m.search.Load(tasks, m.tasks, m.row, m.follow, open)
+	m.follow = 0
 	m.col = max(0, min(m.col, len(m.columns)-1))
 	if i := m.columnIndex(wantCol); i >= 0 {
 		m.col = i
@@ -580,23 +631,16 @@ func (m *Model) columnIndex(k key) int {
 func (m *Model) Title() widget.Title {
 	t := widget.Title{Name: m.view.Name}
 	if m.loaded {
-		n := len(m.tasks)
+		var kept todo.TaskID
 		if m.linger.Kept() {
-			n-- // the view no longer has it
+			kept = m.linger.ID()
 		}
-		t.Detail = taskCount(n)
+		t.Detail = m.search.Count(kept)
 	}
 	if m.mode && m.col < len(m.columns) {
 		t.Mode = "resizing " + m.columns[m.col].name()
 	}
 	return t
-}
-
-func taskCount(n int) string {
-	if n == 1 {
-		return "1 task"
-	}
-	return fmt.Sprintf("%d tasks", n)
 }
 
 // HintLabel implements [widget.HintLabeler]: while a new task's draft is
@@ -605,6 +649,9 @@ func taskCount(n int) string {
 // column under the cursor being the one resized, and in resize mode the
 // column keys move to another column to resize.
 func (m *Model) HintLabel(a keymap.Action) string {
+	if l := m.search.HintLabel(a); l != "" && m.menu == nil && m.picker == nil && m.edit == nil && !m.mode {
+		return l
+	}
 	switch a {
 	case keymap.ColumnNarrow:
 		return "narrow"
@@ -639,14 +686,16 @@ func (m *Model) Hints() []keymap.Action {
 		return []keymap.Action{keymap.SaveEdit, keymap.SaveEditNext, keymap.CancelEdit}
 	case m.mode:
 		return []keymap.Action{keymap.ColumnNarrow, keymap.ColumnWiden, keymap.CellRight, keymap.ColumnAutoWidth, keymap.ColumnResizeDone}
+	case m.search.Typing():
+		return m.search.TypingHints()
 	case m.fixed && len(m.tasks) > 0:
-		return []keymap.Action{keymap.EditCell, keymap.AddTask, keymap.OpenTask, keymap.DeleteTask, keymap.ColumnMenu}
+		return m.search.Hints([]keymap.Action{keymap.EditCell, keymap.AddTask, keymap.OpenTask, keymap.DeleteTask, keymap.ColumnMenu})
 	case m.fixed:
-		return []keymap.Action{keymap.AddTask, keymap.ColumnMenu}
+		return m.search.Hints([]keymap.Action{keymap.AddTask, keymap.ColumnMenu})
 	case len(m.tasks) > 0:
-		return []keymap.Action{keymap.EditCell, keymap.AddTask, keymap.ColumnMenu, keymap.OpenTask, keymap.ColumnNarrow, keymap.ColumnWiden}
+		return m.search.Hints([]keymap.Action{keymap.EditCell, keymap.AddTask, keymap.ColumnMenu, keymap.OpenTask, keymap.ColumnNarrow, keymap.ColumnWiden})
 	}
-	return []keymap.Action{keymap.AddTask, keymap.ColumnMenu, keymap.ColumnNarrow, keymap.ColumnWiden}
+	return m.search.Hints([]keymap.Action{keymap.AddTask, keymap.ColumnMenu, keymap.ColumnNarrow, keymap.ColumnWiden})
 }
 
 // editor is a cell being typed into, of a task or of the draft of a new
@@ -816,8 +865,7 @@ func (m *Model) create(d *draft) tea.Cmd {
 	if d.task.Title == "" {
 		return nil
 	}
-	m.tasks = slices.Insert(m.tasks, min(d.at, len(m.tasks)), d.task)
-	m.row = min(d.at, len(m.tasks)-1)
+	m.tasks, m.row = m.search.Insert(d.at, d.task)
 	// The task is created as drafted: a column whose default was cleared
 	// is sent empty, so that the service doesn't apply it again, and a
 	// value of a column deleted meanwhile is dropped.

@@ -9,6 +9,7 @@ import (
 
 	"github.com/dsrosen6/todomux/internal/todo"
 	"github.com/dsrosen6/todomux/internal/tui/keymap"
+	"github.com/dsrosen6/todomux/internal/tui/search"
 	"github.com/dsrosen6/todomux/internal/tui/textfield"
 	"github.com/dsrosen6/todomux/internal/tui/widget"
 )
@@ -57,12 +58,18 @@ func (m *Model) gapLines() int {
 	return 0
 }
 
-// View implements [widget.Widget]. It scrolls so that the cursor row is
+// View implements [widget.Widget]: the search line, while there is a
+// search, then the table.
+func (m *Model) View(width, height int, focused bool) string {
+	return m.search.View(width, height, func(height int) string { return m.body(width, height, focused) })
+}
+
+// body draws the table. It scrolls so that the cursor row is
 // shown (and its column, unless scrolled away), and remembers the layout
 // for clicks, hovering, paging and resizing. A row is as tall as its
 // tallest wrapped cell (see [Model.cellLines]); the rows still scroll one
 // at a time.
-func (m *Model) View(width, height int, focused bool) string {
+func (m *Model) body(width, height int, focused bool) string {
 	if !m.loaded {
 		return widget.Block(nil, width, height)
 	}
@@ -71,7 +78,11 @@ func (m *Model) View(width, height int, focused bool) string {
 	for i, r := range rows {
 		tasks[i] = r.task
 	}
-	ws := naturalWidths(m.columns, tasks, m.view)
+	sized := tasks
+	if m.search.Narrows() {
+		sized = m.search.All() // the columns keep their widths as a search narrows
+	}
+	ws := naturalWidths(m.columns, sized, m.view)
 	m.natural = slices.Clone(ws)
 	if pv := m.datePreview(); pv != "" {
 		// Room for the text, the caret, a space and the preview.
@@ -85,6 +96,9 @@ func (m *Model) View(width, height int, focused bool) string {
 	m.rowAt = []int{-1, -1}
 	if len(rows) == 0 {
 		msg := widget.NoTasks(m.hidden, m.env.KeyFor(keymap.AddTask, widget.Stack(m)))
+		if m.search.Narrows() {
+			msg = search.NoMatches
+		}
 		lines = append(lines, " "+widget.Faint.Render(msg))
 	}
 
@@ -285,13 +299,18 @@ func (m *Model) height(r row, p placement) int {
 // cell is marked (the caller highlights the row); otherwise the cursor
 // row is marked with a faint ›. Rows the view's check marks done are
 // faint, with the title struck through. A cell being edited shows the
-// field on the row's first line.
+// field on the row's first line. Letters the search matched are
+// highlighted.
 func (m *Model) rowLines(r row, p placement, lines int, cursor, focused bool) []string {
 	checked := m.checks().Checked(r.task)
 	cells := make([][]string, len(m.columns))
+	marks := make([][][]bool, len(m.columns))
 	for i, c := range m.columns {
 		if !m.editingCell(r, i) && p.widths[i] > 0 {
 			cells[i] = m.cellLines(c, r.task, p.widths[i])
+			if !c.toggled() { // searches don't read checkboxes
+				marks[i] = m.search.Marks(c.full(r.task), cells[i])
+			}
 		}
 	}
 	out := make([]string, lines)
@@ -309,8 +328,12 @@ func (m *Model) rowLines(r row, p placement, lines int, cursor, focused bool) []
 				return m.edit.field.View(p.widths[i])
 			}
 			text := ""
+			var lit []bool
 			if k < len(cells[i]) {
 				text = cells[i][k]
+				if marks[i] != nil {
+					lit = marks[i][k]
+				}
 			}
 			style := lipgloss.NewStyle()
 			if checked {
@@ -329,9 +352,13 @@ func (m *Model) rowLines(r row, p placement, lines int, cursor, focused bool) []
 					mark = mark.Inherit(widget.CursorCell)
 				}
 				rest := max(0, w-ansi.StringWidth(text)-widget.BodyMarkWidth)
-				return style.Render(text) + mark.Render(widget.BodyMark) + style.Render(strings.Repeat(" ", rest))
+				return search.Paint(text, 0, lit, style) + mark.Render(widget.BodyMark) + style.Render(strings.Repeat(" ", rest))
 			}
-			return style.Render(align(text, p.widths[i], c.rightAligned()))
+			lead := 0
+			if c.rightAligned() {
+				lead = max(0, p.widths[i]-ansi.StringWidth(text))
+			}
+			return search.Paint(align(text, p.widths[i], c.rightAligned()), lead, lit, style)
 		}, m.gapOn(true), false)
 	}
 	return out

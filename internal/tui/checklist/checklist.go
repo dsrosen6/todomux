@@ -15,14 +15,17 @@ import (
 
 	"github.com/dsrosen6/todomux/internal/todo"
 	"github.com/dsrosen6/todomux/internal/tui/keymap"
+	"github.com/dsrosen6/todomux/internal/tui/search"
 	"github.com/dsrosen6/todomux/internal/tui/textfield"
 	"github.com/dsrosen6/todomux/internal/tui/widget"
 )
 
-// Keymap stacks above Canvas and Global: browsing, and editing a title.
+// Keymap stacks above Canvas and Global: browsing, editing a title, and
+// typing a search.
 var (
-	contexts        = []keymap.Context{keymap.Checklist, keymap.List, keymap.Widget}
-	editingContexts = []keymap.Context{keymap.Editing, keymap.Checklist, keymap.List, keymap.Widget}
+	contexts          = []keymap.Context{keymap.Checklist, keymap.List, keymap.Widget}
+	editingContexts   = []keymap.Context{keymap.Editing, keymap.Checklist, keymap.List, keymap.Widget}
+	searchingContexts = []keymap.Context{keymap.Searching, keymap.Checklist, keymap.List, keymap.Widget}
 )
 
 // Row layout: a one-cell margin (the unfocused cursor marker), the box
@@ -42,9 +45,12 @@ type Model struct {
 	// collection is the view's collection, as last loaded: its defaults
 	// decide what unticking a Status check sets.
 	collection todo.Collection
-	tasks      []todo.Task
-	hidden     int // tasks the view's filter hid
-	loaded     bool
+	// tasks are the rows: the view's tasks, or those search leaves of
+	// them.
+	tasks  []todo.Task
+	search search.Search
+	hidden int // tasks the view's filter hid
+	loaded bool
 
 	cursor int // index into tasks
 	// follow, when set, is the task the cursor moves to when the next
@@ -83,12 +89,19 @@ type editor struct {
 var (
 	_ widget.Widget   = (*Model)(nil)
 	_ widget.Scroller = (*Model)(nil)
+	_ search.Searcher = (*Model)(nil)
 )
 
 // New returns a Checklist showing v. Its data loads in Init.
 func New(env widget.Env, v todo.View) *Model {
-	return &Model{env: env, view: v}
+	return &Model{env: env, view: v, search: search.New(func(t todo.Task) []string { return []string{t.Title} })}
 }
+
+// SearchState implements [search.Searcher].
+func (m *Model) SearchState() search.State { return m.search.State() }
+
+// RestoreSearch implements [search.Searcher].
+func (m *Model) RestoreSearch(s search.State) { m.search.Restore(s) }
 
 // savedMsg reports the end of a change to the service. focus, when set, is
 // the task the cursor should land on once the view reloads.
@@ -105,12 +118,16 @@ func (m *Model) Contexts() []keymap.Context {
 	if m.edit != nil {
 		return editingContexts
 	}
+	if m.search.Typing() {
+		return searchingContexts
+	}
 	return contexts
 }
 
 // Action implements [widget.Widget]. An action it handles shows the
 // cursor row again if the list was scrolled away from it. A task
-// lingering after its toggle goes once the cursor has left it.
+// lingering after its toggle goes once the cursor has left it, as does one
+// edited so that the search no longer finds it.
 func (m *Model) Action(a keymap.Action, count int) (tea.Cmd, bool) {
 	m.leaveLinger()
 	cmd, ok := m.action(a, count)
@@ -121,8 +138,10 @@ func (m *Model) Action(a keymap.Action, count int) (tea.Cmd, bool) {
 	return cmd, ok
 }
 
-// leaveLinger ends the linger once the cursor is off the lingering task.
+// leaveLinger ends the linger once the cursor is off the lingering task,
+// and likewise drops a task the search only kept for the cursor.
 func (m *Model) leaveLinger() {
+	m.tasks, m.cursor = m.search.Leave(m.tasks, m.cursor)
 	if id := m.linger.ID(); id != 0 {
 		if t, ok := m.current(); !ok || t.ID != id {
 			m.dropLinger()
@@ -133,18 +152,21 @@ func (m *Model) leaveLinger() {
 // dropLinger ends the linger, dropping the lingering task's row if only
 // the linger kept it; the cursor stays on its task.
 func (m *Model) dropLinger() {
-	id := m.linger.Stop()
-	if i := m.index(id); id != 0 && i >= 0 {
-		m.tasks = slices.Delete(slices.Clone(m.tasks), i, i+1)
-		if i < m.cursor {
-			m.cursor--
-		}
-		m.moveTo(m.cursor)
+	if id := m.linger.Stop(); id != 0 {
+		m.tasks, m.cursor = m.search.Remove(id, m.tasks, m.cursor)
 	}
 }
 
+// narrow shows the rows the search leaves after a change to it, with the
+// cursor in view.
+func (m *Model) narrow() {
+	m.tasks, m.cursor = m.search.Narrow(m.tasks, m.cursor)
+	m.viewport.Follow()
+	m.leaveLinger()
+}
+
 // Scroll implements [widget.Scroller].
-func (m *Model) Scroll() widget.Scroll { return m.viewport.Scroll() }
+func (m *Model) Scroll() widget.Scroll { return m.search.Scroll(m.viewport.Scroll()) }
 
 // ScrollTo implements [widget.Scroller].
 func (m *Model) ScrollTo(first int) { m.viewport.ScrollTo(first) }
@@ -152,6 +174,10 @@ func (m *Model) ScrollTo(first int) { m.viewport.ScrollTo(first) }
 func (m *Model) action(a keymap.Action, count int) (tea.Cmd, bool) {
 	if m.edit != nil {
 		return m.editAction(a)
+	}
+	if m.search.Action(a) {
+		m.narrow()
+		return nil, true
 	}
 	if !m.loaded {
 		return nil, false
@@ -171,6 +197,10 @@ func (m *Model) action(a keymap.Action, count int) (tea.Cmd, bool) {
 	case keymap.CursorPageDown:
 		m.moveTo(m.cursor + steps*max(1, m.page))
 	case keymap.AddTask:
+		if m.search.Active() {
+			m.search.Clear()
+			m.narrow()
+		}
 		at := 0
 		if len(m.tasks) > 0 {
 			at = m.cursor + 1
@@ -259,7 +289,9 @@ func (m *Model) save() tea.Cmd {
 	if title == m.tasks[i].Title {
 		return nil
 	}
-	m.tasks[i].Title = title
+	t := m.tasks[i]
+	t.Title = title
+	m.tasks, m.cursor = m.search.Replace(t, m.tasks, m.cursor)
 	env, id := m.env, e.task
 	return func() tea.Msg {
 		_, err := env.Service.UpdateTask(env.Ctx, id, todo.TaskPatch{Title: &title})
@@ -270,10 +302,8 @@ func (m *Model) save() tea.Cmd {
 // create adds a task titled title. It is shown at row at until the view
 // reloads, and then the cursor follows it to wherever the view puts it.
 func (m *Model) create(title string, at int) tea.Cmd {
-	at = min(at, len(m.tasks))
 	t := todo.Task{CollectionID: m.view.Collection, Title: title}
-	m.tasks = slices.Insert(m.tasks, at, t)
-	m.cursor = at
+	m.tasks, m.cursor = m.search.Insert(at, t)
 	env := m.env
 	return func() tea.Msg {
 		created, err := env.Service.CreateTask(env.Ctx, t)
@@ -313,9 +343,10 @@ func (m *Model) toggle() tea.Cmd {
 		key := m.env.KeyFor(keymap.ViewSettings, widget.Stack(m))
 		return widget.ErrorCmd(fmt.Errorf("nothing marks tasks done: choose \"Done when\" in View settings (%s)", key))
 	}
-	m.tasks[m.cursor] = t.Apply(p)
+	ticked := t.Apply(p)
+	m.tasks, m.cursor = m.search.Replace(ticked, m.tasks, m.cursor)
 	env := m.env
-	return tea.Batch(m.linger.Start(env.Ctx, m.tasks[m.cursor], env.DoneLinger), func() tea.Msg {
+	return tea.Batch(m.linger.Start(env.Ctx, ticked, env.DoneLinger), func() tea.Msg {
 		_, err := env.Service.UpdateTask(env.Ctx, t.ID, p)
 		return savedMsg{err: err}
 	})
@@ -336,16 +367,22 @@ func (m *Model) index(id todo.TaskID) int {
 
 // Text implements [widget.Widget].
 func (m *Model) Text(msg tea.KeyPressMsg) tea.Cmd {
-	if m.edit != nil {
+	switch {
+	case m.edit != nil:
 		m.edit.field.Key(msg)
+	case m.search.Typing():
+		m.search.Key(msg)
+		m.narrow()
 	}
 	return nil
 }
 
 // Click implements [widget.Widget]. Clicking a row moves the cursor to it;
 // clicking its box also toggles it, and double-clicking its title opens
-// the task. Clicks are ignored while a title is being edited.
+// the task. Clicks are ignored while a title is being edited, and on the
+// search line; they work on the rows while a search is typed.
 func (m *Model) Click(x, y int) tea.Cmd {
+	y -= m.search.Top()
 	if m.edit != nil || !m.loaded {
 		return nil
 	}
@@ -391,8 +428,12 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 		m.follow = msg.focus
 		return m.env.Query(m.view.ID)
 	case tea.PasteMsg:
-		if m.edit != nil {
+		switch {
+		case m.edit != nil:
 			m.edit.field.Paste(msg.Content)
+		case m.search.Typing():
+			m.search.Paste(msg.Content)
+			m.narrow()
 		}
 	}
 	return nil
@@ -400,24 +441,20 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 
 // load shows a fresh result. The cursor stays on the task it was on (or
 // moves to the one being followed); if that task has gone, it keeps its
-// row.
+// row. See [search.Search.Load] for what a search does to this.
 func (m *Model) load(r todo.ViewResult) {
-	want := m.follow
-	if t, ok := m.current(); ok && want == 0 {
-		want = t.ID
-	}
-	m.follow = 0
 	at := -1
 	if id := m.linger.ID(); id != 0 {
-		at = m.index(id)
+		at = m.search.Index(id)
 	}
 	tasks := m.linger.Keep(r.Tasks, at)
-	m.view, m.collection, m.columns, m.tasks, m.hidden, m.loaded = r.View, r.Collection, r.Columns, tasks, r.Hidden, true
-	if i := m.index(want); want != 0 && i >= 0 {
-		m.cursor = i
-	} else {
-		m.moveTo(m.cursor)
+	m.view, m.collection, m.columns, m.hidden, m.loaded = r.View, r.Collection, r.Columns, r.Hidden, true
+	var open todo.TaskID
+	if m.edit != nil {
+		open = m.edit.task
 	}
+	m.tasks, m.cursor = m.search.Load(tasks, m.tasks, m.cursor, m.follow, open)
+	m.follow = 0
 	if m.edit != nil && m.edit.task == 0 && m.edit.after {
 		m.edit.at = min(m.cursor+1, len(m.tasks))
 	}
@@ -430,20 +467,13 @@ func (m *Model) load(r todo.ViewResult) {
 func (m *Model) Title() widget.Title {
 	t := widget.Title{Name: m.view.Name}
 	if m.loaded {
-		n := len(m.tasks)
+		var kept todo.TaskID
 		if m.linger.Kept() {
-			n-- // the view no longer has it
+			kept = m.linger.ID()
 		}
-		t.Detail = taskCount(n)
+		t.Detail = m.search.Count(kept)
 	}
 	return t
-}
-
-func taskCount(n int) string {
-	if n == 1 {
-		return "1 task"
-	}
-	return fmt.Sprintf("%d tasks", n)
 }
 
 // adding reports whether a new task's title is being typed.
@@ -456,6 +486,9 @@ func (m *Model) adding() bool {
 // view checks with, as in "toggle Done" (a Checkbox column, a status or
 // a status category).
 func (m *Model) HintLabel(a keymap.Action) string {
+	if l := m.search.HintLabel(a); l != "" && m.edit == nil {
+		return l
+	}
 	if l := m.checks().CheckLabel(); l != "" && a == keymap.ToggleCheck {
 		return "toggle " + l
 	}
@@ -467,12 +500,14 @@ func (m *Model) Hints() []keymap.Action {
 	switch {
 	case m.edit != nil:
 		return []keymap.Action{keymap.SaveEdit, keymap.CancelEdit}
+	case m.search.Typing():
+		return m.search.TypingHints()
 	case len(m.tasks) > 0 && m.boxed():
-		return []keymap.Action{keymap.ToggleCheck, keymap.AddTask, keymap.DeleteTask, keymap.OpenTask}
+		return m.search.Hints([]keymap.Action{keymap.ToggleCheck, keymap.AddTask, keymap.DeleteTask, keymap.OpenTask})
 	case len(m.tasks) > 0:
-		return []keymap.Action{keymap.AddTask, keymap.DeleteTask, keymap.OpenTask}
+		return m.search.Hints([]keymap.Action{keymap.AddTask, keymap.DeleteTask, keymap.OpenTask})
 	}
-	return []keymap.Action{keymap.AddTask}
+	return m.search.Hints([]keymap.Action{keymap.AddTask})
 }
 
 // row is one line of the list: a task, or the draft of a new one.
@@ -495,16 +530,25 @@ func (m *Model) rows() ([]row, int) {
 	return rows, m.cursor
 }
 
-// View implements [widget.Widget]. It scrolls so that the cursor row is
+// View implements [widget.Widget]: the search line, while there is a
+// search, then the rows.
+func (m *Model) View(width, height int, focused bool) string {
+	return m.search.View(width, height, func(height int) string { return m.body(width, height, focused) })
+}
+
+// body draws the rows. It scrolls so that the cursor row is
 // shown, and remembers the scroll position and page size for clicks and
 // paging. When the view wraps titles (Title's [todo.View.Wrap]), a row is
 // as tall as its title; the rows still scroll one at a time.
-func (m *Model) View(width, height int, focused bool) string {
+func (m *Model) body(width, height int, focused bool) string {
 	if !m.loaded {
 		return widget.Block(nil, width, height)
 	}
 	rows, cursor := m.rows()
 	if len(rows) == 0 {
+		if m.search.Narrows() {
+			return widget.Block([]string{" " + widget.Faint.Render(search.NoMatches)}, width, height)
+		}
 		if m.hidden > 0 {
 			msg := widget.NoTasks(m.hidden, "")
 			return widget.Block([]string{" " + widget.Faint.Render(msg)}, width, height)
@@ -524,9 +568,14 @@ func (m *Model) View(width, height int, focused bool) string {
 	lines := make([]string, 0, height)
 	m.rowAt = m.rowAt[:0]
 	for i := first; i < first+shown; i++ {
+		marks := m.search.Marks(rows[i].task.Title, titles[i])
 		for k, title := range titles[i][:min(heights[i], height-len(lines))] {
 			mark := k == heights[i]-1 && m.titleRoom(rows[i], room) < room
-			lines = append(lines, m.line(rows[i], k, title, mark, i == cursor, focused, width))
+			var lit []bool
+			if marks != nil {
+				lit = marks[k]
+			}
+			lines = append(lines, m.line(rows[i], k, title, lit, mark, i == cursor, focused, width))
 			m.rowAt = append(m.rowAt, i)
 		}
 	}
@@ -558,8 +607,9 @@ func (m *Model) titleLines(r row, room int) []string {
 // marker go on its first line, and the rest line up under the title. The
 // cursor row is highlighted in a focused widget and marked with a faint ›
 // otherwise; a row being edited shows the field. With mark set, a faint
-// [widget.BodyMark] follows the title.
-func (m *Model) line(r row, k int, title string, mark, cursor, focused bool, width int) string {
+// [widget.BodyMark] follows the title. lit are the title's runes the
+// search matched.
+func (m *Model) line(r row, k int, title string, lit []bool, mark, cursor, focused bool, width int) string {
 	checked := m.checks().Checked(r.task)
 	box := ""
 	if m.boxed() {
@@ -587,7 +637,7 @@ func (m *Model) line(r row, k int, title string, mark, cursor, focused bool, wid
 	case box != "":
 		line += boxStyle.Render(strings.TrimSuffix(box, " ")) + " "
 	}
-	line += titleStyle.Render(title)
+	line += search.Paint(title, 0, lit, titleStyle)
 	if mark {
 		line += widget.Faint.Render(widget.BodyMark)
 	}

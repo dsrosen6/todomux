@@ -1,6 +1,6 @@
 ╭─ Groceries ───────────────── 1 task ─╮╭─ Groceries ───────────────── 1 task ─╮
 │  [ ] Milk                            ││ ›[ ] Milk                            │
-│       ╭─ Command palette ─────────────────────────────── 1–15 of 39 ─╮       │
+│       ╭─ Command palette ─────────────────────────────── 1–15 of 40 ─╮       │
 │       │ :                                                            │       │
 │       │ ──────────────────────────────────────────────────────────── │       │
 │       │ › Add task                                                 a ┃       │
@@ -9,6 +9,7 @@
 │       │   Edit title                                           enter ┃       │
 │       │   Open task                                                o ┃       │
 │       │   Copy to clipboard                                        y │       │
+│       │   Search                                                   / │       │
 │       │   View settings                                            v │       │
 │       │   Collection settings                                      C │       │
 │       │   Split right                                       ctrl+w | │       │
@@ -17,7 +18,6 @@
 │       │   Focus right                                    shift+right │       │
 │       │   Focus up                                          shift+up │       │
 │       │   Focus down                                      shift+down │       │
-│       │   Resize left                              ctrl+w shift+left │       │
 │       ╰──────────────────────────────────────────────────────────────╯       │
 │                                      ││                                      │
 ╰──────────────────────────────────────╯╰──────────────────────────────────────╯

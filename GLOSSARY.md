@@ -62,6 +62,10 @@ _Avoid_: Query, perspective, saved search
 A View's list of conditions, each testing one column with an operator, joined by a single AND/OR choice.
 _Avoid_: Query, criteria, rule
 
+**Search**:
+A quick look through a Checklist's, a Table's or the collection browser's tasks, typed after `/`: only the tasks in which every typed word matches some shown column's text (checkboxes have none) stay, in the view's order, until `esc` clears it. Each widget has its own, never saved, unlike a Filter, which decides what a view always shows.
+_Avoid_: Filter (for this), find, quick filter
+
 **Relative date**:
 A date given relative to today (e.g. "today", "next week", "fri") rather than as a fixed day: in a filter, worked out at each query; as a Default, worked out when each task is created.
 _Avoid_: Dynamic date, smart date

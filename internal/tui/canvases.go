@@ -231,6 +231,7 @@ func (m *Model) deleteCanvas(id todo.CanvasID) tea.Cmd {
 	if m.canvas != nil && m.canvas.id == id {
 		// Nothing more is saved to the canvas being deleted; the
 		// canvas that takes its place opens once the delete is done.
+		m.keepSearches() // in case it can't be deleted
 		m.canvas = nil
 		m.drag = nil
 	}
@@ -270,6 +271,8 @@ func (m *Model) deleted(msg canvasDeletedMsg) tea.Cmd {
 	m.setCanvases(msg.list)
 	if msg.err != nil {
 		m.status = fmt.Sprintf("deleting canvas: %v", msg.err)
+	} else {
+		delete(m.searches, msg.id)
 	}
 	if m.canvas != nil {
 		return nil

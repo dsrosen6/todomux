@@ -33,6 +33,8 @@ type Model struct {
 	// canvases lists every canvas, in creation order, for the tabs and
 	// the picker.
 	canvases []canvasRef
+	// searches are the searches of the widgets of canvases open before.
+	searches map[todo.CanvasID][]place
 	// start is the canvas to open at launch.
 	start canvasTarget
 	// canvasOpened records the open canvas for the next launch.

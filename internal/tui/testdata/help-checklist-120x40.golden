@@ -10,23 +10,23 @@
 ╭─ Help ───────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
 │ / search                                                                                                             │
 │ Checklist                             Every view                               Canvas · ctrl+w, then                 │
-│   a           add task                  v               view settings            |            split right            │
-│   d, delete   delete task               C               collection settings      -            split below            │
-│   space       toggle done                                                        shift+left   resize left            │
-│   enter, e    edit title              Canvas                                     shift+right  resize right           │
-│   o           open task                 shift+left, H   focus left               shift+up     resize up              │
-│   y           copy to clipboard         shift+right, L  focus right              shift+down   resize down            │
-│   shift+drag  select (iTerm2: opt)      shift+up, K     focus up                 x            close widget           │
-│                                         shift+down, J   focus down               c            new canvas             │
-│ Rows                                    z               zoom widget              s            canvas picker          │
-│   up, k       up                        ]               next canvas              r            rename canvas          │
-│   down, j     down                      [               previous canvas                                              │
-│   home        top                       M               collections            Everywhere                            │
-│   end         bottom                    ,               settings                 q, ctrl+c    quit                   │
-│   pgup        page up                   :               command palette          esc          cancel                 │
-│   pgdown      page down                                                          ?            help                   │
-│                                                                                  tab          focus next widget      │
-│                                                                                  shift+tab    focus previous widget  │
+│   a           add task                  v               view settings            -            split below            │
+│   d, delete   delete task               C               collection settings      shift+left   resize left            │
+│   space       toggle done                                                        shift+right  resize right           │
+│   enter, e    edit title              Canvas                                     shift+up     resize up              │
+│   o           open task                 shift+left, H   focus left               shift+down   resize down            │
+│   y           copy to clipboard         shift+right, L  focus right              x            close widget           │
+│   shift+drag  select (iTerm2: opt)      shift+up, K     focus up                 c            new canvas             │
+│   /           search                    shift+down, J   focus down               s            canvas picker          │
+│                                         z               zoom widget              r            rename canvas          │
+│ Rows                                    ]               next canvas                                                  │
+│   up, k       up                        [               previous canvas        Everywhere                            │
+│   down, j     down                      M               collections              q, ctrl+c    quit                   │
+│   home        top                       ,               settings                 esc          cancel                 │
+│   end         bottom                    :               command palette          ?            help                   │
+│   pgup        page up                                                            tab          focus next widget      │
+│   pgdown      page down               Canvas · ctrl+w, then                      shift+tab    focus previous widget  │
+│                                         |               split right                                                  │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 │                                                                                                                      │
 │                                                                                                                      │

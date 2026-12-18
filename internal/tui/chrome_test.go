@@ -18,6 +18,9 @@ type cell struct {
 	bg       string // the background parameters, "" for none
 	fg       string // the foreground parameters, "" for none
 	reversed bool
+	bold     bool
+	// underlined is set for an underline in the text's own colour.
+	underlined bool
 }
 
 // cells decodes one rendered line into cells, tracking the SGR state.
@@ -45,8 +48,16 @@ func cells(line string) []cell {
 			switch params[i] {
 			case "", "0":
 				cur = cell{}
+			case "1":
+				cur.bold = true
+			case "4":
+				cur.underlined = true
 			case "7":
 				cur.reversed = true
+			case "22":
+				cur.bold = false
+			case "24":
+				cur.underlined = false
 			case "27":
 				cur.reversed = false
 			case "39":

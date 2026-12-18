@@ -1,4 +1,4 @@
-╭─ Help ────────────────────────────────────────────────────────── 1–20 of 26 ─╮
+╭─ Help ────────────────────────────────────────────────────────── 1–20 of 27 ─╮
 │ / search                                                                     │
 │ Checklist                               Canvas                               ┃
 │   a               add task                z            zoom widget           ┃
@@ -8,17 +8,17 @@
 │   o               open task               ,            settings              ┃
 │   y               copy to clipboard       :            command palette       ┃
 │   shift+drag      select (iTerm2: opt)                                       ┃
-│                                         Canvas · ctrl+w, then                ┃
-│ Rows                                      |            split right           ┃
-│   up, k           up                      -            split below           ┃
-│   down, j         down                    shift+left   resize left           ┃
-│   home            top                     shift+right  resize right          ┃
-│   end             bottom                  shift+up     resize up             ┃
-│   pgup            page up                 shift+down   resize down           ┃
-│   pgdown          page down               x            close widget          │
-│                                           c            new canvas            │
-│ Every view                                s            canvas picker         │
-│   v               view settings           r            rename canvas         │
-│   C               collection settings                                        │
+│   /               search                Canvas · ctrl+w, then                ┃
+│                                           |            split right           ┃
+│ Rows                                      -            split below           ┃
+│   up, k           up                      shift+left   resize left           ┃
+│   down, j         down                    shift+right  resize right          ┃
+│   home            top                     shift+up     resize up             ┃
+│   end             bottom                  shift+down   resize down           │
+│   pgup            page up                 x            close widget          │
+│   pgdown          page down               c            new canvas            │
+│                                           s            canvas picker         │
+│ Every view                                r            rename canvas         │
+│   v               view settings                                              │
 ╰──────────────────────────────────────────────────────────────────────────────╯
  ◆ Main                                          / search · esc cancel · ? help

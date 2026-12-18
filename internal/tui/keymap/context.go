@@ -23,6 +23,10 @@ const (
 	// list. It is a text context too, binding the keys that move
 	// through and run the list itself.
 	CommandPalette Context = "palette"
+	// Searching is the search field over a Checklist's or Table's rows.
+	// It is a text context too, binding the keys that move the cursor
+	// through the rows meanwhile.
+	Searching Context = "searching"
 
 	// Overlays.
 	Confirm      Context = "confirm"
@@ -64,12 +68,14 @@ const (
 )
 
 var contexts = []Context{
-	Editing, EditingLines, CommandPalette, Confirm, SettingsMenu, ManagerList, CanvasList, ViewForm, CollectionForm, Picker, TaskPage, Browser, HelpPage,
+	Editing, EditingLines, CommandPalette, Searching, Confirm, SettingsMenu, ManagerList, CanvasList, ViewForm, CollectionForm, Picker, TaskPage, Browser, HelpPage,
 	Checklist, Table, Number, ColumnResizing, List, Widget, Canvas, Global,
 }
 
 // IsText reports whether keys c doesn't bind belong to a text field.
-func (c Context) IsText() bool { return c == Editing || c == EditingLines || c == CommandPalette }
+func (c Context) IsText() bool {
+	return c == Editing || c == EditingLines || c == CommandPalette || c == Searching
+}
 
 // isPrefix reports whether sequences started in c never time out.
 func (c Context) isPrefix() bool { return c == Canvas }

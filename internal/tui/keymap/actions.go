@@ -134,7 +134,8 @@ const (
 	NextChoice Action = "choice.next"
 	ConfirmYes Action = "confirm.yes"
 	ConfirmNo  Action = "confirm.no"
-	// FilterItems narrows help to the bindings that match what is typed.
+	// FilterItems searches what is listed, narrowing it to what matches as
+	// it is typed: help's bindings, or a Checklist's or Table's tasks.
 	FilterItems Action = "item.filter"
 )
 

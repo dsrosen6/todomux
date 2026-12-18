@@ -1,6 +1,8 @@
 package tui
 
 import (
+	"slices"
+
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/dsrosen6/todomux/internal/todo"
@@ -84,29 +86,31 @@ func (b *browser) Frame() widget.Title {
 func (b *browser) View(width, maxHeight int) string { return b.table.View(width, maxHeight, true) }
 
 // Hints lists the table's, with esc early while nothing is open in it
-// (the footer drops hints from the end) and the size last.
+// (the footer drops hints from the end) and the size last. While there is
+// a search, the table's own esc clears it first.
 func (b *browser) Hints() []keymap.Action {
 	hints := b.table.Hints()
 	if b.table.Contexts()[0] != keymap.Table {
 		return hints
 	}
-	if len(hints) > 2 {
-		hints = append(hints[:2:2], append([]keymap.Action{keymap.Cancel}, hints[2:]...)...)
-	} else {
-		hints = append(hints, keymap.Cancel)
+	if !slices.Contains(hints, keymap.Cancel) {
+		hints = slices.Insert(hints, min(3, len(hints)), keymap.Cancel)
 	}
 	return append(hints, keymap.CycleSize)
 }
 
 // HintLabel words esc by where it goes, and otherwise as the table does.
 func (b *browser) HintLabel(a keymap.Action) string {
+	if l := b.table.HintLabel(a); l != "" {
+		return l
+	}
 	if a == keymap.Cancel && b.table.Contexts()[0] == keymap.Table {
 		if b.back {
 			return "back"
 		}
 		return "close"
 	}
-	return b.table.HintLabel(a)
+	return ""
 }
 
 // Scroll, ScrollTo, SideScroll, ScrollSideTo and ScrollSide pass the

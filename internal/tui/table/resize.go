@@ -205,7 +205,7 @@ func (m *Model) dividerAt(x, y int) (int, bool) {
 // up, showing it can be dragged.
 func (m *Model) Hover(x, y int) {
 	m.hover = -1
-	if i, ok := m.dividerAt(x, y); ok && m.resizing.drag == nil && !m.fixed {
+	if i, ok := m.dividerAt(x, y-m.search.Top()); ok && m.resizing.drag == nil && !m.fixed {
 		m.hover = i
 	}
 }

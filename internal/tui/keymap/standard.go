@@ -39,6 +39,15 @@ var standardBindings = []struct {
 	{CommandPalette, DeleteWord, []string{"ctrl+w"}},
 	{CommandPalette, Quit, []string{"ctrl+c"}},
 
+	// Searching tasks: typing searches, and up and down move through the
+	// rows meanwhile.
+	{Searching, SaveEdit, []string{"enter"}},
+	{Searching, CancelEdit, []string{"esc"}},
+	{Searching, CursorUp, []string{"up"}},
+	{Searching, CursorDown, []string{"down"}},
+	{Searching, DeleteWord, []string{"ctrl+w"}},
+	{Searching, Quit, []string{"ctrl+c"}},
+
 	// Overlays.
 	{Confirm, ConfirmYes, []string{"y"}},
 	{Confirm, ConfirmNo, []string{"n"}},
@@ -77,6 +86,7 @@ var standardBindings = []struct {
 	{Checklist, DeleteTask, []string{"d", "delete"}},
 	{Checklist, OpenTask, []string{"o"}},
 	{Checklist, Copy, []string{"y"}},
+	{Checklist, FilterItems, []string{"/"}},
 
 	// Table.
 	{Table, CellLeft, []string{"left", "h"}},
@@ -87,6 +97,7 @@ var standardBindings = []struct {
 	{Table, DeleteTask, []string{"d", "delete"}},
 	{Table, OpenTask, []string{"o"}},
 	{Table, Copy, []string{"y"}},
+	{Table, FilterItems, []string{"/"}},
 	{Table, ColumnMenu, []string{"m"}},
 	{Table, ColumnNarrow, []string{"<"}},
 	{Table, ColumnWiden, []string{">"}},

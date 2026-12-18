@@ -5,4 +5,5 @@ A View's results (filtering, sorting, and the Number aggregate) are computed beh
 ## Consequences
 
 - Don't move filtering, sorting, or aggregation into `internal/tui`, even when it looks like a quick win for one widget.
+- One narrow exception: a Checklist's or Table's search (`/`, `internal/tui/search`) runs in the TUI, on the rows already loaded. It is never saved, it matches the text as displayed (dates and numbers as the client formats them), and it needs no request per keystroke in server mode. A view's filters stay in the service; don't widen the exception to them.
 - Live updates re-run `QueryView` rather than patching results on the client (see [0002](0002-invalidation-events.md)).

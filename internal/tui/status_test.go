@@ -245,7 +245,7 @@ func TestCheckWithStatusCategory(t *testing.T) {
 		}
 		h.press("esc")
 		h.wantScreen(" [ ] Report\n [x] Taxes\n [ ] Dishes")
-		h.wantFooter("space toggle Complete · a add task · d delete task · ? help")
+		h.wantFooter("space toggle Complete · a add task · / search · d delete task · ? help")
 
 		// Ticking sets the category's first status; unticking the first
 		// status of the first other category.

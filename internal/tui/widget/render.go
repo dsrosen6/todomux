@@ -54,6 +54,16 @@ var (
 	Divider = lipgloss.NewStyle().Foreground(ColorBorder)
 )
 
+// Match is style for letters a search matched, in text drawn in style:
+// the accent colour. Text already in it, as the cell under a table's
+// cursor is, has them underlined too.
+func Match(style lipgloss.Style) lipgloss.Style {
+	if style.GetForeground() == ColorAccent {
+		return style.Underline(true)
+	}
+	return style.Foreground(ColorAccent)
+}
+
 // BodyMark follows a task's title in a Checklist or Table when the task
 // has a body, drawn [Faint]. BodyMarkWidth is its width in cells.
 const (

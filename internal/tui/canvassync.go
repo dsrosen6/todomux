@@ -10,6 +10,7 @@ import (
 
 	"github.com/dsrosen6/todomux/internal/todo"
 	"github.com/dsrosen6/todomux/internal/tui/layout"
+	"github.com/dsrosen6/todomux/internal/tui/search"
 )
 
 // This file keeps the open canvas in step with its saved form, which
@@ -112,52 +113,97 @@ func (m *Model) canvasRefreshed(msg canvasRefreshedMsg) tea.Cmd {
 }
 
 // place is a widget's place in a layout tree: its path from the root and
-// what it shows. id is its leaf, for a place in the shown tree.
+// what it shows. id is its leaf, for a place in the shown tree, and search
+// its search, for one on a canvas no longer open.
 type place struct {
-	path layout.Path
-	node todo.WidgetNode
-	id   layout.LeafID
+	path   layout.Path
+	node   todo.WidgetNode
+	id     layout.LeafID
+	search search.State
+}
+
+// places lists the widgets of c, in order.
+func (c *canvas) places() []place {
+	var out []place
+	shownPlaces(c.root, "", func(p layout.Path, id layout.LeafID) {
+		out = append(out, place{path: p, node: c.leaves[id].node, id: id})
+	})
+	return out
+}
+
+// keepSearches remembers the open canvas's searches, for when it opens
+// again.
+func (m *Model) keepSearches() {
+	if m.canvas == nil {
+		return
+	}
+	places := m.canvas.places()
+	for i, p := range places {
+		places[i].search = m.canvas.leaves[p.id].searching().Kept()
+	}
+	if m.searches == nil {
+		m.searches = map[todo.CanvasID][]place{}
+	}
+	m.searches[m.canvas.id] = places
+}
+
+// restoreSearches gives the widgets of the canvas just opened the
+// searches they had when it was last open: each widget that still shows
+// the same view.
+func (m *Model) restoreSearches() {
+	before, after := m.searches[m.canvas.id], m.canvas.places()
+	for i, j := range matchPlaces(before, after) {
+		if j >= 0 {
+			m.canvas.leaves[after[i].id].restore(before[j].search)
+		}
+	}
+}
+
+// matchPlaces finds each widget of after in before, returning its index
+// there or -1: the one that showed the same view, where that view is shown
+// once before and after (a split moves the widget it splits), or else the
+// one in the same place, showing the same view or both empty.
+func matchPlaces(before, after []place) []int {
+	found := make([]int, len(after))
+	used := map[int]bool{}
+	for i, a := range after {
+		found[i] = -1
+		if a.node.ViewID == 0 || count(after, a.node.ViewID) != 1 || count(before, a.node.ViewID) != 1 {
+			continue
+		}
+		found[i] = slices.IndexFunc(before, func(b place) bool { return b.node.ViewID == a.node.ViewID })
+		used[found[i]] = true
+	}
+	for i, a := range after {
+		if found[i] >= 0 {
+			continue
+		}
+		for j, b := range before {
+			if !used[j] && b.path == a.path && b.node.ViewID == a.node.ViewID {
+				found[i], used[j] = j, true
+				break
+			}
+		}
+	}
+	return found
 }
 
 // relayout replaces the open canvas's tree with root. A widget that still
 // shows the same view keeps its leaf, and so its state (cursor, scroll,
-// a title being edited) and focus: matched by view where the view is shown
-// once before and after, otherwise by place in the tree. Other widgets are
+// a title being edited) and focus (see [matchPlaces]). Other widgets are
 // built anew. When the focused widget has gone, focus goes to the widget
 // in its place, or the first; zoom ends.
 func (m *Model) relayout(root todo.Node, views map[todo.ViewID]todo.View) tea.Cmd {
 	c := m.canvas
-	var before, after []place
-	shownPlaces(c.root, "", func(p layout.Path, id layout.LeafID) {
-		before = append(before, place{path: p, node: c.leaves[id].node, id: id})
-	})
+	before := c.places()
+	var after []place
 	savedPlaces(root, "", func(p layout.Path, n todo.WidgetNode) {
 		after = append(after, place{path: p, node: n})
 	})
 
-	used := map[layout.LeafID]bool{}
-	keep := func(i int, b place) {
-		after[i].id = b.id
-		used[b.id] = true
-	}
-	// By view, where unambiguous: a split moves the widget it splits.
-	for i, a := range after {
-		if a.node.ViewID == 0 || count(after, a.node.ViewID) != 1 || count(before, a.node.ViewID) != 1 {
-			continue
-		}
-		if j := slices.IndexFunc(before, func(b place) bool { return b.node.ViewID == a.node.ViewID }); j >= 0 {
-			keep(i, before[j])
-		}
-	}
-	// By place, showing the same view (or both empty).
-	for i, a := range after {
-		if a.id != 0 {
-			continue
-		}
-		if j := slices.IndexFunc(before, func(b place) bool {
-			return !used[b.id] && b.path == a.path && b.node.ViewID == a.node.ViewID
-		}); j >= 0 {
-			keep(i, before[j])
+	for i, j := range matchPlaces(before, after) {
+		if j >= 0 {
+			after[i].id = before[j].id
 		}
 	}
 

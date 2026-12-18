@@ -128,7 +128,16 @@ here updates the rule in the same commit, or doesn't break it.
 
 - **A view type is a `widget.Widget`** wired in `Model.viewWidget`. `Contexts()` leaves out Canvas
   and Global and puts a text context first while a text field is open (`keymap.Editing`, or
-  `keymap.EditingLines` for several lines); keys it leaves unbound go to `Text`.
+  `keymap.EditingLines` for several lines, or `keymap.Searching` for a search); keys it leaves
+  unbound go to `Text`.
+- **Searching a widget's tasks is `internal/tui/search`**, shared by the Checklist and the Table (and
+  so the browser). `search.Search` holds every task loaded; the widget's own `tasks` are only the
+  rows shown, so its cursor can't act on a hidden task. Anything that changes the tasks or the
+  search (a load, an edit shown before it is saved, a linger ending) goes through it and takes back
+  the rows and cursor. It draws the search line above the body, so a searchable widget offsets
+  clicks and hovering by `Top` and its `Scroll` with `Search.Scroll`. A widget rebuilt for the same
+  view, or with its canvas, gets its search back through `search.Searcher`. Filters never go there
+  ([ADR 0001](docs/adr/0001-service-computes-view-results.md)).
 - **Input precedence is confirm > help > overlay > widget > root.** A resolved action goes to the
   focused widget's `Action` first; the root handles what it declines.
 - **Widgets and overlays ask the root for things with `widget` messages** (`ErrorMsg`, `Confirm`,
@@ -388,6 +397,24 @@ Product rules Danny chose or approved. Change one only with his say-so.
   collection's items (add, rename, options or time, delete). Cells, `space`, `a`, `d`, `o` (the
   task page over it) and the mouse work as in a Table widget, and it follows changes live; it
   closes when its collection is deleted.
+- **`/` searches the tasks of a Checklist, a Table or the collection browser**, narrowing the rows
+  as you type, in the view's order; nothing is saved. Every word typed must match, in any order and
+  ignoring case, each in any column: as a straight run anywhere, or as letters in order within one
+  word from its first letter (`appt` finds "appointment", `ten` not "patient"); a word with
+  punctuation only as a straight run. This is deliberately not the palette's `fuzzyScore`. It reads
+  the text as displayed of the columns shown (a Checklist's titles only), the whole value however it
+  is cut short; never a hidden column, nor a checkbox (`x` would find every ticked task). While
+  there is a search, a `/ dent appt` line tops the body and the count reads "2 of 14 tasks"; matched
+  letters are in the accent colour (underlined too in a Table's cursor cell, which is in that colour
+  already), and the `…` is when the match is cut off. Columns keep their widths as it narrows. While
+  typing, `up`/`down` move the cursor, `enter` keeps the search (closing an empty one) and `esc`
+  clears it, as `esc` on the rows does, before it closes the browser; `/` reopens it with its text;
+  the mouse works on the rows throughout. The cursor stays on its task while that matches, and else
+  goes to the first match; clearing keeps it on its task. `a` clears the search first. A task edited
+  so that it no longer matches stays, not counted, until the cursor leaves it or the search changes;
+  a ticked one lingers as without a search. Each widget has its own search, which survives focus
+  moves, canvas switches, Settings and View settings changes, and ends when cleared, when the widget
+  shows another view, or on restart.
 - **The command palette** opens with `:` from any widget or an empty canvas (never inside a
   text field) as a centred overlay: a search field over a list filling the box, which
   narrows as you type: every word, in any order, ignoring case, a word matching when its letters
