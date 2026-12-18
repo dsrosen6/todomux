@@ -41,11 +41,11 @@ func (m *Model) openCollectionSettings() tea.Cmd {
 	return m.openOverlay(collsettings.ForView(m.env, view), id)
 }
 
-// openManager opens the manager. Its `enter` on a view fills the focused
-// widget, if there is one.
+// openManager opens the manager. The Collection settings opened from it
+// fill the focused widget, if there is one.
 func (m *Model) openManager() tea.Cmd {
-	id, w := m.focused()
-	return m.openOverlay(manager.New(m.env, w != nil, m.folds), id)
+	id, _ := m.focused()
+	return m.openOverlay(manager.New(m.env), id)
 }
 
 // viewsCheckedMsg carries the current state of views shown on the canvas:

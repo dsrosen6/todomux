@@ -83,7 +83,7 @@ func TestNewCanvas(t *testing.T) {
 
 		h.noScreen("New canvas")
 		h.wantTabs("Main  ◆ Work")
-		h.wantScreen("Choose a view", "› Inbox", "+ New view…")
+		h.wantScreen("Choose a collection", "› Inbox   1 view", "+ New collection…")
 		cs := mustListCanvases(t, svc)
 		if len(cs) != 2 || cs[1].Name != "Work" || !reflect.DeepEqual(cs[1].Root, todo.WidgetNode{}) {
 			t.Errorf("canvases = %+v, want Main and Work with one empty widget", cs)
@@ -164,7 +164,7 @@ func TestSwitchKeepsLayoutChanges(t *testing.T) {
 		// saved before Work is read again.
 		h.press("]", "ctrl+w", "|", "[", "]")
 		h.wantTabs("Main  ◆ Work")
-		h.wantScreen("Choose a view")
+		h.wantScreen("Choose a collection")
 		root := mustListCanvases(t, svc)[1].Root
 		if _, ok := root.(todo.Split); !ok {
 			t.Errorf("Work's saved layout = %+v, want a split", root)
@@ -278,7 +278,7 @@ func TestPickerDeletesCanvas(t *testing.T) {
 		// Deleting the last canvas leaves a fresh, empty Main.
 		h.press("d", "y")
 		h.wantTabs("◆ Main")
-		h.wantScreen("Canvases", "Choose a view")
+		h.wantScreen("Canvases", "Choose a collection")
 		cs := mustListCanvases(t, svc)
 		if len(cs) != 1 || cs[0].Name != "Main" || !reflect.DeepEqual(cs[0].Root, todo.WidgetNode{}) {
 			t.Errorf("canvases = %+v, want a fresh Main with one empty widget", cs)

@@ -126,12 +126,6 @@ const (
 	CycleSetting Action = "setting.cycle"
 	ConfirmYes   Action = "confirm.yes"
 	ConfirmNo    Action = "confirm.no"
-	// FoldItem and UnfoldItem hide and show a tree's branch, such as a
-	// collection's views in the manager; FilterItems narrows a list to
-	// the names typed.
-	FoldItem    Action = "item.fold"
-	UnfoldItem  Action = "item.unfold"
-	FilterItems Action = "item.filter"
 )
 
 // Text-editing actions. Keys not bound to one of these go to the text field.
@@ -170,7 +164,7 @@ var actions = []struct {
 	{PrevCanvas, "previous canvas"},
 	{CanvasPicker, "canvas picker"},
 	{RenameCanvas, "rename canvas"},
-	{Manager, "views & collections"},
+	{Manager, "collections"},
 	{Settings, "settings"},
 	{Palette, "command palette"},
 
@@ -219,9 +213,6 @@ var actions = []struct {
 	{CycleSetting, "change value"},
 	{ConfirmYes, "yes"},
 	{ConfirmNo, "no"},
-	{FoldItem, "fold"},
-	{UnfoldItem, "unfold"},
-	{FilterItems, "filter"},
 
 	{SaveEdit, "save"},
 	{SaveEditNext, "save and next"},

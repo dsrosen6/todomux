@@ -3,11 +3,16 @@
 │                                                          ││ ──────────────────────┼──────┼───────┼────────────────── │
 │                                                          ││ ›Milk                 │ [ ]  │ Aldi  │                 2 │
 │                                                          ││                                                          │
-│                                                          ││                                                          │
 │                           ╭─ Groceries · collection settings ────────────────────────────╮                           │
 │                           │                                                              │                           │
 │                           │   Name      Groceries                                        │                           │
 │                           │ › Tasks     Browse tasks ›                                   │                           │
+│                           │                                                              │                           │
+│                           │   VIEWS                                                      │                           │
+│                           │   Groceries                   Checklist  Main                │                           │
+│                           │   Shopping                    Table      unused              │                           │
+│                           │   Everything                  Table      Main, Work          │                           │
+│                           │   + New view…                                                │                           │
 │                           │                                                              │                           │
 │                           │   COLUMNS                                                    │                           │
 │                           │   Aa  Title                   built-in                       │                           │
@@ -24,11 +29,6 @@
 │                           │   Aa  Store                   empty                          │                           │
 │                           │   #   Qty                     empty                          │                           │
 │                           │   Aa  Notes                   empty                          │                           │
-│                           │                                                              │                           │
-│                           │   SHOWN IN                                                   │                           │
-│                           │   Groceries · checklist         Main                         │                           │
-│                           │   Shopping · table              not on a canvas              │                           │
-│                           │   Everything · table            Main, Work                   │                           │
 │                           │                                                              │                           │
 │                           ╰──────────────────────────────────────────────────────────────╯                           │
 │                                                          ││                                                          │

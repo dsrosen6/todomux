@@ -9,14 +9,16 @@
 // ([AssignViewMsg], [ConfirmMsg], [ErrorMsg]) on the widget's behalf.
 //
 // Overlays (View settings, and later the manager, pickers and help) send
-// the same requests, plus [CloseMsg], [CollectionSettingsMsg] and
-// [BrowseMsg]. Checklists and Tables ask for the task page with
+// the same requests, plus [CloseMsg], [CloseAllMsg],
+// [CollectionSettingsMsg] and [BrowseMsg]. Checklists and Tables ask for the task page with
 // [OpenTaskMsg]. An
 // overlay's AssignViewMsg is for the widget it was opened from.
 package widget
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"time"
@@ -203,6 +205,15 @@ type CloseMsg struct{}
 // See [CloseMsg].
 func Close() tea.Msg { return CloseMsg{} }
 
+// CloseAllMsg asks the canvas to close the overlay that sent it and
+// every overlay it was opened over, back to the canvas, as once a view
+// chosen in Collection settings opened from the manager is in its widget.
+type CloseAllMsg struct{}
+
+// CloseAll is a command asking the canvas to close every open overlay.
+// See [CloseAllMsg].
+func CloseAll() tea.Msg { return CloseAllMsg{} }
+
 // CollectionSettingsMsg asks the canvas to open the settings page of
 // the collection with the given ID, in place of the overlay that sent it.
 type CollectionSettingsMsg struct {
@@ -351,6 +362,29 @@ func Stack(w Widget) []keymap.Context {
 // after a name, e.g. "checklist".
 func TypeTag(t todo.ViewType) string {
 	return strings.ToLower(TypeName(t))
+}
+
+// ViewTypes are the types offered for a new view, in order.
+var ViewTypes = []todo.ViewType{todo.ViewChecklist, todo.ViewTable, todo.ViewNumber}
+
+// NewView saves a new view of type typ of collection c, with no filter or
+// sorts, as the empty widget and Collection settings make one. It is
+// named after c, plus its type unless it is a Checklist ("Work Table");
+// if a view already has that name, it tries "<name> 2", "<name> 3" and so
+// on.
+func NewView(env Env, c todo.Collection, typ todo.ViewType) (todo.View, error) {
+	name := c.Name
+	if typ != todo.ViewChecklist {
+		name += " " + TypeName(typ)
+	}
+	v := todo.View{Name: name, Type: typ, Collection: c.ID}
+	for n := 2; ; n++ {
+		saved, err := env.Service.SaveView(env.Ctx, v)
+		if !errors.Is(err, todo.ErrConflict) || n > 100 {
+			return saved, err
+		}
+		v.Name = fmt.Sprintf("%s %d", name, n)
+	}
 }
 
 // TypeName is how a view type is shown to the user, e.g. "Checklist".

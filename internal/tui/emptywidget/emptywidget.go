@@ -1,14 +1,15 @@
 // Package emptywidget is the empty widget: a widget with no view yet. It
-// asks how to show something before what to show: it lists the existing
-// views to assign, grouped under their collections' names (headings the
-// cursor skips), then "+ New view…", which asks for a view type and then
-// its collection. "+ New collection…" ends the list of collections: it
-// asks for a name, creates the collection, and makes the view of it.
+// asks for a collection first, then a view of it. Step one lists the
+// collections, each with its view count (those with no views too), then
+// "+ New collection…", which asks for a name, creates the collection and
+// goes straight to choosing its first view's type. Step two lists the
+// chosen collection's views with their types, then "+ New view…", which
+// asks only for the type. `esc` goes back a step.
 package emptywidget
 
 import (
-	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -20,27 +21,24 @@ import (
 	"github.com/dsrosen6/todomux/internal/tui/widget"
 )
 
-// Labels of the menu's create items.
+// Labels of the lists' create items.
 const (
 	newViewLabel       = "+ New view…"
 	newCollectionLabel = "+ New collection…"
 )
 
-// viewTypes are the types offered for a new view, in order.
-var viewTypes = []todo.ViewType{todo.ViewChecklist, todo.ViewTable, todo.ViewNumber}
-
 // step is where the user is in the widget.
 type step int
 
 const (
-	// choosing from the menu.
-	choosing step = iota
+	// choosingCollection is step one: the list of collections.
+	choosingCollection step = iota
 	// naming a new collection, from the list of collections.
 	naming
-	// choosingType of a new view.
+	// choosingView is step two: the chosen collection's views.
+	choosingView
+	// choosingType of a new view of the chosen collection.
 	choosingType
-	// choosingCollection of a new view.
-	choosingCollection
 )
 
 // Model is an empty widget. It implements [widget.Widget].
@@ -51,11 +49,13 @@ type Model struct {
 	loaded      bool
 
 	step step
+	// chosen is the collection whose views step two lists.
+	chosen todo.CollectionID
 	// cursor is the row under the cursor in the current step's list.
 	cursor int
-	// menuCursor, typeCursor and collectionCursor keep the cursor of
-	// earlier steps, for going back.
-	menuCursor, typeCursor, collectionCursor int
+	// collectionCursor and viewCursor keep the cursor of earlier steps,
+	// for going back.
+	collectionCursor, viewCursor int
 	// viewport is the current step's list's scroll position.
 	viewport widget.Viewport
 
@@ -66,94 +66,49 @@ type Model struct {
 }
 
 var (
-	_ widget.Widget   = (*Model)(nil)
-	_ widget.Scroller = (*Model)(nil)
+	_ widget.Widget      = (*Model)(nil)
+	_ widget.Scroller    = (*Model)(nil)
+	_ widget.HintLabeler = (*Model)(nil)
 )
 
-// New returns an empty widget. Its menu loads in Init.
+// New returns an empty widget. Its lists load in Init.
 func New(env widget.Env) *Model {
 	return &Model{env: env}
 }
 
-// item is one menu entry: a view, a collection's heading (which the
-// cursor skips), or one of the create entries.
-type item struct {
-	view    *todo.View
-	heading *todo.Collection
-	label   string // for create entries
+// collection returns the chosen collection, false when it has gone.
+func (m *Model) collection() (todo.Collection, bool) {
+	i := slices.IndexFunc(m.collections, func(c todo.Collection) bool { return c.ID == m.chosen })
+	if i < 0 {
+		return todo.Collection{}, false
+	}
+	return m.collections[i], true
 }
 
-// items lists the menu: each collection that has views, in the
-// collections' order, as a heading with its views under it in creation
-// order, then "+ New view…".
-func (m *Model) items() []item {
-	items := make([]item, 0, len(m.views)+len(m.collections)+1)
-	for c := range m.collections {
-		headed := false
-		for i := range m.views {
-			if m.views[i].Collection != m.collections[c].ID {
-				continue
-			}
-			if !headed {
-				items = append(items, item{heading: &m.collections[c]})
-				headed = true
-			}
-			items = append(items, item{view: &m.views[i]})
+// viewsOf lists collection c's views, in creation order.
+func (m *Model) viewsOf(c todo.CollectionID) []todo.View {
+	var out []todo.View
+	for _, v := range m.views {
+		if v.Collection == c {
+			out = append(out, v)
 		}
 	}
-	return append(items, item{label: newViewLabel})
-}
-
-// selectable reports whether row i of the current step's list can take
-// the cursor: any row but a collection's heading in the menu.
-func (m *Model) selectable(i int) bool {
-	if i < 0 || i >= m.rows() {
-		return false
-	}
-	return m.step != choosing || m.items()[i].heading == nil
-}
-
-// next returns the first row from `from` by steps of dir (1 or -1) that
-// can take the cursor, starting at from itself; ok is false when there is
-// none that way.
-func (m *Model) next(from, dir int) (int, bool) {
-	for i := from; i >= 0 && i < m.rows(); i += dir {
-		if m.selectable(i) {
-			return i, true
-		}
-	}
-	return 0, false
-}
-
-// moveTo puts the cursor on row i, or the nearest row after it that can
-// take it, or else before it; the cursor stays put if there is none.
-func (m *Model) moveTo(i, dir int) {
-	i = max(0, min(i, m.rows()-1))
-	if j, ok := m.next(i, dir); ok {
-		m.cursor = j
-	} else if j, ok := m.next(i, -dir); ok {
-		m.cursor = j
-	}
+	return out
 }
 
 // rows is the number of rows in the current step's list. The list of
-// collections ends with "+ New collection…".
+// collections ends with "+ New collection…", and a collection's views
+// with "+ New view…".
 func (m *Model) rows() int {
 	switch m.step {
 	case choosingType:
-		return len(viewTypes)
-	case choosingCollection:
-		return len(m.collections) + 1
+		return len(widget.ViewTypes)
+	case choosingView:
+		return len(m.viewsOf(m.chosen)) + 1
 	case naming:
 		return 0
 	}
-	return len(m.items())
-}
-
-// onNewCollection reports whether the cursor is on "+ New collection…" in
-// the list of collections.
-func (m *Model) onNewCollection() bool {
-	return m.step == choosingCollection && m.cursor == len(m.collections)
+	return len(m.collections) + 1
 }
 
 type loadedMsg struct {
@@ -167,6 +122,12 @@ type createdMsg struct {
 
 type createFailedMsg struct {
 	err error
+}
+
+// collectionCreatedMsg reports a collection made from the list of
+// collections; its first view's type is chosen next.
+type collectionCreatedMsg struct {
+	collection todo.Collection
 }
 
 // Init implements [widget.Widget].
@@ -215,24 +176,21 @@ func (m *Model) Scroll() widget.Scroll {
 // ScrollTo implements [widget.Scroller].
 func (m *Model) ScrollTo(first int) { m.viewport.ScrollTo(first) }
 
-func (m *Model) action(a keymap.Action, _ int) (tea.Cmd, bool) {
+func (m *Model) action(a keymap.Action, count int) (tea.Cmd, bool) {
 	if m.step == naming {
 		return m.namingAction(a)
 	}
 	n := m.rows()
+	steps := max(1, count)
 	switch a {
 	case keymap.CursorUp:
-		if i, ok := m.next(m.cursor-1, -1); ok {
-			m.cursor = i
-		}
+		m.cursor = max(0, m.cursor-steps)
 	case keymap.CursorDown:
-		if i, ok := m.next(m.cursor+1, 1); ok {
-			m.cursor = i
-		}
+		m.cursor = min(n-1, m.cursor+steps)
 	case keymap.CursorTop, keymap.CursorPageUp:
-		m.moveTo(0, 1)
+		m.cursor = 0
 	case keymap.CursorBottom, keymap.CursorPageDown:
-		m.moveTo(n-1, -1)
+		m.cursor = n - 1
 	case keymap.Select:
 		if !m.loaded || m.busy {
 			return nil, true
@@ -249,35 +207,39 @@ func (m *Model) action(a keymap.Action, _ int) (tea.Cmd, bool) {
 // selectRow acts on the row under the cursor.
 func (m *Model) selectRow() tea.Cmd {
 	switch m.step {
-	case choosingType:
-		m.typeCursor = m.cursor
-		m.step, m.cursor = choosingCollection, 0
-		return nil
 	case choosingCollection:
-		if m.onNewCollection() {
-			m.collectionCursor = m.cursor
+		m.collectionCursor = m.cursor
+		if m.cursor == len(m.collections) {
 			m.step, m.name = naming, textfield.Field{}
 			return nil
 		}
-		return m.createView(m.collections[m.cursor])
+		m.chosen = m.collections[m.cursor].ID
+		m.step, m.cursor = choosingView, 0
+	case choosingView:
+		m.viewCursor = m.cursor
+		views := m.viewsOf(m.chosen)
+		if m.cursor < len(views) {
+			view := views[m.cursor]
+			return func() tea.Msg { return widget.AssignViewMsg{View: view} }
+		}
+		m.step, m.cursor = choosingType, 0
+	case choosingType:
+		c, ok := m.collection()
+		if !ok {
+			return nil
+		}
+		return m.createView(c, widget.ViewTypes[m.cursor])
 	}
-	it := m.items()[m.cursor]
-	if it.view != nil {
-		view := *it.view
-		return func() tea.Msg { return widget.AssignViewMsg{View: view} }
-	}
-	m.menuCursor = m.cursor
-	m.step, m.cursor = choosingType, 0
 	return nil
 }
 
 // back goes back a step, reporting whether there was one to go back to.
 func (m *Model) back() bool {
 	switch m.step {
+	case choosingView:
+		m.step, m.cursor = choosingCollection, m.collectionCursor
 	case choosingType:
-		m.step, m.cursor = choosing, m.menuCursor
-	case choosingCollection:
-		m.step, m.cursor = choosingType, m.typeCursor
+		m.step, m.cursor = choosingView, m.viewCursor
 	default:
 		return false
 	}
@@ -305,7 +267,8 @@ func (m *Model) namingAction(a keymap.Action) (tea.Cmd, bool) {
 	return nil, true
 }
 
-// createCollection makes the collection, then the new view of it.
+// createCollection makes the collection; its first view's type is chosen
+// next.
 func (m *Model) createCollection(name string) tea.Cmd {
 	env := m.env
 	return func() tea.Msg {
@@ -317,41 +280,17 @@ func (m *Model) createCollection(name string) tea.Cmd {
 	}
 }
 
-// collectionCreatedMsg reports a collection made from the list of
-// collections; the view of it is made next.
-type collectionCreatedMsg struct {
-	collection todo.Collection
-}
-
-// createView makes a view of the chosen type of collection c. It is
-// named after c, plus its type unless it is a Checklist: "Work Table".
-func (m *Model) createView(c todo.Collection) tea.Cmd {
-	typ := viewTypes[m.typeCursor]
-	name := c.Name
-	if typ != todo.ViewChecklist {
-		name += " " + widget.TypeName(typ)
-	}
+// createView makes a view of type typ of collection c (see
+// [widget.NewView]), which then fills the widget.
+func (m *Model) createView(c todo.Collection, typ todo.ViewType) tea.Cmd {
 	m.busy = true
 	env := m.env
 	return func() tea.Msg {
-		v, err := saveNew(env, todo.View{Name: name, Type: typ, Collection: c.ID})
+		v, err := widget.NewView(env, c, typ)
 		if err != nil {
 			return createFailedMsg{err: err}
 		}
 		return createdMsg{view: v}
-	}
-}
-
-// saveNew saves v as a new view. If a view already has its name, it tries
-// "<name> 2", "<name> 3" and so on.
-func saveNew(env widget.Env, v todo.View) (todo.View, error) {
-	base := v.Name
-	for n := 2; ; n++ {
-		saved, err := env.Service.SaveView(env.Ctx, v)
-		if !errors.Is(err, todo.ErrConflict) || n > 100 {
-			return saved, err
-		}
-		v.Name = fmt.Sprintf("%s %d", base, n)
 	}
 }
 
@@ -368,12 +307,12 @@ func (m *Model) Text(msg tea.KeyPressMsg) tea.Cmd {
 const menuTop = 2
 
 // Click implements [widget.Widget]. Clicking a list entry moves the cursor
-// to it; a click on a collection's heading does nothing.
+// to it.
 func (m *Model) Click(_, y int) tea.Cmd {
 	if m.step == naming || !m.loaded {
 		return nil
 	}
-	if i := m.viewport.First() + y - menuTop; y >= menuTop && m.selectable(i) {
+	if i := m.viewport.First() + y - menuTop; y >= menuTop && i < m.rows() {
 		m.cursor = i
 	}
 	return nil
@@ -384,23 +323,29 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 	switch msg := msg.(type) {
 	case loadedMsg:
 		m.views, m.collections, m.loaded = msg.views, msg.collections, true
-		m.moveTo(m.cursor, 1)
+		if _, ok := m.collection(); !ok && (m.step == choosingView || m.step == choosingType) {
+			// The chosen collection has gone.
+			m.step, m.cursor = choosingCollection, m.collectionCursor
+		}
+		m.cursor = max(0, min(m.cursor, m.rows()-1))
 	case todo.Event:
 		switch msg.Kind {
 		case todo.TaskCreated, todo.TaskUpdated, todo.TaskDeleted, todo.CanvasCreated, todo.CanvasUpdated:
-			// The menu doesn't show tasks or canvases.
+			// The lists don't show tasks or canvases.
 		default:
 			return m.Init()
 		}
 	case collectionCreatedMsg:
-		// Should making the view fail, the list of collections shows
-		// with the cursor on the new one.
+		// Its first view's type comes next; going back from there finds
+		// it in the lists.
 		c := msg.collection
+		m.busy = false
 		m.collections = append(m.collections, c)
-		m.step, m.cursor = choosingCollection, len(m.collections)-1
-		return m.createView(c)
+		m.chosen, m.collectionCursor, m.viewCursor = c.ID, len(m.collections)-1, 0
+		m.step, m.cursor = choosingType, 0
 	case createdMsg:
-		m.busy, m.step = false, choosing
+		m.busy = false
+		m.step, m.cursor = choosingCollection, m.collectionCursor
 		return func() tea.Msg { return widget.AssignViewMsg{View: msg.view} }
 	case createFailedMsg:
 		m.busy = false
@@ -423,10 +368,18 @@ func (m *Model) Hints() []keymap.Action {
 	switch m.step {
 	case naming:
 		return []keymap.Action{keymap.SaveEdit, keymap.CancelEdit}
-	case choosingType, choosingCollection:
+	case choosingView, choosingType:
 		return []keymap.Action{keymap.Select, keymap.Cancel}
 	}
 	return []keymap.Action{keymap.Select}
+}
+
+// HintLabel implements [widget.HintLabeler]: esc goes back a step.
+func (m *Model) HintLabel(a keymap.Action) string {
+	if a == keymap.Cancel && (m.step == choosingView || m.step == choosingType) {
+		return "back"
+	}
+	return ""
 }
 
 // View implements [widget.Widget].
@@ -434,56 +387,64 @@ func (m *Model) View(width, height int, focused bool) string {
 	if !m.loaded {
 		return widget.Block(nil, width, height)
 	}
+	c, _ := m.collection()
 	switch m.step {
 	case naming:
 		const label = " Name: "
 		return widget.Block([]string{
-			" " + widget.Bold.Render("New collection") + widget.Faint.Render(" for the new "+widget.TypeName(viewTypes[m.typeCursor])+" view"),
+			" " + widget.Bold.Render("New collection"),
 			"",
 			label + m.name.View(width-len(label)-1),
 		}, width, height)
 	case choosingType:
 		var rows []string
-		for i, t := range viewTypes {
+		for i, t := range widget.ViewTypes {
 			rows = append(rows, menuRow(widget.TypeName(t), "", i == m.cursor, focused, width))
 		}
-		return m.menu("New view: choose a type", rows, width, height)
-	case choosingCollection:
-		var rows []string
-		for i, c := range m.collections {
-			rows = append(rows, menuRow(c.Name, "", i == m.cursor, focused, width))
+		return m.menu("New view", " of "+c.Name+": choose a type", rows, width, height)
+	case choosingView:
+		views := m.viewsOf(m.chosen)
+		nameWidth := 0
+		for _, v := range views {
+			nameWidth = max(nameWidth, ansi.StringWidth(v.Name))
 		}
-		rows = append(rows, menuRow(newCollectionLabel, "", m.onNewCollection(), focused, width))
-		return m.menu("New "+widget.TypeName(viewTypes[m.typeCursor])+" view: choose a collection", rows, width, height)
+		var rows []string
+		for i, v := range views {
+			rows = append(rows, menuRow(padTo(v.Name, nameWidth), widget.TypeName(v.Type), i == m.cursor, focused, width))
+		}
+		rows = append(rows, menuRow(newViewLabel, "", m.cursor == len(views), focused, width))
+		return m.menu("Choose a view", " of "+c.Name, rows, width, height)
 	}
 
-	heading := "Choose a view"
-	if len(m.views) == 0 {
-		heading = "No views yet"
+	nameWidth := 0
+	for _, c := range m.collections {
+		nameWidth = max(nameWidth, ansi.StringWidth(c.Name))
 	}
 	var rows []string
-	nameWidth := 0
-	for _, v := range m.views {
-		nameWidth = max(nameWidth, ansi.StringWidth(v.Name))
+	for i, c := range m.collections {
+		rows = append(rows, menuRow(padTo(c.Name, nameWidth), viewCount(len(m.viewsOf(c.ID))), i == m.cursor, focused, width))
 	}
-	for i, it := range m.items() {
-		switch {
-		case it.heading != nil:
-			rows = append(rows, " "+widget.Faint.Render(widget.Fit(it.heading.Name, max(0, width-1))))
-		case it.view != nil:
-			label := it.view.Name + strings.Repeat(" ", nameWidth-ansi.StringWidth(it.view.Name))
-			rows = append(rows, "  "+menuRow(label, widget.TypeName(it.view.Type), i == m.cursor, focused, width-2))
-		default:
-			rows = append(rows, menuRow(it.label, "", i == m.cursor, focused, width))
-		}
-	}
-	return m.menu(heading, rows, width, height)
+	rows = append(rows, menuRow(newCollectionLabel, "", m.cursor == len(m.collections), focused, width))
+	return m.menu("Choose a collection", "", rows, width, height)
 }
 
-// menu draws a list under its heading and a blank line (menuTop rows),
-// scrolled so the cursor row shows.
-func (m *Model) menu(heading string, rows []string, width, height int) string {
-	lines := []string{" " + widget.Bold.Render(heading), ""}
+// viewCount is "1 view" or "n views".
+func viewCount(n int) string {
+	if n == 1 {
+		return "1 view"
+	}
+	return fmt.Sprintf("%d views", n)
+}
+
+// padTo pads s with spaces to width cells.
+func padTo(s string, width int) string {
+	return s + strings.Repeat(" ", max(0, width-ansi.StringWidth(s)))
+}
+
+// menu draws a list under its heading (bold, then faint more) and a blank
+// line (menuTop rows), scrolled so the cursor row shows.
+func (m *Model) menu(heading, more string, rows []string, width, height int) string {
+	lines := []string{widget.Fit(" "+widget.Bold.Render(heading)+widget.Faint.Render(more), width), ""}
 	first := m.viewport.Place(m.cursor, len(rows), height-menuTop, menuTop)
 	lines = append(lines, rows[first:first+m.viewport.Scroll().Shown]...)
 	return widget.Block(lines, width, height)
@@ -497,7 +458,7 @@ func menuRow(label, detail string, cursor, focused bool, width int) string {
 		marker = "› "
 	}
 	if detail != "" {
-		detail = "  " + detail
+		detail = "   " + detail
 	}
 	if cursor && focused {
 		return widget.Highlight(" "+marker+label+widget.Faint.Render(detail), width)

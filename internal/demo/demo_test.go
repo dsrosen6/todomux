@@ -143,8 +143,8 @@ func TestSeedQueriesEveryView(t *testing.T) {
 		t.Errorf("canvases = %v, want %v", names, want)
 	}
 
-	// The manager's tree: several views under every collection but the
-	// Inbox, and some views on no canvas.
+	// Collection settings' Views sections: several views in every
+	// collection but the Inbox, and some views on no canvas.
 	perCollection := map[string]int{}
 	unused := 0
 	for _, r := range results {

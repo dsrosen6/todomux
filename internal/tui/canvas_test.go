@@ -139,11 +139,13 @@ func TestSplit(t *testing.T) {
 		if got := h.root(); !reflect.DeepEqual(got, want) {
 			t.Fatalf("after split right, root = %+v, want %+v", got, want)
 		}
-		h.wantScreen("Empty widget", "Choose a view", "+ New view…")
-		h.noScreen("+ New collection…")
+		h.wantScreen("Empty widget", "Choose a collection", "› A   1 view", "B   1 view", "+ New collection…")
 
-		// enter assigns the view under the cursor to the new widget.
+		// A collection, then the view under the cursor, which enter
+		// assigns to the new widget.
 		h.press("down", "enter")
+		h.wantScreen("Choose a view of B", "› B   Checklist", "+ New view…")
+		h.press("enter")
 		want = todo.Split{Dir: todo.LeftRight, Ratio: 0.5, A: todo.WidgetNode{ViewID: v.a.ID}, B: todo.WidgetNode{ViewID: v.b.ID}}
 		if got := h.root(); !reflect.DeepEqual(got, want) {
 			t.Fatalf("after assigning, root = %+v, want %+v", got, want)
@@ -393,22 +395,21 @@ func TestNewView(t *testing.T) {
 		work := mustCreateCollection(t, svc, "Work")
 		h := start(t, svc, 80, 24)
 
-		h.wantScreen("No views yet", "› + New view…")
+		// Collections with no views are listed too.
+		h.wantScreen("Choose a collection", "› Home   0 views", "Work   0 views", "+ New collection…")
+		h.press("down", "enter")
+		h.wantScreen("Choose a view of Work", "› + New view…", "enter select · esc back")
 		h.press("enter")
-		h.wantScreen("New view: choose a type", "› Checklist", "Table", "Number")
+		h.wantScreen("New view of Work: choose a type", "› Checklist", "Table", "Number")
 
 		// esc goes back a step at a time.
 		h.press("esc")
-		h.wantScreen("› + New view…")
-		h.press("enter", "down", "enter")
-		h.wantScreen("New Table view: choose a collection", "› Home", "Work", "+ New collection…")
+		h.wantScreen("Choose a view of Work", "› + New view…")
 		h.press("esc")
-		h.wantScreen("› Table")
-		h.press("enter")
-
-		h.press("down")
-		h.wantScreen("› Work")
-		h.press("enter")
+		h.wantScreen("Choose a collection", "› Work")
+		h.press("esc")
+		h.wantScreen("Choose a collection", "› Work")
+		h.press("enter", "enter", "down", "enter")
 
 		views := mustListViews(t, svc)
 		want := todo.View{Name: "Work Table", Type: todo.ViewTable, Collection: work.ID,
@@ -436,7 +437,7 @@ func TestNewViewNameTaken(t *testing.T) {
 		h := start(t, svc, 80, 24)
 
 		// A Checklist of Work: named Work, which is taken.
-		h.press("down", "enter", "enter", "down", "enter")
+		h.press("down", "enter", "down", "enter", "enter")
 		views := mustListViews(t, svc)
 		if len(views) != 2 || views[1].Name != "Work 2" || views[1].Collection != work.ID {
 			t.Fatalf("views = %+v, want a new view Work 2 of Work", views)
@@ -450,13 +451,26 @@ func TestEmptyWidgetListsNewViews(t *testing.T) {
 		svc := localtest.New(t)
 		arrangeEmptyWidget(t, svc)
 		h := start(t, svc, 80, 24)
-		h.wantScreen("No views yet")
+		h.wantScreen("Choose a collection", "› + New collection…")
 
-		// A collection and view made elsewhere show up in the menu.
+		// A collection and view made elsewhere show up in the lists.
 		c := mustCreateCollection(t, svc, "Home")
+		h.settle()
+		h.wantScreen("› Home   0 views", "+ New collection…")
+		h.press("enter")
+		h.wantScreen("Choose a view of Home", "› + New view…")
 		mustSaveView(t, svc, todo.View{Name: "Chores", Type: todo.ViewChecklist, Collection: c.ID})
 		h.settle()
-		h.wantScreen("Choose a view", "› Chores", "+ New view…")
+		h.wantScreen("› Chores   Checklist", "+ New view…")
+
+		// The chosen collection deleted elsewhere goes back to the list
+		// of collections.
+		if err := svc.DeleteCollection(t.Context(), c.ID); err != nil {
+			t.Fatal(err)
+		}
+		h.settle()
+		h.wantScreen("Choose a collection", "› + New collection…")
+		h.noScreen("Home")
 	})
 }
 
@@ -548,7 +562,7 @@ func TestSingleKeysFromEveryWidget(t *testing.T) {
 			}
 			h.wantZoomable(s.focused)
 			h.press("M")
-			h.wantScreen("─ Views and collections ")
+			h.wantScreen("─ Collections ─")
 			h.press("esc", ",")
 			h.wantScreen("─ Settings ")
 			h.press("esc")
@@ -578,7 +592,7 @@ func TestSingleKeysAreTextInFields(t *testing.T) {
 		h.press("enter", "esc")
 		h.wantTasks(v, "Milk", "z[]M,HJKL")
 		h.wantTabs("◆ Main")
-		h.noScreen("zoomed", "Settings", "Views and collections")
+		h.noScreen("zoomed", "Settings", "─ Collections ─")
 	})
 	test(t, func(t *testing.T) {
 		svc := localtest.New(t)
@@ -590,6 +604,6 @@ func TestSingleKeysAreTextInFields(t *testing.T) {
 		h.press(keys...)
 		h.press("enter", "esc")
 		h.wantTasks(v, "z[]M,HJKL")
-		h.noScreen("zoomed", "Views and collections")
+		h.noScreen("zoomed", "─ Collections ─")
 	})
 }

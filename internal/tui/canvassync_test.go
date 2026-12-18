@@ -58,7 +58,7 @@ func TestLayoutChangesFollowOtherWindows(t *testing.T) {
 			keys []string
 		}{
 			{"split", []string{"ctrl+w", "|"}},
-			{"view change", []string{"down", "down", "enter"}}, // the new widget shows C
+			{"view change", []string{"down", "down", "enter", "enter"}}, // the new widget shows C
 			{"resize", []string{"ctrl+w", "shift+left"}},
 			{"close", []string{"ctrl+w", "x", "y"}},
 		}
@@ -123,7 +123,7 @@ func TestFocusMovesWhenFocusedWidgetCloses(t *testing.T) {
 		// One closes B, splits C and shows C in the new widget, so that
 		// B's place now shows C: two's focus stays there.
 		one.press("tab", "ctrl+w", "x", "y", "ctrl+w", "-")
-		one.press("down", "down", "enter")
+		one.press("down", "down", "enter", "enter")
 		settleAll(one, two)
 		want := todo.Node(todo.Split{Dir: todo.LeftRight, Ratio: 0.5, A: todo.WidgetNode{ViewID: v.a.ID},
 			B: todo.Split{Dir: todo.TopBottom, Ratio: 0.5, A: todo.WidgetNode{ViewID: v.c.ID}, B: todo.WidgetNode{ViewID: v.c.ID}}})

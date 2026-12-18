@@ -1,18 +1,22 @@
 // Package collsettings is the collection settings page: the one home for
-// a collection's name and columns. It opens with `C` from a widget (for
-// the view's collection) or with `enter` on a collection in the manager.
+// a collection's name, views and columns. It opens with `C` from a widget
+// (for the view's collection) or with `enter` on a collection in the
+// manager.
 //
 // The page renames the collection; opens the collection browser, every
 // task of the collection in a fixed table (a "Browse tasks" row under the
-// name, which asks the canvas with [widget.BrowseMsg]); lists its columns in creation order,
+// name, which asks the canvas with [widget.BrowseMsg]); lists the
+// collection's views in creation order, each with its type and the
+// canvases showing it (or "unused"), to put one in the widget the page
+// was opened from (when there is one), rename or delete it, or make a new
+// one of a type chosen from a list; lists its columns in creation order,
 // after the built-in columns (Title, Created, Updated and the body), which
 // can only be renamed; adds
 // custom columns (name, then
 // type, then a Date's time of day or a Select's options); renames,
 // retypes and deletes them, warning before values are lost; edits a
 // Select or Multi-select column's options and a Status column's
-// categories and statuses (see [statusedit]); and lists the views that show
-// the collection and the canvases they are on.
+// categories and statuses (see [statusedit]).
 //
 // A last section, "New tasks start with", sets the collection's default
 // task: what each custom column starts as in a new task, edited as a
@@ -92,10 +96,14 @@ type Model struct {
 	id todo.CollectionID
 	// view is the view the page was opened for, if any.
 	view todo.ViewID
+	// canAssign is set when the page was opened from a widget, which
+	// `enter` on a view fills.
+	canAssign bool
 
 	collection todo.Collection
 	// columns are the collection's custom columns, in creation order.
-	columns  []todo.Column
+	columns []todo.Column
+	// views are the collection's views, in creation order.
 	views    []todo.View
 	canvases []todo.Canvas
 	loaded   bool
@@ -104,15 +112,20 @@ type Model struct {
 	// the page's scroll position.
 	cursor   int
 	viewport widget.Viewport
-	// follow is a column the cursor moves to once it is loaded.
-	follow todo.ColumnID
+	// follow is a column the cursor moves to once it is loaded;
+	// followView is a view it moves to.
+	follow     todo.ColumnID
+	followView todo.ViewID
 
 	// At most one of these is open.
-	edit   *editor
-	pick   *typePicker
-	opts   *optionList
-	status *statusedit.Editor
-	choose *valuePicker
+	edit *editor
+	pick *typePicker
+	// newView is the list of types for a new view, open under "+ New
+	// view…".
+	newView *viewTypePicker
+	opts    *optionList
+	status  *statusedit.Editor
+	choose  *valuePicker
 	// area is the body's default, open for editing.
 	area *textfield.Area
 }
@@ -128,6 +141,11 @@ func ForView(env widget.Env, id todo.ViewID) *Model {
 	return &Model{env: env, view: id}
 }
 
+// CanAssign says whether there is a widget, the one the page was opened
+// from, that `enter` on a view fills. The canvas sets it as the page
+// opens.
+func (m *Model) CanAssign(ok bool) { m.canAssign = ok }
+
 // itemKind says what a selectable row is.
 type itemKind int
 
@@ -135,6 +153,10 @@ const (
 	nameItem itemKind = iota
 	// browseItem opens the collection browser.
 	browseItem
+	// viewItem is one of the collection's views.
+	viewItem
+	// newViewItem is "+ New view…".
+	newViewItem
 	// builtinItem is a built-in column: Title, Created, Updated or the
 	// body.
 	builtinItem
@@ -148,20 +170,35 @@ const (
 	bodyItem
 )
 
-// item is a selectable row: the Name row, "Browse tasks", a built-in column, a custom
-// column, "+ Add column", a custom column's default, or the body's.
+// item is a selectable row: the Name row, "Browse tasks", a view, "+ New
+// view…", a built-in column, a custom column, "+ Add column", a custom
+// column's default, or the body's.
 type item struct {
 	kind itemKind
 	col  todo.Column
+	view todo.View
+}
+
+// is reports whether it and o are the same row.
+func (it item) is(o item) bool {
+	return it.kind == o.kind && it.col.ID == o.col.ID && it.view.ID == o.view.ID
 }
 
 // columnsStart is the index in items of the first custom column, after
-// Name, "Browse tasks" and the four built-in columns.
-const columnsStart = 6
+// Name, "Browse tasks", the views, "+ New view…" and the four built-in
+// columns.
+func (m *Model) columnsStart() int { return 3 + len(m.views) + len(m.collection.BuiltIns()) }
+
+// viewsStart is the index in items of the first view.
+const viewsStart = 2
 
 // items lists the selectable rows in order.
 func (m *Model) items() []item {
 	out := []item{{kind: nameItem}, {kind: browseItem}}
+	for _, v := range m.views {
+		out = append(out, item{kind: viewItem, view: v})
+	}
+	out = append(out, item{kind: newViewItem})
 	for _, c := range m.collection.BuiltIns() {
 		out = append(out, item{kind: builtinItem, col: c})
 	}
@@ -176,7 +213,7 @@ func (m *Model) items() []item {
 }
 
 // addIndex is the index in items of "+ Add column".
-func (m *Model) addIndex() int { return columnsStart + len(m.columns) }
+func (m *Model) addIndex() int { return m.columnsStart() + len(m.columns) }
 
 // defaultsStart is the index in items of the first column's default.
 func (m *Model) defaultsStart() int { return m.addIndex() + 1 }
@@ -192,6 +229,7 @@ func (m *Model) selected() item {
 type target struct {
 	kind itemKind
 	col  todo.ColumnID
+	view todo.ViewID
 	// option is the index of the option being renamed, -1 for a new one,
 	// when the field is in a column's option list.
 	option *int
@@ -319,7 +357,7 @@ func (m *Model) Contexts() []keymap.Context {
 		return editingContexts
 	case m.area != nil:
 		return areaContexts
-	case m.pick != nil:
+	case m.pick != nil, m.newView != nil:
 		return pickContexts
 	case m.opts != nil:
 		return optionContexts
@@ -374,6 +412,8 @@ func (m *Model) action(a keymap.Action, count int) (tea.Cmd, bool) {
 		return nil, false
 	case m.pick != nil:
 		return m.pickAction(a, count)
+	case m.newView != nil:
+		return m.newViewAction(a, count)
 	case m.opts != nil:
 		return m.optionAction(a, count)
 	case m.choose != nil:
@@ -400,11 +440,28 @@ func (m *Model) action(a keymap.Action, count int) (tea.Cmd, bool) {
 		case browseItem:
 			id := m.collection.ID
 			return func() tea.Msg { return widget.BrowseMsg{Collection: id} }, true
+		case viewItem:
+			if !m.canAssign {
+				return nil, true
+			}
+			v := it.view
+			return func() tea.Msg { return widget.AssignViewMsg{View: v} }, true
+		case newViewItem:
+			m.newView = &viewTypePicker{}
 		case defaultItem:
 			return m.editDefault(it.col), true
 		case bodyItem:
 			a := textfield.NewArea(m.collection.BodyDefault)
 			m.area = &a
+		}
+	case keymap.RenameItem:
+		switch it.kind {
+		case viewItem:
+			m.edit = &editor{field: textfield.New(it.view.Name), on: target{kind: viewItem, view: it.view.ID}, done: m.renameView(it.view)}
+		case nameItem, builtinItem, columnItem:
+			return m.action(keymap.Select, count)
+		default:
+			return nil, false
 		}
 	case keymap.AddItem:
 		m.cursor = m.addIndex()
@@ -423,6 +480,8 @@ func (m *Model) action(a keymap.Action, count int) (tea.Cmd, bool) {
 		switch it.kind {
 		case columnItem:
 			return m.askDelete(it.col), true
+		case viewItem:
+			return m.askDeleteView(it.view), true
 		case defaultItem:
 			return m.setDefault(it.col.ID, todo.Default{}), true
 		case bodyItem:
@@ -559,6 +618,102 @@ func (m *Model) renameColumn(c todo.Column) func(string) tea.Cmd {
 			col, err := env.Service.UpdateColumn(env.Ctx, c)
 			return doneMsg{col: col, err: err}
 		}
+	}
+}
+
+// renameView returns the editor's done function renaming view v. A blank
+// name keeps the field open; an unchanged one just closes it.
+func (m *Model) renameView(v todo.View) func(string) tea.Cmd {
+	return func(text string) tea.Cmd {
+		name := strings.TrimSpace(text)
+		if name == "" {
+			return nil
+		}
+		if name == v.Name {
+			m.edit = nil
+			return nil
+		}
+		env, id := m.env, v.ID
+		return func() tea.Msg {
+			v, err := env.Service.GetView(env.Ctx, id)
+			if err == nil {
+				v.Name = name
+				_, err = env.Service.SaveView(env.Ctx, v)
+			}
+			return doneMsg{err: err}
+		}
+	}
+}
+
+// askDeleteView confirms deleting view v, saying how many widgets that
+// empties.
+func (m *Model) askDeleteView(v todo.View) tea.Cmd {
+	env := m.env
+	return widget.Confirm(deleteViewPrompt(v, m.canvases), func() tea.Msg {
+		return doneMsg{err: env.Service.DeleteView(env.Ctx, v.ID)}
+	})
+}
+
+// deleteViewPrompt asks whether to delete v, saying how many widgets that
+// empties, as in `Delete view "Today"? 2 widgets on 2 canvases will be
+// emptied.`
+func deleteViewPrompt(v todo.View, canvases []todo.Canvas) string {
+	prompt := fmt.Sprintf("Delete view %q?", v.Name)
+	if widgets, on := todo.Usage(canvases, v.ID); widgets > 0 {
+		prompt += fmt.Sprintf(" %s on %s will be emptied.", count(widgets, "widget"), count(on, "canvas"))
+	}
+	return prompt
+}
+
+// count is n with its noun, plural unless n is 1: "2 widgets".
+func count(n int, noun string) string {
+	if n == 1 {
+		return "1 " + noun
+	}
+	if strings.HasSuffix(noun, "s") {
+		return fmt.Sprintf("%d %ses", n, noun)
+	}
+	return fmt.Sprintf("%d %ss", n, noun)
+}
+
+// viewTypePicker is the list of view types, open under "+ New view…".
+type viewTypePicker struct {
+	cursor int
+}
+
+// newViewAction handles an action while the list of view types is open:
+// choosing one makes a view of that type of the collection.
+func (m *Model) newViewAction(a keymap.Action, count int) (tea.Cmd, bool) {
+	p := m.newView
+	if moved, ok := move(a, count, p.cursor, len(widget.ViewTypes)); ok {
+		p.cursor = moved
+		return nil, true
+	}
+	switch a {
+	case keymap.Select, keymap.ToggleItem:
+		m.newView = nil
+		return m.createView(widget.ViewTypes[p.cursor]), true
+	case keymap.Cancel:
+		m.newView = nil
+		return nil, true
+	}
+	return nil, false
+}
+
+// viewCreatedMsg reports a view made from "+ New view…", which the cursor
+// goes to.
+type viewCreatedMsg struct {
+	view todo.View
+	err  error
+}
+
+// createView makes a view of type typ of the collection, named as the
+// empty widget names one (see [widget.NewView]).
+func (m *Model) createView(typ todo.ViewType) tea.Cmd {
+	env, c := m.env, m.collection
+	return func() tea.Msg {
+		v, err := widget.NewView(env, c, typ)
+		return viewCreatedMsg{view: v, err: err}
 	}
 }
 
@@ -835,6 +990,16 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 			msg.then(msg.col)
 		}
 		return m.load()
+	case viewCreatedMsg:
+		if msg.err != nil {
+			return widget.ErrorCmd(msg.err)
+		}
+		m.followView = msg.view.ID
+		return m.load()
+	case widget.AssignViewMsg:
+		// The view is in the widget: the page, and the manager it may
+		// have been opened from, are done.
+		return widget.CloseAll
 	case addFailedMsg:
 		m.startAddWith(msg.name)
 		return widget.ErrorCmd(msg.err)
@@ -877,7 +1042,13 @@ func (m *Model) show(msg loadedMsg) {
 	if m.loaded {
 		on = m.selected()
 	}
-	m.collection, m.columns, m.views, m.canvases, m.loaded = msg.collection, msg.columns, msg.views, msg.canvases, true
+	m.collection, m.columns, m.canvases, m.loaded = msg.collection, msg.columns, msg.canvases, true
+	m.views = nil
+	for _, v := range msg.views {
+		if v.Collection == m.id {
+			m.views = append(m.views, v)
+		}
+	}
 	find := func(id todo.ColumnID) (todo.Column, int, bool) {
 		i := slices.IndexFunc(m.columns, func(c todo.Column) bool { return c.ID == id })
 		if i < 0 {
@@ -885,15 +1056,33 @@ func (m *Model) show(msg loadedMsg) {
 		}
 		return m.columns[i], i, true
 	}
+	findView := func(id todo.ViewID) int {
+		return slices.IndexFunc(m.views, func(v todo.View) bool { return v.ID == id })
+	}
 	switch {
 	case m.follow != 0:
 		if _, i, ok := find(m.follow); ok {
-			m.cursor = i + columnsStart
+			m.cursor = i + m.columnsStart()
 		}
 		m.follow = 0
+	case m.followView != 0:
+		if i := findView(m.followView); i >= 0 {
+			m.cursor = viewsStart + i
+		}
+		m.followView = 0
+	case on.kind == viewItem:
+		if i := findView(on.view.ID); i >= 0 {
+			m.cursor = viewsStart + i
+		}
+	case on.kind == newViewItem:
+		m.cursor = viewsStart + len(m.views)
+	case on.kind == builtinItem:
+		if i := slices.IndexFunc(m.collection.BuiltIns(), func(c todo.Column) bool { return c.ID == on.col.ID }); i >= 0 {
+			m.cursor = viewsStart + len(m.views) + 1 + i
+		}
 	case on.kind == columnItem:
 		if _, i, ok := find(on.col.ID); ok {
-			m.cursor = i + columnsStart
+			m.cursor = i + m.columnsStart()
 		}
 	case on.kind == addItem:
 		m.cursor = m.addIndex()
@@ -932,6 +1121,9 @@ func (m *Model) show(msg loadedMsg) {
 		if _, _, ok := find(p.col.ID); !ok {
 			m.pick = nil
 		}
+	}
+	if e := m.edit; e != nil && e.on.kind == viewItem && findView(e.on.view) < 0 {
+		m.edit = nil
 	}
 	if e := m.edit; e != nil && (e.on.kind == columnItem || e.on.kind == defaultItem) {
 		if _, _, ok := find(e.on.col); !ok || (e.on.option != nil && m.opts == nil) {
@@ -981,7 +1173,7 @@ func (m *Model) hints() []hint {
 		return []hint{{keymap.SaveEdit, "save"}}
 	case m.id == 0:
 		return []hint{{keymap.Cancel, "close"}}
-	case m.pick != nil:
+	case m.pick != nil, m.newView != nil:
 		return []hint{{keymap.Select, "choose"}, {keymap.Cancel, "back"}}
 	case m.opts != nil:
 		return []hint{{keymap.AddItem, "add"}, {keymap.Select, "rename"}, {keymap.DeleteItem, "delete"},
@@ -998,6 +1190,14 @@ func (m *Model) hints() []hint {
 		return []hint{{keymap.Select, "browse"}, {keymap.Cancel, "close"}}
 	case nameItem, builtinItem:
 		return []hint{{keymap.Select, "rename"}, {keymap.Cancel, "close"}}
+	case viewItem:
+		var out []hint
+		if m.canAssign {
+			out = append(out, hint{keymap.Select, "show"})
+		}
+		return append(out, hint{keymap.RenameItem, "rename"}, hint{keymap.DeleteItem, "delete"}, hint{keymap.Cancel, "close"})
+	case newViewItem:
+		return []hint{{keymap.Select, "new view"}, {keymap.Cancel, "close"}}
 	case columnItem:
 		out := []hint{{keymap.Select, "rename"}, {keymap.ChangeType, "type"}}
 		switch {
@@ -1051,6 +1251,10 @@ func typeText(c todo.Column) string {
 	return s
 }
 
+// typeWidth is the width of the widest view type's name, which where a
+// view is shown follows.
+const typeWidth = len("Checklist")
+
 // pad pads s with spaces to width cells.
 func pad(s string, width int) string {
 	return s + strings.Repeat(" ", max(0, width-ansi.StringWidth(s)))
@@ -1080,12 +1284,12 @@ func (m *Model) View(width, maxHeight int) string {
 func (m *Model) page(width int) ([]string, int) {
 	nameW := min(22, max(8, width-28))
 	cur := m.selected()
-	browsing := m.pick == nil && m.opts == nil && m.edit == nil && m.choose == nil && m.status == nil && m.area == nil
+	browsing := m.pick == nil && m.newView == nil && m.opts == nil && m.edit == nil && m.choose == nil && m.status == nil && m.area == nil
 	var lines []string
 	cursorLine := 0
 	// row adds a selectable row, marked and highlighted under the cursor.
 	row := func(it item, text string) {
-		if it.kind == cur.kind && it.col.ID == cur.col.ID {
+		if it.is(cur) {
 			cursorLine = len(lines)
 			if browsing {
 				lines = append(lines, widget.Highlight("› "+text, width))
@@ -1096,7 +1300,7 @@ func (m *Model) page(width int) ([]string, int) {
 	}
 	field := func(t target, w int) (string, bool) {
 		e := m.edit
-		if e == nil || e.on.kind != t.kind || e.on.col != t.col || (e.on.option == nil) != (t.option == nil) ||
+		if e == nil || e.on.kind != t.kind || e.on.col != t.col || e.on.view != t.view || (e.on.option == nil) != (t.option == nil) ||
 			(t.option != nil && *e.on.option != *t.option) {
 			return "", false
 		}
@@ -1110,6 +1314,30 @@ func (m *Model) page(width int) ([]string, int) {
 	}
 	row(item{kind: nameItem}, pad(widget.Faint.Render("Name"), 10)+name)
 	row(item{kind: browseItem}, pad(widget.Faint.Render("Tasks"), 10)+"Browse tasks "+widget.Accent.Render("›"))
+
+	lines = append(lines, "", "  "+heading.Render("VIEWS"))
+	for _, v := range m.views {
+		if f, ok := field(target{kind: viewItem, view: v.ID}, width-4); ok {
+			cursorLine = len(lines)
+			lines = append(lines, "› "+f)
+			continue
+		}
+		where := widget.Fainter.Render("unused")
+		if names := showingIn(m.canvases, v.ID); len(names) > 0 {
+			where = widget.Faint.Render(strings.Join(names, ", "))
+		}
+		detail := widget.Faint.Render(pad(widget.TypeName(v.Type), typeWidth)) + "  " + where
+		row(item{kind: viewItem, view: v}, pad(widget.Fit(v.Name, nameW+4), nameW+6)+detail)
+	}
+	row(item{kind: newViewItem}, widget.Accent.Render("+ ")+widget.Faint.Render("New view…"))
+	if p := m.newView; p != nil {
+		var entries []string
+		for _, t := range widget.ViewTypes {
+			entries = append(entries, widget.TypeName(t))
+		}
+		cursorLine = len(lines) + p.cursor
+		lines = append(lines, listView(entries, p.cursor, width)...)
+	}
 
 	lines = append(lines, "", "  "+heading.Render("COLUMNS"))
 	column := func(t todo.ColumnType, name, detail string) string {
@@ -1189,24 +1417,6 @@ func (m *Model) page(width int) ([]string, int) {
 		for _, l := range text {
 			lines = append(lines, indent+l)
 		}
-	}
-
-	lines = append(lines, "", "  "+heading.Render("SHOWN IN"))
-	shown := 0
-	for _, v := range m.views {
-		if v.Collection != m.id {
-			continue
-		}
-		shown++
-		where := widget.Fainter.Render("not on a canvas")
-		if names := showingIn(m.canvases, v.ID); len(names) > 0 {
-			where = widget.Faint.Render(strings.Join(names, ", "))
-		}
-		label := v.Name + widget.Fainter.Render(" · ") + widget.Faint.Render(widget.TypeTag(v.Type))
-		lines = append(lines, "  "+pad(widget.Fit(label, nameW+6), nameW+8)+where)
-	}
-	if shown == 0 {
-		lines = append(lines, "  "+widget.Fainter.Render("No views yet"))
 	}
 	return lines, cursorLine
 }

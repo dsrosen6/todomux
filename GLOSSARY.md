@@ -95,11 +95,11 @@ A region on a canvas that shows one view. Its title is the view's name.
 _Avoid_: Pane, module, tile, window
 
 **Empty widget**:
-A widget that has no view yet. It offers the existing views, grouped under their collections' names, or a new one, to fill it.
+A widget that has no view yet. It asks for a collection first (or a new one), then one of that collection's views (or a new one, of a type chosen), to fill it.
 _Avoid_: Placeholder, blank pane, view picker
 
 **Manager**:
-The overlay listing every collection and view as one tree: each collection a heading that folds, with its views under it, narrowed by a filter on names. Views and collections are renamed and deleted there, collections created, and a view put in the widget it was opened from.
+The overlay listing every collection, with its task and view counts. Collections are renamed, deleted and created there, and each opens its Collection settings, which list its views. Finding a view by name across collections is the command palette's job.
 _Avoid_: Library, view list, collection browser (that is the next entry)
 
 **Collection browser**:
@@ -107,7 +107,7 @@ Every task of one collection in a large (or full-screen) overlay, as a Table wit
 _Avoid_: All tasks view, raw table, collection view, database view
 
 **Unused**:
-Said of a view no widget on any canvas shows. The manager marks it; it can still be put in a widget from there or from an empty widget.
+Said of a view no widget on any canvas shows. Collection settings marks it; it can still be put in a widget from there or from an empty widget.
 _Avoid_: Orphaned, hidden, inactive
 
 **Canvas**:

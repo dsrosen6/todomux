@@ -173,7 +173,7 @@ func (s *seeder) work() {
 		}},
 		Number: todo.NumberSettings{Aggregate: todo.AggCount, Title: "Done in the past 7 days"},
 	})
-	// On no canvas, for the manager's tree.
+	// On no canvas: marked unused in Work's Collection settings.
 	s.view(todo.View{
 		Name: "Billable", Type: todo.ViewTable, Collection: c.ID,
 		Filter:  todo.Filter{Conditions: []todo.Condition{{Column: billable.ID, Op: todo.OpChecked}}},
@@ -488,8 +488,8 @@ func (s *seeder) groceries() {
 
 // canvases lays the views out. Main opens first; Books, Billable,
 // Meetings, Unassigned, Chores, Finished books and Shopping list are on
-// no canvas, to be found with the view picker and marked unused in the
-// manager.
+// no canvas, to be found from an empty widget or the palette and marked
+// unused in their collections' settings.
 func (s *seeder) canvases() {
 	s.canvas("Main", beside(0.5,
 		stacked(0.4, s.widget("Inbox"), s.widget("Open work")),

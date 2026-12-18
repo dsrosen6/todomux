@@ -13,13 +13,12 @@
 │                                                          ││                                                          │
 │                                                          ││                                                          │
 │                                                          ││                                                          │
-│                           ╭─ Views and collections ──────────────────────────────────────╮                           │
-│                           │   ▾ Groceries     1 task                                     │                           │
-│                           │ ›     Groceries   Checklist                                  │                           │
-│                           │   ▾ Work          0 tasks                                    │                           │
-│                           │       Work        Checklist  unused                          │                           │
-│                           │       Everything  Table      unused                          │                           │
-│                           │     + New collection…                                        │                           │
+│                                                          ││                                                          │
+│                                                          ││                                                          │
+│                           ╭─ Collections ────────────────────────────────────────────────╮                           │
+│                           │   Groceries   1 task · 1 view                                │                           │
+│                           │ › Work        0 tasks · 2 views                              │                           │
+│                           │   + New collection…                                          │                           │
 │                           ╰──────────────────────────────────────────────────────────────╯                           │
 │                                                          ││                                                          │
 │                                                          ││                                                          │
@@ -36,5 +35,6 @@
 │                                                          ││                                                          │
 │                                                          ││                                                          │
 │                                                          ││                                                          │
+│                                                          ││                                                          │
 ╰──────────────────────────────────────────────────────────╯╰──────────────────────────────────────────────────────────╯
- ◆ Main                                             enter select · r rename · d delete · / filter · esc cancel · ? help
+ ◆ Main                                                      enter settings · r rename · d delete · esc cancel · ? help

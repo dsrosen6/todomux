@@ -1,12 +1,9 @@
-// Package manager is the manager overlay (`M`): every view and
-// every collection, to find and tidy them, as one tree. Each collection is
-// a heading with its task count, its views nested under it; a view row
-// shows the view's type, and "unused" when no widget shows it. A
-// collection folds and unfolds (for the session, see [Folds]), and a
-// filter narrows the tree to views whose names match. Views and
-// collections are renamed and deleted here, a collection can be created,
-// a view can be put in the widget the manager was opened from, and
-// `enter` on a collection opens its settings page.
+// Package manager is the manager overlay (`M`): every collection, to
+// find and tidy them. Each row is a collection with its task and view
+// counts. Collections are renamed, deleted and created here, and `enter`
+// on one opens its settings page over the manager, where its views are
+// listed. Finding a view by name across collections is the command
+// palette's job.
 //
 // Deletes confirm first, stating their consequences with counts. Deleting
 // a collection that has tasks needs its name typed; an empty one gets a
@@ -27,26 +24,16 @@ import (
 	"github.com/dsrosen6/todomux/internal/tui/widget"
 )
 
-// Keymap stacks, without Global: browsing the lists, and typing in a
-// text field.
+// Keymap stacks, without Global: browsing the list, and typing in a text
+// field.
 var (
 	contexts        = []keymap.Context{keymap.ManagerList, keymap.List}
 	editingContexts = []keymap.Context{keymap.Editing, keymap.ManagerList, keymap.List}
 )
 
-// Folds holds which collections are folded in the tree. The canvas keeps
-// one for the session and hands it to every manager it opens, so a fold
-// lasts across openings; it is never saved.
-type Folds map[todo.CollectionID]bool
-
 // Model is the manager overlay.
 type Model struct {
 	env widget.Env
-	// canAssign is set when the manager was opened from a widget, which
-	// `enter` on a view fills.
-	canAssign bool
-	// folds is which collections are folded.
-	folds Folds
 
 	views       []todo.View
 	collections []todo.Collection
@@ -54,7 +41,7 @@ type Model struct {
 	loaded      bool
 
 	// cursor is the index of the selected item (see items); viewport is
-	// the lists' scroll position.
+	// the list's scroll position.
 	cursor   int
 	viewport widget.Viewport
 
@@ -63,104 +50,48 @@ type Model struct {
 	edit *editor
 	// typed is the open typed-name confirm, if any.
 	typed *typedConfirm
-
-	// filter is the filter's field while it is typed into; query is the
-	// filter applied, "" for none.
-	filter *textfield.Field
-	query  string
 }
 
-// New returns the manager. canAssign says whether there is a widget to
-// assign views to; folds is which collections are folded, and keeps the
-// folds made here. It loads in Init.
-func New(env widget.Env, canAssign bool, folds Folds) *Model {
-	if folds == nil {
-		folds = Folds{}
-	}
-	return &Model{env: env, canAssign: canAssign, folds: folds}
+// New returns the manager. It loads in Init.
+func New(env widget.Env) *Model {
+	return &Model{env: env}
 }
 
 // itemKind says what an item is.
 type itemKind int
 
 const (
-	viewItem itemKind = iota
-	collectionItem
+	collectionItem itemKind = iota
 	newCollectionItem
 )
 
-// An item is one selectable row: a view, a collection, or the "+ New
+// An item is one selectable row: a collection, or the "+ New
 // collection…" row.
 type item struct {
 	kind       itemKind
-	view       todo.View
 	collection todo.Collection
 }
 
 // id identifies the item across reloads.
 func (it item) id() [2]int64 {
-	switch it.kind {
-	case viewItem:
-		return [2]int64{int64(it.kind), int64(it.view.ID)}
-	case collectionItem:
-		return [2]int64{int64(it.kind), int64(it.collection.ID)}
-	}
-	return [2]int64{int64(it.kind), 0}
+	return [2]int64{int64(it.kind), int64(it.collection.ID)}
 }
 
 // items lists the rows in order: each collection, in the collections'
-// order, followed by its views in creation order unless it is folded,
-// then the new-collection row.
-//
-// While a filter is applied, only views whose names contain it (ignoring
-// case) show, under their collections, and a collection whose name
-// contains it shows with all its views; nothing is folded, and the
-// new-collection row is hidden.
+// order, then the new-collection row.
 func (m *Model) items() []item {
-	out := make([]item, 0, len(m.views)+len(m.collections)+1)
+	out := make([]item, 0, len(m.collections)+1)
 	for _, c := range m.collections {
-		whole := m.query == "" || matches(c.Name, m.query)
-		var views []item
-		for _, v := range m.views {
-			if v.Collection == c.ID && (whole || matches(v.Name, m.query)) {
-				views = append(views, item{kind: viewItem, view: v})
-			}
-		}
-		if !whole && len(views) == 0 {
-			continue
-		}
 		out = append(out, item{kind: collectionItem, collection: c})
-		if !m.folded(c.ID) {
-			out = append(out, views...)
-		}
-	}
-	if m.query != "" {
-		return out
 	}
 	return append(out, item{kind: newCollectionItem})
 }
 
-// matches reports whether name contains query, ignoring case.
-func matches(name, query string) bool {
-	return strings.Contains(strings.ToLower(name), strings.ToLower(query))
-}
-
-// folded reports whether collection c's views are hidden: it is folded,
-// and no filter is applied.
-func (m *Model) folded(c todo.CollectionID) bool {
-	return m.query == "" && m.folds[c]
-}
-
-// selected returns the item under the cursor, false when there is none
-// (a filter matching nothing).
-func (m *Model) selected() (item, bool) {
+// selected returns the item under the cursor.
+func (m *Model) selected() item {
 	items := m.items()
-	if len(items) == 0 {
-		m.cursor = 0
-		return item{}, false
-	}
 	m.cursor = max(0, min(m.cursor, len(items)-1))
-	return items[m.cursor], true
+	return items[m.cursor]
 }
 
 // editor is the open text field. done is called with the trimmed text,
@@ -192,7 +123,8 @@ type doneMsg struct {
 	err error
 }
 
-// Init loads the views, collections and canvases.
+// Init loads the views, collections and canvases: the views for their
+// counts and for what deleting a collection takes with it.
 func (m *Model) Init() tea.Cmd {
 	env := m.env
 	return func() tea.Msg {
@@ -214,19 +146,19 @@ func (m *Model) Init() tea.Cmd {
 
 // Contexts returns the overlay's keymap contexts.
 func (m *Model) Contexts() []keymap.Context {
-	if m.edit != nil || m.typed != nil || m.filter != nil {
+	if m.edit != nil || m.typed != nil {
 		return editingContexts
 	}
 	return contexts
 }
 
 // Title is the overlay's title.
-func (m *Model) Title() string { return "Views and collections" }
+func (m *Model) Title() string { return "Collections" }
 
 // Action handles an action. Cancel with nothing open is left to the
 // canvas, which closes the overlay.
 //
-// An action it handles shows the cursor row again if the lists were
+// An action it handles shows the cursor row again if the list was
 // scrolled away from it.
 func (m *Model) Action(a keymap.Action, count int) (tea.Cmd, bool) {
 	cmd, ok := m.action(a, count)
@@ -236,7 +168,7 @@ func (m *Model) Action(a keymap.Action, count int) (tea.Cmd, bool) {
 	return cmd, ok
 }
 
-// Scroll implements [widget.Scroller]: the lists', or nothing while the
+// Scroll implements [widget.Scroller]: the list's, or nothing while the
 // typed-name confirm shows.
 func (m *Model) Scroll() widget.Scroll {
 	if m.typed != nil || !m.loaded {
@@ -254,27 +186,10 @@ func (m *Model) action(a keymap.Action, count int) (tea.Cmd, bool) {
 		return m.typedAction(a)
 	case m.edit != nil:
 		return m.editAction(a)
-	case m.filter != nil:
-		return m.filterAction(a)
 	case !m.loaded:
 		return nil, false
 	}
-	switch a {
-	case keymap.FilterItems:
-		f := textfield.New(m.query)
-		m.filter = &f
-		return nil, true
-	case keymap.Cancel:
-		if m.query == "" {
-			return nil, false // the canvas closes the manager
-		}
-		m.clearFilter()
-		return nil, true
-	}
-	it, ok := m.selected()
-	if !ok {
-		return nil, false
-	}
+	it := m.selected()
 	n := len(m.items())
 	steps := max(1, count)
 	switch a {
@@ -286,21 +201,6 @@ func (m *Model) action(a keymap.Action, count int) (tea.Cmd, bool) {
 		m.cursor = 0
 	case keymap.CursorBottom, keymap.CursorPageDown:
 		m.cursor = n - 1
-	case keymap.ToggleItem:
-		if it.kind == collectionItem {
-			m.fold(it.collection.ID, !m.folds[it.collection.ID])
-		}
-	case keymap.FoldItem:
-		switch it.kind {
-		case viewItem:
-			m.cursor = m.heading(m.cursor)
-		case collectionItem:
-			m.fold(it.collection.ID, true)
-		}
-	case keymap.UnfoldItem:
-		if it.kind == collectionItem {
-			m.fold(it.collection.ID, false)
-		}
 	case keymap.Select:
 		return m.choose(it), true
 	case keymap.RenameItem:
@@ -313,91 +213,10 @@ func (m *Model) action(a keymap.Action, count int) (tea.Cmd, bool) {
 	return nil, true
 }
 
-// fold folds or unfolds collection c. While a filter is applied
-// everything shows unfolded, and folding does nothing.
-func (m *Model) fold(c todo.CollectionID, folded bool) {
-	if m.query != "" {
-		return
-	}
-	if folded {
-		m.folds[c] = true
-	} else {
-		delete(m.folds, c)
-	}
-}
-
-// heading returns the row of the collection heading above row i.
-func (m *Model) heading(i int) int {
-	items := m.items()
-	for ; i > 0; i-- {
-		if items[i].kind == collectionItem {
-			return i
-		}
-	}
-	return 0
-}
-
-// filterAction handles an action while the filter is typed into: enter
-// keeps the filter and esc clears it, both closing the field. The tree
-// follows every key.
-func (m *Model) filterAction(a keymap.Action) (tea.Cmd, bool) {
-	switch a {
-	case keymap.SaveEdit, keymap.SaveEditNext:
-		m.filter = nil
-	case keymap.CancelEdit:
-		m.clearFilter()
-	case keymap.DeleteWord:
-		m.filter.DeleteWord()
-		m.refilter()
-	default:
-		return nil, false
-	}
-	return nil, true
-}
-
-// clearFilter closes the filter's field and clears the filter, keeping
-// the cursor on the row it was on, or on its collection when that is
-// folded.
-func (m *Model) clearFilter() {
-	it, ok := m.selected()
-	m.filter, m.query = nil, ""
-	m.cursor = 0
-	if !ok {
-		return
-	}
-	on := it.id()
-	if it.kind == viewItem && m.folds[it.view.Collection] {
-		on = item{kind: collectionItem, collection: todo.Collection{ID: it.view.Collection}}.id()
-	}
-	m.cursor = max(0, slices.IndexFunc(m.items(), func(x item) bool { return x.id() == on }))
-}
-
-// refilter applies the filter field's text, putting the cursor on the
-// first matching view, or else the first row.
-func (m *Model) refilter() {
-	m.query = strings.TrimSpace(m.filter.Value())
-	m.cursor = 0
-	if m.query == "" {
-		return
-	}
-	if i := slices.IndexFunc(m.items(), func(it item) bool {
-		return it.kind == viewItem && matches(it.view.Name, m.query)
-	}); i >= 0 {
-		m.cursor = i
-	}
-}
-
-// choose acts on `enter`: a view goes in the widget the manager was
-// opened from, a collection opens its settings page, and the
+// choose acts on `enter`: a collection opens its settings page, and the
 // new-collection row asks for a name.
 func (m *Model) choose(it item) tea.Cmd {
 	switch it.kind {
-	case viewItem:
-		if !m.canAssign {
-			return nil
-		}
-		v := it.view
-		return func() tea.Msg { return widget.AssignViewMsg{View: v} }
 	case collectionItem:
 		id := it.collection.ID
 		return func() tea.Msg { return widget.CollectionSettingsMsg{Collection: id} }
@@ -413,34 +232,19 @@ func (m *Model) choose(it item) tea.Cmd {
 	return nil
 }
 
-// startRename opens a field to rename a view or collection, reporting
-// whether the item can be renamed.
+// startRename opens a field to rename a collection, reporting whether
+// the item can be renamed.
 func (m *Model) startRename(it item) bool {
-	env := m.env
-	switch it.kind {
-	case viewItem:
-		id := it.view.ID
-		m.edit = &editor{field: textfield.New(it.view.Name), on: it.id(), done: func(name string) tea.Cmd {
-			return func() tea.Msg {
-				v, err := env.Service.GetView(env.Ctx, id)
-				if err == nil {
-					v.Name = name
-					_, err = env.Service.SaveView(env.Ctx, v)
-				}
-				return doneMsg{err: err}
-			}
-		}}
-	case collectionItem:
-		id := it.collection.ID
-		m.edit = &editor{field: textfield.New(it.collection.Name), on: it.id(), done: func(name string) tea.Cmd {
-			return func() tea.Msg {
-				_, err := env.Service.RenameCollection(env.Ctx, id, name)
-				return doneMsg{err: err}
-			}
-		}}
-	default:
+	if it.kind != collectionItem {
 		return false
 	}
+	env, id := m.env, it.collection.ID
+	m.edit = &editor{field: textfield.New(it.collection.Name), on: it.id(), done: func(name string) tea.Cmd {
+		return func() tea.Msg {
+			_, err := env.Service.RenameCollection(env.Ctx, id, name)
+			return doneMsg{err: err}
+		}
+	}}
 	return true
 }
 
@@ -463,26 +267,18 @@ func (m *Model) editAction(a keymap.Action) (tea.Cmd, bool) {
 	return nil, true
 }
 
-// askDelete confirms deleting a view or collection, stating what goes
-// with it.
+// askDelete confirms deleting a collection, stating what goes with it.
 func (m *Model) askDelete(it item) tea.Cmd {
-	env := m.env
-	switch it.kind {
-	case viewItem:
-		id := it.view.ID
-		return widget.Confirm(deleteViewPrompt(it.view, m.canvases), func() tea.Msg {
-			return doneMsg{err: env.Service.DeleteView(env.Ctx, id)}
-		})
-	case collectionItem:
-		c := it.collection
-		prompt := deleteCollectionPrompt(c, m.views, m.canvases)
-		if c.TaskCount > 0 {
-			m.typed = &typedConfirm{collection: c, prompt: prompt}
-			return nil
-		}
-		return widget.Confirm(prompt, deleteCollection(env, c.ID))
+	if it.kind != collectionItem {
+		return nil
 	}
-	return nil
+	c := it.collection
+	prompt := deleteCollectionPrompt(c, m.views, m.canvases)
+	if c.TaskCount > 0 {
+		m.typed = &typedConfirm{collection: c, prompt: prompt}
+		return nil
+	}
+	return widget.Confirm(prompt, deleteCollection(m.env, c.ID))
 }
 
 // deleteCollection returns a command deleting the collection.
@@ -521,9 +317,6 @@ func (m *Model) Text(msg tea.KeyPressMsg) tea.Cmd {
 		m.typed.field.Key(msg)
 	case m.edit != nil:
 		m.edit.field.Key(msg)
-	case m.filter != nil:
-		m.filter.Key(msg)
-		m.refilter()
 	}
 	return nil
 }
@@ -538,10 +331,7 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 			return widget.ErrorCmd(msg.err)
 		}
 		m.edit = nil
-		// The change's events reload the lists.
-	case widget.AssignViewMsg:
-		// The view is in the widget: the manager's work is done.
-		return widget.Close
+		// The change's events reload the list.
 	case todo.Event:
 		if msg.Kind != todo.TaskUpdated {
 			return m.Init()
@@ -552,9 +342,6 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 			m.typed.field.Paste(msg.Content)
 		case m.edit != nil:
 			m.edit.field.Paste(msg.Content)
-		case m.filter != nil:
-			m.filter.Paste(msg.Content)
-			m.refilter()
 		}
 	}
 	return nil
@@ -565,8 +352,8 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 // gone closes, and one that remains gets the latest consequences.
 func (m *Model) load(msg loadedMsg) {
 	var on [2]int64
-	if it, ok := m.selected(); m.loaded && ok {
-		on = it.id()
+	if m.loaded {
+		on = m.selected().id()
 	}
 	m.views, m.collections, m.canvases, m.loaded = msg.views, msg.collections, msg.canvases, true
 	if i := slices.IndexFunc(m.items(), func(it item) bool { return it.id() == on }); i >= 0 {
@@ -584,65 +371,34 @@ func (m *Model) load(msg loadedMsg) {
 	}
 }
 
-// Hints lists what the keys do on the selected row, then the filter and
-// Cancel.
+// Hints lists what the keys do on the selected row, then Cancel.
 func (m *Model) Hints() []keymap.Action {
-	if m.edit != nil || m.typed != nil || m.filter != nil {
+	if m.edit != nil || m.typed != nil {
 		return []keymap.Action{keymap.SaveEdit, keymap.CancelEdit}
 	}
 	if !m.loaded {
 		return []keymap.Action{keymap.Cancel}
 	}
-	var hints []keymap.Action
-	it, ok := m.selected()
-	switch {
-	case !ok:
-	case it.kind == viewItem:
-		if m.canAssign {
-			hints = append(hints, keymap.Select)
-		}
-		hints = append(hints, keymap.RenameItem, keymap.DeleteItem)
-	case it.kind == collectionItem:
-		hints = append(hints, keymap.Select)
-		if m.query == "" {
-			hints = append(hints, keymap.ToggleItem)
-		}
-		hints = append(hints, keymap.RenameItem, keymap.DeleteItem)
-	case it.kind == newCollectionItem:
-		hints = append(hints, keymap.Select)
+	if m.selected().kind == newCollectionItem {
+		return []keymap.Action{keymap.Select, keymap.Cancel}
 	}
-	return append(hints, keymap.FilterItems, keymap.Cancel)
+	return []keymap.Action{keymap.Select, keymap.RenameItem, keymap.DeleteItem, keymap.Cancel}
 }
 
-// HintLabel implements [widget.HintLabeler]: the filter's keys say what
-// they do to it.
+// HintLabel implements [widget.HintLabeler]: enter on a collection opens
+// its settings, and on the last row makes one.
 func (m *Model) HintLabel(a keymap.Action) string {
-	switch {
-	case m.filter != nil && a == keymap.SaveEdit:
-		return "keep filter"
-	case m.filter != nil && a == keymap.CancelEdit:
-		return "clear filter"
-	case m.filter == nil && m.edit == nil && m.typed == nil && m.query != "" && a == keymap.Cancel:
-		return "clear filter"
+	if a != keymap.Select || m.edit != nil || m.typed != nil || !m.loaded {
+		return ""
 	}
-	return ""
+	if m.selected().kind == newCollectionItem {
+		return "new collection"
+	}
+	return "settings"
 }
 
-// Indents of a tree's rows, after the cursor marker: a collection's
-// heading starts with its fold arrow, and its views are nested under its
-// name.
-const (
-	headingIndent = "▾ "
-	viewIndent    = "    "
-	createIndent  = "  "
-)
-
-// typeWidth is the width of the widest view type's name, which "unused"
-// follows.
-const typeWidth = len("Checklist")
-
-// View renders the filter, when there is one, above the tree, scrolled
-// so that the cursor row shows; or the typed-name confirm.
+// View renders the list, scrolled so that the cursor row shows; or the
+// typed-name confirm.
 func (m *Model) View(width, maxHeight int) string {
 	if !m.loaded {
 		return widget.Block([]string{widget.Faint.Render("Loading…")}, width, 1)
@@ -651,56 +407,31 @@ func (m *Model) View(width, maxHeight int) string {
 		return m.typedView(width, maxHeight)
 	}
 
-	// The name column fits the longest name, a view's nested deeper than
-	// a collection's.
+	// The name column fits the longest name.
 	nameW := 0
-	for _, v := range m.views {
-		nameW = max(nameW, len(viewIndent)+ansi.StringWidth(v.Name))
-	}
 	for _, c := range m.collections {
-		nameW = max(nameW, len(headingIndent)+ansi.StringWidth(c.Name))
+		nameW = max(nameW, ansi.StringWidth(c.Name))
 	}
 	nameW = min(nameW, max(12, width/2))
 
-	var head []string
-	switch {
-	case m.filter != nil:
-		head = []string{widget.Accent.Render("/ ") + m.filter.View(width-2)}
-	case m.query != "":
-		head = []string{widget.Accent.Render("/ ") + widget.Fit(m.query, width-2)}
-	}
-
 	var lines []string
-	items := m.items()
-	if len(items) == 0 {
-		lines = append(lines, "  "+widget.Faint.Render("No views or collections match"))
-	}
-	for i, it := range items {
-		cursor := i == m.cursor && m.filter == nil
+	for i, it := range m.items() {
+		cursor := i == m.cursor
 		switch it.kind {
-		case viewItem:
-			detail := widget.TypeName(it.view.Type)
-			if widgets, _ := todo.Usage(m.canvases, it.view.ID); widgets == 0 {
-				detail += strings.Repeat(" ", typeWidth-len(detail)) + "  " + widget.Fainter.Render("unused")
-			}
-			lines = append(lines, m.line(it, viewIndent, it.view.Name, detail, nameW, width, cursor))
 		case collectionItem:
 			c := it.collection
-			arrow, detail := headingIndent, count(c.TaskCount, "task")
-			if m.folded(c.ID) {
-				arrow = "▸ "
-				detail += widget.Fainter.Render(" · ") + widget.Faint.Render(count(m.viewCount(c.ID), "view"))
-			}
-			lines = append(lines, m.line(it, arrow, widget.Bold.Render(c.Name), detail, nameW, width, cursor))
+			detail := widget.Faint.Render(count(c.TaskCount, "task")) + widget.Fainter.Render(" · ") +
+				widget.Faint.Render(count(m.viewCount(c.ID), "view"))
+			lines = append(lines, m.line(it, c.Name, detail, nameW, width, cursor))
 		case newCollectionItem:
-			lines = append(lines, m.line(it, createIndent, "+ New collection…", "", nameW, width, cursor))
+			lines = append(lines, m.line(it, "+ New collection…", "", nameW, width, cursor))
 		}
 	}
 
-	room := max(1, maxHeight-len(head))
-	first := m.viewport.Place(min(m.cursor, len(lines)-1), len(lines), room, len(head))
+	room := max(1, maxHeight)
+	first := m.viewport.Place(min(m.cursor, len(lines)-1), len(lines), room, 0)
 	shown := m.viewport.Scroll().Shown
-	return widget.Block(append(head, lines[first:first+shown]...), width, len(head)+shown)
+	return widget.Block(lines[first:first+shown], width, shown)
 }
 
 // viewCount is the number of views of collection c.
@@ -714,30 +445,28 @@ func (m *Model) viewCount(c todo.CollectionID) int {
 	return n
 }
 
-// line renders one item's row: its indent and name in a column nameW
-// wide, and its detail, faint. The cursor row is marked and reversed, and
-// the row being edited shows the text field after the indent in place of
-// both.
-func (m *Model) line(it item, indent, name, detail string, nameW, width int, cursor bool) string {
+// line renders one item's row: its name in a column nameW wide, and its
+// detail, already styled. The cursor row is marked and reversed, and the
+// row being edited shows the text field in place of both.
+func (m *Model) line(it item, name, detail string, nameW, width int, cursor bool) string {
 	marker := "  "
 	if cursor {
 		marker = "› "
 	}
 	if m.edit != nil && m.edit.on == it.id() {
-		lead := marker + strings.Repeat(" ", ansi.StringWidth(indent))
-		return lead + m.edit.field.View(width-ansi.StringWidth(lead))
+		return marker + m.edit.field.View(width-ansi.StringWidth(marker))
 	}
-	text := marker + indent + name
+	text := marker + name
 	if detail != "" {
-		text = marker + widget.Fit(indent+name, nameW) + "  "
+		text = marker + widget.Fit(name, nameW) + "   "
 	}
 	switch {
 	case cursor:
-		return widget.Highlight(text+widget.Faint.Render(detail), width)
+		return widget.Highlight(text+detail, width)
 	case detail == "":
 		return text
 	}
-	return text + widget.Faint.Render(widget.Fit(detail, width-ansi.StringWidth(text)))
+	return text + detail
 }
 
 // typedView renders the typed-name confirm: the consequences, wrapped,
@@ -750,17 +479,6 @@ func (m *Model) typedView(width, maxHeight int) string {
 		lines = lines[len(lines)-max(1, maxHeight):] // keep the field
 	}
 	return widget.Block(lines, width, min(len(lines), max(1, maxHeight)))
-}
-
-// deleteViewPrompt asks whether to delete v, saying how many widgets that
-// empties, as in `Delete view "Today"? 2 widgets on 2 canvases will be
-// emptied.`
-func deleteViewPrompt(v todo.View, canvases []todo.Canvas) string {
-	prompt := fmt.Sprintf("Delete view %q?", v.Name)
-	if widgets, on := todo.Usage(canvases, v.ID); widgets > 0 {
-		prompt += fmt.Sprintf(" %s on %s will be emptied.", count(widgets, "widget"), count(on, "canvas"))
-	}
-	return prompt
 }
 
 // deleteCollectionPrompt asks whether to delete c, stating what goes with

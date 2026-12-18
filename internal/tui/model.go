@@ -13,7 +13,6 @@ import (
 	"github.com/dsrosen6/todomux/internal/todo"
 	"github.com/dsrosen6/todomux/internal/tui/keymap"
 	"github.com/dsrosen6/todomux/internal/tui/layout"
-	"github.com/dsrosen6/todomux/internal/tui/manager"
 	"github.com/dsrosen6/todomux/internal/tui/taskpage"
 	"github.com/dsrosen6/todomux/internal/tui/widget"
 )
@@ -68,9 +67,6 @@ type Model struct {
 	// opened, to drop results meant for closed ones.
 	overlay    *openOverlay
 	overlayGen int
-	// folds is which collections the manager shows folded, kept for the
-	// session.
-	folds manager.Folds
 	// pageSize and browserSize are the sizes the task page and the
 	// collection browser show at: the settings' until `z` changes them,
 	// for the session.
@@ -104,7 +100,6 @@ func New(ctx context.Context, svc todo.Service, opts ...Option) *Model {
 			Dividers:      o.dividers,
 			DoneLinger:    o.doneLinger,
 		},
-		folds:        manager.Folds{},
 		pageSize:     o.pageSize,
 		browserSize:  o.browserSize,
 		resolver:     keymap.NewResolver(o.keymap),

@@ -1,23 +1,23 @@
 ╭─ Groceries ───────────────── 1 task ─╮╭─ Everything ──────────────── 1 task ─╮
 │  [ ] Milk                            ││  Title                │ Done │ St 1› │
-│       ╭─ Groceries · collection settings ─────────────── 1–17 of 25 ─╮────── │
+│       ╭─ Groceries · collection settings ─────────────── 1–17 of 26 ─╮────── │
 │       │                                                              ┃ Aldi  │
 │       │   Name      Groceries                                        ┃       │
 │       │ › Tasks     Browse tasks ›                                   ┃       │
 │       │                                                              ┃       │
+│       │   VIEWS                                                      ┃       │
+│       │   Groceries                   Checklist  Main                ┃       │
+│       │   Shopping                    Table      unused              ┃       │
+│       │   Everything                  Table      Main, Work          ┃       │
+│       │   + New view…                                                ┃       │
+│       │                                                              ┃       │
 │       │   COLUMNS                                                    ┃       │
-│       │   Aa  Title                   built-in                       ┃       │
-│       │   ◷   Created                 built-in                       ┃       │
-│       │   ◷   Updated                 built-in                       ┃       │
-│       │   Aa  Notes                   built-in                       ┃       │
-│       │   ☑   Done                    Checkbox                       ┃       │
-│       │   Aa  Store                   Text                           ┃       │
-│       │   #   Qty                     Number                         │       │
-│       │   + Add column                                               │       │
-│       │                                                              │       │
-│       │   NEW TASKS START WITH                                       │       │
-│       │   ☑   Done                    [ ]                            │       │
-│       │   Aa  Store                   empty                          │       │
+│       │   Aa  Title                   built-in                       │       │
+│       │   ◷   Created                 built-in                       │       │
+│       │   ◷   Updated                 built-in                       │       │
+│       │   Aa  Notes                   built-in                       │       │
+│       │   ☑   Done                    Checkbox                       │       │
+│       │   Aa  Store                   Text                           │       │
 │       ╰──────────────────────────────────────────────────────────────╯       │
 │                                      ││                                      │
 ╰──────────────────────────────────────╯╰━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━──────╯

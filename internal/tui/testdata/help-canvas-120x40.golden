@@ -1,38 +1,38 @@
 
 
 
-                                       ╭─ Help ────────────────────────────────╮
-                                       │ Canvas                                │
-                                       │   shift+left, H   focus left          │
-                                       │   shift+right, L  focus right         │
-                                       │   shift+up, K     focus up            │
-                                       │   shift+down, J   focus down          │
-                                       │   z               zoom widget         │
-                                       │   ]               next canvas         │
-                                       │   [               previous canvas     │
-                                       │   M               views & collections │
-                                       │   ,               settings            │
-                                       │   :               command palette     │
-                                       │                                       │
-                                       │ Canvas · ctrl+w, then                 │
-                                       │   |            split right            │
-                                       │   -            split below            │
-                                       │   shift+left   resize left            │
-                                       │   shift+right  resize right           │
-                                       │   shift+up     resize up              │
-                                       │   shift+down   resize down            │
-                                       │   x            close widget           │
-                                       │   c            new canvas             │
-                                       │   s            canvas picker          │
-                                       │   r            rename canvas          │
-                                       │                                       │
-                                       │ Everywhere                            │
-                                       │   q, ctrl+c  quit                     │
-                                       │   esc        cancel                   │
-                                       │   ?          help                     │
-                                       │   tab        focus next widget        │
-                                       │   shift+tab  focus previous widget    │
-                                       ╰───────────────────────────────────────╯
+                                         ╭─ Help ─────────────────────────────╮
+                                         │ Canvas                             │
+                                         │   shift+left, H   focus left       │
+                                         │   shift+right, L  focus right      │
+                                         │   shift+up, K     focus up         │
+                                         │   shift+down, J   focus down       │
+                                         │   z               zoom widget      │
+                                         │   ]               next canvas      │
+                                         │   [               previous canvas  │
+                                         │   M               collections      │
+                                         │   ,               settings         │
+                                         │   :               command palette  │
+                                         │                                    │
+                                         │ Canvas · ctrl+w, then              │
+                                         │   |            split right         │
+                                         │   -            split below         │
+                                         │   shift+left   resize left         │
+                                         │   shift+right  resize right        │
+                                         │   shift+up     resize up           │
+                                         │   shift+down   resize down         │
+                                         │   x            close widget        │
+                                         │   c            new canvas          │
+                                         │   s            canvas picker       │
+                                         │   r            rename canvas       │
+                                         │                                    │
+                                         │ Everywhere                         │
+                                         │   q, ctrl+c  quit                  │
+                                         │   esc        cancel                │
+                                         │   ?          help                  │
+                                         │   tab        focus next widget     │
+                                         │   shift+tab  focus previous widget │
+                                         ╰────────────────────────────────────╯
 
 
 

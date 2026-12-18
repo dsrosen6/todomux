@@ -1,8 +1,8 @@
 ╭─ Empty widget ───────────────────────────────────────────────────────────────╮
-│  New Table view: choose a collection                                         │
+│  Choose a collection                                                         │
 │                                                                              │
-│    Home                                                                      │
-│  › Work                                                                      │
+│    Home   0 views                                                            │
+│  › Work   1 view                                                             │
 │    + New collection…                                                         │
 │                                                                              │
 │                                                                              │
@@ -21,4 +21,4 @@
 │                                                                              │
 │                                                                              │
 ╰──────────────────────────────────────────────────────────────────────────────╯
- ◆ Main                                      enter select · esc cancel · ? help
+ ◆ Main                                                   enter select · ? help

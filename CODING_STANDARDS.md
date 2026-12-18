@@ -149,11 +149,13 @@ here updates the rule in the same commit, or doesn't break it.
 - **An overlay implements `overlay` and opens with `m.openOverlay`**; an unhandled Cancel closes it,
   and while it is open the mouse only scrolls it (wheel and scrollbar). One opened over another
   (`m.openOver`, as Collection settings over the manager) brings it back, re-`Init`ed, when it
-  closes; an overlay's `CollectionSettingsMsg`, `BrowseMsg` and `OpenTaskMsg` open over it. A
-  `largeOverlay` (the collection browser) fills the canvas less a margin (or all of it, per
-  `browser_size`), framed like a focused widget, and takes clicks in its body and sideways
-  scrolling as a widget does (no drags or hovering). A new keymap context needs entries in
-  `keymap/context.go` (`contexts`) and `help.go` (`contextTitles`).
+  closes, and `widget.CloseAll` closes them all (a view put in its widget from Collection
+  settings); an overlay implementing `assigner` is told as it opens whether there is a widget
+  for its `AssignViewMsg`; an overlay's `CollectionSettingsMsg`, `BrowseMsg` and `OpenTaskMsg`
+  open over it. A `largeOverlay` (the collection browser) fills the canvas less a margin (or all
+  of it, per `browser_size`), framed like a focused widget, and takes clicks in its body and
+  sideways scrolling as a widget does (no drags or hovering). A new keymap context needs entries
+  in `keymap/context.go` (`contexts`) and `help.go` (`contextTitles`).
 - **Opening one thing from another never hides what it was opened from.** An overlay opened over
   another draws over it with the one beneath still drawn, dimmed, as the canvas is behind any
   modal (`overlayLayers`): the task page over the browser, Collection settings over the manager,
@@ -305,20 +307,25 @@ Product rules Danny chose or approved. Change one only with his say-so.
   `scroll_indicator` shows scrollbars.
 - **A widget's title is its view's name only** (or its title override), with the detail (a task
   count) at the right: no view type in it, and nothing in it opens View settings; `v` does.
-- **The manager is one tree** (`M`): each collection, in the collections' order, is a
-  heading (`▾ Work   48 tasks`) with its views under it in creation order, each with its type and
-  a faint `unused` when no widget shows it; `+ New collection…` comes last. `space` folds or
-  unfolds the collection under the cursor, `←` folds it (on a view row, goes to its heading) and
-  `→` unfolds it; a folded heading adds its view count (`▸ Work   48 tasks · 7 views`). Folds last
-  the session, never saved. `/` opens a filter above the tree that narrows it as you type: views
-  whose names contain the text, ignoring case, under their collections, and a collection whose
-  name matches with all its views; while filtering everything is unfolded and `+ New collection…`
-  hidden. `enter` keeps the filter and `esc` while typing clears it; with a kept filter `esc`
-  clears it first and a second closes the manager. `enter` on a collection opens Collection
-  settings over the manager, and `esc` there comes back to it. The empty widget's "Choose a view"
-  groups views the same way under their collections' names, which the cursor and clicks skip (a
-  collection with no views gets none), with no folding or filter. View settings doesn't say
-  where the view is shown; deleting a view or collection still says how many widgets it empties.
+- **The manager lists collections only** (`M`), in the collections' order, each row
+  `Work   48 tasks · 7 views`, then `+ New collection…`. `enter` opens the collection's
+  Collection settings over the manager (`esc` comes back to it); `r` renames and `d` deletes. It
+  has no tree, folding or filter: finding a view by name across collections is the command
+  palette's job ("Show view: …").
+- **Collection settings lists the collection's views** in a Views section under "Browse
+  tasks", in creation order: each with its type and the canvases showing it, or a faint `unused`
+  when no widget does, then `+ New view…`. `enter` on a view puts it in the widget the page (or
+  the manager under it) was opened from, when there is one, and closes back to the canvas; `r`
+  renames and `d` deletes it (saying how many widgets that empties). `+ New view…` asks only for
+  the type and makes a view named after the collection (plus its type unless a Checklist, a
+  number added when taken), which the cursor goes to; it fills no widget.
+- **The empty widget picks a collection, then a view.** "Choose a collection" lists every
+  collection (those with no views too) with its view count (`Work   7 views`), then
+  `+ New collection…`, which asks for a name, makes the collection and goes straight to its
+  first view's type. "Choose a view of Work" lists that collection's views with their types,
+  then `+ New view…`, which asks only for the type. `esc` goes back a step; a click moves the
+  cursor. View settings doesn't say where the view is shown; deleting a view or collection
+  still says how many widgets it empties.
 - **The task page** opens with `o` on a Checklist or Table row, or by double-clicking a task's
   title, as an overlay over the canvas; `esc` closes it. It lists the title, then every custom
   column of the collection in creation order (hidden ones included), values wrapped in full; then

@@ -1,9 +1,8 @@
 ╭─ Empty widget ───────────────────────────────────────────────────────────────╮
-│  Choose a view                                                               │
+│  Choose a view of Home                                                       │
 │                                                                              │
-│  Home                                                                        │
-│    › Home    Checklist                                                       │
-│      Chores  Checklist                                                       │
+│  › Home           Checklist                                                  │
+│    Chores board   Table                                                      │
 │    + New view…                                                               │
 │                                                                              │
 │                                                                              │
@@ -20,5 +19,6 @@
 │                                                                              │
 │                                                                              │
 │                                                                              │
+│                                                                              │
 ╰──────────────────────────────────────────────────────────────────────────────╯
- ◆ Main                                                   enter select · ? help
+ ◆ Main                                        enter select · esc back · ? help

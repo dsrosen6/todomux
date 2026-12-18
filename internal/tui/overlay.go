@@ -26,14 +26,14 @@ import (
 // package's requests: [widget.ErrorMsg], [widget.ConfirmMsg],
 // [widget.AssignViewMsg] (for the widget it was opened from; once the
 // view is assigned, the overlay gets the message back through Update),
-// [widget.CloseMsg], [widget.CollectionSettingsMsg] (which opens that
-// collection's settings page over it: it stays drawn, dimmed, behind the
-// page, and closing the page brings it back, reloaded), [widget.BrowseMsg]
-// (the collection browser, over it likewise) and [widget.OpenTaskMsg] (the
-// task page, over it likewise). Its key hints go in the footer only: it
-// lists them in Hints, and may word them as a [widget.HintLabeler]. The
-// command palette asks the root to run an entry with its own
-// paletteRunMsg, once the palette has closed.
+// [widget.CloseMsg], [widget.CloseAllMsg], [widget.CollectionSettingsMsg]
+// (which opens that collection's settings page over it: it stays drawn,
+// dimmed, behind the page, and closing the page brings it back, reloaded),
+// [widget.BrowseMsg] (the collection browser, over it likewise) and
+// [widget.OpenTaskMsg] (the task page, over it likewise). Its key hints go
+// in the footer only: it lists them in Hints, and may word them as a
+// [widget.HintLabeler]. The command palette asks the root to run an entry
+// with its own paletteRunMsg, once the palette has closed.
 type overlay interface {
 	// Init returns the overlay's first command, such as loading its data.
 	Init() tea.Cmd
@@ -81,6 +81,13 @@ type largeOverlay interface {
 	Click(x, y int) tea.Cmd
 }
 
+// An assigner is an overlay that can put a view in the widget it was
+// opened from, such as Collection settings. Opening one tells it whether
+// there is such a widget.
+type assigner interface {
+	CanAssign(ok bool)
+}
+
 // Overlay box sizing: at most overlayWidth wide, and kept overlayMargin
 // cells inside the canvas on each side when it is smaller.
 const (
@@ -116,6 +123,13 @@ type overlayMsg struct {
 func (m *Model) openOverlay(o overlay, leaf layout.LeafID) tea.Cmd {
 	m.overlayGen++
 	m.overlay = &openOverlay{overlay: o, leaf: leaf, gen: m.overlayGen}
+	if a, ok := o.(assigner); ok {
+		there := false
+		if m.canvas != nil && leaf != 0 {
+			_, there = m.canvas.leaves[leaf]
+		}
+		a.CanAssign(there)
+	}
 	return m.toOverlay(o.Init())
 }
 
@@ -183,6 +197,9 @@ func (m *Model) overlayMsg(msg overlayMsg) tea.Cmd {
 		return nil
 	case widget.CloseMsg:
 		return m.backOverlay()
+	case widget.CloseAllMsg:
+		m.closeOverlay()
+		return nil
 	case widget.CollectionSettingsMsg:
 		return m.openOver(collsettings.New(m.env, inner.Collection))
 	case paletteRunMsg:
