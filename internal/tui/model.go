@@ -143,6 +143,10 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, m.mouse(msg)
 		}
 	case tea.PasteMsg:
+		if m.help != nil {
+			m.help.paste(msg.Content)
+			return m, nil
+		}
 		if m.overlay != nil {
 			return m, m.toOverlay(m.overlay.Update(msg))
 		}
@@ -273,7 +277,7 @@ func (m *Model) stack() []keymap.Context {
 	case m.confirm != nil:
 		return confirmStack
 	case m.help != nil:
-		return helpStack
+		return m.help.stack()
 	case m.overlay != nil:
 		return slices.Concat(m.overlay.Contexts(), []keymap.Context{keymap.Global})
 	}
@@ -297,6 +301,10 @@ func (m *Model) key(msg tea.KeyPressMsg) tea.Cmd {
 		}
 	case keymap.Unbound:
 		if stack[0].IsText() {
+			if m.help != nil {
+				m.help.text(msg)
+				return nil
+			}
 			if m.overlay != nil {
 				return m.toOverlay(m.overlay.Text(msg))
 			}

@@ -169,12 +169,68 @@ func TestHelpScrolls(t *testing.T) {
 		h := start(t, svc, 50, 16)
 		h.press("?")
 		// The position sits at the right of the top edge.
-		h.wantScreen("─ Help ", " 1–13 of 49 ─╮", "Checklist")
+		h.wantScreen("─ Help ", " 1–12 of 49 ─╮", "Checklist")
 		h.noScreen("quit")
 		h.press("end")
-		h.wantScreen("quit", " 37–49 of 49 ─╮")
+		h.wantScreen("quit", " 38–49 of 49 ─╮")
 		h.press("home")
-		h.wantScreen(" 1–13 of 49 ─╮")
+		h.wantScreen(" 1–12 of 49 ─╮")
+	})
+}
+
+func TestHelpSearches(t *testing.T) {
+	test(t, func(t *testing.T) {
+		h, v := checklistApp(t, "Milk")
+		h.press("?")
+		h.wantFooter("/ search · esc cancel · ? help")
+		h.press("/")
+		h.wantFooter("enter save · esc cancel edit")
+		// Every word must match a binding's description, keys or heading,
+		// ignoring case; q and ? are text here.
+		h.typeText("CANVAS NE?q")
+		h.wantScreen("/ CANVAS NE?q", "No keys match")
+		h.press("backspace", "backspace")
+		h.wantScreen("Canvas", "next canvas", "new canvas")
+		h.noScreen("previous canvas", "Checklist", "toggle done", "Everywhere")
+		h.press("ctrl+w", "ctrl+w")
+		h.typeText("split")
+		h.wantScreen("/ split", "Canvas · ctrl+w, then", "split right", "split below")
+		h.noScreen("next canvas")
+		// Letters match in order, not necessarily together, within one of
+		// the description, keys or heading: "tedl" would need toggle
+		// done's letters to run on into its heading.
+		h.press("ctrl+w")
+		h.typeText("splt blw")
+		h.wantScreen("split below")
+		h.noScreen("split right")
+		h.press("ctrl+w", "ctrl+w")
+		h.typeText("tedl")
+		h.wantScreen("No keys match")
+		h.press("ctrl+w")
+		h.typeText(" zzz")
+		h.wantScreen("No keys match")
+
+		// enter keeps the search and closes the field, so keys scroll and
+		// esc clears the search before closing help.
+		h.press("ctrl+w", "ctrl+w", "ctrl+w", "ctrl+w")
+		h.typeText("toggle")
+		h.press("enter")
+		h.wantScreen("/ toggle", "toggle done")
+		h.noScreen("split right")
+		h.press("esc")
+		h.wantScreen("─ Help ", "split right")
+		h.noScreen("/ toggle")
+		h.press("esc")
+		h.noScreen("Help")
+
+		// esc while typing clears the search, and keys reach the widget
+		// again only once help closes.
+		h.press("?", "/")
+		h.typeText("done")
+		h.press("esc")
+		h.wantScreen("split right")
+		h.press("space")
+		h.wantTasks(v, "Milk")
 	})
 }
 
@@ -275,7 +331,7 @@ func TestHelpAlignsDescriptions(t *testing.T) {
 	test(t, func(t *testing.T) {
 		svc := localtest.New(t)
 		arrangeChecklist(t, svc, "Milk")
-		h := start(t, svc, 80, 24)
+		h := start(t, svc, 80, 25)
 		h.press("?")
 		at := func(text string) int {
 			for _, l := range strings.Split(h.screen(), "\n") {

@@ -38,6 +38,8 @@ const (
 	// Browser is the collection browser, over its Table's contexts while
 	// no menu, picker or field is open in it.
 	Browser Context = "collection-browser"
+	// HelpPage is the help overlay, above the keys that scroll it.
+	HelpPage Context = "help"
 
 	// View types.
 	Checklist Context = "checklist"
@@ -62,7 +64,7 @@ const (
 )
 
 var contexts = []Context{
-	Editing, EditingLines, CommandPalette, Confirm, SettingsMenu, ManagerList, CanvasList, ViewForm, CollectionForm, Picker, TaskPage, Browser,
+	Editing, EditingLines, CommandPalette, Confirm, SettingsMenu, ManagerList, CanvasList, ViewForm, CollectionForm, Picker, TaskPage, Browser, HelpPage,
 	Checklist, Table, Number, ColumnResizing, List, Widget, Canvas, Global,
 }
 

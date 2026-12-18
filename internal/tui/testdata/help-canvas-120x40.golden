@@ -9,6 +9,7 @@
 
 
                      ╭─ Help ────────────────────────────────────────────────────────────────────╮
+                     │ / search                                                                  │
                      │ Canvas                               Canvas · ctrl+w, then                │
                      │   shift+left, H   focus left           shift+left   resize left           │
                      │   shift+right, L  focus right          shift+right  resize right          │
@@ -36,5 +37,4 @@
 
 
 
-
- ◆ Main                                                                                             esc cancel · ? help
+ ◆ Main                                                                                  / search · esc cancel · ? help

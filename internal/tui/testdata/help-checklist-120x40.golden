@@ -8,6 +8,7 @@
 │                                                                                                                      │
 │                                                                                                                      │
 │   ╭─ Help ───────────────────────────────────────────────────────────────────────────────────────────────────────╮   │
+│   │ / search                                                                                                     │   │
 │   │ Checklist                           Canvas                               Canvas · ctrl+w, then               │   │
 │   │   a          add task                 shift+left, H   focus left           shift+up    resize up             │   │
 │   │   d, delete  delete task              shift+right, L  focus right          shift+down  resize down           │   │
@@ -35,6 +36,5 @@
 │                                                                                                                      │
 │                                                                                                                      │
 │                                                                                                                      │
-│                                                                                                                      │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
- ◆ Main                                                                                             esc cancel · ? help
+ ◆ Main                                                                                  / search · esc cancel · ? help

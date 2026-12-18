@@ -11,6 +11,7 @@ import (
 
 	"github.com/dsrosen6/todomux/internal/tui/keymap"
 	"github.com/dsrosen6/todomux/internal/tui/layout"
+	"github.com/dsrosen6/todomux/internal/tui/textfield"
 	"github.com/dsrosen6/todomux/internal/tui/widget"
 )
 
@@ -20,9 +21,16 @@ import (
 // context stack that was focused when it opened, generated from the
 // active keymap, so it is always accurate after remapping. It lays them out
 // in columns across the screen (see [help.layout]), each with its
-// descriptions lined up, and scrolls what is still too tall.
+// descriptions lined up, and scrolls what is still too tall. `/` searches
+// it as the command palette does: only the bindings whose description,
+// keys and section heading hold every word typed stay listed, best
+// matches first.
 type help struct {
 	sections []helpSection
+	// filter is the search field while it is typed into; query is the
+	// search applied, "" for none.
+	filter *textfield.Field
+	query  string
 	// rows scroll when the content is taller than the box. Help has no
 	// cursor: keys scroll it as the wheel does.
 	rows widget.Viewport
@@ -30,27 +38,153 @@ type help struct {
 	box layout.Rect
 }
 
-// helpStack is the keymap context stack while help is open: rows scroll
-// it, and global keys close it or quit.
-var helpStack = []keymap.Context{keymap.List, keymap.Global}
+// helpStack is the keymap context stack while help is open: `/`
+// searches it, rows scroll it, and global keys close it or quit. While the
+// search is typed into, every key but those editing binds is text.
+var (
+	helpStack       = []keymap.Context{keymap.HelpPage, keymap.List, keymap.Global}
+	helpTypingStack = []keymap.Context{keymap.Editing}
+)
+
+// stack is help's keymap context stack.
+func (h *help) stack() []keymap.Context {
+	if h.filter != nil {
+		return helpTypingStack
+	}
+	return helpStack
+}
 
 // openHelp opens help for the context stack focused now.
 func (m *Model) openHelp() {
 	m.help = &help{sections: helpSections(m.env.Keymap, m.stack())}
 }
 
-// helpAction handles an action while help is open: help and cancel close
-// it, quit quits, and rows scroll it. Other actions are ignored.
+// helpAction handles an action while help is open: `/` opens the search,
+// help closes it, cancel clears the search or else closes it, quit quits,
+// and rows scroll it. While the search is typed into, enter keeps it and
+// esc clears it, both closing the field. Other actions are ignored.
 func (m *Model) helpAction(a keymap.Action, count int) tea.Cmd {
+	h := m.help
+	if h.filter != nil {
+		switch a {
+		case keymap.SaveEdit, keymap.SaveEditNext:
+			h.filter = nil
+		case keymap.CancelEdit:
+			h.filter = nil
+			h.search("")
+		case keymap.DeleteWord:
+			h.filter.DeleteWord()
+			h.search(h.filter.Value())
+		case keymap.Quit:
+			return tea.Quit
+		}
+		return nil
+	}
 	switch a {
-	case keymap.Help, keymap.Cancel:
+	case keymap.FilterItems:
+		f := textfield.New(h.query)
+		h.filter = &f
+	case keymap.Help:
 		m.help = nil
+	case keymap.Cancel:
+		if h.query != "" {
+			h.search("")
+		} else {
+			m.help = nil
+		}
 	case keymap.Quit:
 		return tea.Quit
 	default:
-		m.help.scroll(a, count)
+		h.scroll(a, count)
 	}
 	return nil
+}
+
+// text types a key into the search field, if it is open.
+func (h *help) text(msg tea.KeyPressMsg) {
+	if h.filter != nil {
+		h.filter.Key(msg)
+		h.search(h.filter.Value())
+	}
+}
+
+// paste types pasted text into the search field, if it is open.
+func (h *help) paste(text string) {
+	if h.filter != nil {
+		h.filter.Paste(text)
+		h.search(h.filter.Value())
+	}
+}
+
+// search applies q as the search, scrolled to the top.
+func (h *help) search(q string) {
+	h.query = strings.TrimSpace(q)
+	h.rows.ScrollTo(0)
+}
+
+// shown is the sections as the search leaves them. As in the command
+// palette, an entry stays when every word of the query matches its
+// description, its keys or its section heading, ignoring case, the
+// word's letters in that one field in order but not necessarily together
+// ("splt" finds "split right", "tedl" nothing); see [fuzzyScore]. Entries go best match first, and sections by their best
+// entry; ties keep help's order. Sections left with no entry go.
+func (h *help) shown() []helpSection {
+	words := strings.Fields(strings.ToLower(h.query))
+	if len(words) == 0 {
+		return h.sections
+	}
+	type scored struct {
+		s    helpSection
+		best int
+	}
+	var found []scored
+	for _, s := range h.sections {
+		type entry struct {
+			e     helpEntry
+			score int
+		}
+		var hits []entry
+		for _, e := range s.entries {
+			fields := [][]rune{
+				[]rune(strings.ToLower(e.desc)),
+				[]rune(strings.ToLower(e.keys)),
+				[]rune(strings.ToLower(s.title + " " + s.prefix)),
+			}
+			total, ok := 0, true
+			for _, w := range words {
+				best, hit := 0, false
+				for _, f := range fields {
+					if sc, h := fuzzyScore([]rune(w), f); h && (!hit || sc > best) {
+						best, hit = sc, true
+					}
+				}
+				if !hit {
+					ok = false
+					break
+				}
+				total += best
+			}
+			if ok {
+				hits = append(hits, entry{e, total})
+			}
+		}
+		if len(hits) == 0 {
+			continue
+		}
+		slices.SortStableFunc(hits, func(a, b entry) int { return b.score - a.score })
+		kept := s
+		kept.entries = make([]helpEntry, len(hits))
+		for i, x := range hits {
+			kept.entries[i] = x.e
+		}
+		found = append(found, scored{kept, hits[0].score})
+	}
+	slices.SortStableFunc(found, func(a, b scored) int { return b.best - a.best })
+	out := make([]helpSection, len(found))
+	for i, f := range found {
+		out[i] = f.s
+	}
+	return out
 }
 
 // helpSection is one context's bindings.
@@ -82,6 +216,7 @@ var contextTitles = map[keymap.Context]string{
 	keymap.Picker:         "Options",
 	keymap.TaskPage:       "Task page",
 	keymap.Browser:        "Collection browser",
+	keymap.HelpPage:       "Help",
 	keymap.Checklist:      "Checklist",
 	keymap.Table:          "Table",
 	keymap.Number:         "Number",
@@ -175,12 +310,17 @@ var helpHeading = lipgloss.NewStyle().Bold(true)
 // help implements [overlay] for drawing; it takes no commands, text or
 // messages.
 func (h *help) Init() tea.Cmd                             { return nil }
-func (h *help) Contexts() []keymap.Context                { return helpStack[:1] }
+func (h *help) Contexts() []keymap.Context                { return h.stack()[:1] }
 func (h *help) Action(keymap.Action, int) (tea.Cmd, bool) { return nil, false }
 func (h *help) Text(tea.KeyPressMsg) tea.Cmd              { return nil }
 func (h *help) Update(tea.Msg) tea.Cmd                    { return nil }
-func (h *help) Hints() []keymap.Action                    { return []keymap.Action{keymap.Cancel} }
-func (h *help) Title() string                             { return "Help" }
+func (h *help) Hints() []keymap.Action {
+	if h.filter != nil {
+		return []keymap.Action{keymap.SaveEdit, keymap.CancelEdit}
+	}
+	return []keymap.Action{keymap.FilterItems, keymap.Cancel}
+}
+func (h *help) Title() string { return "Help" }
 
 // Scroll and ScrollTo implement [widget.Scroller].
 func (h *help) Scroll() widget.Scroll { return h.rows.Scroll() }
@@ -208,9 +348,10 @@ func (h *help) scroll(a keymap.Action, count int) {
 	h.rows.ScrollTo(first)
 }
 
-// BodyWidth implements [wideOverlay]: as wide as the columns help needs.
+// BodyWidth implements [wideOverlay]: as wide as the columns help needs
+// unsearched, so that searching doesn't resize the box.
 func (h *help) BodyWidth(maxWidth, maxHeight int) int {
-	return max(20, min(maxWidth, h.layout(maxWidth, maxHeight).width()))
+	return max(20, min(maxWidth, layoutHelp(h.sections, maxWidth, maxHeight-1).width()))
 }
 
 // helpLayout is help's content laid out in columns: each column's lines,
@@ -229,12 +370,12 @@ func (l helpLayout) width() int {
 	return w
 }
 
-// layout lays the content out in columns across maxWidth: as many as fit
+// layoutHelp lays sections out in columns across maxWidth: as many as fit
 // side by side, up to [helpMaxColumns], while more of them make help
 // shorter and it is still taller than half of maxHeight; so a wide screen
 // shows more at once, and a short list stays in one column.
-func (h *help) layout(maxWidth, maxHeight int) helpLayout {
-	lines := helpLines(h.sections)
+func layoutHelp(sections []helpSection, maxWidth, maxHeight int) helpLayout {
+	lines := helpLines(sections)
 	best := helpLayout{cols: [][]string{renderHelpColumn(lines)}}
 	for n := 2; n <= helpMaxColumns && colRows(best.cols) > maxHeight/2; n++ {
 		l, ok := helpColumns(lines, n, maxWidth)
@@ -246,10 +387,28 @@ func (h *help) layout(maxWidth, maxHeight int) helpLayout {
 	return best
 }
 
-// View implements [overlay].
+// View implements [overlay]: the search line above the bindings it
+// leaves, as tall as help is unsearched, so that searching never resizes
+// the box or moves the lines.
 func (h *help) View(width, maxHeight int) string {
-	l := h.layout(width, maxHeight)
-	first := h.rows.Place(-1, colRows(l.cols), maxHeight, 0)
+	height := min(maxHeight, 1+colRows(layoutHelp(h.sections, width, maxHeight-1).cols))
+	var head []string
+	switch {
+	case h.filter != nil:
+		head = []string{widget.Accent.Render("/ ") + h.filter.View(width-2)}
+	case h.query != "":
+		head = []string{widget.Accent.Render("/ ") + widget.Fit(h.query, width-2)}
+	default:
+		head = []string{widget.Faint.Render(widget.Fit("/ search", width))}
+	}
+	room := max(1, height-len(head))
+	sections := h.shown()
+	if len(sections) == 0 {
+		h.rows.Place(-1, 0, room, len(head))
+		return widget.Block(append(head, "  "+widget.Faint.Render("No keys match")), width, len(head)+room)
+	}
+	l := layoutHelp(sections, width, maxHeight-1)
+	first := h.rows.Place(-1, colRows(l.cols), room, len(head))
 	shown := h.rows.Scroll().Shown
 	widths := make([]int, len(l.cols))
 	for i, c := range l.cols {
@@ -267,7 +426,7 @@ func (h *help) View(width, maxHeight int) string {
 		}
 		body = append(body, widget.Fit(strings.Join(parts, strings.Repeat(" ", l.gap)), width))
 	}
-	return strings.Join(body, "\n")
+	return widget.Block(append(head, body...), width, len(head)+room)
 }
 
 // helpLine is one line of help: a section's heading, an entry, or the

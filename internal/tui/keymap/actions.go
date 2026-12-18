@@ -131,6 +131,8 @@ const (
 	NextChoice Action = "choice.next"
 	ConfirmYes Action = "confirm.yes"
 	ConfirmNo  Action = "confirm.no"
+	// FilterItems narrows help to the bindings that match what is typed.
+	FilterItems Action = "item.filter"
 )
 
 // Text-editing actions. Keys not bound to one of these go to the text field.
@@ -213,6 +215,7 @@ var actions = []struct {
 	{DeleteItem, "delete"},
 	{AddItem, "add"},
 	{ToggleItem, "toggle"},
+	{FilterItems, "search"},
 	{MoveItemUp, "move up"},
 	{MoveItemDown, "move down"},
 	{CycleSetting, "change value"},

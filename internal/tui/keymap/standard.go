@@ -47,6 +47,7 @@ var standardBindings = []struct {
 	{SettingsMenu, NextChoice, []string{"right", "l"}},
 	{ManagerList, RenameItem, []string{"r"}},
 	{ManagerList, DeleteItem, []string{"d"}},
+	{HelpPage, FilterItems, []string{"/"}},
 	{CanvasList, DeleteItem, []string{"d"}},
 	{ViewForm, ToggleItem, []string{"space"}},
 	{ViewForm, AddItem, []string{"a"}},

@@ -1,4 +1,5 @@
-╭─ Help ────────────────────────────────────────────────────────── 1–21 of 30 ─╮
+╭─ Help ────────────────────────────────────────────────────────── 1–20 of 30 ─╮
+│ / search                                                                     │
 │ Table                                  Canvas                                ┃
 │   a               add task               z            zoom widget            ┃
 │   d, delete       delete task            ]            next canvas            ┃
@@ -12,13 +13,12 @@
 │   >               widen column           -            split below            ┃
 │   =               automatic width        shift+left   resize left            ┃
 │                                          shift+right  resize right           ┃
-│ Rows                                     shift+up     resize up              ┃
+│ Rows                                     shift+up     resize up              │
 │   up, k           up                     shift+down   resize down            │
 │   down, j         down                   x            close widget           │
 │   home            top                    c            new canvas             │
 │   end             bottom                 s            canvas picker          │
 │   pgup            page up                r            rename canvas          │
 │   pgdown          page down                                                  │
-│                                        Everywhere                            │
 ╰──────────────────────────────────────────────────────────────────────────────╯
- ◆ Main                                                     esc cancel · ? help
+ ◆ Main                                          / search · esc cancel · ? help

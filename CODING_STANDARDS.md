@@ -302,7 +302,9 @@ Product rules Danny chose or approved. Change one only with his say-so.
   filter's AND/OR. A new such row takes `keymap.PrevChoice` and `NextChoice`.
 - **Help aligns** each help column's descriptions in one column across its sections, and lays out
   in as many columns as fit side by side (up to 4) while that makes it shorter and it is taller
-  than half the screen.
+  than half the screen. `/` searches it as the command palette does: every word typed matches
+  a binding's description, keys or heading fuzzily, its letters in order within that one field,
+  best matches first. The search line is always drawn, so searching never resizes the box.
 - **Zoom is never saved**; focus moves, splits and closes end it, and resize does nothing while
   zoomed.
 - **Scrolling**: a list that overflows shows a scrollbar in its frame's right edge and its position

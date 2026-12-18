@@ -7,6 +7,7 @@
 │                                                                                                                      │
 │                                                                                                                      │
 │  ╭─ Help ────────────────────────────────────────────────────────────────────────────────────────────────────────╮   │
+│  │ / search                                                                                                      │   │
 │  │ Table                           Every view                               Canvas · ctrl+w, then                │   │
 │  │   a          add task             v               view settings            shift+left   resize left           │   │
 │  │   d, delete  delete task          C               collection settings      shift+right  resize right          │   │
@@ -35,6 +36,5 @@
 │                                                                                                                      │
 │                                                                                                                      │
 │                                                                                                                      │
-│                                                                                                                      │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
- ◆ Main                                                                                             esc cancel · ? help
+ ◆ Main                                                                                  / search · esc cancel · ? help
