@@ -71,7 +71,7 @@ How a view renders its tasks: Checklist, Table, or Number.
 _Avoid_: Layout, mode, display
 
 **Done when**:
-What marks a Checklist or Table view's tasks done, chosen in View settings: a Checkbox column, a particular status of a Status column, a category of a Status column, or none. Its boxes show in a Checklist, space toggles it, and a task it counts as done is styled as done. Ticking a status sets it; ticking a category sets its first status; unticking sets the collection's default status when that status doesn't count as done, else the first status of the first (other) category.
+What marks a Checklist or Table view's tasks done, chosen in View settings: a Checkbox column, a particular status of a Status column, a category of a Status column, or none. Its boxes show in a Checklist, space toggles it, and a task it counts as done is styled as done. A task whose toggle drops it from the view lingers, ticked, for `done_linger` seconds or until the cursor leaves it. Ticking a status sets it; ticking a category sets its first status; unticking sets the collection's default status when that status doesn't count as done, else the first status of the first (other) category.
 _Avoid_: Check column, Check with, Done column (Done is only the default)
 
 **Divider**:
@@ -79,7 +79,7 @@ The line between two of a Table's columns, which the mouse drags to resize the c
 _Avoid_: Border, separator, gridline
 
 **Pinned columns**:
-A leading run of a Table view's columns, Title first, kept at its left edge while the rest scroll sideways, behind a heavier divider. Pinning a column pins every column to its left too; unpinning clears the run. They take at most half the pane.
+A leading run of a Table view's columns, Title first, kept at its left edge while the rest scroll sideways, behind a heavier divider. Pinning a column pins every column to its left too; unpinning clears the run. They take at most half the pane: beyond that the widest is cut short first, down to about 12 cells, and then those that still don't fit, from the right, scroll with the rest.
 _Avoid_: Frozen, locked, sticky, fixed columns
 
 **Wrap**:

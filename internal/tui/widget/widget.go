@@ -47,6 +47,9 @@ type Env struct {
 	ColumnMarkers bool
 	// Dividers is how a Table divides its cells.
 	Dividers Dividers
+	// DoneLinger is how long a task whose check was just toggled stays
+	// on screen after the view's filter drops it (see [Linger]).
+	DoneLinger time.Duration
 }
 
 // Dividers is how a Table divides its cells. Every style draws a line

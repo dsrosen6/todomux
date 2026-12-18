@@ -35,15 +35,16 @@ func TestTablePinnedColumnsStay(t *testing.T) {
 		if got := h.view(v.ID).Pin; got != h.query(v).Columns[0].ID {
 			t.Errorf("view pin = %d, want Col A's ID", got)
 		}
-		h.wantScreen("│  Title                │ Col A       ┃ Col B ", "3›")
-		// Half the pane is 38 cells: Col A is cut short to fit.
-		h.wantScreen("A value he… ┃ B value")
+		h.wantScreen("│  Title            │ Col A           ┃ Col B ", "3›")
+		// Half the pane is 38 cells: Title, the widest, is cut short so
+		// that Col A shows whole.
+		h.wantScreen("│  First            │ A value here... ┃ B value")
 
 		// Keys scroll only the columns after the pin, as little as
 		// shows the cursor's column.
 		h.press("right", "right", "right")
 		h.wantCell("First", "Col D")
-		h.wantScreen("│  Title                │ Col A       ┃ ‹1 Col C ", "Col D", "2›")
+		h.wantScreen("│  Title            │ Col A           ┃ ‹1 Col C ", "Col D", "2›")
 		h.noScreen("Col B")
 		// Back past Col B scrolls back to it.
 		h.press("left", "left", "left")
@@ -54,7 +55,7 @@ func TestTablePinnedColumnsStay(t *testing.T) {
 		for range 5 {
 			h.wheel(60, 5, tea.MouseWheelRight)
 		}
-		h.wantScreen("│  Title                │ Col A       ┃ ‹3 Col E ", "Col F")
+		h.wantScreen("│  Title            │ Col A           ┃ ‹3 Col E ", "Col F")
 		h.noScreen("›")
 		h.wantFilled()
 		// A key on a pinned column scrolls nothing: it shows already.
@@ -64,7 +65,7 @@ func TestTablePinnedColumnsStay(t *testing.T) {
 
 		// The pin is saved with the view: it survives a restart.
 		again := start(t, svc, 80, 24)
-		again.wantScreen("│  Title                │ Col A       ┃ Col B ")
+		again.wantScreen("│  Title            │ Col A           ┃ Col B ")
 
 		// Unpinning from the menu clears it: Title scrolls again.
 		h.press("m")
@@ -87,14 +88,15 @@ func TestTablePinSyncs(t *testing.T) {
 		one, two := start(t, svc, 80, 24), start(t, svc, 80, 24)
 		one.pinColA()
 		settleAll(one, two)
-		two.wantScreen("│ Col A       ┃ Col B ")
+		two.wantScreen("│ Col A           ┃ Col B ")
 		two.press("right", "right", "right", "right", "right")
-		two.wantScreen("│  Title                │ Col A       ┃ ‹2 Col D ")
+		two.wantScreen("│  Title            │ Col A           ┃ ‹2 Col D ")
 	})
 }
 
 // However wide the pinned columns, they take at most half the pane: in
-// a narrow one Col A is cut away entirely, in a wide one it shows whole.
+// a narrow one Col A scrolls with the rest instead, in a wide one it
+// shows whole.
 func TestTablePinnedTakeAtMostHalf(t *testing.T) {
 	for _, tt := range []struct {
 		width   int
@@ -103,9 +105,9 @@ func TestTablePinnedTakeAtMostHalf(t *testing.T) {
 		pinned  int // cells before the heavier divider, from the frame's left edge
 		minimum int // the cells left to the scrolling columns
 	}{
-		// Title is cut short too, and Col A cut away.
-		{40, []string{"│  Title          ┃ Col B "}, []string{"Col A", "A value"}, 18, 18},
-		{80, []string{"│ Col A       ┃ Col B "}, nil, 38, 38},
+		// Title is cut short too, and Col A scrolls.
+		{40, []string{"│  Title          ┃ Col A "}, nil, 18, 18},
+		{80, []string{"│  Title            │ Col A           ┃ Col B "}, nil, 38, 38},
 		{120, []string{"│ Col A           ┃ Col B "}, nil, 42, 74},
 	} {
 		t.Run(fmt.Sprint(tt.width), func(t *testing.T) {
@@ -205,5 +207,93 @@ func TestGoldenTablePinned(t *testing.T) {
 		mustSaveView(t, svc, v)
 	}, func(h *harness) {
 		h.press("right", "right", "right", "right")
+	})
+}
+
+// Over half the pane, the widest pinned column is cut first, down to 12
+// cells, before one stops being pinned: Title gives way so that Col A, or
+// a Status column after a long Title, still shows.
+func TestTablePinnedCutWidestFirst(t *testing.T) {
+	test(t, func(t *testing.T) {
+		svc := localtest.New(t)
+		v := arrangeWide(t, svc)
+		long := "A title long enough to take forty cells of the table"
+		if _, err := svc.CreateTask(t.Context(), todo.Task{CollectionID: v.Collection, Title: long}); err != nil {
+			t.Fatal(err)
+		}
+		h := start(t, svc, 100, 24)
+		h.pinColA()
+		// Half of 96 is 48: Title's 40 cells become 26, Col A keeps 15.
+		h.wantScreen("│  A title long enough to ta… │ ", " A value here... ┃ B value")
+		// At 64 even 12 each is too much: Col A scrolls with the rest.
+		h.send(tea.WindowSizeMsg{Width: 64, Height: 24})
+		h.wantScreen("│  A title long enough to ta… ┃ ", "┃ Col A ")
+	})
+}
+
+// A pinned column resizes from the width it is drawn at: narrowing it
+// gives Title its room back, and widening it past half the pane takes
+// room from the widest other pinned column, down to 12 cells, saving
+// both widths; past that the footer says the pinned columns are full.
+func TestTablePinnedResizeKeys(t *testing.T) {
+	test(t, func(t *testing.T) {
+		svc := localtest.New(t)
+		v := arrangeWide(t, svc)
+		h := start(t, svc, 80, 24)
+		h.pinColA()
+		h.wantCell("First", "Col A")
+		h.press("<")
+		h.wantScreen("│  First             │ A value here.… ┃ B value")
+		if a, title := h.width(v, "Col A"), h.width(v, "Title"); a != 14 || title != 0 {
+			t.Errorf("after < Col A = %d, Title = %d; want 14 and 0 (automatic)", a, title)
+		}
+		h.press(">", ">")
+		h.wantScreen("│  First           │ A value here...  ┃ B value")
+		if a, title := h.width(v, "Col A"), h.width(v, "Title"); a != 16 || title != 15 {
+			t.Errorf("after > > Col A = %d, Title = %d; want 16 and 15", a, title)
+		}
+		h.press(">", ">", ">")
+		if a, title := h.width(v, "Col A"), h.width(v, "Title"); a != 19 || title != 12 {
+			t.Errorf("Col A = %d, Title = %d; want 19 and 12", a, title)
+		}
+		h.press(">")
+		h.wantScreen("pinned columns are at half the width")
+		if a, title := h.width(v, "Col A"), h.width(v, "Title"); a != 19 || title != 12 {
+			t.Errorf("past the half: Col A = %d, Title = %d; want 19 and 12", a, title)
+		}
+	})
+}
+
+// Dragging a pinned column's border works the same way: the column grows
+// as far as the mouse moves, taking room from Title past half the pane,
+// so Title's border moves rather than the one dragged, which stays at
+// the half.
+func TestTablePinnedResizeDrag(t *testing.T) {
+	test(t, func(t *testing.T) {
+		svc := localtest.New(t)
+		v := arrangeWide(t, svc)
+		h := start(t, svc, 80, 24)
+		h.pinColA()
+		border := h.dividerX("Col B")
+		h.click(border, 3)
+		h.drag(border+6, 3)
+		h.wantScreen("pinned columns are at half the width")
+		colA := h.headerX("Col A")
+		h.drag(border+2, 3)
+		if got := h.headerX("Col A"); got != colA+2 {
+			t.Errorf("Col A starts at %d during the drag, want %d", got, colA+2)
+		}
+		h.release(border+2, 3)
+		if a, title := h.width(v, "Col A"), h.width(v, "Title"); a != 17 || title != 14 {
+			t.Errorf("Col A = %d, Title = %d; want 17 and 14", a, title)
+		}
+		// Narrowing gives Title back its own width.
+		border = h.dividerX("Col B")
+		h.click(border, 3)
+		h.drag(border-5, 3)
+		h.release(border-5, 3)
+		if a, title := h.width(v, "Col A"), h.width(v, "Title"); a != 12 || title != 14 {
+			t.Errorf("Col A = %d, Title = %d; want 12 and 14", a, title)
+		}
 	})
 }

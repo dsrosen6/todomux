@@ -60,6 +60,9 @@ type Model struct {
 
 	// edit is the open title field, if any.
 	edit *editor
+	// linger keeps a task just toggled on screen a while after the
+	// view's filter drops it.
+	linger widget.Linger
 	// clicks tells a double click on a title, which opens its task.
 	clicks widget.Clicks
 }
@@ -106,13 +109,38 @@ func (m *Model) Contexts() []keymap.Context {
 }
 
 // Action implements [widget.Widget]. An action it handles shows the
-// cursor row again if the list was scrolled away from it.
+// cursor row again if the list was scrolled away from it. A task
+// lingering after its toggle goes once the cursor has left it.
 func (m *Model) Action(a keymap.Action, count int) (tea.Cmd, bool) {
+	m.leaveLinger()
 	cmd, ok := m.action(a, count)
 	if ok {
 		m.viewport.Follow()
 	}
+	m.leaveLinger()
 	return cmd, ok
+}
+
+// leaveLinger ends the linger once the cursor is off the lingering task.
+func (m *Model) leaveLinger() {
+	if id := m.linger.ID(); id != 0 {
+		if t, ok := m.current(); !ok || t.ID != id {
+			m.dropLinger()
+		}
+	}
+}
+
+// dropLinger ends the linger, dropping the lingering task's row if only
+// the linger kept it; the cursor stays on its task.
+func (m *Model) dropLinger() {
+	id := m.linger.Stop()
+	if i := m.index(id); id != 0 && i >= 0 {
+		m.tasks = slices.Delete(slices.Clone(m.tasks), i, i+1)
+		if i < m.cursor {
+			m.cursor--
+		}
+		m.moveTo(m.cursor)
+	}
 }
 
 // Scroll implements [widget.Scroller].
@@ -283,10 +311,10 @@ func (m *Model) toggle() tea.Cmd {
 	}
 	m.tasks[m.cursor] = t.Apply(p)
 	env := m.env
-	return func() tea.Msg {
+	return tea.Batch(m.linger.Start(env.Ctx, m.tasks[m.cursor], env.DoneLinger), func() tea.Msg {
 		_, err := env.Service.UpdateTask(env.Ctx, t.ID, p)
 		return savedMsg{err: err}
-	}
+	})
 }
 
 // delete returns a command deleting the task with the given ID.
@@ -330,6 +358,7 @@ func (m *Model) Click(x, y int) tea.Cmd {
 	if t := m.tasks[i]; x >= m.titleStart() && t.ID != 0 && m.clicks.Double(t.ID) {
 		return widget.OpenTask(t.ID, 0)
 	}
+	m.leaveLinger()
 	return nil
 }
 
@@ -340,14 +369,19 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 		if msg.Result.View.ID == m.view.ID {
 			m.load(msg.Result)
 		}
+	case widget.LingerMsg:
+		if m.linger.Expired(msg) {
+			m.dropLinger()
+		}
 	case todo.Event:
 		if msg.Affects(m.view) {
 			return m.env.Query(m.view.ID)
 		}
 	case savedMsg:
 		// Reload whatever happened: on failure, this undoes the change
-		// already shown.
+		// already shown, and nothing lingers.
 		if msg.err != nil {
+			m.linger.Stop()
 			return tea.Batch(widget.ErrorCmd(msg.err), m.env.Query(m.view.ID))
 		}
 		m.follow = msg.focus
@@ -369,7 +403,12 @@ func (m *Model) load(r todo.ViewResult) {
 		want = t.ID
 	}
 	m.follow = 0
-	m.view, m.collection, m.columns, m.tasks, m.hidden, m.loaded = r.View, r.Collection, r.Columns, r.Tasks, r.Hidden, true
+	at := -1
+	if id := m.linger.ID(); id != 0 {
+		at = m.index(id)
+	}
+	tasks := m.linger.Keep(r.Tasks, at)
+	m.view, m.collection, m.columns, m.tasks, m.hidden, m.loaded = r.View, r.Collection, r.Columns, tasks, r.Hidden, true
 	if i := m.index(want); want != 0 && i >= 0 {
 		m.cursor = i
 	} else {
@@ -387,7 +426,11 @@ func (m *Model) load(r todo.ViewResult) {
 func (m *Model) Title() widget.Title {
 	t := widget.Title{Name: m.view.Name}
 	if m.loaded {
-		t.Detail = taskCount(len(m.tasks))
+		n := len(m.tasks)
+		if m.linger.Kept() {
+			n-- // the view no longer has it
+		}
+		t.Detail = taskCount(n)
 	}
 	return t
 }

@@ -1,6 +1,7 @@
 package table
 
 import (
+	"errors"
 	"slices"
 	"time"
 
@@ -13,6 +14,9 @@ import (
 
 // Resizing columns, with keys, in resize mode or by dragging a divider.
 // Every way moves the column's right border: the columns after it shift.
+// A pinned column resizes from the width it is drawn at, and past half the
+// body takes room from the other pinned columns (see [pinnedWidths]), so
+// there the border before it moves instead.
 // A width set by hand belongs to the view (its column entries), so it
 // changes for every widget showing it.
 //
@@ -54,18 +58,74 @@ type drag struct {
 	// moved is set once the width changes.
 	from, was, x int
 	moved        bool
+	// For a pinned column, at is its place in the pinned run, pinned the
+	// run's widths as drawn when the drag began and pinnedWas the widths
+	// the view set them; full is set once the footer has said the run
+	// can't grow.
+	at                int
+	pinned, pinnedWas []int
+	full              bool
 }
 
 // widthSavedMsg reports the end of a width save.
 type widthSavedMsg struct{ err error }
 
+// ErrPinnedFull is what the table says when a pinned column can't widen:
+// the pinned columns take half the width, and the others are as narrow as
+// they go.
+var ErrPinnedFull = errors.New("pinned columns are at half the width")
+
 // resize changes the width of column i by delta cells, from its own
-// width, automatic or not; it is no narrower than a checkbox.
+// width, automatic or not, or from the width it is drawn at when it is
+// pinned and shown (see [Model.resizePinned]); it is no narrower than a
+// checkbox.
 func (m *Model) resize(i, delta int) tea.Cmd {
 	if i >= len(m.natural) {
 		return nil // not drawn yet
 	}
+	if i <= m.placed.edge {
+		return m.resizePinned(i, m.placed.widths[i]+delta)
+	}
 	return m.setWidth(m.columns[i], max(minWidth, m.natural[i]+delta))
+}
+
+// pinnedWidths returns the widths the pinned columns shown would take
+// with column i at w cells: when they would take more than half the body,
+// the widest of the others gives up room first, down to minPinned, and
+// then w is cut to what is left. from are their widths as drawn, and full
+// is set when w was cut.
+func pinnedWidths(from []int, i, w, width int) (run []int, full bool) {
+	run = slices.Clone(from)
+	run[i] = max(minWidth, w)
+	if left := shrinkWidest(run, sum(run)-pinnedRoom(width, len(run)), i); left > 0 {
+		run[i] = max(minWidth, run[i]-left)
+		full = true
+	}
+	return run, full
+}
+
+// resizePinned sets pinned column i to w cells, taking room from the
+// other pinned columns as [pinnedWidths] says, and saves the widths of
+// each one that changed; when it can't widen as far as asked the footer
+// says so.
+func (m *Model) resizePinned(i, w int) tea.Cmd {
+	p := m.placed
+	run, full := pinnedWidths(p.widths[:p.edge+1], i, w, p.width)
+	var said tea.Cmd
+	if full {
+		said = widget.ErrorCmd(ErrPinnedFull)
+	}
+	changed := false
+	for j, rw := range run {
+		id := m.columns[j].custom.ID
+		if (j == i || rw != p.widths[j]) && m.view.Width(id) != rw {
+			m.view, changed = m.withWidth(m.view, id, rw), true
+		}
+	}
+	if !changed {
+		return said
+	}
+	return tea.Batch(said, m.saveWidths())
 }
 
 // setWidth sets column c's width (0 for automatic) and saves it.
@@ -163,7 +223,14 @@ func (m *Model) pressDivider(i, x int) tea.Cmd {
 		return m.setWidth(c, 0)
 	}
 	m.resizing.pressed, m.resizing.at = id, now
-	m.resizing.drag = &drag{column: id, from: m.placed.widths[i], was: m.view.Width(id), x: x}
+	d := &drag{column: id, from: m.placed.widths[i], was: m.view.Width(id), x: x, at: i}
+	if i <= m.placed.edge {
+		d.pinned = slices.Clone(m.placed.widths[:m.placed.edge+1])
+		for _, c := range m.columns[:len(d.pinned)] {
+			d.pinnedWas = append(d.pinnedWas, m.view.Width(c.custom.ID))
+		}
+	}
+	m.resizing.drag = d
 	return nil
 }
 
@@ -180,6 +247,9 @@ func (m *Model) Drag(x, _ int) tea.Cmd {
 		m.resizing.drag = nil // the column has gone
 		return nil
 	}
+	if d.pinned != nil {
+		return m.dragPinned(d, x)
+	}
 	w := d.was // back where it began
 	if x != d.x {
 		w = max(minWidth, d.from+x-d.x)
@@ -187,6 +257,37 @@ func (m *Model) Drag(x, _ int) tea.Cmd {
 	if m.view.Width(d.column) != w {
 		m.view = m.withWidth(m.view, d.column, w)
 		d.moved = true
+	}
+	return nil
+}
+
+// dragPinned is [Model.Drag] for a pinned column: room it takes past half
+// the body comes from the other pinned columns, as with keys (see
+// [pinnedWidths]), and each of them drawn as it was when the drag began
+// is set back as the view had it.
+func (m *Model) dragPinned(d *drag, x int) tea.Cmd {
+	if len(m.columns) < len(d.pinned) || m.columns[d.at].custom.ID != d.column {
+		m.resizing.drag = nil // the columns have changed
+		return nil
+	}
+	run, full := slices.Clone(d.pinnedWas), false
+	if x != d.x {
+		run, full = pinnedWidths(d.pinned, d.at, d.from+x-d.x, m.placed.width)
+		for j := range run {
+			if run[j] == d.pinned[j] {
+				run[j] = d.pinnedWas[j]
+			}
+		}
+	}
+	for j, w := range run {
+		if id := m.columns[j].custom.ID; m.view.Width(id) != w {
+			m.view = m.withWidth(m.view, id, w)
+			d.moved = true
+		}
+	}
+	if full && !d.full {
+		d.full = true
+		return widget.ErrorCmd(ErrPinnedFull)
 	}
 	return nil
 }

@@ -57,9 +57,11 @@ func (m *Model) reconfigure(opts []Option) tea.Cmd {
 	m.env.NumberStyle = m.opts.numberStyle
 	m.env.ColumnMarkers = m.opts.markers
 	m.env.Dividers = m.opts.dividers
+	m.env.DoneLinger = m.opts.doneLinger
 	if m.canvas == nil || (m.env.QueryOptions == before.QueryOptions &&
 		m.env.Dates == before.Dates && m.env.NumberStyle == before.NumberStyle &&
-		m.env.ColumnMarkers == before.ColumnMarkers && m.env.Dividers == before.Dividers) {
+		m.env.ColumnMarkers == before.ColumnMarkers && m.env.Dividers == before.Dividers &&
+		m.env.DoneLinger == before.DoneLinger) {
 		return nil
 	}
 	return m.checkViews(viewIDs(m.canvas.toTodo(m.canvas.root)), true)

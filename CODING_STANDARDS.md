@@ -162,13 +162,14 @@ here updates the rule in the same commit, or doesn't break it.
   list (a picker in an overlay) reports the open one's `Scroll`. A list whose rows can take more
   than a line (wrapped cells and titles, a grid Table's rules) places them with
   `Viewport.PlaceRows`: it scrolls and follows the cursor a row at a time while its `Scroll`
-  counts lines, and the widget maps clicks to rows by the lines it drew, not by `First`.
+  counts lines for the scrollbar and rows (`Scroll.Rows`) for the position, and the widget maps
+  clicks to rows by the lines it drew, not by `First`.
 - **Content wider than its body implements `widget.SideScroller`**, reporting its `Scroll` across
   in cells: the chrome draws the bar in the frame's bottom edge with the same `Scroll.Thumb`,
   `FirstAt` and `scrollbar_size` glyphs, and the canvas scrolls it with sideways (or shifted)
   wheel and that bar, the widget snapping to where it stops (a Table's column starts).
 - **Client settings are copied into `widget.Env` when widgets are built** (dates, number style,
-  query options, a Table's `column_markers` and `table_dividers`), so a Settings change rebuilds
+  query options, a Table's `column_markers` and `table_dividers`, `done_linger`), so a Settings change rebuilds
   every widget (`settings.go`). A new client setting joins that path, unless only the chrome draws
   it (`scrollbar_size`, `scroll_indicator`): those live in the chrome, rebuilt by `reconfigure`
   without touching widgets.
@@ -221,6 +222,8 @@ here updates the rule in the same commit, or doesn't break it.
   (`Model.action`); a new kind of entry is a loop in `palette.entries` with a run function. Its
   search field is the `CommandPalette` text context, which binds its own list keys, so typed
   letters stay text.
+- **`h`/`l` act as `left`/`right` wherever a list or table binds them** (a Table's cells, resize
+  mode), as `j`/`k` do up and down; `H`/`L` stay focus moves, and a text field types them.
 - **No binding may be a prefix of another in the same context** (`g` and `gg`), so nothing
   resolves on a timeout. The `ctrl+w` prefix waits indefinitely; other sequences time out after
   1s. Printable keys are never actions in the Editing context.
@@ -370,8 +373,9 @@ Product rules Danny chose or approved. Change one only with his say-so.
   column order never changes for it. New views pin nothing. Deleting the pinned column moves the
   pin to the column before it; the last column shown always scrolls. Pinned columns stay at the
   left edge with a heavier divider (`┃`) after them in every `table_dividers` style, and take at
-  most half the pane, cut short from the right beyond that (Title too), so at least half is left
-  to scroll in. The other columns scroll sideways a whole column at a time, at most one column per
+  most half the pane, so at least half is left to scroll in: beyond that the widest of them is
+  cut short with `…` first, a cell at a time, down to 12 cells, and only then are they left out
+  from the right (the first one alone is cut to what there is). The other columns scroll sideways a whole column at a time, at most one column per
   80ms each way however many wheel events arrive (a notch or swipe sends a burst); keys and
   resizing bring the cursor's column into view, while the wheel, trackpad, shift+wheel and the
   bottom-edge scrollbar scroll without moving the cursor. The scrollbar and the markers count only
@@ -389,8 +393,10 @@ Product rules Danny chose or approved. Change one only with his say-so.
   breaks. Words break at spaces as the task page's text area breaks them, mid-word only when a
   word is longer than the line. A row is as tall as its tallest wrapped cell, counting columns
   scrolled out of view, so scrolling sideways never changes row heights; a Table cell being
-  edited keeps the row's height, and a Checklist title being edited takes one line. Rows still scroll and move the cursor one at a time, the position and
-  scrollbar count lines, and a click on any line of a row picks it. Divider styles are
+  edited keeps the row's height, and a Checklist title being edited takes one line. Rows still
+  scroll and move the cursor one at a time, and a click on any line of a row picks it. The
+  position counts rows ("34 tasks · 1–28 of 34": every row at least partly shown, of all rows),
+  so it doesn't change with the width; the scrollbar's thumb measures lines. Divider styles are
   unchanged: the underline style underlines a row's last line, stripes shade all of a row's
   lines. Retyping a column to a type that doesn't wrap turns its wrap off in every view.
 - **Column widths belong to each view** and save as they change. Every way of resizing moves the
@@ -398,11 +404,20 @@ Product rules Danny chose or approved. Change one only with his say-so.
   by one cell from its own width and `=` makes it automatic; dragging a divider (lit while hovered
   or dragged, from the header or any row, the header only in the `header` style) follows the
   mouse exactly, the table not scrolling meanwhile; double-clicking one makes its column
-  automatic. The last column has no divider. Resize mode, an action unbound in the standard
+  automatic. The last column has no divider. A pinned column resizes from the width it is drawn
+  at; widening it past half the pane takes the room from the widest other pinned column (down
+  to 12 cells, saving that one's width too), and when there is none left the footer says
+  "pinned columns are at half the width". Dragging a pinned border at the half widens the
+  column by as much as the mouse moves, the border before it moving instead. Resize mode, an action unbound in the standard
   keymap, resizes the cursor's column with `←`/`→` (`shift` for 5), `tab`/`shift+tab` for the
   next or previous column, `=` automatic and `enter`/`esc` to leave, naming the column in the
   frame. A width set by hand is at least 3 cells, with no upper limit (the table scrolls).
   Automatic columns keep their per-type ranges.
+- **A toggled task lingers**: when toggling a check (or any Checkbox cell) drops a task from its
+  Checklist or Table view, the row stays, ticked and styled as done, for `done_linger` seconds
+  (default 2; 0 drops it at once) or until the cursor leaves the row, then drops out with the
+  cursor staying on its row. `space` while it lingers unticks it, and it stays. The title's count
+  leaves it out. A failed save ends the linger.
 - **Collection defaults are applied by the service**, so every client (Checklist, Table,
   `todomux add`) gets them. Relative date defaults are date-only.
 - **Status labels are unique across the whole column.** Filters name statuses by label; checks by

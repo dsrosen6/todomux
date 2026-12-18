@@ -97,6 +97,7 @@ func New(ctx context.Context, svc todo.Service, opts ...Option) *Model {
 			NumberStyle:   o.numberStyle,
 			ColumnMarkers: o.markers,
 			Dividers:      o.dividers,
+			DoneLinger:    o.doneLinger,
 		},
 		folds:        manager.Folds{},
 		resolver:     keymap.NewResolver(o.keymap),

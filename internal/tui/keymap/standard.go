@@ -73,8 +73,8 @@ var standardBindings = []struct {
 	{Checklist, OpenTask, []string{"o"}},
 
 	// Table.
-	{Table, CellLeft, []string{"left"}},
-	{Table, CellRight, []string{"right"}},
+	{Table, CellLeft, []string{"left", "h"}},
+	{Table, CellRight, []string{"right", "l"}},
 	{Table, EditCell, []string{"enter", "e"}},
 	{Table, ToggleCell, []string{"space"}},
 	{Table, AddTask, []string{"a"}},
@@ -86,8 +86,8 @@ var standardBindings = []struct {
 	{Table, ColumnAutoWidth, []string{"="}},
 
 	// A Table's resize mode, entered by ColumnResize (unbound).
-	{ColumnResizing, ColumnNarrow, []string{"left"}},
-	{ColumnResizing, ColumnWiden, []string{"right"}},
+	{ColumnResizing, ColumnNarrow, []string{"left", "h"}},
+	{ColumnResizing, ColumnWiden, []string{"right", "l"}},
 	{ColumnResizing, ColumnNarrowMore, []string{"shift+left"}},
 	{ColumnResizing, ColumnWidenMore, []string{"shift+right"}},
 	{ColumnResizing, CellRight, []string{"tab"}},

@@ -80,6 +80,9 @@ type Model struct {
 	picker *picker
 
 	resizing resizing
+	// linger keeps a task just toggled on screen a while after the
+	// view's filter drops it.
+	linger widget.Linger
 	// clicks tells a double click on a title, which opens its task.
 	clicks widget.Clicks
 
@@ -167,13 +170,38 @@ func (m *Model) Contexts() []keymap.Context {
 
 // Action implements [widget.Widget]. An action it handles shows the
 // cursor's row and column again if the table was scrolled away from them.
+// A task lingering after its toggle goes once the cursor has left it.
 func (m *Model) Action(a keymap.Action, count int) (tea.Cmd, bool) {
+	m.leaveLinger()
 	cmd, ok := m.action(a, count)
 	if ok {
 		m.viewport.Follow()
 		m.scroll.free = false
 	}
+	m.leaveLinger()
 	return cmd, ok
+}
+
+// leaveLinger ends the linger once the cursor is off the lingering task.
+func (m *Model) leaveLinger() {
+	if id := m.linger.ID(); id != 0 {
+		if t, ok := m.current(); !ok || t.ID != id {
+			m.dropLinger()
+		}
+	}
+}
+
+// dropLinger ends the linger, dropping the lingering task's row if only
+// the linger kept it; the cursor stays on its task.
+func (m *Model) dropLinger() {
+	id := m.linger.Stop()
+	if i := m.index(id); id != 0 && i >= 0 {
+		m.tasks = slices.Delete(slices.Clone(m.tasks), i, i+1)
+		if i < m.row {
+			m.row--
+		}
+		m.moveTo(m.row)
+	}
 }
 
 // Scroll implements [widget.Scroller].
@@ -328,7 +356,7 @@ func (m *Model) toggle() tea.Cmd {
 		return m.flip(c, t)
 	}
 	if p, ok := m.checks().ToggleCheck(t); ok {
-		return m.patch(t.ID, p)
+		return m.toggled(t.ID, p)
 	}
 	return nil
 }
@@ -336,7 +364,17 @@ func (m *Model) toggle() tea.Cmd {
 // flip toggles Checkbox column c's box in task t.
 func (m *Model) flip(c column, t todo.Task) tea.Cmd {
 	_, checked := t.Values[c.custom.ID]
-	return m.patch(t.ID, todo.CheckPatch(c.custom.ID, !checked))
+	return m.toggled(t.ID, todo.CheckPatch(c.custom.ID, !checked))
+}
+
+// toggled is [Model.patch] for a toggle: the task lingers if the view's
+// filter drops it.
+func (m *Model) toggled(id todo.TaskID, p todo.TaskPatch) tea.Cmd {
+	cmd := m.patch(id, p)
+	if i := m.index(id); i >= 0 {
+		cmd = tea.Batch(m.linger.Start(m.env.Ctx, m.tasks[i], m.env.DoneLinger), cmd)
+	}
+	return cmd
 }
 
 // patch applies p to the task with the given ID: at once on screen, then
@@ -399,7 +437,8 @@ func (m *Model) Click(x, y int) tea.Cmd {
 	}
 	m.row, m.col = i, col
 	m.scroll.free = true
-	t := m.tasks[i]
+	m.leaveLinger()
+	t := m.tasks[m.row]
 	switch c := m.columns[col]; {
 	case c.toggled():
 		m.clicks = widget.Clicks{}
@@ -426,14 +465,19 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 		if msg.Result.View.ID == m.view.ID {
 			m.load(msg.Result)
 		}
+	case widget.LingerMsg:
+		if m.linger.Expired(msg) {
+			m.dropLinger()
+		}
 	case todo.Event:
 		if msg.Affects(m.view) {
 			return m.query()
 		}
 	case savedMsg:
 		// Reload whatever happened: on failure, this undoes the change
-		// already shown.
+		// already shown, and nothing lingers.
 		if msg.err != nil {
+			m.linger.Stop()
 			return tea.Batch(widget.ErrorCmd(msg.err), m.query())
 		}
 		m.follow = msg.focus
@@ -479,7 +523,12 @@ func (m *Model) load(r todo.ViewResult) {
 	if m.resizing.busy() {
 		r.View = m.keepWidths(r)
 	}
-	m.view, m.collection, m.tasks, m.hidden, m.loaded = r.View, r.Collection, r.Tasks, r.Hidden, true
+	at := -1
+	if id := m.linger.ID(); id != 0 {
+		at = m.index(id)
+	}
+	tasks := m.linger.Keep(r.Tasks, at)
+	m.view, m.collection, m.tasks, m.hidden, m.loaded = r.View, r.Collection, tasks, r.Hidden, true
 	m.all, m.columns = r.Columns, columnsOf(r, m.env.Dates)
 	if i := m.index(want); want != 0 && i >= 0 {
 		m.row = i
@@ -526,7 +575,11 @@ func (m *Model) columnIndex(k key) int {
 func (m *Model) Title() widget.Title {
 	t := widget.Title{Name: m.view.Name}
 	if m.loaded {
-		t.Detail = taskCount(len(m.tasks))
+		n := len(m.tasks)
+		if m.linger.Kept() {
+			n-- // the view no longer has it
+		}
+		t.Detail = taskCount(n)
 	}
 	if m.mode && m.col < len(m.columns) {
 		t.Mode = "resizing " + m.columns[m.col].name()

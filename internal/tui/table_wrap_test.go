@@ -141,8 +141,9 @@ func TestTableWrapFromViewSettings(t *testing.T) {
 	})
 }
 
-// Rows of several lines scroll a row at a time, while the position and
-// scrollbar count lines; clicking any line of a row picks it.
+// Rows of several lines scroll a row at a time; the position counts rows
+// (every one at least partly shown) while the scrollbar's thumb measures
+// lines; clicking any line of a row picks it.
 func TestTableTallRowsScroll(t *testing.T) {
 	test(t, func(t *testing.T) {
 		svc := localtest.New(t)
@@ -155,20 +156,20 @@ func TestTableTallRowsScroll(t *testing.T) {
 		h := start(t, svc, 80, 24)
 		// 19 body lines below the header: six rows of three lines, and
 		// the first line of the seventh.
-		h.wantScreen("1–19 of 36 ─╮", "Task 7")
+		h.wantScreen("12 tasks · 1–7 of 12 ─╮", "Task 7")
 		h.noScreen("Task 8")
 
 		// The wheel scrolls a row, three lines, at a time.
 		h.wheel(40, 10, tea.MouseWheelDown)
-		h.wantScreen("4–22 of 36")
+		h.wantScreen("2–8 of 12")
 		h.noScreen("Task 1 ")
 		h.wheel(40, 10, tea.MouseWheelUp)
-		h.wantScreen("1–19 of 36")
+		h.wantScreen("1–7 of 12")
 		// No further than shows the last row whole.
 		for range 10 {
 			h.wheel(40, 10, tea.MouseWheelDown)
 		}
-		h.wantScreen("19–36 of 36", "Task 12")
+		h.wantScreen("7–12 of 12", "Task 12")
 
 		// The second line of Task 8's row (lines 3–5 of the body hold
 		// Task 7) picks Task 8.
@@ -177,10 +178,10 @@ func TestTableTallRowsScroll(t *testing.T) {
 
 		// Keys move a row at a time, and the list follows the cursor.
 		h.press("home")
-		h.wantScreen("1–19 of 36")
+		h.wantScreen("1–7 of 12")
 		h.press("down", "down", "down", "down", "down", "down")
 		h.wantCursor("Task 7")
-		h.wantScreen("4–22 of 36") // Task 7 whole, Task 8 begun
+		h.wantScreen("2–8 of 12") // Task 7 whole, Task 8 begun
 	})
 }
 

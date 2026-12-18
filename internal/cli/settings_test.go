@@ -39,13 +39,14 @@ func TestConfigShow(t *testing.T) {
 					"scrollbar_size  thin  (default)\n" +
 					"scroll_indicator  both  (default)\n" +
 					"column_markers  true  (default)\n" +
-					"table_dividers  full  (default)\n"
+					"table_dividers  full  (default)\n" +
+					"done_linger  2  (default)\n"
 			},
 			loose: true,
 		},
 		{
 			name: "file, env and flag",
-			file: `{"db": "/file/my.db", "week_start": "sunday", "keys": {"task.add": ["n"]}, "mouse": false, "number_style": "plain", "scroll_indicator": "position", "table_dividers": "grid"}`,
+			file: `{"db": "/file/my.db", "week_start": "sunday", "keys": {"task.add": ["n"]}, "mouse": false, "number_style": "plain", "scroll_indicator": "position", "table_dividers": "grid", "done_linger": 5}`,
 			env: map[string]string{
 				"TODOMUX_DB":             "/env/my.db",
 				"TODOMUX_NUMBER_STYLE":   "big",
@@ -69,13 +70,14 @@ func TestConfigShow(t *testing.T) {
 					"scrollbar_size    large               (env TODOMUX_SCROLLBAR_SIZE)\n" +
 					"scroll_indicator  position            (file)\n" +
 					"column_markers    false               (env TODOMUX_COLUMN_MARKERS)\n" +
-					"table_dividers    grid                (file)\n"
+					"table_dividers    grid                (file)\n" +
+					"done_linger       5                   (file)\n"
 			},
 		},
 		{
 			name: "env db beats file",
 			file: `{"db": "/file/my.db", "dim_unfocused": true}`,
-			env:  map[string]string{"TODOMUX_DB": "/env/my.db", "TODOMUX_MOUSE": "0"},
+			env:  map[string]string{"TODOMUX_DB": "/env/my.db", "TODOMUX_MOUSE": "0", "TODOMUX_DONE_LINGER": "0"},
 			want: func(string) string {
 				return "" +
 					"db                /env/my.db  (env TODOMUX_DB)\n" +
@@ -90,7 +92,8 @@ func TestConfigShow(t *testing.T) {
 					"scrollbar_size    thin        (default)\n" +
 					"scroll_indicator  both        (default)\n" +
 					"column_markers    true        (default)\n" +
-					"table_dividers    full        (default)\n"
+					"table_dividers    full        (default)\n" +
+					"done_linger       0           (env TODOMUX_DONE_LINGER)\n"
 			},
 		},
 		{
@@ -112,6 +115,16 @@ func TestConfigShow(t *testing.T) {
 			name:    "bad table dividers in file",
 			file:    `{"table_dividers": "dots"}`,
 			wantErr: `key "table_dividers": got "dots", want one of full, header, grid, underline, stripes`,
+		},
+		{
+			name:    "bad done linger in file",
+			file:    `{"done_linger": 1.5}`,
+			wantErr: `key "done_linger": got 1.5, want a whole number of seconds from 0 to 60`,
+		},
+		{
+			name:    "bad done linger from env",
+			env:     map[string]string{"TODOMUX_DONE_LINGER": "-1"},
+			wantErr: `environment variable TODOMUX_DONE_LINGER: key "done_linger": got "-1", want a whole number of seconds from 0 to 60`,
 		},
 		{
 			name:    "bad bool in file",
@@ -181,6 +194,7 @@ func TestSettingsList(t *testing.T) {
 		{Key: "scroll_indicator", Value: "both", Values: []string{"both", "scrollbar", "position"}},
 		{Key: "column_markers", Value: "true", Values: []string{"true", "false"}},
 		{Key: "table_dividers", Value: "full", Values: []string{"full", "header", "grid", "underline", "stripes"}},
+		{Key: "done_linger", Value: "2", Values: []string{"0", "1", "2", "3", "5", "10"}},
 	}
 	got := s.List()
 	if !slices.EqualFunc(got, want, func(a, b cli.SettingInfo) bool {
@@ -272,6 +286,28 @@ func TestSettingsSetTableLayout(t *testing.T) {
 	want := "{\n  \"column_markers\": false,\n  \"table_dividers\": \"stripes\"\n}\n"
 	if got := readFile(t, filepath.Join(h.home, ".config", "todomux", "config.json")); got != want {
 		t.Errorf("config file = %q, want %q", got, want)
+	}
+}
+
+func TestSettingsSetDoneLinger(t *testing.T) {
+	h := newHarness(t)
+	s := settingsOf(t, h, "")
+	if got := h.tuiOpts.Config.DoneLinger; got != 2 {
+		t.Errorf("started with done_linger %d, want 2", got)
+	}
+	cfg, err := s.Set("done_linger", "0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.DoneLinger != 0 {
+		t.Errorf("config after the change has done_linger %d, want 0", cfg.DoneLinger)
+	}
+	want := "{\n  \"done_linger\": 0\n}\n"
+	if got := readFile(t, filepath.Join(h.home, ".config", "todomux", "config.json")); got != want {
+		t.Errorf("config file = %q, want %q", got, want)
+	}
+	if got := s.List(); got[len(got)-1].Value != "0" {
+		t.Errorf("List() shows done_linger %q, want 0", got[len(got)-1].Value)
 	}
 }
 

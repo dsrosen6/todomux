@@ -161,15 +161,36 @@ func TestPlacePinned(t *testing.T) {
 		t.Errorf("first = %d with the cursor pinned, want 2", p.first)
 	}
 
-	// In 50 cells they may take 25: Title fits, column 1 is cut away.
+	// In 50 cells they may take 25: Title fits, and column 1 scrolls
+	// with the rest, first of them.
 	p = place(natural, 50, 2, scrolling{})
-	if p.edge != 0 || p.widths[0] != 20 || p.shown(1) || p.first != 2 || p.side.Shown != 26 {
-		t.Errorf("narrow: edge %d, Title %d, column 1 shown %v, first %d, side %+v", p.edge, p.widths[0], p.shown(1), p.first, p.side)
+	if p.edge != 0 || p.pinned != 1 || p.widths[0] != 20 || !p.shown(1) || p.first != 1 || p.side.Shown != 26 {
+		t.Errorf("narrow: edge %d, pinned %d, Title %d, column 1 shown %v, first %d, side %+v", p.edge, p.pinned, p.widths[0], p.shown(1), p.first, p.side)
 	}
 	// In 30, Title is cut short to 11.
 	p = place(natural, 30, 1, scrolling{})
 	if p.edge != 0 || p.widths[0] != 11 || p.side.Shown != 15 {
 		t.Errorf("narrower: edge %d, Title %d, side %+v", p.edge, p.widths[0], p.side)
+	}
+
+	// Over half the body, the widest pinned column is cut first: Title
+	// gives up 15 cells and Status shows whole, the run ending by half
+	// of 100.
+	p = place([]int{42, 16, 10, 10}, 100, 2, scrolling{})
+	if p.edge != 1 || p.widths[0] != 27 || p.widths[1] != 16 || p.dividers[1] != 1+27+3+16+1 {
+		t.Errorf("widest first: edge %d, widths %v, dividers %v", p.edge, p.widths[:2], p.dividers[:2])
+	}
+	// Both are cut, the widest first, down to 12 before one is left out:
+	// in 66 cells Title and Status share 26.
+	p = place([]int{42, 16, 10, 10}, 66, 2, scrolling{})
+	if p.edge != 1 || p.widths[0] != 13 || p.widths[1] != 13 {
+		t.Errorf("both cut: edge %d, widths %v", p.edge, p.widths[:2])
+	}
+	// In 60 they would need less than 12 each: Status scrolls with the
+	// rest, and Title takes the room.
+	p = place([]int{42, 16, 10, 10}, 60, 2, scrolling{})
+	if p.edge != 0 || p.pinned != 1 || p.widths[0] != 26 || !p.shown(1) || p.first != 1 {
+		t.Errorf("unpinned: edge %d, pinned %d, Title %d, Status shown %v, first %d", p.edge, p.pinned, p.widths[0], p.shown(1), p.first)
 	}
 
 	// The last column always scrolls.

@@ -274,13 +274,14 @@ func TestTableResizeMode(t *testing.T) {
 		if got := h.thumbRows(h.dividerX("Qty"), "┃"); len(got) == 0 {
 			t.Errorf("Store's border isn't lit in resize mode:\n%s", h.screen())
 		}
-		h.press("left", "left", "shift+left")
+		// h and l narrow and widen like left and right.
+		h.press("left", "h", "shift+left")
 		if got := h.width(v, "Store"); got != 14 {
 			t.Errorf("Store width = %d, want 14", got)
 		}
 		h.press("tab")
 		h.wantScreen("resizing Qty")
-		h.press("shift+right", "right")
+		h.press("shift+right", "l")
 		if got := h.width(v, "Qty"); got != 9 {
 			t.Errorf("Qty width = %d, want 9", got)
 		}

@@ -18,6 +18,17 @@ type Scroll struct {
 	// Shown: a Table with a rule between its rows. The scrollbar runs
 	// beside them.
 	Lines int
+	// Rows is the rows the lines shown belong to, for a list whose rows
+	// may take more than a line ([Viewport.PlaceRows]): the position
+	// counts them, so it says which tasks show however they wrap, while
+	// the scrollbar still measures lines. Its zero value means one line
+	// a row.
+	Rows Span
+}
+
+// Span is a run of rows: First to First+Shown of Total.
+type Span struct {
+	First, Shown, Total int
 }
 
 // Track is how many body lines the scrollbar beside the list runs.
@@ -32,8 +43,13 @@ func (s Scroll) Track() int {
 // the frame shows the scrollbar and position.
 func (s Scroll) Overflows() bool { return s.Shown > 0 && s.Total > s.Shown }
 
-// Position is the lines shown, as the frame writes them: "11–61 of 120".
+// Position is the lines shown, as the frame writes them: "11–61 of 120",
+// or the rows shown when they are counted apart ([Scroll.Rows]): every row
+// at least partly shown, of all the rows.
 func (s Scroll) Position() string {
+	if r := s.Rows; r.Total > 0 {
+		return fmt.Sprintf("%d–%d of %d", r.First+1, min(r.First+max(r.Shown, 1), r.Total), r.Total)
+	}
 	return fmt.Sprintf("%d–%d of %d", s.First+1, min(s.First+s.Shown, s.Total), s.Total)
 }
 
@@ -149,8 +165,9 @@ func (v *Viewport) Place(cursor, total, room, top int) int {
 // a line: row i takes heights[i] lines, with gap lines between two rows
 // (a grid Table's rule). It scrolls and follows the cursor row a row at a
 // time, showing the cursor row whole when it fits, but its [Scroll]
-// counts lines (not the gaps), so the scrollbar and position say how much
-// of the list shows. It returns the first row to draw and how many rows
+// counts lines (not the gaps), so the scrollbar says how much of the list
+// shows, and its [Scroll.Rows] the rows, which the position counts. It
+// returns the first row to draw and how many rows
 // show, the last of them perhaps cut short at the bottom. With no room,
 // no row shows.
 func (v *Viewport) PlaceRows(cursor int, heights []int, gap, room, top int) (first, shown int) {
@@ -206,6 +223,7 @@ func (v *Viewport) PlaceRows(cursor int, heights []int, gap, room, top int) (fir
 	if used != s.Shown {
 		s.Lines = used
 	}
+	s.Rows = Span{First: first, Shown: shown, Total: n}
 	v.scroll = s
 	return first, shown
 }

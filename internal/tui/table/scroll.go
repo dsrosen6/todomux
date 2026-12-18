@@ -1,9 +1,9 @@
 package table
 
 import (
-	"time"
-
 	"fmt"
+	"slices"
+	"time"
 
 	"github.com/dsrosen6/todomux/internal/tui/widget"
 )
@@ -12,9 +12,11 @@ import (
 // (see widths.go), a gap apart with a divider in the middle of each gap.
 // A view may pin a leading run of columns (see [todo.View.Pin]): they stay
 // at the left edge, a heavier divider after them, and take at most half
-// the body, cut short from the right beyond that, so at least half is left
-// to scroll in. The last column always scrolls. The rest scroll sideways a
-// whole column at a time; the scrollbar and the ‹N and N› markers count
+// the body, so at least half is left to scroll in: beyond that the widest
+// of them is cut short first, down to minPinned, and only then do they
+// stop being pinned from the right, scrolling with the rest (see
+// [fitPinned]). The last column always scrolls. The rest scroll sideways
+// a whole column at a time; the scrollbar and the ‹N and N› markers count
 // only them. The last column takes whatever is empty to its right in the
 // current view: all the spare space when the table fits, the gap left
 // after scrolling to the end when it doesn't. Its own width is the least
@@ -30,7 +32,7 @@ type placement struct {
 	// width is the body's width.
 	width int
 	// widths are the widths the columns are drawn at: the last one
-	// filling, pinned ones cut short to fit; a column scrolled out of
+	// filling, pinned ones cut short to fit (see [fitPinned]); a column scrolled out of
 	// view keeps its own.
 	widths []int
 	// spans are where each column is drawn, cut short at the body's
@@ -39,8 +41,8 @@ type placement struct {
 	// dividers are where the divider after each column is drawn, or -1
 	// when it isn't: after the last column, or out of view.
 	dividers []int
-	// pinned is how many columns are pinned, and edge the last of them
-	// shown, whose divider is the heavier one, or -1.
+	// pinned is how many columns stay pinned (those that fit), and edge
+	// the last of them, whose divider is the heavier one, or -1.
 	pinned, edge int
 	// first is the first scrolling column shown, so first-pinned are out
 	// of view on the left; after counts those cut short or out of view
@@ -101,14 +103,11 @@ func place(own []int, width, pinned int, s scrolling) placement {
 
 	// The pinned columns, from the margin, each with its divider, ending
 	// with the heavier one's gap by half the body.
-	p.pinned = max(0, min(pinned, n-1))
+	// Those that don't fit scroll with the rest, so they stay in reach.
+	p.pinned = fitPinned(ws[:max(0, min(pinned, n-1))], width)
 	x := margin
 	for i := range p.pinned {
-		w := min(ws[i], width/2-gap-x)
-		if w < 1 {
-			break
-		}
-		ws[i] = w
+		w := ws[i]
 		p.spans[i] = span{x, x + w}
 		p.dividers[i] = x + w + 1
 		p.edge = i
@@ -162,6 +161,62 @@ func place(own []int, width, pinned int, s scrolling) placement {
 		x += ws[i] + gap
 	}
 	return p
+}
+
+// minPinned is the narrowest the pinned columns are cut to, the widest
+// first, before one of them is left out.
+const minPinned = 12
+
+// pinnedRoom is how many cells k pinned columns may take between them, in
+// a body width cells wide: half of it, less the margin and their gaps.
+func pinnedRoom(width, k int) int { return width/2 - margin - k*gap }
+
+// fitPinned fits the pinned columns of widths ws into half a body width
+// cells wide, cutting the widest first a cell at a time, down to
+// minPinned, and leaving columns out from the right when that isn't
+// enough. It returns how many show, their widths cut in ws. A first column
+// that doesn't fit even at minPinned is cut to what there is.
+func fitPinned(ws []int, width int) int {
+	for k := len(ws); k > 0; k-- {
+		run := slices.Clone(ws[:k])
+		if shrinkWidest(run, sum(run)-pinnedRoom(width, k), -1) == 0 {
+			copy(ws, run)
+			return k
+		}
+	}
+	if len(ws) > 0 && pinnedRoom(width, 1) >= 1 {
+		ws[0] = min(ws[0], pinnedRoom(width, 1))
+		return 1
+	}
+	return 0
+}
+
+// shrinkWidest takes excess cells from the widths ws, a cell at a time
+// from the widest wider than minPinned (the first of equals), leaving
+// ws[keep] as it is (-1 for none). It returns the cells it couldn't take.
+func shrinkWidest(ws []int, excess, keep int) int {
+	for excess > 0 {
+		j := -1
+		for i, w := range ws {
+			if i != keep && w > minPinned && (j < 0 || w > ws[j]) {
+				j = i
+			}
+		}
+		if j < 0 {
+			break
+		}
+		ws[j]--
+		excess--
+	}
+	return max(excess, 0)
+}
+
+func sum(ns []int) int {
+	t := 0
+	for _, n := range ns {
+		t += n
+	}
+	return t
 }
 
 // shown reports whether column i is on screen.

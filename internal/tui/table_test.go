@@ -148,7 +148,7 @@ func TestTableShowsColumnsAndValues(t *testing.T) {
 
 func TestTableCellCursor(t *testing.T) {
 	test(t, func(t *testing.T) {
-		h, _ := tableApp(t, groceries...)
+		h, v := tableApp(t, groceries...)
 		h.wantCell("Milk", "Title")
 		h.press("right")
 		h.wantCell("Milk", "Done")
@@ -163,6 +163,16 @@ func TestTableCellCursor(t *testing.T) {
 		h.wantCell("Milk", "Title")
 		h.press("end")
 		h.wantCell("Bread", "Title")
+		// h and l move like left and right; H and L still move focus.
+		h.press("l", "l")
+		h.wantCell("Bread", "Store")
+		h.press("h")
+		h.wantCell("Bread", "Done")
+		// A text field types them.
+		h.press("right", "enter", "ctrl+w")
+		h.typeText("hl")
+		h.press("enter")
+		h.wantRows(v, "Milk|[ ]|Aldi|2|[ ]", "Eggs|[x]||12|[x]", "Bread|[ ]|Bakery on Main hl|0.5|[ ]")
 	})
 }
 

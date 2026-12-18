@@ -153,8 +153,8 @@ func TestStandardMatchesSpec(t *testing.T) {
 		{checklistStack, Select, nil}, // enter edits the title instead
 		{checklistStack, OpenTask, []string{"o"}},
 		{tableStack, OpenTask, []string{"o"}},
-		{tableStack, CellLeft, []string{"left"}},
-		{tableStack, CellRight, []string{"right"}},
+		{tableStack, CellLeft, []string{"left", "h"}},
+		{tableStack, CellRight, []string{"right", "l"}},
 		{tableStack, EditCell, []string{"enter", "e"}},
 		{tableStack, ToggleCell, []string{"space"}},
 		{tableStack, AddTask, []string{"a"}},
@@ -164,8 +164,8 @@ func TestStandardMatchesSpec(t *testing.T) {
 		{tableStack, ColumnWiden, []string{">"}},
 		{tableStack, ColumnAutoWidth, []string{"="}},
 		{tableStack, ColumnResize, nil}, // unbound: for keymaps to bind
-		{resizeStack, ColumnNarrow, []string{"left"}},
-		{resizeStack, ColumnWiden, []string{"right"}},
+		{resizeStack, ColumnNarrow, []string{"left", "h"}},
+		{resizeStack, ColumnWiden, []string{"right", "l"}},
 		{resizeStack, ColumnNarrowMore, []string{"shift+left"}},
 		{resizeStack, ColumnWidenMore, []string{"shift+right"}},
 		{resizeStack, CellRight, []string{"tab"}},

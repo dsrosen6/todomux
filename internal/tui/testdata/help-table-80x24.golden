@@ -3,8 +3,8 @@
 │   a          add task                    shift+up, K     focus up            ┃
 │   d, delete  delete task                 shift+down, J   focus down          ┃
 │   o          open task                   z               zoom widget         ┃
-│   left       left                        ]               next canvas         ┃
-│   right      right                       [               previous canvas     ┃
+│   left, h    left                        ]               next canvas         ┃
+│   right, l   right                       [               previous canvas     ┃
 │   enter, e   edit cell                   M               views & collections ┃
 │   space      toggle checkbox             ,               settings            ┃
 │   m          column menu                 :               command palette     ┃

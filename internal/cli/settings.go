@@ -13,7 +13,7 @@ import (
 // menuKeys are the settings the in-app Settings menu shows, in order.
 // keymap is left out while there is only one preset to choose.
 func menuKeys() []string {
-	keys := []string{"week_start", "keymap", "mouse", "date_format", "time_format", "dim_unfocused", "number_style", "scrollbar_size", "scroll_indicator", "column_markers", "table_dividers"}
+	keys := []string{"week_start", "keymap", "mouse", "date_format", "time_format", "dim_unfocused", "number_style", "scrollbar_size", "scroll_indicator", "column_markers", "table_dividers", "done_linger"}
 	if len(keymap.Presets()) < 2 {
 		keys = slices.DeleteFunc(keys, func(k string) bool { return k == "keymap" })
 	}
@@ -75,8 +75,11 @@ func (s *Settings) Set(key, value string) (Config, error) {
 		return Config{}, fmt.Errorf("%s is set by %s", key, o.name)
 	}
 	var typed any = value
-	if st.boolean {
+	switch {
+	case st.boolean:
 		typed, _ = strconv.ParseBool(value) // one of st.values
+	case st.integer:
+		typed, _ = strconv.Atoi(value)
 	}
 	if err := setConfigKey(s.l.paths.Config, key, typed); err != nil {
 		return Config{}, err
@@ -99,6 +102,10 @@ func (s setting) show(v any) string {
 	if s.boolean {
 		b, _ := asBool(v) // already validated
 		return strconv.FormatBool(b)
+	}
+	if s.integer {
+		n, _ := asInt(v) // already validated
+		return strconv.Itoa(n)
 	}
 	if str, ok := v.(string); ok {
 		return str

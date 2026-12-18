@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/signal"
 	"syscall"
+	"time"
 
 	"github.com/dsrosen6/todomux/internal/cli"
 	"github.com/dsrosen6/todomux/internal/todo"
@@ -56,6 +57,7 @@ func clientOptions(cfg cli.Config) []tui.Option {
 		tui.WithScrollIndicator(tui.ScrollIndicator(cfg.ScrollIndicator)),
 		tui.WithColumnMarkers(cfg.ColumnMarkers),
 		tui.WithTableDividers(widget.Dividers(cfg.TableDividers)),
+		tui.WithDoneLinger(time.Duration(cfg.DoneLinger) * time.Second),
 	}
 }
 

@@ -36,6 +36,7 @@ type options struct {
 	indicator    ScrollIndicator
 	markers      bool
 	dividers     widget.Dividers
+	doneLinger   time.Duration
 	settings     Settings
 }
 
@@ -110,6 +111,13 @@ func WithColumnMarkers(on bool) Option {
 // [widget.DividersFull].
 func WithTableDividers(d widget.Dividers) Option {
 	return func(o *options) { o.dividers = d }
+}
+
+// WithDoneLinger sets how long a task whose check was just toggled stays
+// in a Checklist or Table after its view's filter drops it; 0 drops it at
+// once. The default is 2 seconds.
+func WithDoneLinger(d time.Duration) Option {
+	return func(o *options) { o.doneLinger = d }
 }
 
 // ScrollbarSize is how thick scrollbar thumbs are drawn.
@@ -209,5 +217,6 @@ func defaultOptions() options {
 		indicator:   ScrollBoth,
 		markers:     true,
 		dividers:    widget.DividersFull,
+		doneLinger:  2 * time.Second,
 	}
 }

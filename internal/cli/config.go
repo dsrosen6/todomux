@@ -60,6 +60,10 @@ type Config struct {
 	// TableDividers is how a Table divides its cells: full, header, grid,
 	// underline or stripes.
 	TableDividers string `mapstructure:"table_dividers"`
+	// DoneLinger is how many seconds a task whose check was just toggled
+	// stays on screen after its view's filter drops it: 0 drops it at
+	// once.
+	DoneLinger int `mapstructure:"done_linger"`
 
 	// Bindings is the active keymap: the preset with Keys applied.
 	Bindings keymap.Keymap `mapstructure:"-"`
@@ -97,8 +101,9 @@ type setting struct {
 	// values are the allowed values, in the order the Settings menu
 	// cycles through them; nil for a setting the menu can't cycle.
 	values []string
-	// boolean is set for a true/false setting.
-	boolean bool
+	// boolean is set for a true/false setting, and integer for a whole
+	// number.
+	boolean, integer bool
 }
 
 // settings lists every key, in the order `config show` prints them.
@@ -116,6 +121,7 @@ var settings = []setting{
 	oneOf("scroll_indicator", "both", "scrollbar", "position"),
 	boolean("column_markers", true),
 	oneOf("table_dividers", "full", "header", "grid", "underline", "stripes"),
+	seconds("done_linger", 2, 60, "0", "1", "2", "3", "5", "10"),
 }
 
 // lookupSetting returns the setting with key.
@@ -156,6 +162,37 @@ func boolean(key string, def bool) setting {
 			return ok
 		},
 	}
+}
+
+// seconds is a whole number of seconds from 0 to most. The file holds a
+// JSON number; values are the ones the Settings menu cycles through.
+func seconds(key string, def, most int, values ...string) setting {
+	return setting{
+		key:     key,
+		def:     def,
+		values:  values,
+		integer: true,
+		want:    fmt.Sprintf("a whole number of seconds from 0 to %d", most),
+		valid: func(v any) bool {
+			n, ok := asInt(v)
+			return ok && n >= 0 && n <= most
+		},
+	}
+}
+
+// asInt reads a whole-number setting's value, from the file (a JSON
+// number), a default or an environment variable.
+func asInt(v any) (int, bool) {
+	switch v := v.(type) {
+	case int:
+		return v, true
+	case float64:
+		return int(v), v == float64(int(v))
+	case string:
+		n, err := strconv.Atoi(v)
+		return n, err == nil
+	}
+	return 0, false
 }
 
 // asBool reads a boolean setting's value, from the file or an environment
