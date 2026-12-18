@@ -378,8 +378,10 @@ Product rules Danny chose or approved. Change one only with his say-so.
   body, opens the task page on it, and moving to the next cell skips it. A faint ` ≡` follows a
   task's title in Checklists and Tables when its body isn't empty. Collection settings lists the
   body's default last in "New tasks start with", edited in a text area as on the task page.
-  Options can't be added from the page's pickers (Collection settings and the Table's picker add
-  them). "Shown in" names, comma-separated and wrapped only between names, the collection's
+  A Select or Multi-select's picker adds options as the Table's does, from a last `+ New option…`
+  row that turns into a field for the label (a Status's adds none); both are an
+  `optionpicker.Picker`, each drawn its own way.
+  "Shown in" names, comma-separated and wrapped only between names, the collection's
   Checklist and Table views whose filter includes the task now (`Service.MatchingViews`, testing
   the one task, never re-running each view's query), each on no canvas followed by a faint
   ` (not on a canvas)`, or a faint `no view`; Number views are left out (they count tasks but

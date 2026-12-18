@@ -11,7 +11,8 @@
 // full, and a Text value keeps its line breaks. The cursor moves between
 // the editable fields, the body last, and each is edited in place as a
 // Table cell is: typed (Title, Number, Date), toggled (Checkbox) or
-// picked (Select, Multi-select, Status). A Text field and the body open in
+// picked (Select, Multi-select, Status), from a list that can also add an
+// option to a Select or Multi-select. A Text field and the body open in
 // a text area of several lines, where enter breaks the line and ctrl+s or
 // esc saves.
 //
@@ -40,18 +41,18 @@ import (
 
 	"github.com/dsrosen6/todomux/internal/todo"
 	"github.com/dsrosen6/todomux/internal/tui/keymap"
+	"github.com/dsrosen6/todomux/internal/tui/optionpicker"
 	"github.com/dsrosen6/todomux/internal/tui/textfield"
 	"github.com/dsrosen6/todomux/internal/tui/values"
 	"github.com/dsrosen6/todomux/internal/tui/widget"
 )
 
 // Keymap stacks, without Global: browsing the fields, typing in a
-// field, typing in a text area, and choosing from a field's options.
+// field, and typing in a text area. An open picker has its own.
 var (
 	contexts      = []keymap.Context{keymap.TaskPage, keymap.List}
 	fieldContexts = []keymap.Context{keymap.Editing, keymap.TaskPage, keymap.List}
 	areaContexts  = []keymap.Context{keymap.EditingLines, keymap.TaskPage, keymap.List}
-	pickContexts  = []keymap.Context{keymap.Picker, keymap.List}
 )
 
 // Model is the task page.
@@ -78,7 +79,7 @@ type Model struct {
 	// At most one of these is open, on the field under the cursor.
 	field *textfield.Field
 	area  *textfield.Area
-	pick  *picker
+	pick  *optionpicker.Picker
 }
 
 // New returns the page of the task with the given ID, editing column
@@ -202,7 +203,7 @@ func (m *Model) Contexts() []keymap.Context {
 	case m.area != nil:
 		return areaContexts
 	case m.pick != nil:
-		return pickContexts
+		return m.pick.Contexts()
 	}
 	return contexts
 }
@@ -223,10 +224,8 @@ func (m *Model) Hints() []keymap.Action {
 		return []keymap.Action{keymap.SaveEdit, keymap.CancelEdit}
 	case m.area != nil:
 		return []keymap.Action{keymap.SaveEdit}
-	case m.pick != nil && m.pick.multi():
-		return []keymap.Action{keymap.ToggleItem, keymap.Select, keymap.Cancel}
 	case m.pick != nil:
-		return []keymap.Action{keymap.Select, keymap.ToggleItem, keymap.Cancel}
+		return m.pick.Hints()
 	}
 	return []keymap.Action{keymap.EditField, keymap.Cancel, keymap.CycleSize}
 }
@@ -307,10 +306,10 @@ func (m *Model) edit(c todo.Column) tea.Cmd {
 		checked, _ := v.(todo.Checkbox)
 		return m.patch(todo.CheckPatch(c.ID, !bool(checked)))
 	default:
-		if len(choices(c)) == 0 {
-			return widget.ErrorCmd(fmt.Errorf("%s has no options yet: add some in Collection settings", c.Name))
+		if c.Type == todo.TypeStatus && len(c.Statuses()) == 0 {
+			return widget.ErrorCmd(fmt.Errorf("%s has no statuses yet: add some in Collection settings", c.Name))
 		}
-		m.pick = newPicker(c, v)
+		m.pick = optionpicker.New(c, v)
 	}
 	return nil
 }
@@ -386,13 +385,16 @@ func (m *Model) patch(p todo.TaskPatch) tea.Cmd {
 	}
 }
 
-// Text receives a key for the open text field or area.
+// Text receives a key for the open text field or area, or the picker's
+// new option.
 func (m *Model) Text(msg tea.KeyPressMsg) tea.Cmd {
 	switch {
 	case m.field != nil:
 		m.field.Key(msg)
 	case m.area != nil:
 		m.area.Key(msg)
+	case m.pick != nil:
+		m.pick.Key(msg)
 	}
 	m.viewport.Follow()
 	return nil
@@ -411,6 +413,8 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 			return tea.Batch(widget.ErrorCmd(msg.err), m.load())
 		}
 		return m.load()
+	case optionpicker.AddedMsg:
+		return m.optionAdded(msg)
 	case todo.Event:
 		// View and canvas changes change "Shown in".
 		if msg.Kind == todo.Resync || msg.Kind == todo.DayChanged || msg.ViewID != 0 || msg.CanvasID != 0 ||
@@ -423,7 +427,12 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 			m.field.Paste(msg.Content)
 		case m.area != nil:
 			m.area.Paste(msg.Content)
+		case m.pick != nil:
+			m.pick.Paste(msg.Content)
+		default:
+			return nil
 		}
+		m.viewport.Follow()
 	}
 	return nil
 }
@@ -453,8 +462,8 @@ func (m *Model) show(msg loadedMsg) tea.Cmd {
 	default:
 		m.field, m.area, m.pick = nil, nil, nil // the field being edited has gone
 	}
-	if m.pick != nil {
-		m.pick.reload(m.selected())
+	if m.pick != nil && !m.pick.Reload(m.selected()) {
+		m.pick = nil // its column has changed type
 	}
 	return nil
 }
@@ -560,7 +569,7 @@ func (m *Model) page(width int) ([]string, int) {
 			cursorLine += m.area.CursorRow()
 		}
 		if c.ID == cur.ID && m.pick != nil {
-			entries, at := m.pick.view(width - indent)
+			entries, at := pickerLines(m.pick, width-indent)
 			cursorLine = len(lines) + at
 			for _, e := range entries {
 				lines = append(lines, strings.Repeat(" ", indent)+e)

@@ -20,6 +20,7 @@ import (
 
 	"github.com/dsrosen6/todomux/internal/todo"
 	"github.com/dsrosen6/todomux/internal/tui/keymap"
+	"github.com/dsrosen6/todomux/internal/tui/optionpicker"
 	"github.com/dsrosen6/todomux/internal/tui/search"
 	"github.com/dsrosen6/todomux/internal/tui/textfield"
 	"github.com/dsrosen6/todomux/internal/tui/values"
@@ -187,7 +188,7 @@ func (m *Model) Contexts() []keymap.Context {
 	case m.menu != nil:
 		return m.menu.contexts()
 	case m.picker != nil:
-		return m.picker.contexts()
+		return m.picker.Contexts()
 	case m.edit != nil:
 		return editingContexts
 	case m.mode:
@@ -453,8 +454,8 @@ func (m *Model) Text(msg tea.KeyPressMsg) tea.Cmd {
 		m.menu.status.Text(msg)
 	case m.menu != nil && m.menu.naming():
 		m.menu.field.Key(msg)
-	case m.picker != nil && m.picker.naming:
-		m.picker.field.Key(msg)
+	case m.picker != nil:
+		m.picker.Key(msg)
 	case m.edit != nil:
 		m.edit.field.Key(msg)
 	case m.search.Typing():
@@ -539,7 +540,7 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 		return m.columnSaved(msg)
 	case widthSavedMsg:
 		return m.widthSaved(msg)
-	case optionAddedMsg:
+	case optionpicker.AddedMsg:
 		return m.optionAdded(msg)
 	case optionsSavedMsg:
 		return m.optionsSaved(msg)
@@ -549,8 +550,8 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 			m.menu.status.Paste(msg.Content)
 		case m.menu != nil && m.menu.naming():
 			m.menu.field.Paste(msg.Content)
-		case m.picker != nil && m.picker.naming:
-			m.picker.field.Paste(msg.Content)
+		case m.picker != nil:
+			m.picker.Paste(msg.Content)
 		case m.edit != nil:
 			m.edit.field.Paste(msg.Content)
 		case m.search.Typing():
@@ -681,7 +682,7 @@ func (m *Model) Hints() []keymap.Action {
 	case m.menu != nil:
 		return m.menu.hints()
 	case m.picker != nil:
-		return m.picker.hints()
+		return m.picker.Hints()
 	case m.edit != nil:
 		return []keymap.Action{keymap.SaveEdit, keymap.SaveEditNext, keymap.CancelEdit}
 	case m.mode:
