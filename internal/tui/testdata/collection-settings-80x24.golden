@@ -1,6 +1,6 @@
 ╭─ Groceries ───────────────── 1 task ─╮╭─ Everything ──────────────── 1 task ─╮
 │  [ ] Milk                            ││  Title                │ Done │ St 1› │
-│       ╭─ Groceries · collection settings ─────────────── 1–15 of 25 ─╮────── │
+│       ╭─ Groceries · collection settings ─────────────── 1–17 of 25 ─╮────── │
 │       │                                                              ┃ Aldi  │
 │       │   Name      Groceries                                        ┃       │
 │       │ › Tasks     Browse tasks ›                                   ┃       │
@@ -10,15 +10,15 @@
 │       │   ◷   Created                 built-in                       ┃       │
 │       │   ◷   Updated                 built-in                       ┃       │
 │       │   Aa  Notes                   built-in                       ┃       │
-│       │   ☑   Done                    Checkbox                       │       │
-│       │   Aa  Store                   Text                           │       │
+│       │   ☑   Done                    Checkbox                       ┃       │
+│       │   Aa  Store                   Text                           ┃       │
 │       │   #   Qty                     Number                         │       │
 │       │   + Add column                                               │       │
 │       │                                                              │       │
 │       │   NEW TASKS START WITH                                       │       │
-│       │ ──────────────────────────────────────────────────────────── │       │
-│       │ enter browse · esc close                                     │       │
+│       │   ☑   Done                    [ ]                            │       │
+│       │   Aa  Store                   empty                          │       │
 │       ╰──────────────────────────────────────────────────────────────╯       │
 │                                      ││                                      │
 ╰──────────────────────────────────────╯╰━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━──────╯
- ◆ Main  Work                                                            ? help
+ ◆ Main  Work                                 enter browse · esc close · ? help

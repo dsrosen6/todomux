@@ -17,7 +17,7 @@ A typed field defined on a collection. Title, Created, Updated and the body are 
 _Avoid_: Property, field, attribute
 
 **Task page**:
-A task read and edited in full, in a modal over the canvas: its title, then every column of its collection in creation order (hidden ones included) with Created and Updated last, each value wrapped in full, then which Checklist and Table views include the task now ("Shown in", marking a view on no canvas), and below them all its body in a large text area. Opened from a Checklist or Table row, or from the collection browser.
+A task read and edited in full, in a modal over the canvas: its title, then every custom column of its collection in creation order (hidden ones included), each value wrapped in full, then, dimmed under an "Info" heading, what can't be edited: Created, Updated and which Checklist and Table views include the task now ("Shown in", marking a view on no canvas), and below them all its body in a large text area. Like a Notion page it has sizes: centered, side panel (docked right) and full screen. Opened from a Checklist or Table row, or from the collection browser, over which it then draws.
 _Avoid_: Detail view, peek, task view, card
 
 **Created**, **Updated**:
@@ -103,7 +103,7 @@ The overlay listing every collection and view as one tree: each collection a hea
 _Avoid_: Library, view list, collection browser (that is the next entry)
 
 **Collection browser**:
-Every task of one collection in a large overlay, as a Table with a fixed layout: no filter, creation order, every custom column (even ones every view hides), then Created and Updated. A task no view shows is never lost: the browser finds it. Tasks and the collection's columns are edited there as in a Table, but its layout can't change. Opened from "Browse tasks" in Collection settings or from the command palette.
+Every task of one collection in a large (or full-screen) overlay, as a Table with a fixed layout: no filter, creation order, every custom column (even ones every view hides), then Created and Updated. A task no view shows is never lost: the browser finds it. Tasks and the collection's columns are edited there as in a Table, but its layout can't change. Opened from "Browse tasks" in Collection settings or from the command palette.
 _Avoid_: All tasks view, raw table, collection view, database view
 
 **Unused**:

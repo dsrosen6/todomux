@@ -71,6 +71,11 @@ type Model struct {
 	// folds is which collections the manager shows folded, kept for the
 	// session.
 	folds manager.Folds
+	// pageSize and browserSize are the sizes the task page and the
+	// collection browser show at: the settings' until `z` changes them,
+	// for the session.
+	pageSize    TaskPageSize
+	browserSize BrowserSize
 
 	// status is an error or notice for the footer, cleared by the next
 	// key.
@@ -100,6 +105,8 @@ func New(ctx context.Context, svc todo.Service, opts ...Option) *Model {
 			DoneLinger:    o.doneLinger,
 		},
 		folds:        manager.Folds{},
+		pageSize:     o.pageSize,
+		browserSize:  o.browserSize,
 		resolver:     keymap.NewResolver(o.keymap),
 		chrome:       newChrome(o),
 		start:        canvasTarget{name: o.canvas},
@@ -385,12 +392,12 @@ func (m *Model) render() string {
 	modal := m.overlay != nil || m.help != nil || m.confirm != nil
 	layers = append(layers, m.canvasLayers(m.canvasArea(), modal)...)
 	if m.overlay != nil {
-		layers = append(layers, m.overlayLayer())
+		layers = append(layers, m.overlayLayers()...)
 	}
 	if m.help != nil {
-		l, box := m.overlayBox(m.help)
+		s, box := m.overlayBox(m.help)
 		m.help.box = box
-		layers = append(layers, l)
+		layers = append(layers, lipgloss.NewLayer(s).X(box.X).Y(box.Y))
 	}
 	if m.confirm != nil {
 		layers = append(layers, m.confirmLayer())

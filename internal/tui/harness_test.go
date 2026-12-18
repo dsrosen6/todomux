@@ -198,6 +198,31 @@ func (h *harness) modal(title string) string {
 	return ""
 }
 
+// rect is a box's place on screen: its top-left corner and size, borders
+// included.
+type rect struct{ x, y, w, h int }
+
+// box returns where the box titled title is drawn, borders included.
+func (h *harness) box(title string) rect {
+	h.t.Helper()
+	lines := strings.Split(h.screen(), "\n")
+	for y, l := range lines {
+		before, after, found := strings.Cut(l, "╭─ "+title+" ")
+		if !found {
+			continue
+		}
+		x := len([]rune(before))
+		w := len([]rune("╭─ "+title+" ")) + len([]rune(after[:strings.IndexRune(after, '╮')])) + 1
+		for end := y + 1; end < len(lines); end++ {
+			if r := []rune(lines[end]); x < len(r) && r[x] == '╰' {
+				return rect{x, y, w, end - y + 1}
+			}
+		}
+	}
+	h.t.Fatalf("no box titled %q:\n%s", title, h.screen())
+	return rect{}
+}
+
 // wantConfirm fails the test unless a confirm modal asks prompt.
 func (h *harness) wantConfirm(prompt string) {
 	h.t.Helper()

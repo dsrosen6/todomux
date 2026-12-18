@@ -90,14 +90,9 @@ func TestCollectionSettingsShowsCollection(t *testing.T) {
 		h.wantPage("Groceries", "› Name Groceries Tasks Browse tasks › "+
 			"COLUMNS Aa Title built-in ◷ Created built-in ◷ Updated built-in Aa Notes built-in ☑ Done Checkbox Aa Store Text # Qty Number + Add column "+
 			"NEW TASKS START WITH ☑ Done [ ] Aa Store empty # Qty empty Aa Notes empty "+
-			"SHOWN IN Groceries · checklist Main Shopping · table not on a canvas Everything · table Main, Work "+
-			"──────────────────────────────────────────────────────────── "+
-			"enter rename · esc close")
-		// The hints are in the box, not repeated in the footer.
-		h.wantFooter("? help")
-		if f := h.footer(); strings.Contains(f, "esc") {
-			t.Errorf("footer = %q, want only help", f)
-		}
+			"SHOWN IN Groceries · checklist Main Shopping · table not on a canvas Everything · table Main, Work")
+		// The hints are in the footer, as every overlay's are.
+		h.wantFooter("enter rename · esc close · ? help")
 		h.press("esc")
 		h.noScreen("collection settings")
 	})
@@ -109,11 +104,11 @@ func TestCollectionSettingsBuiltInsOnlyRename(t *testing.T) {
 		// Down from Name is "Browse tasks", then Title, which can only
 		// be renamed.
 		h.press("down")
-		if got := h.modal("Groceries · collection settings"); !strings.Contains(got, "› Tasks Browse tasks ›") || !strings.Contains(got, "enter browse · esc close") {
+		if got := h.modal("Groceries · collection settings"); !strings.Contains(got, "› Tasks Browse tasks ›") || !strings.Contains(h.footer(), "enter browse · esc close") {
 			t.Errorf("on Browse tasks, page reads %q", got)
 		}
 		h.press("down")
-		if got := h.modal("Groceries · collection settings"); !strings.Contains(got, "› Aa Title built-in") || !strings.Contains(got, "enter rename · esc close") {
+		if got := h.modal("Groceries · collection settings"); !strings.Contains(got, "› Aa Title built-in") || !strings.Contains(h.footer(), "enter rename · esc close") {
 			t.Errorf("on Title, page reads %q", got)
 		}
 		h.press("t", "d")
@@ -138,7 +133,7 @@ func TestCollectionSettingsBuiltInsOnlyRename(t *testing.T) {
 
 		// Created and Updated, below it, can only be renamed too.
 		h.press("down")
-		if got := h.modal("Groceries · collection settings"); !strings.Contains(got, "› ◷ Created built-in") || !strings.Contains(got, "enter rename · esc close") {
+		if got := h.modal("Groceries · collection settings"); !strings.Contains(got, "› ◷ Created built-in") || !strings.Contains(h.footer(), "enter rename · esc close") {
 			t.Errorf("on Created, page reads %q", got)
 		}
 		h.press("t", "d")
@@ -155,7 +150,7 @@ func TestCollectionSettingsBuiltInsOnlyRename(t *testing.T) {
 
 		// So can the body, Notes, below them.
 		h.press("down")
-		if got := h.modal("Groceries · collection settings"); !strings.Contains(got, "› Aa Notes built-in") || !strings.Contains(got, "enter rename · esc close") {
+		if got := h.modal("Groceries · collection settings"); !strings.Contains(got, "› Aa Notes built-in") || !strings.Contains(h.footer(), "enter rename · esc close") {
 			t.Errorf("on Notes, page reads %q", got)
 		}
 		h.press("t", "d")
@@ -170,7 +165,7 @@ func TestCollectionSettingsBuiltInsOnlyRename(t *testing.T) {
 
 		// Done is an ordinary column: it has a type and can be deleted.
 		h.press("down")
-		if got := h.modal("Groceries · collection settings"); !strings.Contains(got, "enter rename · t type · d delete · esc close") {
+		if got := h.modal("Groceries · collection settings"); !strings.Contains(h.footer(), "enter rename · t type · d delete · esc close") {
 			t.Errorf("on Done, hints read %q", got)
 		}
 		h.press("d")
@@ -331,9 +326,7 @@ func TestCollectionSettingsOfFocusedView(t *testing.T) {
 		h.wantPage("Work", "› Name Work Tasks Browse tasks › "+
 			"COLUMNS Aa Title built-in ◷ Created built-in ◷ Updated built-in Aa Notes built-in ☑ Done Checkbox + Add column "+
 			"NEW TASKS START WITH ☑ Done [ ] Aa Notes empty "+
-			"SHOWN IN Office · table Office "+
-			"──────────────────────────────────────────────────────────── "+
-			"enter rename · esc close")
+			"SHOWN IN Office · table Office")
 	})
 }
 

@@ -349,8 +349,7 @@ func (m *Model) Action(a keymap.Action, count int) (tea.Cmd, bool) {
 	return cmd, ok
 }
 
-// Scroll implements [widget.Scroller]. The key hints pinned below the
-// page don't scroll.
+// Scroll implements [widget.Scroller].
 func (m *Model) Scroll() widget.Scroll { return m.viewport.Scroll() }
 
 // ScrollTo implements [widget.Scroller].
@@ -941,12 +940,28 @@ func (m *Model) show(msg loadedMsg) {
 	}
 }
 
-// Hints is empty: the page shows its hints at the bottom of its box, in
-// its own words, so the footer only offers help.
-func (m *Model) Hints() []keymap.Action { return nil }
+// Hints lists what the keys do now, for the footer, which words them
+// with HintLabel.
+func (m *Model) Hints() []keymap.Action {
+	var out []keymap.Action
+	for _, h := range m.hints() {
+		out = append(out, h.action)
+	}
+	return out
+}
 
-// hint is an action with what it does here, for the page's own hint
-// line.
+// HintLabel words a hint as the page means it now ("rename", "browse"),
+// or "" for the action's own description.
+func (m *Model) HintLabel(a keymap.Action) string {
+	for _, h := range m.hints() {
+		if h.action == a {
+			return h.desc
+		}
+	}
+	return ""
+}
+
+// hint is an action with what it does here.
 type hint struct {
 	action keymap.Action
 	desc   string
@@ -1007,19 +1022,6 @@ func (m *Model) hints() []hint {
 	return []hint{{keymap.Select, "add column"}, {keymap.Cancel, "close"}}
 }
 
-// hintLine renders the page's hints as "key desc · key desc", with the
-// keys the keymap binds.
-func (m *Model) hintLine() string {
-	stack := append(slices.Clone(m.Contexts()), keymap.Global)
-	var parts []string
-	for _, h := range m.hints() {
-		if key := m.env.KeyFor(h.action, stack); key != "" {
-			parts = append(parts, widget.Accent.Render(key)+" "+widget.Faint.Render(h.desc))
-		}
-	}
-	return strings.Join(parts, widget.Fainter.Render(" · "))
-}
-
 // showingIn returns the names of the canvases that show the view with the
 // given ID.
 func showingIn(canvases []todo.Canvas, id todo.ViewID) []string {
@@ -1057,10 +1059,8 @@ func pad(s string, width int) string {
 // heading styles a section heading.
 var heading = widget.Faint.Bold(true)
 
-// View renders the page, scrolled so that the cursor row shows, with its
-// key hints pinned at the bottom.
+// View renders the page, scrolled so that the cursor row shows.
 func (m *Model) View(width, maxHeight int) string {
-	foot := []string{widget.Fainter.Render(strings.Repeat("─", width)), m.hintLine()}
 	var lines []string
 	cursorLine := 0
 	switch {
@@ -1071,12 +1071,8 @@ func (m *Model) View(width, maxHeight int) string {
 	}
 	lines = append(lines, "")
 
-	room := max(1, maxHeight-len(foot))
-	if maxHeight < len(foot)+2 {
-		foot, room = nil, max(1, maxHeight) // too short: drop the hints
-	}
-	first := m.viewport.Place(cursorLine, len(lines), room, 0)
-	out := slices.Concat(lines[first:first+m.viewport.Scroll().Shown], foot)
+	first := m.viewport.Place(cursorLine, len(lines), max(1, maxHeight), 0)
+	out := lines[first : first+m.viewport.Scroll().Shown]
 	return widget.Block(out, width, len(out))
 }
 

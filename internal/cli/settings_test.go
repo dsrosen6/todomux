@@ -40,19 +40,22 @@ func TestConfigShow(t *testing.T) {
 					"scroll_indicator  both  (default)\n" +
 					"column_markers  true  (default)\n" +
 					"table_dividers  full  (default)\n" +
-					"done_linger  2  (default)\n"
+					"done_linger  2  (default)\n" +
+					"task_page_size  centered  (default)\n" +
+					"browser_size  large  (default)\n"
 			},
 			loose: true,
 		},
 		{
 			name: "file, env and flag",
-			file: `{"db": "/file/my.db", "week_start": "sunday", "keys": {"task.add": ["n"]}, "mouse": false, "number_style": "plain", "scroll_indicator": "position", "table_dividers": "grid", "done_linger": 5}`,
+			file: `{"db": "/file/my.db", "week_start": "sunday", "keys": {"task.add": ["n"]}, "mouse": false, "number_style": "plain", "scroll_indicator": "position", "table_dividers": "grid", "done_linger": 5, "task_page_size": "side"}`,
 			env: map[string]string{
 				"TODOMUX_DB":             "/env/my.db",
 				"TODOMUX_NUMBER_STYLE":   "big",
 				"TODOMUX_DATE_FORMAT":    "eu",
 				"TODOMUX_SCROLLBAR_SIZE": "large",
 				"TODOMUX_COLUMN_MARKERS": "false",
+				"TODOMUX_BROWSER_SIZE":   "full",
 				"TODOMUX_KEYS":           `{"app.quit": ["x"]}`, // env doesn't set keys
 			},
 			args: []string{"--db", "/flag/my.db"},
@@ -71,7 +74,9 @@ func TestConfigShow(t *testing.T) {
 					"scroll_indicator  position            (file)\n" +
 					"column_markers    false               (env TODOMUX_COLUMN_MARKERS)\n" +
 					"table_dividers    grid                (file)\n" +
-					"done_linger       5                   (file)\n"
+					"done_linger       5                   (file)\n" +
+					"task_page_size    side                (file)\n" +
+					"browser_size      full                (env TODOMUX_BROWSER_SIZE)\n"
 			},
 		},
 		{
@@ -93,7 +98,9 @@ func TestConfigShow(t *testing.T) {
 					"scroll_indicator  both        (default)\n" +
 					"column_markers    true        (default)\n" +
 					"table_dividers    full        (default)\n" +
-					"done_linger       0           (env TODOMUX_DONE_LINGER)\n"
+					"done_linger       0           (env TODOMUX_DONE_LINGER)\n" +
+					"task_page_size    centered    (default)\n" +
+					"browser_size      large       (default)\n"
 			},
 		},
 		{
@@ -195,6 +202,8 @@ func TestSettingsList(t *testing.T) {
 		{Key: "column_markers", Value: "true", Values: []string{"true", "false"}},
 		{Key: "table_dividers", Value: "full", Values: []string{"full", "header", "grid", "underline", "stripes"}},
 		{Key: "done_linger", Value: "2", Values: []string{"0", "1", "2", "3", "5", "10"}},
+		{Key: "task_page_size", Value: "centered", Values: []string{"centered", "side", "full"}},
+		{Key: "browser_size", Value: "large", Values: []string{"large", "full"}},
 	}
 	got := s.List()
 	if !slices.EqualFunc(got, want, func(a, b cli.SettingInfo) bool {
@@ -306,8 +315,9 @@ func TestSettingsSetDoneLinger(t *testing.T) {
 	if got := readFile(t, filepath.Join(h.home, ".config", "todomux", "config.json")); got != want {
 		t.Errorf("config file = %q, want %q", got, want)
 	}
-	if got := s.List(); got[len(got)-1].Value != "0" {
-		t.Errorf("List() shows done_linger %q, want 0", got[len(got)-1].Value)
+	list := s.List()
+	if i := slices.IndexFunc(list, func(s cli.SettingInfo) bool { return s.Key == "done_linger" }); i < 0 || list[i].Value != "0" {
+		t.Errorf("List() = %+v, want done_linger 0", list)
 	}
 }
 

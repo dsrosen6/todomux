@@ -2,23 +2,26 @@
 // a modal over the canvas. It opens with `o` on a Checklist or Table row,
 // or by double-clicking a task's title.
 //
-// The page shows the task's title at the top, then every column of its
-// collection in creation order (columns a view hides included) as
-// "Label: value" lines, Created and Updated last. Below them all, under
-// a heading with its name, is the task's body: its free text, as wide as
-// the page. Long values wrap in full, and a Text value keeps its line
-// breaks. The cursor moves between the fields, the body last, and each
-// is edited in place as a Table cell is: typed (Title, Number, Date),
-// toggled (Checkbox) or picked (Select, Multi-select, Status). A Text
-// field and the body open in a text area of several lines, where enter
-// breaks the line and ctrl+s or esc saves. Created and Updated can't be
-// edited.
+// The page shows the task's title at the top, then every custom column of
+// its collection in creation order (columns a view hides included) as
+// "Label: value" lines. Below them, under a faint "Info" heading, come
+// what the page shows but can't edit, dimmed and skipped by the cursor:
+// Created, Updated and "Shown in". Last, under a heading with its name, is
+// the task's body: its free text, as wide as the page. Long values wrap in
+// full, and a Text value keeps its line breaks. The cursor moves between
+// the editable fields, the body last, and each is edited in place as a
+// Table cell is: typed (Title, Number, Date), toggled (Checkbox) or
+// picked (Select, Multi-select, Status). A Text field and the body open in
+// a text area of several lines, where enter breaks the line and ctrl+s or
+// esc saves.
 //
-// After Updated, a read-only "Shown in" line, which the cursor skips,
-// names the Checklist and Table views of the collection whose filter
-// includes the task now (see [todo.Service.MatchingViews]), a faint "(not
-// on a canvas)" after one no widget shows, or a faint "no view". Number
-// views are left out: they count tasks but never show them.
+// "Shown in" names the Checklist and Table views of the collection whose
+// filter includes the task now (see [todo.Service.MatchingViews]), a
+// fainter "(not on a canvas)" after one no widget shows, or "no view".
+// Number views are left out: they count tasks but never show them.
+//
+// How big the page is (centered, side panel or full screen) is the
+// app's to choose: the page draws in whatever size it is given.
 //
 // Every change is saved at once through the service, so every widget and
 // window showing the task follows; the page follows changes made
@@ -165,13 +168,13 @@ func shownIn(env widget.Env, id todo.TaskID) ([]shownView, error) {
 	return out, nil
 }
 
-// fields lists the page's fields in order: Title, the custom columns,
-// Created, Updated and the body.
+// fields lists the page's editable fields in order: Title, the custom
+// columns and the body. Created and Updated, in the Info section, are
+// not among them: the cursor skips them.
 func (m *Model) fields() []todo.Column {
-	out := make([]todo.Column, 0, len(m.columns)+4)
+	out := make([]todo.Column, 0, len(m.columns)+2)
 	out = append(out, m.collection.Title())
 	out = append(out, m.columns...)
-	out = append(out, m.collection.Stamps()...)
 	return append(out, m.collection.Body())
 }
 
@@ -225,7 +228,7 @@ func (m *Model) Hints() []keymap.Action {
 	case m.pick != nil:
 		return []keymap.Action{keymap.Select, keymap.ToggleItem, keymap.Cancel}
 	}
-	return []keymap.Action{keymap.EditField, keymap.Cancel}
+	return []keymap.Action{keymap.EditField, keymap.Cancel, keymap.CycleSize}
 }
 
 // Scroll implements [widget.Scroller].
@@ -280,10 +283,9 @@ func (m *Model) action(a keymap.Action, count int) (tea.Cmd, bool) {
 }
 
 // edit starts editing column c's field: a text area for Text and the
-// body, a text
-// field for Title, Number and Date, a toggle for Checkbox, and a picker
-// for Select, Multi-select and Status. Created and Updated can't be
-// edited.
+// body, a text field for Title, Number and Date, a toggle for Checkbox,
+// and a picker for Select, Multi-select and Status. Created and Updated
+// aren't fields, but can't be edited either.
 func (m *Model) edit(c todo.Column) tea.Cmd {
 	v := m.value(c)
 	switch {
@@ -479,11 +481,11 @@ func (m *Model) page(width int) ([]string, int) {
 	// The body, last, has a heading instead of a label.
 	body := fields[len(fields)-1]
 	fields = fields[:len(fields)-1]
-	lw := 0
-	for _, c := range fields[1:] {
+	stamps := m.collection.Stamps()
+	lw := ansi.StringWidth(shownLabel)
+	for _, c := range slices.Concat(fields[1:], stamps) {
 		lw = max(lw, ansi.StringWidth(c.Name)+1)
 	}
-	lw = max(lw, ansi.StringWidth(shownLabel))
 	lw = min(lw, labelWidth, max(4, width/3))
 	indent := 2 + lw + 2
 	vw := max(1, width-indent)
@@ -562,13 +564,26 @@ func (m *Model) page(width int) ([]string, int) {
 			}
 		}
 	}
-	for i, l := range shownLines(m.shownIn, vw) {
-		label := strings.Repeat(" ", lw+2)
-		if i == 0 {
-			label = widget.Faint.Render(pad(widget.Fit(shownLabel, lw), lw+2))
+	// Info: what the page shows but can't edit, dimmed.
+	lines = append(lines, "", "  "+sectionHeading(infoHeading, width-2))
+	info := func(label string, value []string) {
+		for i, l := range value {
+			lead := strings.Repeat(" ", lw+2)
+			if i == 0 {
+				lead = widget.Faint.Render(pad(widget.Fit(label, lw), lw+2))
+			}
+			lines = append(lines, "  "+lead+l)
 		}
-		lines = append(lines, "  "+label+l)
 	}
+	for _, c := range stamps {
+		v := values.Show(c, m.value(c), m.env.Dates)
+		if v == "" {
+			info(c.Name+":", []string{widget.Fainter.Render("empty")})
+			continue
+		}
+		info(c.Name+":", []string{widget.Faint.Render(ansi.Truncate(v, vw, "…"))})
+	}
+	info(shownLabel, shownLines(m.shownIn, vw))
 	lines = append(lines, "")
 	add(body, m.bodyLines(body, cur.ID == body.ID, width-2))
 	if cur.ID == body.ID && m.area != nil {
@@ -581,15 +596,19 @@ func (m *Model) page(width int) ([]string, int) {
 	return lines, cursorLine
 }
 
+// infoHeading heads the fields the page shows but can't edit.
+const infoHeading = "Info"
+
 // shownLabel labels the views that include the task.
 const shownLabel = "Shown in:"
 
 // notOnCanvas follows the name of a view no widget shows.
 const notOnCanvas = " (not on a canvas)"
 
-// shownLines lays out the views that include the task, comma-separated
-// and width cells wide, breaking lines only between views (a name too
-// long for a line is cut short); a faint "no view" when there are none.
+// shownLines lays out the views that include the task, dimmed,
+// comma-separated and width cells wide, breaking lines only between views
+// (a name too long for a line is cut short); "no view" when there are
+// none.
 func shownLines(views []shownView, width int) []string {
 	if len(views) == 0 {
 		return []string{widget.Fainter.Render("no view")}
@@ -597,14 +616,18 @@ func shownLines(views []shownView, width int) []string {
 	var lines []string
 	line, used := "", 0
 	for i, v := range views {
-		text, w := v.name, ansi.StringWidth(v.name)
-		if !v.onCanvas {
-			text += widget.Faint.Render(notOnCanvas)
-			w += ansi.StringWidth(notOnCanvas)
+		name := v.name
+		if i < len(views)-1 && v.onCanvas {
+			name += ","
 		}
-		if i < len(views)-1 {
-			text += ","
-			w++
+		text, w := widget.Faint.Render(name), ansi.StringWidth(name)
+		if !v.onCanvas {
+			after := notOnCanvas
+			if i < len(views)-1 {
+				after += ","
+			}
+			text += widget.Fainter.Render(after)
+			w += ansi.StringWidth(after)
 		}
 		if used > 0 && used+1+w > width {
 			lines = append(lines, line)
@@ -628,9 +651,7 @@ func shownLines(views []shownView, width int) []string {
 // and a faint rule, then its text in full, or the open text area when
 // editing is set.
 func (m *Model) bodyLines(c todo.Column, editing bool, width int) []string {
-	name := ansi.Truncate(c.Name, max(1, width-2), "…")
-	heading := widget.Faint.Render(name) + " " + widget.Fainter.Render(strings.Repeat("─", max(0, width-ansi.StringWidth(name)-1)))
-	out := []string{heading}
+	out := []string{sectionHeading(c.Name, width)}
 	switch {
 	case editing && m.area != nil:
 		text := m.area.View(width)
@@ -642,6 +663,13 @@ func (m *Model) bodyLines(c todo.Column, editing bool, width int) []string {
 		return append(out, widget.Fainter.Render("empty"))
 	}
 	return append(out, textfield.Wrap(m.task.Body, width)...)
+}
+
+// sectionHeading is a section's heading, width cells wide: its name, faint,
+// and a fainter rule.
+func sectionHeading(name string, width int) string {
+	name = ansi.Truncate(name, max(1, width-2), "…")
+	return widget.Faint.Render(name) + " " + widget.Fainter.Render(strings.Repeat("─", max(0, width-ansi.StringWidth(name)-1)))
 }
 
 // shown is column c's value as the page shows it, wrapped to width: faint

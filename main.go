@@ -58,6 +58,8 @@ func clientOptions(cfg cli.Config) []tui.Option {
 		tui.WithColumnMarkers(cfg.ColumnMarkers),
 		tui.WithTableDividers(widget.Dividers(cfg.TableDividers)),
 		tui.WithDoneLinger(time.Duration(cfg.DoneLinger) * time.Second),
+		tui.WithTaskPageSize(tui.TaskPageSize(cfg.TaskPageSize)),
+		tui.WithBrowserSize(tui.BrowserSize(cfg.BrowserSize)),
 	}
 }
 

@@ -35,6 +35,9 @@ const (
 	Picker         Context = "picker"
 	// TaskPage is the task page, browsing its fields.
 	TaskPage Context = "task-page"
+	// Browser is the collection browser, over its Table's contexts while
+	// no menu, picker or field is open in it.
+	Browser Context = "collection-browser"
 
 	// View types.
 	Checklist Context = "checklist"
@@ -59,7 +62,7 @@ const (
 )
 
 var contexts = []Context{
-	Editing, EditingLines, CommandPalette, Confirm, SettingsMenu, ManagerList, CanvasList, ViewForm, CollectionForm, Picker, TaskPage,
+	Editing, EditingLines, CommandPalette, Confirm, SettingsMenu, ManagerList, CanvasList, ViewForm, CollectionForm, Picker, TaskPage, Browser,
 	Checklist, Table, Number, ColumnResizing, List, Widget, Canvas, Global,
 }
 

@@ -64,7 +64,7 @@ func TestCollectionSettingsSetsDefaults(t *testing.T) {
 			t.Errorf("defaults = %+v, want %+v", got, want)
 		}
 		if got := h.modal("Groceries · collection settings"); !strings.Contains(got, "NEW TASKS START WITH ☑ Done [x] Aa Store Lidl › # Qty 3 ") ||
-			!strings.Contains(got, "enter set · d clear · esc close") {
+			!strings.Contains(h.footer(), "enter set · d clear · esc close") {
 			t.Errorf("page reads %q, want the defaults and their hints", got)
 		}
 		// d clears one.
@@ -132,7 +132,7 @@ func TestCollectionSettingsBodyDefault(t *testing.T) {
 		// enter breaks the line, esc saves.
 		h.press("end")
 		if got := h.modal("Groceries · collection settings"); !strings.Contains(got, "› Aa Notes empty") ||
-			!strings.Contains(got, "enter edit · d clear · esc close") {
+			!strings.Contains(h.footer(), "enter edit · d clear · esc close") {
 			t.Errorf("on the body's default, page reads %q", got)
 		}
 		h.press("enter")

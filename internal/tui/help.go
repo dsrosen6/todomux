@@ -80,6 +80,7 @@ var contextTitles = map[keymap.Context]string{
 	keymap.CollectionForm: "Collection settings",
 	keymap.Picker:         "Options",
 	keymap.TaskPage:       "Task page",
+	keymap.Browser:        "Collection browser",
 	keymap.Checklist:      "Checklist",
 	keymap.Table:          "Table",
 	keymap.Number:         "Number",

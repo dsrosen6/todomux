@@ -37,6 +37,8 @@ type options struct {
 	markers      bool
 	dividers     widget.Dividers
 	doneLinger   time.Duration
+	pageSize     TaskPageSize
+	browserSize  BrowserSize
 	settings     Settings
 }
 
@@ -119,6 +121,46 @@ func WithTableDividers(d widget.Dividers) Option {
 func WithDoneLinger(d time.Duration) Option {
 	return func(o *options) { o.doneLinger = d }
 }
+
+// WithTaskPageSize sets the size the task page opens at. The default is
+// [TaskPageCentered].
+func WithTaskPageSize(s TaskPageSize) Option {
+	return func(o *options) { o.pageSize = s }
+}
+
+// WithBrowserSize sets the size the collection browser opens at. The
+// default is [BrowserLarge].
+func WithBrowserSize(s BrowserSize) Option {
+	return func(o *options) { o.browserSize = s }
+}
+
+// TaskPageSize is how much of the screen the task page takes. Each size
+// has a fixed height: a page longer than it scrolls.
+type TaskPageSize string
+
+const (
+	// TaskPageCentered is a box centeredWidth cells wide, centred, as
+	// tall as the canvas less a margin.
+	TaskPageCentered TaskPageSize = "centered"
+	// TaskPageSide is a panel the canvas's height, docked to its right
+	// third.
+	TaskPageSide TaskPageSize = "side"
+	// TaskPageFull fills the canvas.
+	TaskPageFull TaskPageSize = "full"
+)
+
+// taskPageSizes are the task page's sizes, in the order `z` cycles them.
+var taskPageSizes = []TaskPageSize{TaskPageCentered, TaskPageSide, TaskPageFull}
+
+// BrowserSize is how much of the screen the collection browser takes.
+type BrowserSize string
+
+const (
+	// BrowserLarge is the canvas less a margin at each side.
+	BrowserLarge BrowserSize = "large"
+	// BrowserFull fills the canvas.
+	BrowserFull BrowserSize = "full"
+)
 
 // ScrollbarSize is how thick scrollbar thumbs are drawn.
 type ScrollbarSize string
@@ -218,5 +260,7 @@ func defaultOptions() options {
 		markers:     true,
 		dividers:    widget.DividersFull,
 		doneLinger:  2 * time.Second,
+		pageSize:    TaskPageCentered,
+		browserSize: BrowserLarge,
 	}
 }

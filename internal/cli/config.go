@@ -64,6 +64,12 @@ type Config struct {
 	// stays on screen after its view's filter drops it: 0 drops it at
 	// once.
 	DoneLinger int `mapstructure:"done_linger"`
+	// TaskPageSize is the size the task page opens at: centered,
+	// side (a panel docked right) or full (screen).
+	TaskPageSize string `mapstructure:"task_page_size"`
+	// BrowserSize is the size the collection browser opens at: large or
+	// full (screen).
+	BrowserSize string `mapstructure:"browser_size"`
 
 	// Bindings is the active keymap: the preset with Keys applied.
 	Bindings keymap.Keymap `mapstructure:"-"`
@@ -122,6 +128,8 @@ var settings = []setting{
 	boolean("column_markers", true),
 	oneOf("table_dividers", "full", "header", "grid", "underline", "stripes"),
 	seconds("done_linger", 2, 60, "0", "1", "2", "3", "5", "10"),
+	oneOf("task_page_size", "centered", "side", "full"),
+	oneOf("browser_size", "large", "full"),
 }
 
 // lookupSetting returns the setting with key.

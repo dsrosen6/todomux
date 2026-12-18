@@ -38,6 +38,8 @@ func newFakeSettings() *fakeSettings {
 		{Key: "scroll_indicator", Value: "both", Values: []string{"both", "scrollbar", "position"}},
 		{Key: "column_markers", Value: "true", Values: []string{"true", "false"}},
 		{Key: "table_dividers", Value: "full", Values: []string{"full", "header", "grid", "underline", "stripes"}},
+		{Key: "task_page_size", Value: "centered", Values: []string{"centered", "side", "full"}},
+		{Key: "browser_size", Value: "large", Values: []string{"large", "full"}},
 	}}
 }
 
@@ -75,6 +77,8 @@ func (f *fakeSettings) Set(key, value string) ([]tui.Option, error) {
 		tui.WithScrollIndicator(tui.ScrollIndicator(f.value("scroll_indicator"))),
 		tui.WithColumnMarkers(f.value("column_markers") == "true"),
 		tui.WithTableDividers(widget.Dividers(f.value("table_dividers"))),
+		tui.WithTaskPageSize(tui.TaskPageSize(f.value("task_page_size"))),
+		tui.WithBrowserSize(tui.BrowserSize(f.value("browser_size"))),
 	}, nil
 }
 

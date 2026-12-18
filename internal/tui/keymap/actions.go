@@ -74,6 +74,10 @@ const (
 	// EditField edits the field under the cursor: typing, toggling or
 	// picking, as a Table cell is edited.
 	EditField Action = "field.edit"
+	// CycleSize changes the size of the overlay it is pressed in: the
+	// task page's (centered, side panel, full screen) or the
+	// collection browser's (large, full screen).
+	CycleSize Action = "overlay.size"
 )
 
 // Table actions.
@@ -187,6 +191,7 @@ var actions = []struct {
 	{EditTask, "edit title"},
 	{OpenTask, "open task"},
 	{EditField, "edit field"},
+	{CycleSize, "change size"},
 
 	{CellLeft, "left"},
 	{CellRight, "right"},

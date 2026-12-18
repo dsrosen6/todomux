@@ -11,6 +11,7 @@ import (
 	"github.com/dsrosen6/todomux/internal/local"
 	"github.com/dsrosen6/todomux/internal/local/localtest"
 	"github.com/dsrosen6/todomux/internal/todo"
+	"github.com/dsrosen6/todomux/internal/tui"
 	"github.com/dsrosen6/todomux/internal/tui/tuitest"
 )
 
@@ -133,12 +134,72 @@ func TestGoldenTaskPagePicker(t *testing.T) {
 	})
 }
 
+func TestGoldenTaskPageSide(t *testing.T) {
+	// The page as a side panel: the canvas's right third, full height.
+	goldenPage(t, "task-page-side", func(h *harness) { h.press("o", "z", "z") })
+}
+
+func TestTaskPageSizes(t *testing.T) {
+	test(t, func(t *testing.T) {
+		h, _ := pageApp(t)
+		h.press("o")
+		// Each size keeps its height however long the page is.
+		sizes := []struct {
+			name string
+			want rect
+		}{
+			{"centered", rect{10, 2, 100, 35}},
+			{"side", rect{80, 0, 40, 39}},
+			{"full", rect{0, 0, 120, 39}},
+			{"centered again", rect{10, 2, 100, 35}},
+		}
+		for i, size := range sizes {
+			if i > 0 {
+				h.press("z")
+			}
+			if got := h.box("Work · task"); got != size.want {
+				t.Errorf("%s page at %+v, want %+v", size.name, got, size.want)
+			}
+		}
+		// The size holds for the session: the next page opens as a side
+		// panel too.
+		h.press("z", "esc", "down", "o")
+		if got, want := h.box("Work · task"), (rect{80, 0, 40, 39}); got != want {
+			t.Errorf("next page at %+v, want a side panel at %+v", got, want)
+		}
+		// z typed in a field is text.
+		h.press("enter")
+		h.typeText("z")
+		h.press("enter")
+		h.wantPageText("Dishesz")
+	})
+	test(t, func(t *testing.T) {
+		// task_page_size opens the page at its size, and a Settings
+		// change applies at once.
+		svc := localtest.New(t)
+		arrangePage(t, svc)
+		f := newFakeSettings()
+		f.list[f.index("task_page_size")].Value = "side"
+		h := start(t, svc, 120, 40, tui.WithTaskPageSize(tui.TaskPageSide), tui.WithSettings(f))
+		h.press("o")
+		if got, want := h.box("Work · task"), (rect{80, 0, 40, 39}); got != want {
+			t.Errorf("page at %+v, want a side panel at %+v", got, want)
+		}
+		h.press("esc")
+		h.openSettings(f, "task_page_size")
+		h.press("enter", "esc", "o")
+		if got, want := h.box("Work · task"), (rect{0, 0, 120, 39}); got != want {
+			t.Errorf("page at %+v after the setting changed to full, want %+v", got, want)
+		}
+	})
+}
+
 func TestTaskPageOpensAndCloses(t *testing.T) {
 	test(t, func(t *testing.T) {
 		h, _ := pageApp(t)
 		h.press("o")
-		h.wantPageText("Report", "Memo: Send to Sam by Friday. Attach the Q3 figures.", "Priority: High", "Stage: Doing", "Created:", "Updated:")
-		h.wantFooter("enter edit field · esc cancel · ? help")
+		h.wantPageText("Report", "Memo: Send to Sam by Friday. Attach the Q3 figures.", "Priority: High", "Stage: Doing", "Stage: Doing Info ─", "Created:", "Updated:")
+		h.wantFooter("enter edit field · esc cancel · z change size · ? help")
 		h.press("esc")
 		if got := h.page(); got != "" {
 			t.Errorf("after esc, the task page is still open: %q", got)
@@ -258,9 +319,10 @@ func TestTaskPageEditsFields(t *testing.T) {
 		h.press("end", "enter")
 		h.wantPageText("Stage: Cancelled")
 
-		// Created can't be edited.
-		h.press("down", "enter")
-		h.wantFooter("Created can't be edited: todomux keeps it as the task changes")
+		// The cursor skips the Info section, which can't be edited: down
+		// from Stage is the body.
+		h.press("down")
+		h.wantPageText("Stage: Cancelled Info ─", "Shown in: Work › Notes ─")
 
 		// Every change reached the Table behind.
 		h.press("esc")
@@ -338,13 +400,13 @@ func TestTaskPageScrolls(t *testing.T) {
 		arrangePage(t, svc)
 		h := start(t, svc, 80, 14)
 		h.press("o")
-		h.wantScreen("─ Work · task ", " 1–7 of 21 ─╮")
+		h.wantScreen("─ Work · task ", " 1–7 of 23 ─╮")
 		h.noScreen("Updated:")
 		// The body, last, shows the page's end.
 		h.press("end")
-		h.wantScreen("Updated:", "Shown in:", "Ask Lee about the appendix.", " 15–21 of 21 ─╮")
+		h.wantScreen("Updated:", "Shown in:", "Ask Lee about the appendix.", " 17–23 of 23 ─╮")
 		h.send(tea.MouseWheelMsg{X: 40, Y: 5, Button: tea.MouseWheelUp})
-		h.wantScreen(" 14–20 of 21 ─╮")
+		h.wantScreen(" 16–22 of 23 ─╮")
 	})
 }
 

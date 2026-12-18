@@ -22,7 +22,7 @@ func TestTaskPageEditsBody(t *testing.T) {
 		h.wantScreen("Report ≡")
 		h.noScreen("Dishes ≡")
 		h.press("down", "o")
-		h.wantPageText("Notes ─", "Notes ──────────────────────────────────────────────────── empty")
+		h.wantPageText("Notes ─", "Notes ──────────────────────────────────────────────────────────────────────────────────────── empty")
 
 		// The body is the last field, edited in a text area: enter breaks
 		// the line, esc saves.

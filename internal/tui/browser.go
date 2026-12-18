@@ -34,10 +34,19 @@ func newBrowser(env widget.Env, id todo.CollectionID, back bool) *browser {
 }
 
 func (b *browser) Init() tea.Cmd                    { return b.table.Init() }
-func (b *browser) Contexts() []keymap.Context       { return b.table.Contexts() }
 func (b *browser) Text(msg tea.KeyPressMsg) tea.Cmd { return b.table.Text(msg) }
 func (b *browser) Update(msg tea.Msg) tea.Cmd       { return b.table.Update(msg) }
 func (b *browser) Click(x, y int) tea.Cmd           { return b.table.Click(x, y) }
+
+// Contexts are the table's, with Browser in front while nothing is open
+// in it, for the browser's size.
+func (b *browser) Contexts() []keymap.Context {
+	c := b.table.Contexts()
+	if c[0] == keymap.Table {
+		return append([]keymap.Context{keymap.Browser}, c...)
+	}
+	return c
+}
 
 // Action passes a to the table. View settings says the layout is fixed;
 // Collection settings goes back to the page under the browser, or opens
@@ -74,17 +83,19 @@ func (b *browser) Frame() widget.Title {
 // View draws the table, as a focused widget's.
 func (b *browser) View(width, maxHeight int) string { return b.table.View(width, maxHeight, true) }
 
-// Hints lists the table's, with esc early while nothing is open in it:
-// the footer drops hints from the end.
+// Hints lists the table's, with esc early while nothing is open in it
+// (the footer drops hints from the end) and the size last.
 func (b *browser) Hints() []keymap.Action {
 	hints := b.table.Hints()
 	if b.table.Contexts()[0] != keymap.Table {
 		return hints
 	}
 	if len(hints) > 2 {
-		return append(hints[:2:2], append([]keymap.Action{keymap.Cancel}, hints[2:]...)...)
+		hints = append(hints[:2:2], append([]keymap.Action{keymap.Cancel}, hints[2:]...)...)
+	} else {
+		hints = append(hints, keymap.Cancel)
 	}
-	return append(hints, keymap.Cancel)
+	return append(hints, keymap.CycleSize)
 }
 
 // HintLabel words esc by where it goes, and otherwise as the table does.

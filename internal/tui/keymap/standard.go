@@ -64,6 +64,8 @@ var standardBindings = []struct {
 	{CollectionForm, DeleteItem, []string{"d"}},
 	{TaskPage, EditField, []string{"enter", "e"}},
 	{TaskPage, ToggleCell, []string{"space"}},
+	{TaskPage, CycleSize, []string{"z"}},
+	{Browser, CycleSize, []string{"z"}},
 
 	// Checklist.
 	{Checklist, ToggleCheck, []string{"space"}},

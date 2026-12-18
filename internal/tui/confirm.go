@@ -52,7 +52,8 @@ const confirmTitle = "Confirm"
 const confirmWidth = 56
 
 // confirmLayer draws the open confirm as a modal centred on the canvas:
-// the prompt, wrapped, then the keys that answer it.
+// the prompt, wrapped. The keys that answer it are in the footer, as
+// every modal's are.
 func (m *Model) confirmLayer() *lipgloss.Layer {
 	area := m.canvasArea()
 	w := min(confirmWidth, area.W-2*overlayMargin)
@@ -60,15 +61,6 @@ func (m *Model) confirmLayer() *lipgloss.Layer {
 		w = area.W
 	}
 	body := ansi.Wrap(m.confirm.prompt, max(1, w-4), "")
-	var answers []hint
-	for _, a := range []keymap.Action{keymap.ConfirmYes, keymap.ConfirmNo} {
-		if key := m.env.KeyFor(a, confirmStack); key != "" {
-			answers = append(answers, hint{key, a.Description()})
-		}
-	}
-	if len(answers) > 0 {
-		body += "\n\n" + hintText(answers)
-	}
 	box := m.chrome.modal(confirmTitle, body, w, widget.Scroll{})
 	x := area.X + (area.W-w)/2
 	y := area.Y + max(0, (area.H-lipgloss.Height(box))/2)

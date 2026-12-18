@@ -8,6 +8,7 @@ import (
 
 	"github.com/dsrosen6/todomux/internal/local/localtest"
 	"github.com/dsrosen6/todomux/internal/todo"
+	"github.com/dsrosen6/todomux/internal/tui"
 )
 
 // hidden is arrangeStocked with Qty hidden in every view and a second
@@ -145,11 +146,65 @@ func TestCollectionBrowserOpensTaskPage(t *testing.T) {
 		if got := h.modal("Groceries · task"); !strings.Contains(got, "Bread") || !strings.Contains(got, "Shown in: no view") {
 			t.Errorf("task page reads %q, want Bread in no view:\n%s", got, h.screen())
 		}
+		// The browser stays in view behind the page.
+		h.wantScreen("╭─ Groceries · all tasks ", "│  Bread│")
 		// esc goes back to the browser, then to Collection settings.
 		h.press("esc")
 		h.wantScreen("╭─ Groceries · all tasks ")
 		h.press("esc")
 		h.wantScreen("Groceries · collection settings")
+	})
+}
+
+func TestGoldenTaskPageOverBrowser(t *testing.T) {
+	// Opened from the browser, the task page draws over it, the browser
+	// still showing (dimmed) behind.
+	golden(t, "task-page-over-browser", func(t *testing.T, svc todo.Service) { arrangeHidden(t, svc) }, func(h *harness) {
+		h.press("C", "down", "enter", "o")
+	})
+}
+
+func TestHelpInBrowserListsSize(t *testing.T) {
+	test(t, func(t *testing.T) {
+		h, _ := startBrowser(t)
+		h.press("?")
+		h.wantScreen("Collection browser", "change size")
+	})
+}
+
+func TestCollectionBrowserSizes(t *testing.T) {
+	test(t, func(t *testing.T) {
+		h, _ := startBrowser(t)
+		// Large: the canvas less 2 cells each side and a line above and
+		// below.
+		if got, want := h.box("Groceries · all tasks"), (rect{2, 1, 116, 37}); got != want {
+			t.Errorf("large browser at %+v, want %+v", got, want)
+		}
+		// z makes it full screen, and z again large.
+		h.press("z")
+		if got, want := h.box("Groceries · all tasks"), (rect{0, 0, 120, 39}); got != want {
+			t.Errorf("full-screen browser at %+v, want %+v", got, want)
+		}
+		// The size holds for the session: the next browser opens full
+		// screen too.
+		h.press("esc", "esc", "C", "down", "enter")
+		if got, want := h.box("Groceries · all tasks"), (rect{0, 0, 120, 39}); got != want {
+			t.Errorf("reopened browser at %+v, want %+v", got, want)
+		}
+		h.press("z")
+		if got, want := h.box("Groceries · all tasks"), (rect{2, 1, 116, 37}); got != want {
+			t.Errorf("browser at %+v after z again, want %+v", got, want)
+		}
+	})
+	test(t, func(t *testing.T) {
+		// browser_size full opens it full screen.
+		svc := localtest.New(t)
+		arrangeHidden(t, svc)
+		h := start(t, svc, 120, 40, tui.WithBrowserSize(tui.BrowserFull))
+		h.press("C", "down", "enter")
+		if got, want := h.box("Groceries · all tasks"), (rect{0, 0, 120, 39}); got != want {
+			t.Errorf("browser at %+v, want %+v", got, want)
+		}
 	})
 }
 
@@ -220,7 +275,7 @@ func TestTaskPageShownIn(t *testing.T) {
 		mustSaveView(t, svc, todo.View{Name: "Count", Type: todo.ViewNumber, Collection: s.groceries.ID})
 		h := start(t, svc, 120, 40)
 		h.press("o")
-		h.wantScreen("Shown in:  Groceries, Shopping (not on a canvas),", "           Everything  ")
+		h.wantScreen("Shown in:  Groceries, Shopping (not on a canvas), Everything")
 		h.noScreen("Count")
 
 		// An edit made elsewhere that moves Milk out of a filter shows.
@@ -232,7 +287,7 @@ func TestTaskPageShownIn(t *testing.T) {
 		shopping.Filter = todo.Filter{Conditions: []todo.Condition{{Column: s.store.ID, Op: todo.OpIs, Text: "Aldi"}}}
 		shopping = mustSaveView(t, svc, shopping)
 		h.settle()
-		h.wantScreen("Shown in:  Groceries, Shopping (not on a canvas),", "           Everything  ")
+		h.wantScreen("Shown in:  Groceries, Shopping (not on a canvas), Everything")
 		if _, err := svc.UpdateTask(t.Context(), s.milk.ID, todo.TaskPatch{Set: map[todo.ColumnID]todo.Value{s.store.ID: todo.Text("Lidl")}}); err != nil {
 			t.Fatal(err)
 		}
@@ -258,8 +313,8 @@ func TestTaskPageShownInWraps(t *testing.T) {
 		h := start(t, svc, 80, 30)
 		h.press("o")
 		// Lines break only between views, under the first.
-		h.wantScreen("Shown in:  Groceries, Shopping (not on a canvas),  ",
-			"           Everything, Longer view name (not on a canvas), │",
+		h.wantScreen("Shown in:  Groceries, Shopping (not on a canvas), Everything,  ",
+			"           Longer view name (not on a canvas),  ",
 			"           Another long view (not on a canvas),  ",
 			"           Yet one more view (not on a canvas)  ")
 	})

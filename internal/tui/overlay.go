@@ -1,6 +1,9 @@
 package tui
 
 import (
+	"slices"
+	"strings"
+
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 
@@ -24,11 +27,13 @@ import (
 // [widget.AssignViewMsg] (for the widget it was opened from; once the
 // view is assigned, the overlay gets the message back through Update),
 // [widget.CloseMsg], [widget.CollectionSettingsMsg] (which opens that
-// collection's settings page over it: closing the page brings it back,
-// reloaded), [widget.BrowseMsg] (the collection browser, over it likewise)
-// and [widget.OpenTaskMsg] (the task page, over it likewise). The command
-// palette asks the root to run an entry with its own paletteRunMsg, once
-// the palette has closed.
+// collection's settings page over it: it stays drawn, dimmed, behind the
+// page, and closing the page brings it back, reloaded), [widget.BrowseMsg]
+// (the collection browser, over it likewise) and [widget.OpenTaskMsg] (the
+// task page, over it likewise). Its key hints go in the footer only: it
+// lists them in Hints, and may word them as a [widget.HintLabeler]. The
+// command palette asks the root to run an entry with its own
+// paletteRunMsg, once the palette has closed.
 type overlay interface {
 	// Init returns the overlay's first command, such as loading its data.
 	Init() tea.Cmd
@@ -60,7 +65,8 @@ type wideOverlay interface {
 }
 
 // A largeOverlay, such as the collection browser, fills the canvas less
-// overlayMargin cells at each side and a line above and below, framed as a
+// overlayMargin cells at each side and a line above and below, or the
+// whole canvas at the browser's full-screen size, framed as a
 // focused widget is: its title has a detail at the right, and content
 // wider than its body has a scrollbar in the bottom edge. The mouse works
 // in it as in a widget, but for drags and hovering: a left click in its
@@ -213,41 +219,118 @@ func (m *Model) overlayAction(a keymap.Action, count int) tea.Cmd {
 		return m.backOverlay()
 	case keymap.Help:
 		m.openHelp()
+	case keymap.CycleSize:
+		m.cycleSize()
 	}
 	return nil
 }
 
-// overlayLayer draws the open overlay in a box centred on the canvas, or
-// a large overlay in its frame.
-func (m *Model) overlayLayer() *lipgloss.Layer {
-	if lo, ok := m.overlay.overlay.(largeOverlay); ok {
-		r := m.largeBox()
-		body := m.chrome.body(r)
-		s := lo.View(body.W, body.H) // before scrollOf: it places the list
-		m.overlay.box = r
-		f := frame{focused: true, scroll: scrollOf(lo), side: sideScrollOf(lo)}
-		return lipgloss.NewLayer(m.chrome.widget(r, lo.Frame(), s, f)).X(r.X).Y(r.Y)
+// overlayLayers draws the open overlay and, dimmed behind it, each one it
+// was opened over, so that what it was opened from stays in view.
+func (m *Model) overlayLayers() []*lipgloss.Layer {
+	var chain []*openOverlay
+	for o := m.overlay; o != nil; o = o.under {
+		chain = append(chain, o)
 	}
-	l, box := m.overlayBox(m.overlay.overlay)
-	m.overlay.box = box
-	return l
+	layers := make([]*lipgloss.Layer, 0, len(chain))
+	for i := len(chain) - 1; i >= 0; i-- {
+		layers = append(layers, m.overlayLayer(chain[i], i > 0))
+	}
+	return layers
 }
 
-// largeBox is where a large overlay's frame goes: the canvas less
-// overlayMargin cells at each side and a line above and below, or all of
-// it on a tiny screen.
+// overlayLayer draws o: a large overlay in its frame, the task page in a
+// box of its size, and any other in a box centred on the canvas. dimmed
+// draws it faintly, behind the overlay opened over it.
+func (m *Model) overlayLayer(o *openOverlay, dimmed bool) *lipgloss.Layer {
+	var s string
+	switch v := o.overlay.(type) {
+	case largeOverlay:
+		r := m.largeBox()
+		body := m.chrome.body(r)
+		text := v.View(body.W, body.H) // before scrollOf: it places the list
+		f := frame{focused: !dimmed, scroll: scrollOf(v), side: sideScrollOf(v)}
+		s, o.box = m.chrome.widget(r, v.Frame(), text, f), r
+	case *taskpage.Model:
+		r := m.pageBox()
+		body := v.View(r.W-4, r.H-2) // before scrollOf: it places the list
+		// The box keeps its height however short the page is.
+		if n := strings.Count(body, "\n") + 1; n < r.H-2 {
+			body += strings.Repeat("\n ", r.H-2-n)
+		}
+		s, o.box = m.chrome.modal(v.Title(), body, r.W, scrollOf(v)), r
+	default:
+		s, o.box = m.overlayBox(o.overlay)
+	}
+	if dimmed {
+		s = dim(s, widget.Fainter)
+	}
+	return lipgloss.NewLayer(s).X(o.box.X).Y(o.box.Y)
+}
+
+// largeBox is where a large overlay's frame goes, per the browser's size:
+// the canvas less overlayMargin cells at each side and a line above and
+// below (all of it on a tiny screen), or the whole canvas.
 func (m *Model) largeBox() layout.Rect {
 	area := m.canvasArea()
 	r := layout.Rect{X: area.X + overlayMargin, Y: area.Y + 1, W: area.W - 2*overlayMargin, H: area.H - 2}
-	if r.W < 8 || r.H < 4 {
+	if m.browserSize == BrowserFull || r.W < 8 || r.H < 4 {
 		return area
 	}
 	return r
 }
 
+// Task page widths: the centered page's, and the least a side panel takes
+// when a third of the canvas is narrower.
+const (
+	centeredWidth = 100
+	sideWidth     = 40
+)
+
+// pageBox is where the task page's box goes, per its size: centred and
+// centeredWidth cells wide, as tall as the canvas less overlayMargin
+// lines above and below (centered); the canvas's right third, at least
+// sideWidth cells, its full height (side); or the whole canvas (full, and
+// tiny screens).
+func (m *Model) pageBox() layout.Rect {
+	area := m.canvasArea()
+	var r layout.Rect
+	switch m.pageSize {
+	case TaskPageFull:
+		return area
+	case TaskPageSide:
+		w := min(area.W, max(sideWidth, (area.W+2)/3))
+		r = layout.Rect{X: area.X + area.W - w, Y: area.Y, W: w, H: area.H}
+	default:
+		w := min(centeredWidth, area.W-2*overlayMargin)
+		r = layout.Rect{X: area.X + (area.W-w)/2, Y: area.Y + overlayMargin, W: w, H: area.H - 2*overlayMargin}
+	}
+	if r.W < 8 || r.H < 3 {
+		return area
+	}
+	return r
+}
+
+// cycleSize changes the open overlay's size, if it has sizes: the task
+// page's to the next of taskPageSizes, the browser's between large and
+// full screen. The size holds for the session.
+func (m *Model) cycleSize() {
+	switch m.overlay.overlay.(type) {
+	case *taskpage.Model:
+		i := slices.Index(taskPageSizes, m.pageSize)
+		m.pageSize = taskPageSizes[(i+1)%len(taskPageSizes)]
+	case largeOverlay:
+		if m.browserSize == BrowserFull {
+			m.browserSize = BrowserLarge
+		} else {
+			m.browserSize = BrowserFull
+		}
+	}
+}
+
 // overlayBox draws o in a box centred on the canvas, and returns where
 // the box is.
-func (m *Model) overlayBox(o overlay) (*lipgloss.Layer, layout.Rect) {
+func (m *Model) overlayBox(o overlay) (string, layout.Rect) {
 	area := m.canvasArea()
 	w := min(overlayWidth, area.W-2*overlayMargin)
 	maxBody := area.H - 2*overlayMargin - 2 // less the borders
@@ -267,7 +350,7 @@ func (m *Model) overlayBox(o overlay) (*lipgloss.Layer, layout.Rect) {
 	box := m.chrome.modal(o.Title(), body, w, scrollOf(o))
 	x := area.X + (area.W-w)/2
 	y := area.Y + max(0, (area.H-lipgloss.Height(box))/2)
-	return lipgloss.NewLayer(box).X(x).Y(y), layout.Rect{X: x, Y: y, W: w, H: lipgloss.Height(box)}
+	return box, layout.Rect{X: x, Y: y, W: w, H: lipgloss.Height(box)}
 }
 
 // scrollOf is what of its list v showed when it last drew, if it is a

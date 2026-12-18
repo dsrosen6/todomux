@@ -150,10 +150,18 @@ here updates the rule in the same commit, or doesn't break it.
   and while it is open the mouse only scrolls it (wheel and scrollbar). One opened over another
   (`m.openOver`, as Collection settings over the manager) brings it back, re-`Init`ed, when it
   closes; an overlay's `CollectionSettingsMsg`, `BrowseMsg` and `OpenTaskMsg` open over it. A
-  `largeOverlay` (the collection browser) fills the canvas less a margin, framed like a focused
-  widget, and takes clicks in its body and sideways scrolling as a widget does (no drags or
-  hovering). An overlay may word its own hints (`widget.HintLabeler`), as a widget does. A new keymap context needs
-  entries in `keymap/context.go` (`contexts`) and `help.go` (`contextTitles`).
+  `largeOverlay` (the collection browser) fills the canvas less a margin (or all of it, per
+  `browser_size`), framed like a focused widget, and takes clicks in its body and sideways
+  scrolling as a widget does (no drags or hovering). A new keymap context needs entries in
+  `keymap/context.go` (`contexts`) and `help.go` (`contextTitles`).
+- **Opening one thing from another never hides what it was opened from.** An overlay opened over
+  another draws over it with the one beneath still drawn, dimmed, as the canvas is behind any
+  modal (`overlayLayers`): the task page over the browser, Collection settings over the manager,
+  the browser over Collection settings. A new way to open an overlay from an overlay goes through
+  `m.openOver`, never `m.openOverlay`, which drops what is open.
+- **Key hints live only in the footer.** An overlay lists them in `Hints` and words them in its
+  own terms with `widget.HintLabeler`, as a widget does; nothing prints keys inside its box, a
+  confirm's answers included.
 - **Every scrolling list uses the shared scrolling.** A widget or overlay whose list can be longer
   than its space implements `widget.Scroller` with a `widget.Viewport`: `Place` as it draws,
   `Follow` when it handles an action, and clicks offset by `First`. It never draws its own
@@ -214,7 +222,8 @@ here updates the rule in the same commit, or doesn't break it.
   stop at a text field; split, resize, close widget, new and rename canvas and the canvas picker
   stay prefixed. Each action has one default. Never `alt`+arrows or `ctrl`+`h`/`j`/`k`/`l`: Danny's
   multiplexer owns them. A mode or overlay that binds one of these keys keeps it (resize mode's
-  `shift+left`/`right`, View settings' `shift+up`/`down`).
+  `shift+left`/`right`, View settings' `shift+up`/`down`, the task page's and the browser's `z`
+  for their size).
 - **The command palette offers every action of the focused widget's stack** (`Keymap.ActionsIn`,
   minus `paletteSkips` in `internal/tui/palette.go`), so a new action shows there with no work;
   one that means nothing once the palette has closed (list movement, cancelling) joins
@@ -311,11 +320,16 @@ Product rules Danny chose or approved. Change one only with his say-so.
   collection with no views gets none), with no folding or filter. View settings doesn't say
   where the view is shown; deleting a view or collection still says how many widgets it empties.
 - **The task page** opens with `o` on a Checklist or Table row, or by double-clicking a task's
-  title, as an overlay over the canvas; `esc` closes it. It lists the title, then every column of
-  the collection in creation order (hidden ones included), Created and Updated last, values wrapped
-  in full, a read-only "Shown in" line the cursor skips, then the body under a heading of its
-  name, as wide as the page (the last field), and
-  edits each field in place with the Table's editors. A Text field edits in a text
+  title, as an overlay over the canvas; `esc` closes it. It lists the title, then every custom
+  column of the collection in creation order (hidden ones included), values wrapped in full; then
+  under a faint "Info" heading, labels and values dimmed and skipped by the cursor, Created,
+  Updated and "Shown in"; then the body under a heading of its name, as wide as the page (the last
+  field). It edits each field in place with the Table's editors. It has three sizes, each a fixed
+  height that scrolls rather than growing with the page: centered (100 wide, centred, the canvas's
+  height less 2 lines above and below), side (a panel the canvas's
+  height docked to its right third, at least 40 wide) and full (the whole canvas). `z` on the
+  page cycles them in that order; the size holds for the session, and `task_page_size` (default
+  centered) is where each launch starts and changes it at once from Settings. A Text field edits in a text
   area: `enter` breaks the line, `ctrl+s` or `esc` saves (it never discards what was typed), and
   line breaks left at the end are dropped. A Table cell shows a Text value's first line with ` …`
   after it when more follow, unless its column wraps; editing such a cell, or any cell of the
@@ -329,7 +343,9 @@ Product rules Danny chose or approved. Change one only with his say-so.
   ` (not on a canvas)`, or a faint `no view`; Number views are left out (they count tasks but
   never show them). It follows edits, view and canvas changes live.
 - **The collection browser** shows every task of a collection (`Service.QueryCollection`) in a
-  large overlay: the canvas less 2 cells each side and a line above and below, titled
+  large overlay: the canvas less 2 cells each side and a line above and below (large), or the
+  whole canvas (full), toggled by `z` for the session and started from `browser_size` (default
+  large), titled
   `<collection> · all tasks` with the task count at the right, as a Table with no filter, in
   creation order, every custom column shown (hidden ones too), then Created and Updated, and no
   body column (the faint ` ≡` marks one). It opens from the "Browse tasks" row under the name in

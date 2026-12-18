@@ -47,8 +47,15 @@ func (m *Model) settingSaved(msg settingSavedMsg) tea.Cmd {
 // widget on the canvas is rebuilt; widgets built later (on other
 // canvases, or in View settings) use the new settings.
 func (m *Model) reconfigure(opts []Option) tea.Cmd {
+	was := m.opts
 	for _, opt := range opts {
 		opt(&m.opts)
+	}
+	if m.opts.pageSize != was.pageSize {
+		m.pageSize = m.opts.pageSize
+	}
+	if m.opts.browserSize != was.browserSize {
+		m.browserSize = m.opts.browserSize
 	}
 	m.chrome = newChrome(m.opts)
 	before := m.env

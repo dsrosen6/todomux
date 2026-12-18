@@ -13,7 +13,7 @@ import (
 // menuKeys are the settings the in-app Settings menu shows, in order.
 // keymap is left out while there is only one preset to choose.
 func menuKeys() []string {
-	keys := []string{"week_start", "keymap", "mouse", "date_format", "time_format", "dim_unfocused", "number_style", "scrollbar_size", "scroll_indicator", "column_markers", "table_dividers", "done_linger"}
+	keys := []string{"week_start", "keymap", "mouse", "date_format", "time_format", "dim_unfocused", "number_style", "scrollbar_size", "scroll_indicator", "column_markers", "table_dividers", "done_linger", "task_page_size", "browser_size"}
 	if len(keymap.Presets()) < 2 {
 		keys = slices.DeleteFunc(keys, func(k string) bool { return k == "keymap" })
 	}
