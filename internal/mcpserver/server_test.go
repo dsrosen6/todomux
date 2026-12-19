@@ -38,10 +38,18 @@ type assistant struct {
 // the protocol, or the newest if it is empty.
 func connect(t *testing.T, svc todo.Service, version string) *assistant {
 	t.Helper()
+	return connectWith(t, svc, version, nil)
+}
+
+// connectWith is connect on a machine with settings.
+func connectWith(t *testing.T, svc todo.Service, version string, settings mcpserver.Settings) *assistant {
+	t.Helper()
 	server := mcpserver.New(svc, mcpserver.Options{
 		Version: "test",
-		Query:   todo.QueryOptions{Zone: time.UTC, WeekStart: time.Monday},
+		Query:   func() todo.QueryOptions { return todo.QueryOptions{Zone: time.UTC, WeekStart: time.Monday} },
 		Now:     func() time.Time { return now },
+
+		Settings: settings,
 	})
 	ct, st := mcp.NewInMemoryTransports()
 	ctx, stop := context.WithCancel(t.Context())
@@ -267,6 +275,7 @@ func TestTools(t *testing.T) {
 		"create_views": {false, false}, "duplicate_views": {false, false}, "edit_views": {false, true}, "delete_views": {false, true},
 		"create_canvases": {false, false}, "edit_canvases": {false, true}, "delete_canvases": {false, true},
 		"delete_collections": {false, true}, "delete_columns": {false, true}, "delete_options": {false, true},
+		"list_settings": {true, false}, "edit_settings": {false, true},
 	}
 	var names []string
 	for _, tool := range tools {

@@ -33,7 +33,7 @@ func updateState(path string, change func(*state)) error {
 	if err != nil {
 		return err
 	}
-	if err := writeFileAtomic(path, append(b, '\n'), false); err != nil {
+	if err := writeFileAtomic(path, append(b, '\n'), false, nil); err != nil {
 		return fmt.Errorf("state file %s: %w", path, err)
 	}
 	return nil

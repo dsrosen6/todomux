@@ -40,6 +40,9 @@ type trash struct {
 
 func newTrash(env widget.Env) *trash { return &trash{env: env} }
 
+// Reconfigure implements [widget.Reconfigurer].
+func (t *trash) Reconfigure(env widget.Env) { t.env = env }
+
 // Keymap stacks of the Trash, without Global: browsing it, and typing a
 // search.
 var (

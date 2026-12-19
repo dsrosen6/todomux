@@ -203,3 +203,39 @@ func wantOnlyFile(t *testing.T, path string) {
 		}
 	}
 }
+
+// TestEditConfigKeepsOthersChanges shows that what another program writes
+// while a key is being set isn't lost.
+func TestEditConfigKeepsOthersChanges(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.json")
+	tries := 0
+	err := editConfig(path, func(entries []jsonEntry) ([]jsonEntry, bool) {
+		if tries++; tries == 1 {
+			if err := os.WriteFile(path, []byte(`{"date_format": "us"}`), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return setEntry(entries, "mouse", []byte("false")), true
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := readFile(t, path), "{\n  \"date_format\": \"us\",\n  \"mouse\": false\n}\n"; got != want {
+		t.Errorf("file = %q, want both changes: %q", got, want)
+	}
+	wantOnlyFile(t, path)
+}
+
+func TestWriteThroughDanglingLink(t *testing.T) {
+	dir := t.TempDir()
+	path, target := filepath.Join(dir, "link"), filepath.Join(dir, "files", "config.json")
+	if err := os.Symlink(target, path); err != nil {
+		t.Fatal(err)
+	}
+	if err := setConfigKey(path, "mouse", false); err != nil {
+		t.Fatal(err)
+	}
+	if got := readFile(t, target); !strings.Contains(got, "mouse") {
+		t.Errorf("the file the link names = %q, want the key in it", got)
+	}
+}

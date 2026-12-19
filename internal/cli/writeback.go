@@ -39,32 +39,45 @@ func removeConfigKey(path, key string) error {
 }
 
 // editConfig replaces the config file at path with what edit makes of its
-// members, if edit says there is something to write.
+// members, if edit says there is something to write. It starts again when
+// something else, such as another todomux, wrote to the file meanwhile, so
+// that neither change is lost.
 func editConfig(path string, edit func([]jsonEntry) ([]jsonEntry, bool)) error {
-	b, err := os.ReadFile(path)
-	if err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return fmt.Errorf("config file %s: %w", path, err)
-	}
-	var entries []jsonEntry
-	if len(bytes.TrimSpace(b)) > 0 {
-		if entries, err = readObject(b); err != nil {
-			return fmt.Errorf("config file %s: %w", path, err)
+	for range editTries {
+		was := readConfigFile(path)
+		if was.err != nil {
+			return &fileError{path, was.err}
+		}
+		var entries []jsonEntry
+		var err error
+		if len(bytes.TrimSpace(was.data)) > 0 {
+			if entries, err = readObject(was.data); err != nil {
+				return &fileError{path, err}
+			}
+		}
+		entries, ok := edit(entries)
+		if !ok {
+			return nil
+		}
+		out, err := writeObject(entries)
+		if err != nil {
+			return &fileError{path, err}
+		}
+		unchanged := func() bool { return readConfigFile(path).same(was) }
+		if err := writeFileAtomic(path, out, hasSecret(entries), unchanged); err == nil {
+			return nil
+		} else if !errors.Is(err, errFileChanged) {
+			return &fileError{path, err}
 		}
 	}
-	entries, ok := edit(entries)
-	if !ok {
-		return nil
-	}
-
-	out, err := writeObject(entries)
-	if err != nil {
-		return fmt.Errorf("config file %s: %w", path, err)
-	}
-	if err := writeFileAtomic(path, out, hasSecret(entries)); err != nil {
-		return fmt.Errorf("config file %s: %w", path, err)
-	}
-	return nil
+	return &fileError{path, errFileChanged}
 }
+
+// editTries is how often editConfig starts again before it gives up on a
+// file that keeps changing.
+const editTries = 10
+
+var errFileChanged = errors.New("something else keeps writing to it")
 
 // hasSecret reports whether a config file's entries include a [Secret]
 // that is set.
@@ -168,8 +181,12 @@ func writeObject(entries []jsonEntry) ([]byte, error) {
 // old file or the new one, never part of one. Missing directories are
 // created. An existing file keeps its permissions, less everyone else's if
 // the new one is private. The temporary file is its owner's alone until it
-// is complete, so a private file is never readable by others.
-func writeFileAtomic(path string, data []byte, private bool) error {
+// is complete, so a private file is never readable by others. Where path is
+// a symbolic link, the file it leads to is replaced, not the link. If
+// unchanged is given, it is asked just before the file is replaced, and
+// false is an errFileChanged.
+func writeFileAtomic(path string, data []byte, private bool, unchanged func() bool) error {
+	path = linked(path)
 	dir := filepath.Dir(path)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
@@ -197,5 +214,24 @@ func writeFileAtomic(path string, data []byte, private bool) error {
 	if err := f.Close(); err != nil {
 		return err
 	}
+	if unchanged != nil && !unchanged() {
+		return errFileChanged
+	}
 	return os.Rename(f.Name(), path)
+}
+
+// linked returns the file that path leads to, which needn't exist: path
+// itself unless that is a symbolic link.
+func linked(path string) string {
+	for range 40 { // as many links as Linux follows
+		target, err := os.Readlink(path)
+		if err != nil {
+			break
+		}
+		if !filepath.IsAbs(target) {
+			target = filepath.Join(filepath.Dir(path), target)
+		}
+		path = target
+	}
+	return path
 }

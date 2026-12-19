@@ -117,6 +117,9 @@ type doneMsg struct {
 	err error
 }
 
+// Reconfigure implements [widget.Reconfigurer].
+func (m *Model) Reconfigure(env widget.Env) { m.env = env }
+
 // Init loads the views, collections and canvases, the views for their
 // counts and for what deleting a collection takes with it, and counts
 // what is in the Trash.

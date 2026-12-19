@@ -52,6 +52,11 @@ every setting, its value and where it comes from. The config file is JSON:
 }
 ```
 
+An open todomux follows the file: save a change to it, key bindings included, and the app shows it
+within a second or two, or once you have finished what you are typing. If something in the file is
+wrong, the app says what and goes on with the settings it had. Only `db`, `server` and `token` need a
+restart.
+
 A setting can also come from an environment variable: `TODOMUX_WEEK_START` for `week_start`, and so
 on.
 
@@ -88,8 +93,10 @@ An assistant can:
   the right": make, rename and delete them, split, resize, swap and close widgets, and choose what
   each shows. It can't switch the canvas you are looking at
 - list the Trash and restore from it
+- change what is in todomux's Settings menu on the machine it runs on, such as "use US dates": an
+  open app follows. It can't change key bindings, or which server todomux uses
 
-It can't change settings yet. What it deletes goes to the Trash, where you can
+What it deletes goes to the Trash, where you can
 restore it for 30 days. What can't be restored takes it two steps: deleting something for good,
 changing a column's type, deleting an option or status, or turning off a column's time of day. First
 it is only told what would go, and how much.

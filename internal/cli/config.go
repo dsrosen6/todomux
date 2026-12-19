@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -339,7 +340,17 @@ func isKeyLists(v any) bool {
 // loaded is a loaded configuration and how it was put together. The app
 // changes it as it runs, through [Settings] and [Connections], which hold mu.
 type loaded struct {
-	mu    sync.Mutex
+	mu sync.Mutex
+	// merge puts a configuration together as this one was, with the same
+	// flags and environment, from another state of the config file.
+	merge func(configFile) (*loaded, error)
+	// file is the config file as last looked at, and problem is why what
+	// it said then isn't in use, if it isn't. ownWrite is set once todomux
+	// has itself written to the file since.
+	file     configFile
+	problem  error
+	ownWrite bool
+
 	cfg   Config
 	paths Paths
 	// v holds the merged values, for reading one back by key.
@@ -416,7 +427,43 @@ func loadForApp(env Environment, cmd *cobra.Command) (*loaded, error) {
 	if f := cmd.Flags().Lookup("config"); f != nil && f.Changed {
 		paths.Config = f.Value.String()
 	}
+	return merge(env, cmd, paths, readConfigFile(paths.Config))
+}
 
+// A configFile is what was found at the config file's path: what it holds,
+// or why it can't be read. Having none is no error.
+type configFile struct {
+	data    []byte
+	missing bool
+	err     error
+}
+
+func readConfigFile(path string) configFile {
+	b, err := os.ReadFile(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return configFile{missing: true}
+	}
+	return configFile{data: b, err: err}
+}
+
+// same reports whether f and other say the same.
+func (f configFile) same(other configFile) bool {
+	return f.missing == other.missing && bytes.Equal(f.data, other.data) && fmt.Sprint(f.err) == fmt.Sprint(other.err)
+}
+
+// A fileError is what is wrong with the config file at path.
+type fileError struct {
+	path string
+	err  error
+}
+
+func (e *fileError) Error() string { return "config file " + e.path + ": " + e.err.Error() }
+func (e *fileError) Unwrap() error { return e.err }
+
+// merge puts the effective configuration together from defaults, file,
+// environment variables and flags.
+func merge(env Environment, cmd *cobra.Command, paths Paths, file configFile) (*loaded, error) {
+	again := func(f configFile) (*loaded, error) { return merge(env, cmd, paths, f) }
 	v := viper.NewWithOptions(viper.KeyDelimiter(keyDelimiter))
 	// Every key needs a default so that a value set only by env or flag is
 	// still seen by Unmarshal.
@@ -427,10 +474,14 @@ func loadForApp(env Environment, cmd *cobra.Command) (*loaded, error) {
 		}
 	}
 
-	v.SetConfigFile(paths.Config)
 	v.SetConfigType("json")
-	if err := v.ReadInConfig(); err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return nil, fmt.Errorf("config file %s: %w", paths.Config, err)
+	if file.err != nil {
+		return nil, &fileError{paths.Config, file.err}
+	}
+	if !file.missing {
+		if err := v.ReadConfig(bytes.NewReader(file.data)); err != nil {
+			return nil, &fileError{paths.Config, err}
+		}
 	}
 	if err := checkKeys(v, paths.Config); err != nil {
 		return nil, err
@@ -474,18 +525,18 @@ func loadForApp(env Environment, cmd *cobra.Command) (*loaded, error) {
 				continue
 			}
 			if s.key == "server" && origins[s.key].kind == fromFile {
-				badServer = fmt.Errorf("%s: key %q: %s", describe(origins[s.key], paths.Config), s.key, s.problem(val))
+				badServer = badValue(origins[s.key], paths.Config, fmt.Errorf("key %q: %s", s.key, s.problem(val)))
 				v.Set(s.key, "")
 				continue
 			}
-			if s.problem != nil {
-				return nil, fmt.Errorf("%s: key %q: %s", describe(origins[s.key], paths.Config), s.key, s.problem(val))
+			err := fmt.Errorf("key %q: got %#v, want %s", s.key, val, s.want)
+			switch {
+			case s.problem != nil:
+				err = fmt.Errorf("key %q: %s", s.key, s.problem(val))
+			case s.secret:
+				err = fmt.Errorf("key %q: want %s", s.key, s.want)
 			}
-			if s.secret {
-				return nil, fmt.Errorf("%s: key %q: want %s", describe(origins[s.key], paths.Config), s.key, s.want)
-			}
-			return nil, fmt.Errorf("%s: key %q: got %#v, want %s",
-				describe(origins[s.key], paths.Config), s.key, val, s.want)
+			return nil, badValue(origins[s.key], paths.Config, err)
 		}
 	}
 
@@ -501,7 +552,7 @@ func loadForApp(env Environment, cmd *cobra.Command) (*loaded, error) {
 		return nil, err
 	}
 	paths.DB = cfg.DB
-	return &loaded{cfg: cfg, paths: paths, v: v, origins: origins, badServer: badServer}, nil
+	return &loaded{merge: again, file: file, cfg: cfg, paths: paths, v: v, origins: origins, badServer: badServer}, nil
 }
 
 // servesDatabase reports whether cmd is `todomux serve` or one of its
@@ -519,7 +570,7 @@ func servesDatabase(cmd *cobra.Command) bool {
 func decode(v *viper.Viper, file string) (Config, error) {
 	var cfg Config
 	if err := v.UnmarshalExact(&cfg); err != nil {
-		return Config{}, fmt.Errorf("config file %s: %w", file, err)
+		return Config{}, &fileError{file, err}
 	}
 	preset, err := keymap.Preset(cfg.Keymap) // already validated
 	if err != nil {
@@ -528,7 +579,7 @@ func decode(v *viper.Viper, file string) (Config, error) {
 	if cfg.Bindings, err = preset.WithOverrides(cfg.Keys); err != nil {
 		// Only the file sets keys. Several problems are joined on one
 		// line, so the error is still printed as one.
-		return Config{}, fmt.Errorf("config file %s: %s", file, strings.ReplaceAll(err.Error(), "\n", "; "))
+		return Config{}, &fileError{file, errors.New(strings.ReplaceAll(err.Error(), "\n", "; "))}
 	}
 	return cfg, nil
 }
@@ -543,11 +594,18 @@ func checkKeys(v *viper.Viper, file string) error {
 	for _, k := range v.AllKeys() {
 		top, _, _ := strings.Cut(k, keyDelimiter)
 		if !slices.Contains(known, top) {
-			return fmt.Errorf("config file %s: unknown key %q (known keys: %s)",
-				file, top, strings.Join(known, ", "))
+			return &fileError{file, fmt.Errorf("unknown key %q (known keys: %s)", top, strings.Join(known, ", "))}
 		}
 	}
 	return nil
+}
+
+// badValue says that err is wrong with a value from o.
+func badValue(o origin, file string, err error) error {
+	if o.overridden() {
+		return fmt.Errorf("%s: %w", describe(o, file), err)
+	}
+	return &fileError{file, err}
 }
 
 // describe names where a bad value came from, for an error message. A

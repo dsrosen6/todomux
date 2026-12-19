@@ -5,8 +5,10 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"fmt"
+	"maps"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -36,10 +38,15 @@ database's.`,
 				if env.Host != nil && env.Host.Terminal {
 					fmt.Fprintln(cmd.ErrOrStderr(), "This waits for an AI assistant, which starts it by itself: see todomux mcp setup. Press ctrl+c to stop.")
 				}
+				settings := &Settings{l: l}
 				return mcpserver.Serve(cmd.Context(), svc, mcpserver.Options{
 					Version: version,
-					Query:   l.cfg.QueryOptions(),
-					Log:     cmd.ErrOrStderr(),
+					Query: func() todo.QueryOptions {
+						_ = settings.Refresh() // list_settings says what is wrong
+						return settings.Config().QueryOptions()
+					},
+					Settings: assistantSettings{settings},
+					Log:      cmd.ErrOrStderr(),
 				}, env.Stdin, cmd.OutOrStdout())
 			})
 		},
@@ -67,6 +74,29 @@ as this command, with --config, --db and environment variables included.`,
 		},
 	})
 	return cmd
+}
+
+// assistantSettings gives an assistant the Settings menu's settings, as the
+// config file has them at each call.
+type assistantSettings struct{ s *Settings }
+
+func (a assistantSettings) List() ([]mcpserver.Setting, error) {
+	problem := a.s.Refresh()
+	var out []mcpserver.Setting
+	for _, in := range a.s.List() {
+		st, _ := lookupSetting(in.Key)
+		s := mcpserver.Setting{Key: in.Key, Name: in.Label, Value: st.typed(in.Value), SetBy: in.SetBy}
+		for _, v := range in.Values {
+			s.Values = append(s.Values, st.typed(v))
+		}
+		out = append(out, s)
+	}
+	return out, problem
+}
+
+func (a assistantSettings) Set(key, value string) error {
+	_, err := a.s.Set(key, value)
+	return err
 }
 
 // An AssistantSetup says how to connect an AI assistant to the tasks. It
@@ -206,12 +236,17 @@ func (l *loaded) assistantCommand(env Environment) (startCommand, error) {
 	c := startCommand{Args: []string{"mcp"}, Env: map[string]string{}}
 	home, _ := env.LookupEnv("HOME")
 	for name, usual := range map[string]string{
-		"XDG_CONFIG_HOME":     filepath.Join(home, ".config"),
-		"XDG_DATA_HOME":       filepath.Join(home, ".local", "share"),
-		envName("week_start"): "",
+		"XDG_CONFIG_HOME": filepath.Join(home, ".config"),
+		"XDG_DATA_HOME":   filepath.Join(home, ".local", "share"),
 	} {
 		if v, ok := env.LookupEnv(name); ok && v != usual {
 			c.Env[name] = v
+		}
+	}
+	// The assistant is to know which settings it can't change.
+	for _, key := range menuKeys() {
+		if o := l.origins[key]; o.kind == fromEnv {
+			c.Env[o.name], _ = env.LookupEnv(o.name)
 		}
 	}
 	configFile, err := filepath.Abs(l.paths.Config)
@@ -270,10 +305,8 @@ func (l *loaded) assistantCommand(env Environment) (startCommand, error) {
 // https://code.claude.com/docs/en/mcp gives it.
 func (c startCommand) claudeCode() string {
 	words := []string{"claude", "mcp", "add", "--scope", "user"}
-	for _, name := range []string{"XDG_CONFIG_HOME", "XDG_DATA_HOME", envName("db"), envName("week_start")} {
-		if v, ok := c.Env[name]; ok {
-			words = append(words, "--env", shellQuote(name+"="+v))
-		}
+	for _, name := range slices.Sorted(maps.Keys(c.Env)) {
+		words = append(words, "--env", shellQuote(name+"="+c.Env[name]))
 	}
 	// An --env takes every word up to the next option, so that comes
 	// before the name.

@@ -196,6 +196,10 @@ _Avoid_: Leader, chord
 A search over everything that can be reached by name, opened with `:` from any widget: the focused widget's actions (each with its key, if it has one), each canvas to switch to, each collection's settings and collection browser, and each view to show in the focused widget in place of its view. Typing narrows the list, matching every word typed in any order, ignoring case, each word's letters in order but not necessarily together ("wrk" finds "Work"), best matches first.
 _Avoid_: Command bar, launcher, quick open, command mode
 
+**Setting**:
+A choice about how todomux works on one machine, such as how dates are shown, kept in that machine's config file. The Settings menu shows those that are picked from a few values, and assistants change the same ones; the rest, such as key bindings, are only in the file. An open app follows the file.
+_Avoid_: Option (which a Select column has), preference
+
 **Keymap**:
 A complete, named set of bindings the user selects as a whole, such as the standard keymap or a future vim keymap.
 _Avoid_: Key scheme, key profile, layout

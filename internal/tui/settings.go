@@ -3,6 +3,7 @@ package tui
 import (
 	"errors"
 	"fmt"
+	"reflect"
 	"slices"
 	"strings"
 
@@ -11,6 +12,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/dsrosen6/todomux/internal/tui/keymap"
+	"github.com/dsrosen6/todomux/internal/tui/taskpage"
 	"github.com/dsrosen6/todomux/internal/tui/widget"
 )
 
@@ -23,13 +25,10 @@ func (m *Model) openSettings() tea.Cmd {
 	return m.openOverlay(newSettingsMenu(m.opts.settings), 0)
 }
 
-// settingSavedMsg reports a Settings menu change: the options applying
-// the new configuration and the settings as they are now, or the error
-// that kept the old value.
+// settingSavedMsg reports a Settings menu change, or the error that kept
+// the old value.
 type settingSavedMsg struct {
-	opts []Option
-	list []Setting
-	err  error
+	err error
 }
 
 // settingSaved applies a saved setting to the app. It is applied even if
@@ -39,16 +38,121 @@ func (m *Model) settingSaved(msg settingSavedMsg) tea.Cmd {
 		m.status = msg.err.Error()
 		return nil
 	}
-	return m.reconfigure(msg.opts)
+	if !m.reconfigure() || m.canvas == nil {
+		return nil
+	}
+	return m.checkViews(viewIDs(m.canvas.toTodo(m.canvas.root)), true)
 }
 
-// reconfigure applies opts to the running app. Widgets copy the display
-// settings when they are built, so when one of those changes, every
-// widget on the canvas is rebuilt; widgets built later (on other
-// canvases, or in View settings) use the new settings.
-func (m *Model) reconfigure(opts []Option) tea.Cmd {
+// settingsChangedMsg reports that the settings were changed outside the app,
+// or what is wrong with them if problem isn't nil.
+type settingsChangedMsg struct {
+	problem error
+}
+
+// watchSettings returns a command waiting for the settings to be changed
+// outside the app: the config file edited, or written by an assistant or
+// another window.
+func (m *Model) watchSettings() tea.Cmd {
+	s, ctx := m.opts.settings, m.env.Waits
+	if s == nil {
+		return nil
+	}
+	return func() tea.Msg {
+		err := s.Changed(ctx)
+		if ctx.Err() != nil {
+			return nil // whatever it was, the next session starts with it
+		}
+		return settingsChangedMsg{problem: err}
+	}
+}
+
+// settingsChanged takes note of a change of the settings outside the app,
+// which [Model.followSettings] applies, and waits for the next.
+func (m *Model) settingsChanged(msg settingsChangedMsg) tea.Cmd {
+	if m.problemStatus != "" && m.status == m.problemStatus {
+		m.status = "" // it is no longer so
+	}
+	m.settingsProblem = ""
+	if msg.problem != nil {
+		m.settingsProblem = msg.problem.Error()
+	} else {
+		m.settingsDue = true
+	}
+	return m.watchSettings()
+}
+
+// followSettings applies a change of the settings made outside the app, once
+// nothing is in the way (see [Model.busy]), and says what is wrong with them
+// once the footer has nothing else to say. Unlike after a change in the
+// Settings menu, the user may be in the middle of anything, so what is on
+// screen takes the settings as it is: cursors, pickers and menus stay.
+func (m *Model) followSettings() tea.Cmd {
+	if m.settingsProblem != "" && m.status == "" {
+		m.status, m.problemStatus, m.settingsProblem = m.settingsProblem, m.settingsProblem, ""
+	}
+	if !m.settingsDue || m.busy() {
+		return nil
+	}
+	query := m.env.QueryOptions
+	if !m.reconfigure() {
+		return nil
+	}
+	m.reconfigureWidgets()
+	for o := m.overlay; o != nil; o = o.under {
+		if r, ok := o.overlay.(widget.Reconfigurer); ok {
+			r.Reconfigure(m.env)
+		}
+	}
+	if m.env.QueryOptions == query {
+		return nil // what the service gave is as it was
+	}
+	var cmds []tea.Cmd
+	if m.canvas != nil {
+		for id, l := range m.canvas.leaves {
+			cmds = append(cmds, m.toLeaf(id, l.widget.Init()))
+		}
+	}
+	if m.overlay != nil {
+		switch o := m.overlay.overlay.(type) { // any under it load when they come back
+		case *browser, *taskpage.Model:
+			cmds = append(cmds, m.toOverlay(o.Init()))
+		}
+	}
+	return tea.Batch(cmds...)
+}
+
+// busy reports whether the user is in the middle of something that other
+// settings would spoil: a date half typed would be read in another format,
+// a key sequence half typed in another keymap, and a drag would never end
+// if the mouse were turned off.
+func (m *Model) busy() bool {
+	if m.leaving != nil || m.resolver.Pending() != "" || m.drag != nil || m.held != 0 || m.thumb != nil {
+		return true
+	}
+	typing := func(stack []keymap.Context) bool { return slices.ContainsFunc(stack, keymap.Context.IsText) }
+	for o := m.overlay; o != nil; o = o.under {
+		if typing(o.Contexts()) {
+			return true
+		}
+	}
+	if m.canvas != nil {
+		for _, l := range m.canvas.leaves {
+			if typing(l.widget.Contexts()) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// reconfigure applies the settings as they are now to the app. Widgets and
+// overlays copy some of them when they are built, and it reports whether
+// any of those changed; ones built later use the new settings.
+func (m *Model) reconfigure() bool {
+	m.settingsDue = false
 	was := m.opts
-	for _, opt := range opts {
+	for _, opt := range m.opts.settings.Options() {
 		opt(&m.opts)
 	}
 	if m.opts.pageSize != was.pageSize {
@@ -59,19 +163,24 @@ func (m *Model) reconfigure(opts []Option) tea.Cmd {
 	}
 	m.chrome = newChrome(m.opts)
 	before := m.env
+	rebound := !reflect.DeepEqual(m.opts.keymap, was.keymap)
+	if rebound {
+		m.env.Keymap = m.opts.keymap
+		m.resolver = keymap.NewResolver(m.opts.keymap)
+		if m.help != nil {
+			m.help.sections = helpSections(m.env.Keymap, m.help.of)
+		}
+	}
 	m.env.QueryOptions = m.opts.query
 	m.env.Dates = m.opts.dates
 	m.env.NumberStyle = m.opts.numberStyle
 	m.env.ColumnMarkers = m.opts.markers
 	m.env.Dividers = m.opts.dividers
 	m.env.DoneLinger = m.opts.doneLinger
-	if m.canvas == nil || (m.env.QueryOptions == before.QueryOptions &&
-		m.env.Dates == before.Dates && m.env.NumberStyle == before.NumberStyle &&
-		m.env.ColumnMarkers == before.ColumnMarkers && m.env.Dividers == before.Dividers &&
-		m.env.DoneLinger == before.DoneLinger) {
-		return nil
-	}
-	return m.checkViews(viewIDs(m.canvas.toTodo(m.canvas.root)), true)
+	return rebound || m.env.QueryOptions != before.QueryOptions ||
+		m.env.Dates != before.Dates || m.env.NumberStyle != before.NumberStyle ||
+		m.env.ColumnMarkers != before.ColumnMarkers || m.env.Dividers != before.Dividers ||
+		m.env.DoneLinger != before.DoneLinger
 }
 
 // dim redraws s in style, for an unfocused widget's body with the
@@ -166,17 +275,19 @@ func (s *settingsMenu) step(by int) tea.Cmd {
 	s.saving = true
 	settings := s.settings
 	return func() tea.Msg {
-		opts, err := settings.Set(st.Key, next)
-		return settingSavedMsg{opts: opts, list: settings.List(), err: err}
+		return settingSavedMsg{err: settings.Set(st.Key, next)}
 	}
 }
 
 func (s *settingsMenu) Text(tea.KeyPressMsg) tea.Cmd { return nil }
 
 func (s *settingsMenu) Update(msg tea.Msg) tea.Cmd {
-	if msg, ok := msg.(settingSavedMsg); ok {
+	switch msg.(type) {
+	case settingSavedMsg:
 		s.saving = false
-		s.list = msg.list
+		s.list = s.settings.List()
+	case settingsChangedMsg:
+		s.list = s.settings.List()
 	}
 	return nil
 }

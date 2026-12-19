@@ -135,6 +135,9 @@ func (s savedMsg) LostText() string {
 	return s.typed.edit.field.Value()
 }
 
+// Reconfigure implements [widget.Reconfigurer].
+func (m *Model) Reconfigure(env widget.Env) { m.env = env }
+
 // Init loads the view and its columns, and the collections it may show.
 func (m *Model) Init() tea.Cmd {
 	env, id := m.env, m.id

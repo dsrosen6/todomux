@@ -86,6 +86,9 @@ type connectDialog struct {
 	frame   int
 }
 
+// Reconfigure implements [widget.Reconfigurer].
+func (d *connectDialog) Reconfigure(env widget.Env) { d.env = env }
+
 // attemptMsg is the end of an attempt to change the source. The root deals
 // with one that succeeded.
 type attemptMsg struct {

@@ -150,10 +150,11 @@ type Hoverer interface {
 	Hover(x, y int)
 }
 
-// A Reconfigurer is a widget that can take new settings as it is. The
-// canvas rebuilds widgets for a settings change, which reads their data
-// again; with the server out of reach it gives them the new settings so
-// instead, and they keep showing what they have.
+// A Reconfigurer is a widget or overlay that can take new settings as it
+// is. The canvas rebuilds widgets for a change in the Settings menu, which
+// reads their data again. With the server out of reach, or when the config
+// file was changed outside the app, which can be at any moment, it gives
+// them the new settings so instead, and they keep showing what they have.
 type Reconfigurer interface {
 	Reconfigure(env Env)
 }

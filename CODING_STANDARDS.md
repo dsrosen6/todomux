@@ -224,6 +224,10 @@ here updates the rule in the same commit, or doesn't break it.
   as such (a Number view's style `default`), and what would otherwise be filled in as null. A canvas's
   layout comes back to the last digit (`layout.go`), links of emptied widgets included. A new view
   setting joins `viewResult`, `viewSettings` and `fullViews` in the tests.
+- **Settings are the Settings menu's, by its rules**: `list_settings` and `edit_settings` go through
+  `cli.Settings` as the menu does, so a setting added to `menuKeys` reaches both. They read the
+  config file at each call. A variable that sets one in the user's shell goes into
+  `todomux mcp setup`, or the assistant would change a setting to no effect.
 - **A list gives 50 at a time** (`paged`) with the total, and both the reply and the tool's
   description tell the assistant to fetch the rest itself when it needs them. Long text is left
   out of lists and said to be.
@@ -383,6 +387,11 @@ here updates the rule in the same commit, or doesn't break it.
   server can't be reached. A new client setting joins that path, unless only the chrome draws
   it (`scrollbar_size`, `scroll_indicator`): those live in the chrome, rebuilt by `reconfigure`
   without touching widgets.
+- **A change of the settings from outside can come at any moment** (`Model.followSettings`), so it
+  is handed to widgets and open overlays in place, keeping cursors and menus, and waits while
+  anything is being typed, a key sequence is under way or something is dragged. An overlay that
+  keeps an `Env` implements `widget.Reconfigurer`. Options are asked for when they are applied
+  (`Settings.Options`), never carried in a message, as two changes can arrive out of order.
 - **Text entry uses `internal/tui/textfield`**, not bubbles: no blinking cursor keeps goldens
   stable. `Field` is one line; `Area` is several, for a Text value on the task page, and wraps
   as `textfield.Wrap` does, so text keeps its shape when it opens. Status columns are edited
@@ -465,16 +474,23 @@ here updates the rule in the same commit, or doesn't break it.
 
 - **A setting is an entry in `settings` in `internal/cli/config.go`** plus a `Config` field; use the
   `oneOf` and `boolean` helpers, and name it for the Settings menu with `.named("Date format")`
-  (`TestSettingsListLabels` fails for a menu setting without one). A client setting the Settings
-  menu changes live is also mapped in `main.go`'s `clientOptions`.
+  (`TestSettingsListLabels` fails for a menu setting without one). A client setting is
+  also mapped in `main.go`'s `clientOptions`, which is how it changes in an open app.
 - **Precedence is flag > env > file > default.** Env vars (`TODOMUX_` prefix) are read through the
   injected `LookupEnv`, never viper's `AutomaticEnv`, so tests stay hermetic and `config show` can
   name each value's source. Non-scalar keys (`keys`) are `noEnv`. viper's key delimiter is `::`
   because action names contain dots.
 - **Config is strict**: an unknown key or bad value stops startup naming the file, key and allowed
-  values. A missing file is fine; the file is read only at startup.
+  values. A missing file is fine.
+- **An open app follows the config file** (`Settings.Changed`), by reading it every half second and
+  taking what two looks in a row found, through the same `merge` as at startup. A file that can't be
+  used changes nothing: the app says what is wrong and keeps the settings it has. `db`, `server` and
+  `token` stay as they were at launch (`atLaunch`), and nothing is said about them. The app's own
+  writes are recognized by making no difference, not by skipping a look, which could skip someone
+  else's change too.
 - **There is one write path to the config file**: `writeback.go` sets or removes one key, keeps the
-  others and their order, and writes atomically.
+  others and their order, writes atomically to the file a symbolic link leads to, and starts again
+  if another program wrote meanwhile.
   Never viper's `WriteConfig` (it bakes defaults, env and flags into the file), and no `config set`
   command.
 - **Commands are built by factories, call only `todo.Service`, and print through the command's
@@ -532,7 +548,8 @@ Product rules Danny chose or approved. Change one only with his say-so.
 - **View settings save on every change**, with no Save button, so every widget showing the view
   follows live. Duplicate view switches the widget it was opened from to the copy.
 - **A Settings change is written before it applies, and rebuilds every widget** (cursors reset).
-  Other running processes pick it up only on restart. The Settings overlay lists each setting by
+  Other open windows follow within a second or two, as they do an edit of the file, and keep their
+  cursors. The Settings overlay lists each setting by
   its name ("Week starts on"), not its config key; the cursor row shows the key faint after the
   values, and a value forced from outside the file says what sets it ("set by TODOMUX_…").
 - **A row that picks one of several choices steps with `←`/`→` (and `h`/`l`)**, going round at

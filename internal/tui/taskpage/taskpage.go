@@ -163,6 +163,9 @@ type goneMsg struct{}
 // typing.
 var errGone = errors.New("this task was deleted elsewhere: what you typed here can't be saved")
 
+// Reconfigure implements [widget.Reconfigurer].
+func (m *Model) Reconfigure(env widget.Env) { m.env = env }
+
 // Init loads the task.
 func (m *Model) Init() tea.Cmd { return m.load() }
 

@@ -251,7 +251,7 @@ func texts(v any) ([]string, bool) {
 // date reads a date as the app's date fields do, in ISO form or in words.
 // Other forms, such as 12/5, could mean two days.
 func (s *server) date(text string) (todo.Date, error) {
-	return datefmt.Format{}.ParseAt(text, s.now(), s.opts.Query.WeekStart)
+	return datefmt.Format{}.ParseAt(text, s.now(), s.opts.Query().WeekStart)
 }
 
 // A taskArg is what is given for a task's title, body and columns. What is

@@ -143,6 +143,9 @@ func (m *Model) arrive() tea.Cmd {
 	m.session.stop()
 	lost := m.lostLeaving()
 
+	if m.opts.settings != nil {
+		m.reconfigure() // a change of them may have come meanwhile
+	}
 	conns := m.opts.connections
 	src := conns.Current()
 	o := m.opts
@@ -153,6 +156,7 @@ func (m *Model) arrive() tea.Cmd {
 	next := newModel(m.ctx, src.Service, o)
 	next.width, next.height = m.width, m.height
 	next.pageSize, next.browserSize = m.pageSize, m.browserSize
+	next.settingsProblem = m.settingsProblem
 	*m = *next
 
 	now := "using the tasks on this machine"
@@ -171,7 +175,7 @@ func (m *Model) arrive() tea.Cmd {
 		}
 		return nil
 	}
-	return m.session.track(tea.Batch(m.subscribe(), release))
+	return m.session.track(tea.Batch(m.subscribe(), m.watchSettings(), release))
 }
 
 // lostLeaving says what became of changes that were still being saved when

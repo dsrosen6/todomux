@@ -2,10 +2,12 @@ package cli_test
 
 import (
 	"encoding/json/v2"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -76,10 +78,8 @@ func readSetup(t *testing.T, stdout string) setup {
 		t.Fatalf("claude %s: %v", command, err)
 	}
 	want := []string{"mcp", "add", "--scope", "user"}
-	for _, name := range []string{"XDG_CONFIG_HOME", "XDG_DATA_HOME", "TODOMUX_DB", "TODOMUX_WEEK_START"} {
-		if v, ok := s.Env[name]; ok {
-			want = append(want, "--env", name+"="+v)
-		}
+	for _, name := range slices.Sorted(maps.Keys(s.Env)) {
+		want = append(want, "--env", name+"="+s.Env[name])
 	}
 	want = append(append(want, "--transport", "stdio", "todomux", "--", s.Command), s.Args...)
 	if got := strings.Split(strings.TrimSpace(string(out)), "\n"); !reflect.DeepEqual(got, want) {
@@ -102,8 +102,10 @@ func TestMCPSetup(t *testing.T) {
 		in      string
 	}{
 		{name: "plain", want: []string{"mcp"}, in: "~/.local/share/todomux/todomux.db"},
-		{name: "usual directories", env: map[string]string{"XDG_CONFIG_HOME": "~/.config", "XDG_DATA_HOME": "~/.local/share", "TODOMUX_MOUSE": "false"},
+		{name: "usual directories", env: map[string]string{"XDG_CONFIG_HOME": "~/.config", "XDG_DATA_HOME": "~/.local/share"},
 			want: []string{"mcp"}, in: "~/.local/share/todomux/todomux.db"},
+		{name: "settings from the environment", env: map[string]string{"TODOMUX_MOUSE": "false", "TODOMUX_DATE_FORMAT": "us"},
+			want: []string{"mcp"}, wantEnv: map[string]string{"TODOMUX_MOUSE": "false", "TODOMUX_DATE_FORMAT": "us"}, in: "~/.local/share/todomux/todomux.db"},
 		{name: "--db", args: []string{"--db", "~/a b's.db"}, want: []string{"mcp", "--db", "~/a b's.db"}, in: "a b's.db"},
 		{name: "--db over a server", args: []string{"--db", "~/x.db"}, config: `{"server": "code"}`, want: []string{"mcp", "--db", "~/x.db"}, in: "~/x.db"},
 		{name: "--config", args: []string{"--config", "~/other.json"}, want: []string{"mcp", "--config", "~/other.json"}, in: "~/.local"},

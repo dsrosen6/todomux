@@ -36,7 +36,6 @@ func main() {
 func runTUI(ctx context.Context, svc todo.Service, opts cli.TUIOptions) error {
 	tuiOpts := append(clientOptions(opts.Config),
 		tui.WithCanvas(opts.Canvas),
-		tui.WithKeymap(opts.Config.Bindings),
 		tui.WithCanvasOpened(opts.RememberCanvas))
 	if opts.Connections != nil {
 		tuiOpts = append(tuiOpts, tui.WithConnections(connections{opts.Connections}), tui.WithProblem(opts.Problem))
@@ -57,10 +56,11 @@ func runTUI(ctx context.Context, svc todo.Service, opts cli.TUIOptions) error {
 	return tui.Run(ctx, svc, tuiOpts...)
 }
 
-// clientOptions are the app options for the client settings the Settings
-// menu can change while the app runs.
+// clientOptions are the app options for the client settings, which can
+// change while the app runs: in the Settings menu or in the config file.
 func clientOptions(cfg cli.Config) []tui.Option {
 	return []tui.Option{
+		tui.WithKeymap(cfg.Bindings),
 		tui.WithDateFormat(datefmt.Format{
 			Order: datefmt.Order(cfg.DateFormat),
 			Clock: datefmt.Clock(cfg.TimeFormat),
@@ -101,10 +101,11 @@ func (s settings) List() []tui.Setting {
 	return out
 }
 
-func (s settings) Set(key, value string) ([]tui.Option, error) {
-	cfg, err := s.s.Set(key, value)
-	if err != nil {
-		return nil, err
-	}
-	return clientOptions(cfg), nil
+func (s settings) Options() []tui.Option { return clientOptions(s.s.Config()) }
+
+func (s settings) Set(key, value string) error {
+	_, err := s.s.Set(key, value)
+	return err
 }
+
+func (s settings) Changed(ctx context.Context) error { return s.s.Changed(ctx) }

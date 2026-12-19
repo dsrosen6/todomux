@@ -27,6 +27,8 @@ import (
 // matches first.
 type help struct {
 	sections []helpSection
+	// of is the context stack it is about.
+	of []keymap.Context
 	// filter is the search field while it is typed into; query is the
 	// search applied, "" for none.
 	filter *textfield.Field
@@ -56,7 +58,8 @@ func (h *help) stack() []keymap.Context {
 
 // openHelp opens help for the context stack focused now.
 func (m *Model) openHelp() {
-	m.help = &help{sections: helpSections(m.env.Keymap, m.stack())}
+	stack := m.stack()
+	m.help = &help{sections: helpSections(m.env.Keymap, stack), of: stack}
 }
 
 // helpAction handles an action while help is open: `/` opens the search,

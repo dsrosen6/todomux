@@ -28,6 +28,7 @@ var (
 	_ widget.HintLabeler   = (*browser)(nil)
 	_ widget.SideScroller  = (*browser)(nil)
 	_ widget.PopupScroller = (*browser)(nil)
+	_ widget.Reconfigurer  = (*browser)(nil)
 )
 
 // newBrowser returns the browser of the collection with the given ID.
@@ -35,6 +36,9 @@ var (
 func newBrowser(env widget.Env, id todo.CollectionID, back bool) *browser {
 	return &browser{table: table.NewCollection(env, id), back: back}
 }
+
+// Reconfigure implements [widget.Reconfigurer].
+func (b *browser) Reconfigure(env widget.Env) { b.table.Reconfigure(env) }
 
 func (b *browser) Init() tea.Cmd                    { return b.table.Init() }
 func (b *browser) Text(msg tea.KeyPressMsg) tea.Cmd { return b.table.Text(msg) }

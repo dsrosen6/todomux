@@ -219,16 +219,23 @@ func WithSettings(s Settings) Option {
 	return func(o *options) { o.settings = s }
 }
 
-// Settings is the Settings menu's access to the client settings, which
-// live outside the app (in the config file). Its methods are called from
-// commands, off the update loop.
+// Settings is the app's access to the client settings, which live outside
+// it (in the config file), where others can change them too. Set and
+// Changed are called from commands, off the update loop, and may run at
+// the same time: what List and Options return is always the latest.
 type Settings interface {
 	// List returns the settings the menu shows, in order.
 	List() []Setting
-	// Set saves the setting key as value and returns the options that
-	// apply the new configuration. The setting must not change if saving
-	// fails.
-	Set(key, value string) ([]Option, error)
+	// Options returns the options that apply the settings, those the
+	// menu doesn't show included.
+	Options() []Option
+	// Set saves the setting key as value. The setting must not change if
+	// saving fails.
+	Set(key, value string) error
+	// Changed waits until someone else has changed the settings, and then
+	// returns nil, or what is wrong with them while those before stay in
+	// use. When ctx is done it returns ctx's error.
+	Changed(ctx context.Context) error
 }
 
 // Setting is one client setting as the Settings menu shows it.

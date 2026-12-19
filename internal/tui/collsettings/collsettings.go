@@ -320,6 +320,9 @@ func (m *Model) reopen() {
 	m.viewport.Follow()
 }
 
+// Reconfigure implements [widget.Reconfigurer].
+func (m *Model) Reconfigure(env widget.Env) { m.env = env }
+
 // Init loads the page, after the view's collection when it was opened for
 // a view.
 func (m *Model) Init() tea.Cmd {

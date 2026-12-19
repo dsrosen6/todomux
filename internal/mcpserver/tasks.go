@@ -161,7 +161,7 @@ func (s *server) addTasks(ctx context.Context, in addTasksArgs) (any, error) {
 		if given.body != nil {
 			nt.Body = *given.body
 		}
-		task, err := s.svc.CreateTask(ctx, nt, s.opts.Query)
+		task, err := s.svc.CreateTask(ctx, nt, s.opts.Query())
 		if err != nil {
 			return nil, err
 		}
@@ -185,7 +185,7 @@ type editTasksArgs struct {
 func (s *server) editTasks(ctx context.Context, in editTasksArgs) (any, error) {
 	ts := s.tables()
 	return each(ctx, "edited", in.Tasks, func(e taskEdit) any { return e.ID }, func(e taskEdit) (any, error) {
-		task, err := s.svc.GetTask(ctx, e.ID, s.opts.Query)
+		task, err := s.svc.GetTask(ctx, e.ID, s.opts.Query())
 		if err != nil {
 			return nil, err
 		}
@@ -208,7 +208,7 @@ func (s *server) editTasks(ctx context.Context, in editTasksArgs) (any, error) {
 		if p.Title == nil && p.Body == nil && len(given.custom) == 0 {
 			return nil, errors.New("nothing to change was given: name a title, body or values")
 		}
-		if task, err = s.svc.UpdateTask(ctx, e.ID, p, s.opts.Query); err != nil {
+		if task, err = s.svc.UpdateTask(ctx, e.ID, p, s.opts.Query()); err != nil {
 			return nil, err
 		}
 		r := t.brief(task)
@@ -244,7 +244,7 @@ func (s *server) completeTasks(ctx context.Context, in completeTasksArgs) (any, 
 	}
 	ts := s.tables()
 	return each(ctx, "changed", in.IDs, func(id todo.TaskID) any { return id }, func(id todo.TaskID) (any, error) {
-		task, err := s.svc.GetTask(ctx, id, s.opts.Query)
+		task, err := s.svc.GetTask(ctx, id, s.opts.Query())
 		if err != nil {
 			return nil, err
 		}
@@ -277,7 +277,7 @@ func (s *server) completeTasks(ctx context.Context, in completeTasksArgs) (any, 
 			if len(p.Set) == 0 && len(p.Clear) == 0 {
 				return nil, fmt.Errorf("category %q has no status to give it", t.doneWhen(check).Category)
 			}
-			if task, err = s.svc.UpdateTask(ctx, id, p, s.opts.Query); err != nil {
+			if task, err = s.svc.UpdateTask(ctx, id, p, s.opts.Query()); err != nil {
 				return nil, err
 			}
 		}

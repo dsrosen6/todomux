@@ -1,10 +1,13 @@
 package tui_test
 
 import (
+	"context"
 	"errors"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -13,6 +16,7 @@ import (
 	"github.com/dsrosen6/todomux/internal/todo"
 	"github.com/dsrosen6/todomux/internal/tui"
 	"github.com/dsrosen6/todomux/internal/tui/datefmt"
+	"github.com/dsrosen6/todomux/internal/tui/keymap"
 	"github.com/dsrosen6/todomux/internal/tui/widget"
 )
 
@@ -24,6 +28,55 @@ type fakeSettings struct {
 	fail error
 	// saved lists the saves made, as "key=value".
 	saved []string
+	// keymap is the one in the config file, the standard one if nil.
+	keymap *keymap.Keymap
+
+	mu sync.Mutex
+	// news are the changes made elsewhere and not yet told: nil, or what
+	// is wrong with them.
+	news []error
+}
+
+// elsewhere changes the settings as another program does, each given as key
+// and value.
+func (f *fakeSettings) elsewhere(kv ...string) {
+	for i := 0; i < len(kv); i += 2 {
+		f.list[f.index(kv[i])].Value = kv[i+1]
+	}
+	f.tell(nil)
+}
+
+func (f *fakeSettings) tell(problem error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.news = append(f.news, problem)
+}
+
+// Changed looks for news every second, as the real thing looks at the file.
+func (f *fakeSettings) Changed(ctx context.Context) error {
+	tick := time.NewTicker(time.Second)
+	defer tick.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-tick.C:
+		}
+		f.mu.Lock()
+		if len(f.news) > 0 {
+			defer f.mu.Unlock()
+			next := f.news[0]
+			f.news = f.news[1:]
+			return next
+		}
+		f.mu.Unlock()
+	}
+}
+
+// later lets the app see what was changed elsewhere.
+func (h *harness) later() {
+	synctest.Sleep(time.Second)
+	h.settle()
 }
 
 func newFakeSettings() *fakeSettings {
@@ -57,17 +110,26 @@ func (f *fakeSettings) value(key string) string { return f.list[f.index(key)].Va
 
 func (f *fakeSettings) List() []tui.Setting { return slices.Clone(f.list) }
 
-func (f *fakeSettings) Set(key, value string) ([]tui.Option, error) {
+func (f *fakeSettings) Set(key, value string) error {
 	if f.fail != nil {
-		return nil, f.fail
+		return f.fail
 	}
 	f.saved = append(f.saved, key+"="+value)
 	f.list[f.index(key)].Value = value
+	return nil
+}
+
+func (f *fakeSettings) Options() []tui.Option {
+	keys := keymap.Standard()
+	if f.keymap != nil {
+		keys = *f.keymap
+	}
 	week := time.Monday
 	if f.value("week_start") == "sunday" {
 		week = time.Sunday
 	}
 	return []tui.Option{
+		tui.WithKeymap(keys),
 		tui.WithQueryOptions(todo.QueryOptions{WeekStart: week}),
 		tui.WithDateFormat(datefmt.Format{Order: datefmt.Order(f.value("date_format")), Clock: datefmt.Clock(f.value("time_format"))}),
 		tui.WithNumberStyle(todo.NumberStyle(f.value("number_style"))),
@@ -79,7 +141,7 @@ func (f *fakeSettings) Set(key, value string) ([]tui.Option, error) {
 		tui.WithTableDividers(widget.Dividers(f.value("table_dividers"))),
 		tui.WithTaskPageSize(tui.TaskPageSize(f.value("task_page_size"))),
 		tui.WithBrowserSize(tui.BrowserSize(f.value("browser_size"))),
-	}, nil
+	}
 }
 
 // openSettings opens the Settings menu and moves the cursor to key.

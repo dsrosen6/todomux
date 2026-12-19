@@ -43,12 +43,6 @@ func (p parity) then(issue int) parity {
 	return p
 }
 
-// The issues that bring what is "not yet" here: the later phases of the
-// MCP server.
-const (
-	settingTools = 41
-)
-
 // Reasons for what an assistant never gets.
 const (
 	byName   = "an assistant names things; IDs are for programs"
@@ -233,19 +227,19 @@ var fieldParity = map[string]parity{
 
 // settingParity has the settings of the Settings menu, by key.
 var settingParity = map[string]parity{
-	"week_start":       later(settingTools),
-	"mouse":            later(settingTools),
-	"date_format":      later(settingTools),
-	"time_format":      later(settingTools),
-	"dim_unfocused":    later(settingTools),
-	"number_style":     later(settingTools),
-	"scrollbar_size":   later(settingTools),
-	"scroll_indicator": later(settingTools),
-	"column_markers":   later(settingTools),
-	"table_dividers":   later(settingTools),
-	"done_linger":      later(settingTools),
-	"task_page_size":   later(settingTools),
-	"browser_size":     later(settingTools),
+	"week_start":       tools("list_settings", "edit_settings"),
+	"mouse":            tools("list_settings", "edit_settings"),
+	"date_format":      tools("list_settings", "edit_settings"),
+	"time_format":      tools("list_settings", "edit_settings"),
+	"dim_unfocused":    tools("list_settings", "edit_settings"),
+	"number_style":     tools("list_settings", "edit_settings"),
+	"scrollbar_size":   tools("list_settings", "edit_settings"),
+	"scroll_indicator": tools("list_settings", "edit_settings"),
+	"column_markers":   tools("list_settings", "edit_settings"),
+	"table_dividers":   tools("list_settings", "edit_settings"),
+	"done_linger":      tools("list_settings", "edit_settings"),
+	"task_page_size":   tools("list_settings", "edit_settings"),
+	"browser_size":     tools("list_settings", "edit_settings"),
 }
 
 // TestParity checks that everything todomux has is either in a tool or

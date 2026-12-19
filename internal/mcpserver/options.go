@@ -249,7 +249,7 @@ type changeLoss struct {
 // values for which value is true, and from views what view says.
 func (s *server) loses(ctx context.Context, t table, c todo.Column, value func(todo.Value) bool, view func(todo.View) bool) (changeLoss, []todo.Task, error) {
 	var l changeLoss
-	r, err := s.svc.FindTasks(ctx, t.ID, todo.TaskQuery{}, s.opts.Query)
+	r, err := s.svc.FindTasks(ctx, t.ID, todo.TaskQuery{}, s.opts.Query())
 	if err != nil {
 		return l, nil, err
 	}

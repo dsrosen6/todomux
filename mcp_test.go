@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"io"
 	"os"
@@ -132,4 +133,79 @@ func TestMCPStdout(t *testing.T) {
 	if err := cmd.Wait(); err != nil {
 		t.Errorf("told to stop, it ended with %v", err)
 	}
+}
+
+// TestMCPSettings has an assistant read and change the settings of the
+// machine it runs on.
+func TestMCPSettings(t *testing.T) {
+	home := t.TempDir()
+	file := filepath.Join(home, ".config", "todomux", "config.json")
+	write := func(s string) {
+		t.Helper()
+		if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(file, []byte(s), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(`{"token": "hunter2", "done_linger": 45, "keys": {"app.quit": ["Q"]}}`)
+	cmd := todomux(t, home, "mcp")
+	cmd.Env = append(cmd.Env, "TODOMUX_TIME_FORMAT=12h")
+	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+	defer cancel()
+	session, err := mcp.NewClient(&mcp.Implementation{Name: "test", Version: "1"}, nil).Connect(ctx, &mcp.CommandTransport{Command: cmd}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer session.Close()
+	call := func(tool, args string, want ...string) {
+		t.Helper()
+		r, err := session.CallTool(ctx, &mcp.CallToolParams{Name: tool, Arguments: jsontext.Value(args)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		text := r.Content[0].(*mcp.TextContent).Text
+		for _, w := range want {
+			if !strings.Contains(text, w) {
+				t.Errorf("%s %s = %s, want %s in it", tool, args, text, w)
+			}
+		}
+		if strings.Contains(text, "hunter2") || strings.Contains(text, `"setting":"keys"`) || strings.Contains(text, `"setting":"db"`) {
+			t.Errorf("%s %s gives what it mustn't: %s", tool, args, text)
+		}
+	}
+	call("list_settings", `{}`,
+		`{"setting":"week_start","name":"Week starts on","value":"monday","values":["monday","sunday"]}`,
+		`"setting":"mouse","name":"Mouse","value":true,"values":[true,false]`,
+		`"value":45,"values":[0,1,2,3,5,10]`,
+		`"value":"12h","values":["24h","12h"],"set_by":"TODOMUX_TIME_FORMAT"`)
+	call("edit_settings", `{"settings":[{"setting":"mouse","value":false},{"setting":"done_linger","value":3},{"setting":"time_format","value":"24h"},
+		{"setting":"done_linger","value":7},{"setting":"token","value":"x"},{"setting":"db","value":"x"},{"setting":"server","value":"x"},{"setting":"keys","value":"x"}]}`,
+		`"edited":[{"setting":"mouse","name":"Mouse","value":false},{"setting":"done_linger","name":"Checked tasks linger (seconds)","value":3}]`,
+		`time_format is set by TODOMUX_TIME_FORMAT`, `want one of 0, 1, 2, 3, 5, 10`, `called \"token\"`, `called \"db\"`, `called \"server\"`, `called \"keys\"`)
+	got, err := os.ReadFile(file)
+	if want := "{\n  \"token\": \"hunter2\",\n  \"done_linger\": 3,\n  \"keys\": {\n    \"app.quit\": [\n      \"Q\"\n    ]\n  },\n  \"mouse\": false\n}\n"; err != nil || string(got) != want {
+		t.Errorf("config file = %s, %v; want %s", got, err, want)
+	}
+
+	// What is changed elsewhere counts at once, here for what dates mean.
+	call("create_collection", `{"name":"Trips","columns":[{"name":"Due","type":"date"}]}`)
+	for _, day := range []string{"monday", "sunday"} {
+		write(`{"week_start": "` + day + `"}`)
+		start := time.Now()
+		for strings.ToLower(start.Weekday().String()) != day {
+			start = start.AddDate(0, 0, -1)
+		}
+		call("add_tasks", `{"collection":"Trips","tasks":[{"title":"Boat","values":{"Due":"this week"}}]}`, start.Format(time.DateOnly))
+	}
+
+	// A bad file leaves them as they were, says why, and can be put right.
+	write(`{"week_start": "sunday", "number_style": "big", "mouse": false}`)
+	call("list_settings", `{}`, `"value":"sunday"`, `"name":"Mouse","value":true`, `"note":"Something is wrong with the config file`, `number_style`)
+	call("edit_settings", `{"settings":[{"setting":"date_format","value":"us"}]}`, `"edited"`, `"note":"Something is wrong`)
+	call("edit_settings", `{"settings":[{"setting":"number_style","value":"solid"}]}`, `"value":"solid"}]}`)
+	call("list_settings", `{}`, `"name":"Mouse","value":false`, `"value":"us"`)
+	write(`{"week_start": `)
+	call("edit_settings", `{"settings":[{"setting":"mouse","value":true}]}`, `"failed"`, `config file`)
 }

@@ -31,7 +31,7 @@ type Model struct {
 
 	env widget.Env
 	// opts are the options the app was started with, as since changed in
-	// the Settings menu.
+	// the Settings menu or the config file.
 	opts     options
 	resolver *keymap.Resolver
 	chrome   chrome
@@ -112,6 +112,11 @@ type Model struct {
 	// good news, and failed what the last change to fail for want of the
 	// server said, cleared by the next key.
 	status, lostStatus, notice, failed string
+	// settingsDue is set while a change of the settings made outside the
+	// app waits to be applied. settingsProblem is what is wrong with them,
+	// until the footer can say so, and problemStatus the last it said.
+	settingsDue                    bool
+	settingsProblem, problemStatus string
 	// err ends the app: Run returns it.
 	err error
 }
@@ -185,9 +190,9 @@ type expireMsg struct{}
 // the canvas, so no change made after the load is missed.
 func (m *Model) Init() tea.Cmd {
 	if m.env.Service == nil {
-		return m.session.track(m.openConnection())
+		return m.session.track(tea.Batch(m.openConnection(), m.watchSettings()))
 	}
-	return m.session.track(m.subscribe())
+	return m.session.track(tea.Batch(m.subscribe(), m.watchSettings()))
 }
 
 // Update implements [tea.Model].
@@ -201,6 +206,9 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		_, cmd = m.update(msg)
 	}
 	if again := m.reopenUnsaved(); again != nil {
+		cmd = tea.Batch(cmd, again)
+	}
+	if again := m.followSettings(); again != nil {
 		cmd = tea.Batch(cmd, again)
 	}
 	cmd = m.session.track(cmd)
@@ -254,6 +262,8 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.canvasLoadFailed(msg)
 	case settingsOfflineMsg:
 		m.reconfigureWidgets()
+	case settingsChangedMsg:
+		return m, tea.Batch(m.settingsChanged(msg), m.broadcast(msg))
 	case canvasSavedMsg:
 		return m, m.saved(msg)
 	case canvasRefreshedMsg:
