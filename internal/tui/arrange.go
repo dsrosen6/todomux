@@ -83,8 +83,8 @@ func (m *Model) askClose() {
 		return
 	}
 	prompt := "Close the empty widget?"
-	if m.canvas.leaves[id].node.ViewID != 0 {
-		prompt = fmt.Sprintf("Close widget %q (the view is kept)?", w.Title().Name)
+	if l := m.canvas.leaves[id]; l.node.ViewID != 0 {
+		prompt = fmt.Sprintf("Close widget %q (the view is kept)?", l.title().Name)
 	}
 	m.ask(prompt, func() tea.Msg { return closeWidgetMsg{leaf: id} })
 }

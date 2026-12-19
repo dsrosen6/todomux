@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"slices"
@@ -55,6 +56,16 @@ type leaf struct {
 	search search.State
 }
 
+// title is what l's border says: its widget's own title, under the name that
+// was given to it in place of the view's, if any.
+func (l *leaf) title() widget.Title {
+	t := l.widget.Title()
+	if l.node.ViewID != 0 {
+		t.Name = cmp.Or(l.node.TitleOverride, t.Name)
+	}
+	return t
+}
+
 // searching is l's search, to carry to the widget that replaces it.
 func (l *leaf) searching() search.State {
 	if s, ok := l.widget.(search.Searcher); ok {
@@ -70,8 +81,8 @@ func (m *Model) show(l *leaf, v todo.View) {
 	if l.node.ViewID == v.ID {
 		st = l.searching()
 	}
-	if l.node.Trashed != 0 && l.node.Trashed != v.ID {
-		l.node.TitleOverride = "" // it was for the view in the Trash
+	if cmp.Or(l.node.ViewID, l.node.Trashed) != v.ID {
+		l.node.TitleOverride = "" // it was for the view before
 	}
 	l.node.ViewID, l.node.Trashed, l.viewType = v.ID, 0, v.Type
 	l.widget = m.viewWidget(v)

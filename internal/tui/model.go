@@ -580,14 +580,15 @@ func (m *Model) canvasLayers(area layout.Rect, dimmed bool) []*lipgloss.Layer {
 		if !shown {
 			continue
 		}
-		w := c.leaves[id].widget
+		l := c.leaves[id]
+		w := l.widget
 		focused := id == c.focus
 		b := m.chrome.body(r)
 		body := m.withPopup(w, w.View(b.W, b.H, focused))
 		if m.opts.dimUnfocused && !focused {
 			body = dim(body, widget.Faint)
 		}
-		s := m.chrome.widget(r, w.Title(), body, frame{focused: focused, zoomed: c.zoomed, scroll: scrollOf(w), side: sideScrollOf(w)})
+		s := m.chrome.widget(r, l.title(), body, frame{focused: focused, zoomed: c.zoomed, scroll: scrollOf(w), side: sideScrollOf(w)})
 		if dimmed {
 			s = dim(s, widget.Fainter)
 		}

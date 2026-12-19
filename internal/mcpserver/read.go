@@ -26,10 +26,6 @@ func (s *server) addReadTools() {
 			"A view's tasks come from read_view.",
 	}, s.listViews)
 	addTool(s, tool{
-		name: "list_canvases", title: "List canvases", effect: reads,
-		description: "Lists the canvases, the screens of the user's app: which views are on each, and how they are laid out. Only needed for questions about the app's layout.",
-	}, s.listCanvases)
-	addTool(s, tool{
 		name: "read_view", title: "Read a view", effect: reads,
 		description: "Gives what a saved view shows now, as the user sees it: its tasks in its order, with the columns it shows; a checklist shows titles alone, and a number view only its number. " +
 			"To see other columns too, name them in columns. " + pagingNote + " " + listNote,
@@ -332,66 +328,6 @@ func (t table) layoutOf(v todo.View, is func(todo.ColumnID) bool) layoutResult {
 		r.Pinned = t.pinned(v)
 	}
 	return r
-}
-
-// A canvasNode is one node of a canvas's layout: a split, or a widget.
-type canvasNode struct {
-	// Split is "left-right" or "top-bottom", with Ratio the share of the
-	// first of its two parts.
-	Split  todo.Dir    `json:"split,omitzero"`
-	Ratio  float64     `json:"ratio,omitzero"`
-	First  *canvasNode `json:"first,omitzero"`
-	Second *canvasNode `json:"second,omitzero"`
-
-	View string `json:"view,omitzero"`
-	// Title is shown in place of the view's name.
-	Title string `json:"title,omitzero"`
-	// Empty says why a widget shows no view.
-	Empty string `json:"empty,omitzero"`
-}
-
-func (s *server) listCanvases(ctx context.Context, _ noArgs) (any, error) {
-	canvases, err := s.svc.ListCanvases(ctx)
-	if err != nil {
-		return nil, err
-	}
-	views, err := s.svc.ListViews(ctx)
-	if err != nil {
-		return nil, err
-	}
-	names := map[todo.ViewID]string{}
-	for _, v := range views {
-		names[v.ID] = v.Name
-	}
-	type canvas struct {
-		Name   string      `json:"name"`
-		Layout *canvasNode `json:"layout,omitzero"`
-	}
-	out := []canvas{}
-	for _, c := range canvases {
-		out = append(out, canvas{c.Name, layoutOf(c.Root, names)})
-	}
-	return struct {
-		Canvases []canvas `json:"canvases"`
-	}{out}, nil
-}
-
-// layoutOf returns n with the names of its views, or nil for no widgets.
-func layoutOf(n todo.Node, names map[todo.ViewID]string) *canvasNode {
-	switch n := n.(type) {
-	case todo.Split:
-		return &canvasNode{Split: n.Dir, Ratio: n.Ratio, First: layoutOf(n.A, names), Second: layoutOf(n.B, names)}
-	case todo.WidgetNode:
-		w := &canvasNode{View: names[n.ViewID], Title: n.TitleOverride}
-		switch {
-		case n.Trashed != 0:
-			w.Empty = "its view is in the Trash, and comes back here when restored"
-		case w.View == "":
-			w.Empty = "no view chosen yet"
-		}
-		return w
-	}
-	return nil
 }
 
 // pageArgs are the arguments of every tool that lists tasks.

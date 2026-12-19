@@ -107,7 +107,7 @@ A Table mode, entered on a column with an optional binding, in which the arrow k
 _Avoid_: Resizing state, width mode
 
 **Widget**:
-A region on a canvas that shows one view. Its title is the view's name.
+A region on a canvas that shows one view. Its title is the view's name, unless an assistant gave the widget one of its own; showing another view in it drops that.
 _Avoid_: Pane, module, tile, window
 
 **Empty widget**:

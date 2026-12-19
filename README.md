@@ -83,10 +83,13 @@ An assistant can:
   and set what new tasks start with
 - make a view from a description, such as "unread books sorted by rating", and change any of its
   settings: filter, sort, what counts as done, a table's columns, a number's sum and style
-- copy and delete views (you put a new one on a canvas yourself, for now)
+- copy and delete views
+- arrange canvases, such as "put Today on the left, two thirds wide, with Groceries above Errands on
+  the right": make, rename and delete them, split, resize, swap and close widgets, and choose what
+  each shows. It can't switch the canvas you are looking at
 - list the Trash and restore from it
 
-It can't change canvases or settings yet. What it deletes goes to the Trash, where you can
+It can't change settings yet. What it deletes goes to the Trash, where you can
 restore it for 30 days. What can't be restored takes it two steps: deleting something for good,
 changing a column's type, deleting an option or status, or turning off a column's time of day. First
 it is only told what would go, and how much.

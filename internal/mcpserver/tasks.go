@@ -118,7 +118,7 @@ func each[T any](ctx context.Context, verb string, items []T, item func(T) any, 
 		case errors.Is(err, todo.ErrMaybeSaved) || ctx.Err() != nil:
 			b.unsure = append(b.unsure, item(it))
 			rest(i + 1)
-			b.note = fmt.Sprintf("The reply was lost (%v). What is under may_have_been_saved was either saved or not: look (list_collections, list_views, find_tasks, read_task or list_trash) before doing it again.", err)
+			b.note = fmt.Sprintf("The reply was lost (%v). What is under may_have_been_saved was either saved or not: look (list_collections, list_views, list_canvases, find_tasks, read_task or list_trash) before doing it again.", err)
 		case errors.Is(err, todo.ErrUnreachable) || errors.Is(err, todo.ErrRefused):
 			rest(i)
 			b.note = fmt.Sprintf("%v. What is under not_tried was not saved.", err)

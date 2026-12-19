@@ -46,7 +46,6 @@ func (p parity) then(issue int) parity {
 // The issues that bring what is "not yet" here: the later phases of the
 // MCP server.
 const (
-	canvasTools  = 40
 	settingTools = 41
 )
 
@@ -86,10 +85,10 @@ var methodParity = map[string]parity{
 	"DuplicateView": tools("duplicate_views"),
 	"DeleteView":    tools("delete_views"),
 
-	"SaveCanvas":   later(canvasTools),
-	"GetCanvas":    out("list_canvases gives every canvas whole"),
+	"SaveCanvas":   tools("create_canvases", "edit_canvases"),
+	"GetCanvas":    tools("edit_canvases"),
 	"ListCanvases": tools("list_canvases"),
-	"DeleteCanvas": later(canvasTools),
+	"DeleteCanvas": tools("delete_canvases"),
 
 	"ListTrash":     tools("list_trash"),
 	"Restore":       tools("restore_from_trash"),
@@ -198,15 +197,15 @@ var fieldParity = map[string]parity{
 	"QueryOptions.WeekStart": out("it is the machine's own setting"),
 
 	"Canvas.ID":                out(byName),
-	"Canvas.Name":              tools("list_canvases").then(canvasTools),
-	"Canvas.Root":              tools("list_canvases").then(canvasTools),
-	"Split.Dir":                tools("list_canvases").then(canvasTools),
-	"Split.Ratio":              tools("list_canvases").then(canvasTools),
-	"Split.A":                  tools("list_canvases").then(canvasTools),
-	"Split.B":                  tools("list_canvases").then(canvasTools),
-	"WidgetNode.ViewID":        tools("list_canvases").then(canvasTools),
-	"WidgetNode.TitleOverride": tools("list_canvases").then(canvasTools),
-	"WidgetNode.Trashed":       tools("list_canvases").then(canvasTools),
+	"Canvas.Name":              tools("list_canvases", "create_canvases", "edit_canvases"),
+	"Canvas.Root":              tools("list_canvases", "create_canvases", "edit_canvases"),
+	"Split.Dir":                tools("list_canvases", "create_canvases", "edit_canvases"),
+	"Split.Ratio":              tools("list_canvases", "create_canvases", "edit_canvases"),
+	"Split.A":                  tools("list_canvases", "create_canvases", "edit_canvases"),
+	"Split.B":                  tools("list_canvases", "create_canvases", "edit_canvases"),
+	"WidgetNode.ViewID":        tools("list_canvases", "create_canvases", "edit_canvases"),
+	"WidgetNode.TitleOverride": tools("list_canvases", "create_canvases", "edit_canvases"),
+	"WidgetNode.Trashed":       tools("list_canvases", "create_canvases", "edit_canvases"),
 
 	"TrashRef.Kind":             tools("list_trash", "restore_from_trash", "delete_for_good"),
 	"TrashRef.ID":               tools("list_trash", "restore_from_trash", "delete_for_good"),

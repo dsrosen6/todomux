@@ -68,9 +68,9 @@ func TestViewsAndCanvases(t *testing.T) {
 			{"name": "Hours", "type": "number", "collection": "Work", "number": object{"aggregate": "sum", "column": "Est", "title": "Left", "suffix": " h", "style": "thin"}},
 		})
 		wantJSON(t, "canvases", a.ask("list_canvases", nil)["canvases"], []object{
-			{"name": "Desk", "layout": object{"split": "left-right", "ratio": 0.25,
-				"first": object{"view": "This week", "title": "Week"}, "second": object{"empty": "no view chosen yet"}}},
-			{"name": "Bare"},
+			{"name": "Desk", "layout": object{"left_to_right": []object{
+				{"widget": 1, "view": "This week", "title": "Week", "share": 0.25}, {"widget": 2, "view": nil, "share": 0.75}}}},
+			{"name": "Bare", "layout": nil},
 		})
 
 		// A view as its widget shows it, and its filter sent back.
@@ -94,14 +94,6 @@ func TestViewsAndCanvases(t *testing.T) {
 			t.Errorf("read_view Hours = %v", hours)
 		}
 		a.fails("read_view", object{"view": "Nope"}, `no view called "Nope"`, `"This week", "Open", "Hours"`)
-
-		if err := a.svc.DeleteView(ctx, week.ID); err != nil {
-			t.Fatal(err)
-		}
-		canvas := list(a.ask("list_canvases", nil), "canvases")[0]["layout"].(object)["first"].(object)
-		if canvas["view"] != nil || !strings.Contains(canvas["empty"].(string), "Trash") {
-			t.Errorf("a deleted view's widget = %v", canvas)
-		}
 	})
 }
 

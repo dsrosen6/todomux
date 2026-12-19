@@ -41,7 +41,7 @@ func (s *server) addViewTools() {
 	}, s.duplicateViews)
 	addTool(s, tool{
 		name: "delete_views", title: "Delete views", effect: replaces,
-		description: "Moves views to the Trash, from where restore_from_trash brings them back for 30 days. Their tasks stay. The reply names the widgets on canvases that showed them, which are empty until then. " + severalNote,
+		description: "Moves views to the Trash, from where restore_from_trash brings them back for 30 days. Their tasks stay. The reply names the widgets on canvases that showed them, which are empty until then; edit_canvases can fill or close them. " + severalNote,
 		refine:      func(sc *jsonschema.Schema) { several(sc.Properties["views"]) },
 	}, s.deleteViews)
 }
@@ -57,6 +57,14 @@ type part[T any] struct {
 func (p *part[T]) UnmarshalJSON(b []byte) error {
 	*p = part[T]{set: true}
 	return json.Unmarshal(b, &p.value)
+}
+
+// MarshalJSON gives a zero value as null.
+func (p part[T]) MarshalJSON() ([]byte, error) {
+	if reflect.ValueOf(&p.value).Elem().IsZero() {
+		return []byte("null"), nil
+	}
+	return json.Marshal(p.value)
 }
 
 // viewSchemas are the schemas of the argument types of views.
@@ -175,7 +183,7 @@ type savedView struct {
 }
 
 // onNoCanvas is what a reply says of views just made.
-const onNoCanvas = `New views are on no canvas yet, so tell the user how to see one in the app: "Show view: NAME" in the command palette puts it in the focused widget, and an empty widget offers it too.`
+const onNoCanvas = `New views are on no canvas yet. If the user wants to see one in the app, put it in a widget with edit_canvases, or on a canvas of its own with create_canvases. They can also do it themselves: "Show view: NAME" in the command palette puts it in the focused widget.`
 
 type createViewsArgs struct {
 	Views []newView `json:"views"`

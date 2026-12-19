@@ -178,7 +178,7 @@ func (s *server) createCollection(ctx context.Context, in createCollectionArgs) 
 	if note := t.statusNote(); note != "" && t.doneWhen(todo.DefaultCheck(t.custom)) == nil {
 		rest.warn(note)
 	}
-	rest.warn("No view shows it yet: create_views can make one, and in the app the collection is in the manager.")
+	rest.warn("No view shows it yet: create_views can make one and edit_canvases put it on the user's screen, and in the app the collection is in the manager.")
 	return rest, nil
 }
 
