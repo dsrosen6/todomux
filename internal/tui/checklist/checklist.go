@@ -384,7 +384,7 @@ func (m *Model) toggle() tea.Cmd {
 	ticked := t.Apply(p)
 	m.tasks, m.cursor = m.search.Replace(ticked, m.tasks, m.cursor)
 	env := m.env
-	return tea.Batch(m.linger.Start(env.Ctx, ticked, env.DoneLinger), func() tea.Msg {
+	return tea.Batch(m.linger.Start(env.Waits, ticked, env.DoneLinger), func() tea.Msg {
 		saved, err := env.Service.UpdateTask(env.Ctx, t.ID, p, env.QueryOptions)
 		return savedMsg{task: saved, err: err}
 	})

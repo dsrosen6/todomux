@@ -33,6 +33,11 @@ const (
 	// in front of it for the key that toggles an option.
 	OptionFilter Context = "option-filter"
 
+	// ServerForm is the Server connection dialog's fields, for a
+	// connection code and an address. It is a text context too, binding
+	// the keys that move between them.
+	ServerForm Context = "server"
+
 	// Overlays.
 	Confirm      Context = "confirm"
 	SettingsMenu Context = "settings"
@@ -73,13 +78,13 @@ const (
 )
 
 var contexts = []Context{
-	Editing, EditingLines, CommandPalette, Searching, OptionFilter, Confirm, SettingsMenu, ManagerList, CanvasList, ViewForm, CollectionForm, Picker, TaskPage, Browser, HelpPage,
+	Editing, EditingLines, CommandPalette, Searching, OptionFilter, ServerForm, Confirm, SettingsMenu, ManagerList, CanvasList, ViewForm, CollectionForm, Picker, TaskPage, Browser, HelpPage,
 	Checklist, Table, Number, ColumnResizing, List, Widget, Canvas, Global,
 }
 
 // IsText reports whether keys c doesn't bind belong to a text field.
 func (c Context) IsText() bool {
-	return c == Editing || c == EditingLines || c == CommandPalette || c == Searching || c == OptionFilter
+	return c == Editing || c == EditingLines || c == CommandPalette || c == Searching || c == OptionFilter || c == ServerForm
 }
 
 // isPrefix reports whether sequences started in c never time out.

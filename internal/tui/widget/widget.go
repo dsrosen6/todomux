@@ -33,8 +33,12 @@ import (
 // Env is what every widget is built with.
 type Env struct {
 	// Ctx bounds the widget's service calls; it is cancelled when the app
-	// exits.
-	Ctx     context.Context
+	// exits, or has finished with the service.
+	Ctx context.Context
+	// Waits bounds commands that only wait for something, such as a timer
+	// ([After]). It ends before Ctx when the app changes to another
+	// service, which waits for every other command to finish.
+	Waits   context.Context
 	Service todo.Service
 	// Remote is set when the service is on another machine, so that the
 	// connection can be lost: see [LostText].

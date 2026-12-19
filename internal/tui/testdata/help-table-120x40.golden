@@ -19,14 +19,14 @@
 │   enter, e    edit cell                                                          c            new canvas             │
 │   space       toggle checkbox         Canvas                                     s            canvas picker          │
 │   m           column menu               shift+left, H   focus left               r            rename canvas          │
-│   <           narrow column             shift+right, L  focus right                                                  │
-│   >           widen column              shift+up, K     focus up               Everywhere                            │
-│   =           automatic width           shift+down, J   focus down               q, ctrl+c    quit                   │
-│   /           search                    z               zoom widget              esc          cancel                 │
-│                                         ]               next canvas              ?            help                   │
-│ Rows                                    [               previous canvas          tab          focus next widget      │
-│   up, k       up                        M               collections              shift+tab    focus previous widget  │
-│   down, j     down                      ,               settings                                                     │
+│   <           narrow column             shift+right, L  focus right              S            server connection      │
+│   >           widen column              shift+up, K     focus up                                                     │
+│   =           automatic width           shift+down, J   focus down             Everywhere                            │
+│   /           search                    z               zoom widget              q, ctrl+c    quit                   │
+│                                         ]               next canvas              esc          cancel                 │
+│ Rows                                    [               previous canvas          ?            help                   │
+│   up, k       up                        M               collections              tab          focus next widget      │
+│   down, j     down                      ,               settings                 shift+tab    focus previous widget  │
 │   home        top                       :               command palette                                              │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 │                                                                                                                      │

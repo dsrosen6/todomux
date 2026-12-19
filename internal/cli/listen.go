@@ -24,8 +24,9 @@ const (
 	// defaultListen is where the server listens unless --listen says
 	// otherwise: this machine only. The port spells "todo" on a phone's
 	// keys.
-	defaultListen = "127.0.0.1:8636"
-	privateListen = privateHost + ":8636"
+	defaultPort   = "8636"
+	defaultListen = "127.0.0.1:" + defaultPort
+	privateListen = privateHost + ":" + defaultPort
 
 	listenUsage = "address to listen on, as host:port, or " + privateListen + " for every private network this machine is on"
 )

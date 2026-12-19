@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"slices"
 	"strconv"
-	"sync"
 
 	"github.com/dsrosen6/todomux/internal/tui/keymap"
 )
@@ -24,8 +23,7 @@ func menuKeys() []string {
 // client settings' values and where they come from, and a way to change
 // one in the config file. It is safe for concurrent use.
 type Settings struct {
-	mu sync.Mutex
-	l  *loaded
+	l *loaded
 }
 
 // SettingInfo is one setting as the Settings menu shows it.
@@ -45,8 +43,8 @@ type SettingInfo struct {
 
 // List returns the settings the menu shows, in order.
 func (s *Settings) List() []SettingInfo {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	s.l.mu.Lock()
+	defer s.l.mu.Unlock()
 	var out []SettingInfo
 	for _, key := range menuKeys() {
 		st, _ := lookupSetting(key)
@@ -64,8 +62,8 @@ func (s *Settings) List() []SettingInfo {
 // write succeeds; on error the old value stays. A value set by an
 // environment variable or a flag can't be changed here.
 func (s *Settings) Set(key, value string) (Config, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+	s.l.mu.Lock()
+	defer s.l.mu.Unlock()
 	st, ok := lookupSetting(key)
 	if !ok || !slices.Contains(menuKeys(), key) {
 		return Config{}, fmt.Errorf("%s can't be changed in the Settings menu", key)

@@ -21,6 +21,14 @@ import (
 
 // Model is the root Bubble Tea model.
 type Model struct {
+	// ctx bounds the app, and session its use of one service: see
+	// source.go. All the rest is about that service too, and is replaced
+	// when the app changes to another.
+	ctx     context.Context
+	session *session
+	// leaving is set once the app is changing to another service.
+	leaving *departure
+
 	env widget.Env
 	// opts are the options the app was started with, as since changed in
 	// the Settings menu.
@@ -93,8 +101,10 @@ type Model struct {
 
 	// status is an error or notice for the footer, cleared by the next
 	// key. lostStatus is the last one that was only about having no
-	// connection, cleared by reconnecting too.
-	status, lostStatus string
+	// connection, cleared by reconnecting too, notice the last that was
+	// good news, and failed what the last change to fail for want of the
+	// server said, cleared by the next key.
+	status, lostStatus, notice, failed string
 	// err ends the app: Run returns it.
 	err error
 }
@@ -102,15 +112,31 @@ type Model struct {
 // New returns the app's root model over svc. Service calls are bound to
 // ctx. If svc is a [connection.Source] too, it is on another machine: the
 // app shows when it is out of reach, and changes nothing until it is back.
+//
+// svc is nil when [WithProblem] says why there is none. The app then only
+// asks what to do about that.
 func New(ctx context.Context, svc todo.Service, opts ...Option) *Model {
 	o := defaultOptions()
 	for _, opt := range opts {
 		opt(&o)
 	}
+	m := newModel(ctx, svc, o)
+	if o.problem != nil {
+		m.err = o.problem // what quitting returns, unless it is settled
+	}
+	return m
+}
+
+func newModel(ctx context.Context, svc todo.Service, o options) *Model {
+	app := ctx
+	s, ctx, waits := newSession(ctx)
 	m := &Model{
-		opts: o,
+		ctx:     app,
+		session: s,
+		opts:    o,
 		env: widget.Env{
 			Ctx:           ctx,
+			Waits:         waits,
 			Service:       svc,
 			Keymap:        o.keymap,
 			QueryOptions:  o.query,
@@ -151,14 +177,28 @@ type expireMsg struct{}
 // Init implements [tea.Model]. It subscribes to events before loading
 // the canvas, so no change made after the load is missed.
 func (m *Model) Init() tea.Cmd {
-	return m.subscribe()
+	if m.env.Service == nil {
+		return m.session.track(m.openConnection())
+	}
+	return m.session.track(m.subscribe())
 }
 
 // Update implements [tea.Model].
 func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
-	_, cmd := m.update(msg)
+	msg, ok := m.session.result(msg)
+	if !ok {
+		return m, nil // it is about a service the app has left
+	}
+	var cmd tea.Cmd
+	if msg != nil {
+		_, cmd = m.update(msg)
+	}
 	if again := m.reopenUnsaved(); again != nil {
 		cmd = tea.Batch(cmd, again)
+	}
+	cmd = m.session.track(cmd)
+	if m.leaving != nil && m.session.idle() {
+		return m, m.arrive()
 	}
 	return m, cmd
 }
@@ -172,10 +212,13 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.KeyPressMsg:
 		return m, m.key(msg)
 	case tea.MouseMsg:
-		if m.opts.mouse {
+		if m.opts.mouse && m.leaving == nil {
 			return m, m.mouse(msg)
 		}
 	case tea.PasteMsg:
+		if m.leaving != nil {
+			return m, nil
+		}
 		if m.help != nil {
 			m.help.paste(msg.Content)
 			return m, nil
@@ -190,7 +233,7 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.resolver.Expire(time.Now())
 	case subscribedMsg:
 		m.events = msg.events
-		return m, tea.Batch(m.loadCanvas(m.start), nextEvent(m.env.Ctx, m.events), m.watchConnection(nil), m.nextFailure())
+		return m, tea.Batch(m.loadCanvas(m.start), nextEvent(m.env.Waits, m.events), m.watchConnection(nil), m.nextFailure())
 	case eventMsg:
 		return m, m.event(msg)
 	case connectionMsg:
@@ -278,7 +321,7 @@ func (m *Model) copy(msg widget.CopyMsg) tea.Cmd {
 		return nil
 	}
 	m.status = "copied " + msg.What
-	return tea.SetClipboard(msg.Text)
+	return func() tea.Msg { return clipboardMsg(msg.Text) }
 }
 
 // broadcast offers a message that isn't for one widget to all of them,
@@ -348,15 +391,21 @@ func (m *Model) stack() []keymap.Context {
 
 // key resolves a key press through the keymap.
 func (m *Model) key(msg tea.KeyPressMsg) tea.Cmd {
-	m.status = ""
 	stack := m.stack()
 	res := m.resolver.Feed(msg.String(), stack, time.Now())
+	if m.leaving != nil { // which takes a moment, and starts nothing new
+		if res.Outcome == keymap.Resolved && res.Action == keymap.Quit {
+			return tea.Quit
+		}
+		return nil
+	}
+	m.status, m.failed = "", ""
 	switch res.Outcome {
 	case keymap.Resolved:
 		return m.action(res.Action, res.Count)
 	case keymap.Pending:
 		if deadline, ok := m.resolver.Deadline(); ok {
-			return tea.Tick(time.Until(deadline), func(time.Time) tea.Msg { return expireMsg{} })
+			return widget.After(m.env.Waits, time.Until(deadline), expireMsg{})
 		}
 	case keymap.Unbound:
 		if slices.ContainsFunc(stack, keymap.Context.IsText) {
@@ -410,6 +459,8 @@ func (m *Model) action(a keymap.Action, count int) tea.Cmd {
 		return m.openCollectionSettings()
 	case keymap.Settings:
 		return m.openSettings()
+	case keymap.Server:
+		return m.openConnection()
 	}
 	switch a {
 	case keymap.NewCanvas:
@@ -538,7 +589,7 @@ func (m *Model) emptyCanvas(area layout.Rect) *lipgloss.Layer {
 
 // statusLine gathers what the footer shows.
 func (m *Model) statusLine() status {
-	s := status{message: m.status, pending: m.resolver.Pending(), active: -1}
+	s := status{message: m.status, good: m.status == m.notice, pending: m.resolver.Pending(), active: -1}
 	for i, c := range m.canvases {
 		if m.canvas != nil && c.id == m.canvas.id {
 			c.name, s.active = m.canvas.name, i

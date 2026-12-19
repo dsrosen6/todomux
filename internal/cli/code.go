@@ -66,7 +66,9 @@ func newCodeCmd(env Environment) *cobra.Command {
 the addresses the server can be reached at now, its token, and what clients
 know it by. Whoever has it can read and change all your tasks.
 
-Put it in the other machine's config file as "server".
+On the other machine, open todomux, press : for the command palette, choose
+"Connect to a server" and paste it. Or put it in the config file there, as
+"server".
 
 It is for the service that todomux serve install set up. With --listen, or
 where there is no service, it is for a todomux serve started by hand with the

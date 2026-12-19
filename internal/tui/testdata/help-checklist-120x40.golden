@@ -19,14 +19,14 @@
 │   shift+drag  select (iTerm2: opt)      shift+up, K     focus up                 c            new canvas             │
 │   /           search                    shift+down, J   focus down               s            canvas picker          │
 │                                         z               zoom widget              r            rename canvas          │
-│ Rows                                    ]               next canvas                                                  │
-│   up, k       up                        [               previous canvas        Everywhere                            │
-│   down, j     down                      M               collections              q, ctrl+c    quit                   │
-│   home        top                       ,               settings                 esc          cancel                 │
-│   end         bottom                    :               command palette          ?            help                   │
-│   pgup        page up                                                            tab          focus next widget      │
-│   pgdown      page down               Canvas · ctrl+w, then                      shift+tab    focus previous widget  │
-│                                         |               split right                                                  │
+│ Rows                                    ]               next canvas              S            server connection      │
+│   up, k       up                        [               previous canvas                                              │
+│   down, j     down                      M               collections            Everywhere                            │
+│   home        top                       ,               settings                 q, ctrl+c    quit                   │
+│   end         bottom                    :               command palette          esc          cancel                 │
+│   pgup        page up                                                            ?            help                   │
+│   pgdown      page down               Canvas · ctrl+w, then                      tab          focus next widget      │
+│                                         |               split right              shift+tab    focus previous widget  │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 │                                                                                                                      │
 │                                                                                                                      │

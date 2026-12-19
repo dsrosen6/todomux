@@ -48,12 +48,18 @@ func (l *Linger) Start(ctx context.Context, t todo.Task, d time.Duration) tea.Cm
 	l.kept = l.kept && l.on && l.task.ID == t.ID
 	l.task, l.on = t, true
 	gen := l.gen
+	return After(ctx, d, LingerMsg{gen: gen})
+}
+
+// After returns a command giving msg once d has passed, or nothing once ctx
+// ends. Give it [Env.Waits].
+func After(ctx context.Context, d time.Duration, msg tea.Msg) tea.Cmd {
 	return func() tea.Msg {
 		timer := time.NewTimer(d)
 		defer timer.Stop()
 		select {
 		case <-timer.C:
-			return LingerMsg{gen: gen}
+			return msg
 		case <-ctx.Done():
 			return nil
 		}

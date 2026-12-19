@@ -77,8 +77,10 @@ type status struct {
 	// -1.
 	tabs   []string
 	active int
-	// message is an error or notice; it replaces the hints while set.
+	// message is an error or notice; it replaces the hints while set. good
+	// says it is good news.
 	message string
+	good    bool
 	// pending is the key sequence waiting for its next key.
 	pending string
 	// hints are the contextual key hints, "? help" last.
@@ -348,6 +350,8 @@ func (c roundedChrome) footer(width int, s status) string {
 
 	var right string
 	switch {
+	case s.message != "" && s.good:
+		right = widget.Good.Render(s.message)
 	case s.message != "":
 		right = widget.Warning.Render(s.message)
 	case s.pending != "":

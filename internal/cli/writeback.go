@@ -24,6 +24,23 @@ func setConfigKey(path, key string, value any) error {
 	if err != nil {
 		return fmt.Errorf("config file %s: %w", path, err)
 	}
+	return editConfig(path, func(entries []jsonEntry) ([]jsonEntry, bool) { return setEntry(entries, key, raw), true })
+}
+
+// removeConfigKey removes one top-level key from the JSON config file at
+// path, as setConfigKey sets one. A file without it, or no file, is left
+// alone.
+func removeConfigKey(path, key string) error {
+	return editConfig(path, func(entries []jsonEntry) ([]jsonEntry, bool) {
+		n := len(entries)
+		entries = slices.DeleteFunc(entries, func(e jsonEntry) bool { return strings.EqualFold(e.key, key) })
+		return entries, len(entries) < n
+	})
+}
+
+// editConfig replaces the config file at path with what edit makes of its
+// members, if edit says there is something to write.
+func editConfig(path string, edit func([]jsonEntry) ([]jsonEntry, bool)) error {
 	b, err := os.ReadFile(path)
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return fmt.Errorf("config file %s: %w", path, err)
@@ -34,7 +51,10 @@ func setConfigKey(path, key string, value any) error {
 			return fmt.Errorf("config file %s: %w", path, err)
 		}
 	}
-	entries = setEntry(entries, key, raw)
+	entries, ok := edit(entries)
+	if !ok {
+		return nil
+	}
 
 	out, err := writeObject(entries)
 	if err != nil {
@@ -106,10 +126,11 @@ func readObject(b []byte) ([]jsonEntry, error) {
 	return entries, nil
 }
 
-// setEntry replaces key's value, or adds key at the end.
+// setEntry replaces key's value, whatever the case it is written in, as
+// viper ignores that, or adds key at the end.
 func setEntry(entries []jsonEntry, key string, value json.RawMessage) []jsonEntry {
 	for i, e := range entries {
-		if e.key == key {
+		if strings.EqualFold(e.key, key) {
 			entries[i].value = value
 			return entries
 		}

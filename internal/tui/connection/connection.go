@@ -86,6 +86,9 @@ func (g *guard) change[T any](unknown string, fn func() (T, error)) (T, error) {
 	}
 	v, err := fn()
 	switch {
+	case errors.Is(err, context.Canceled):
+		// The app gave up waiting, as it does when it leaves this server.
+		return none, g.fail(&SaveError{msg: "may not have been saved", err: err})
 	case !Lost(err):
 		return v, err
 	case MaybeSaved(err):

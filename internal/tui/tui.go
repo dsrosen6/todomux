@@ -40,6 +40,8 @@ type options struct {
 	pageSize     TaskPageSize
 	browserSize  BrowserSize
 	settings     Settings
+	connections  Connections
+	problem      error
 }
 
 // WithCanvas opens the canvas called name, ignoring case, at launch. The
@@ -243,6 +245,72 @@ type Setting struct {
 	// as an environment variable; the menu shows it and can't change the
 	// value. Empty when the menu may change it.
 	SetBy string
+}
+
+// WithConnections lets the app change where its tasks come from. Without it
+// the Server connection dialog doesn't open.
+func WithConnections(c Connections) Option {
+	return func(o *options) { o.connections = c }
+}
+
+// WithProblem says why the configured server can't be used, when the app is
+// given no service: it then opens on the Server connection dialog with that
+// reason, over an empty screen. If the user quits there, Run returns err.
+func WithProblem(err error) Option {
+	return func(o *options) { o.problem = err }
+}
+
+// Connections is the app's access to where the tasks come from: the local
+// database or a server. It owns the services, and what is saved about them;
+// the app only says when it has finished with one. But for Current and
+// Read, its methods are called from commands, off the update loop.
+//
+// No error of these holds any of a connection code but the server's name
+// and addresses. One may be an [Explained].
+type Connections interface {
+	// Current says where the tasks come from now.
+	Current() Source
+	// Read reads a pasted connection code, returning the server's
+	// addresses. It fails unless the code is whole.
+	Read(code string) (address string, err error)
+	// Connect changes to the server that a connection code is for, at
+	// address, as the user may have edited it: one or more, separated by
+	// commas. An empty code is the one saved. It returns nil only once
+	// the server has been checked and the code saved, and Current is then
+	// about it. Otherwise nothing has changed.
+	Connect(ctx context.Context, code, address string) error
+	// Retry connects to the server as it is saved.
+	Retry(ctx context.Context) error
+	// Disconnect changes to the local database, as Connect does to a
+	// server, and forgets the connection code.
+	Disconnect(ctx context.Context) error
+	// Release closes every service but Current's.
+	Release() error
+}
+
+// Source is where the tasks come from.
+type Source struct {
+	// Service is nil while the server can't be used.
+	Service todo.Service
+	// Server is what to call the server whose code is saved, and Address
+	// its addresses, separated by ", ". Both are empty when there is
+	// none.
+	Server, Address string
+	// SetBy names what chooses the source from outside the config file,
+	// such as "--db". The app can't change it then.
+	SetBy string
+}
+
+// Explained is an error from [Connections] with more to say than fits in a
+// line.
+type Explained interface {
+	error
+	// Problem is what went wrong, and Advice what to do about it or "",
+	// in whole sentences.
+	Problem() string
+	Advice() string
+	// AtAddress reports whether the address is the thing to change.
+	AtAddress() bool
 }
 
 // Run runs the app over svc until the user quits or ctx is cancelled.

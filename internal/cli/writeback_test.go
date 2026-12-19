@@ -142,6 +142,44 @@ func TestSetConfigKeyFailureLeavesFile(t *testing.T) {
 	})
 }
 
+func TestRemoveConfigKey(t *testing.T) {
+	for _, tt := range []struct{ name, before, after string }{
+		{"one of several", `{"keys": {"b": ["x"], "a": []}, "server": "x", "mouse": true}`, "{\n  \"keys\": {\n    \"b\": [\n      \"x\"\n    ],\n    \"a\": []\n  },\n  \"mouse\": true\n}\n"},
+		{"in another case", `{"Server": "x"}`, "{}\n"},
+		{"not there", `{"mouse":true}`, `{"mouse":true}`},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "config.json")
+			if err := os.WriteFile(path, []byte(tt.before), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if err := removeConfigKey(path, "server"); err != nil {
+				t.Fatal(err)
+			}
+			if got := readFile(t, path); got != tt.after {
+				t.Errorf("file = %q, want %q", got, tt.after)
+			}
+			info, err := os.Stat(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := info.Mode().Perm(); got != 0o600 {
+				t.Errorf("mode = %v, want it kept", got)
+			}
+			wantOnlyFile(t, path)
+		})
+	}
+	t.Run("no file", func(t *testing.T) {
+		path := filepath.Join(t.TempDir(), "config.json")
+		if err := removeConfigKey(path, "server"); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := os.Stat(path); err == nil {
+			t.Error("a file was made")
+		}
+	})
+}
+
 func readFile(t *testing.T, path string) string {
 	t.Helper()
 	b, err := os.ReadFile(path)

@@ -37,6 +37,9 @@ const (
 	RenameCanvas Action = "canvas.rename"
 	Manager      Action = "manager.open"
 	Settings     Action = "settings.open"
+	// Server opens the Server connection dialog, to connect to a server or
+	// change that.
+	Server Action = "server.open"
 	// Palette opens the command palette: every action, canvas,
 	// collection and view, found by name.
 	Palette Action = "palette.open"
@@ -177,6 +180,7 @@ var actions = []struct {
 	{RenameCanvas, "rename canvas"},
 	{Manager, "collections"},
 	{Settings, "settings"},
+	{Server, "server connection"},
 	{Palette, "command palette"},
 
 	{ViewSettings, "view settings"},

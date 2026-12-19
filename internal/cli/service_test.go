@@ -294,16 +294,10 @@ Token:    created, in ` + m.configFile() + `
 
 The server is running, and starts by itself with this machine.
 
-To connect another machine, copy this connection code, all of it:
+To connect another machine, open todomux there, press : for the command
+palette and choose "Connect to a server". Then paste this connection code:
 
 ` + code + `
-
-On that machine, put it in ~/.config/todomux/config.json, or add it to the
-settings already there:
-
-  {
-    "server": "the code"
-  }
 
 Whoever has the code can read and change all your tasks. To see it again, run
 todomux serve code.

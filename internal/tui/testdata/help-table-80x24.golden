@@ -1,24 +1,24 @@
-╭─ Help ────────────────────────────────────────────────────────── 1–20 of 30 ─╮
+╭─ Help ────────────────────────────────────────────────────────── 1–20 of 33 ─╮
 │ / search                                                                     │
-│ Table                               Canvas                                   ┃
-│   a           add task                shift+left, H   focus left             ┃
-│   d, delete   delete task             shift+right, L  focus right            ┃
-│   o           open task               shift+up, K     focus up               ┃
-│   y           copy to clipboard       shift+down, J   focus down             ┃
-│   shift+drag  select (iTerm2: opt)    z               zoom widget            ┃
-│   left, h     left                    ]               next canvas            ┃
-│   right, l    right                   [               previous canvas        ┃
-│   enter, e    edit cell               M               collections            ┃
-│   space       toggle checkbox         ,               settings               ┃
-│   m           column menu             :               command palette        ┃
-│   <           narrow column                                                  ┃
-│   >           widen column          Canvas · ctrl+w, then                    ┃
-│   =           automatic width         |               split right            │
-│   /           search                  -               split below            │
-│                                       shift+left      resize left            │
-│ Rows                                  shift+right     resize right           │
-│   up, k       up                      shift+up        resize up              │
-│   down, j     down                    shift+down      resize down            │
-│   home        top                     x               close widget           │
+│ Table                                   Canvas                               ┃
+│   a               add task                z            zoom widget           ┃
+│   d, delete       delete task             ]            next canvas           ┃
+│   o               open task               [            previous canvas       ┃
+│   y               copy to clipboard       M            collections           ┃
+│   shift+drag      select (iTerm2: opt)    ,            settings              ┃
+│   left, h         left                    :            command palette       ┃
+│   right, l        right                                                      ┃
+│   enter, e        edit cell             Canvas · ctrl+w, then                ┃
+│   space           toggle checkbox         |            split right           ┃
+│   m               column menu             -            split below           ┃
+│   <               narrow column           shift+left   resize left           ┃
+│   >               widen column            shift+right  resize right          │
+│   =               automatic width         shift+up     resize up             │
+│   /               search                  shift+down   resize down           │
+│                                           x            close widget          │
+│ Rows                                      c            new canvas            │
+│   up, k           up                      s            canvas picker         │
+│   down, j         down                    r            rename canvas         │
+│   home            top                     S            server connection     │
 ╰──────────────────────────────────────────────────────────────────────────────╯
  ◆ Main                                          / search · esc cancel · ? help

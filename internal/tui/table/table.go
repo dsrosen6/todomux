@@ -465,7 +465,7 @@ func (m *Model) flip(c column, t todo.Task) tea.Cmd {
 func (m *Model) toggled(id todo.TaskID, p todo.TaskPatch) tea.Cmd {
 	cmd := m.patch(id, p, nil)
 	if i := m.index(id); i >= 0 {
-		cmd = tea.Batch(m.linger.Start(m.env.Ctx, m.tasks[i], m.env.DoneLinger), cmd)
+		cmd = tea.Batch(m.linger.Start(m.env.Waits, m.tasks[i], m.env.DoneLinger), cmd)
 	}
 	return cmd
 }

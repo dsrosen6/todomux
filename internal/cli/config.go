@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -335,14 +336,19 @@ func isKeyLists(v any) bool {
 	return true
 }
 
-// loaded is a loaded configuration and how it was put together.
+// loaded is a loaded configuration and how it was put together. The app
+// changes it as it runs, through [Settings] and [Connections], which hold mu.
 type loaded struct {
+	mu    sync.Mutex
 	cfg   Config
 	paths Paths
 	// v holds the merged values, for reading one back by key.
 	v *viper.Viper
 	// origins says where each key's effective value came from.
 	origins map[string]origin
+	// badServer is what is wrong with the config file's "server", if
+	// anything, and the configuration is then as without one.
+	badServer error
 }
 
 // An origin is where a setting's effective value came from.
@@ -386,6 +392,16 @@ func (o origin) overridden() bool {
 // unknown key or a bad value is an error naming where it came from, the key
 // and the allowed values. A missing config file is fine.
 func load(env Environment, cmd *cobra.Command) (*loaded, error) {
+	l, err := loadForApp(env, cmd)
+	if err == nil && l.badServer != nil {
+		return nil, l.badServer
+	}
+	return l, err
+}
+
+// loadForApp is load, but leaves it to the caller to do something about a
+// bad "server" in the config file: see [loaded.badServer].
+func loadForApp(env Environment, cmd *cobra.Command) (*loaded, error) {
 	dirs, err := xdgDirs(env.LookupEnv)
 	if err != nil {
 		return nil, err
@@ -448,11 +464,17 @@ func load(env Environment, cmd *cobra.Command) (*loaded, error) {
 		}
 	}
 
+	var badServer error
 	for _, s := range settings {
 		if val := v.Get(s.key); !s.valid(val) {
 			if s.key == "server" && servesDatabase(cmd) {
 				// It is about the server this machine is a client of, so
 				// its own server runs whatever is wrong with it.
+				v.Set(s.key, "")
+				continue
+			}
+			if s.key == "server" && origins[s.key].kind == fromFile {
+				badServer = fmt.Errorf("%s: key %q: %s", describe(origins[s.key], paths.Config), s.key, s.problem(val))
 				v.Set(s.key, "")
 				continue
 			}
@@ -479,7 +501,7 @@ func load(env Environment, cmd *cobra.Command) (*loaded, error) {
 		return nil, err
 	}
 	paths.DB = cfg.DB
-	return &loaded{cfg: cfg, paths: paths, v: v, origins: origins}, nil
+	return &loaded{cfg: cfg, paths: paths, v: v, origins: origins, badServer: badServer}, nil
 }
 
 // servesDatabase reports whether cmd is `todomux serve` or one of its

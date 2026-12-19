@@ -19,6 +19,6 @@
 │   pgdown          page down               c            new canvas            │
 │                                           s            canvas picker         │
 │ Every view                                r            rename canvas         │
-│   v               view settings                                              │
+│   v               view settings           S            server connection     │
 ╰──────────────────────────────────────────────────────────────────────────────╯
  ◆ Main                                          / search · esc cancel · ? help

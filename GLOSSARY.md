@@ -140,6 +140,10 @@ _Avoid_: Password, API key, credentials
 The one piece of text, starting with `todomux_`, that connects a client to a server: the server's host name, its addresses, its fingerprint and its token. It is a secret, since it holds the token. The server prints it (`todomux serve code`), and a client keeps it as its `server` setting.
 _Avoid_: Invite, link, URL, pairing code, key
 
+**Server connection**:
+A client's use of one server, kept as its connection code and set up, changed or ended in the dialog of the same name. Connecting shows the server's collections in place of this machine's, and disconnecting the other way round; neither changes or copies any.
+_Avoid_: Login, account, sync, pairing
+
 **Fingerprint**:
 What a client knows a server by: the SHA-256 of the server's public key. A server with another one is a different server, whatever its address.
 _Avoid_: Certificate (which holds the key), host key, identity

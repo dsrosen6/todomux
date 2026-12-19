@@ -19,11 +19,11 @@ type eventMsg struct {
 }
 
 // subscribe returns a command subscribing to the service's events for as
-// long as the app runs.
+// long as the app uses it.
 func (m *Model) subscribe() tea.Cmd {
 	env := m.env
 	return func() tea.Msg {
-		return subscribedMsg{events: env.Service.Subscribe(env.Ctx)}
+		return subscribedMsg{events: env.Service.Subscribe(env.Waits)}
 	}
 }
 
@@ -57,5 +57,5 @@ func (m *Model) event(msg eventMsg) tea.Cmd {
 	if msg.event.Kind == todo.Resync {
 		list = tea.Batch(list, m.openWaiting())
 	}
-	return tea.Batch(m.followCanvas(msg.event), m.followViews(msg.event), m.broadcast(msg.event), list, nextEvent(m.env.Ctx, m.events))
+	return tea.Batch(m.followCanvas(msg.event), m.followViews(msg.event), m.broadcast(msg.event), list, nextEvent(m.env.Waits, m.events))
 }

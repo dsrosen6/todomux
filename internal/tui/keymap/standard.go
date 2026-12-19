@@ -61,6 +61,14 @@ var standardBindings = []struct {
 	{OptionFilter, DeleteWord, []string{"ctrl+w"}},
 	{OptionFilter, Quit, []string{"ctrl+c"}},
 
+	// The Server connection dialog's fields.
+	{ServerForm, Select, []string{"enter"}},
+	{ServerForm, CursorUp, []string{"up", "shift+tab"}},
+	{ServerForm, CursorDown, []string{"down", "tab"}},
+	{ServerForm, Cancel, []string{"esc"}},
+	{ServerForm, DeleteWord, []string{"ctrl+w"}},
+	{ServerForm, Quit, []string{"ctrl+c"}},
+
 	// Overlays.
 	{Confirm, ConfirmYes, []string{"y"}},
 	{Confirm, ConfirmNo, []string{"n"}},
@@ -162,6 +170,7 @@ var standardBindings = []struct {
 	{Canvas, NewCanvas, []string{Prefix + " c"}},
 	{Canvas, CanvasPicker, []string{Prefix + " s"}},
 	{Canvas, RenameCanvas, []string{Prefix + " r"}},
+	{Canvas, Server, []string{Prefix + " S"}},
 
 	// Global.
 	{Global, FocusNext, []string{"tab"}},

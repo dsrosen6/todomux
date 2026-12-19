@@ -84,8 +84,10 @@ func (c ConnectionCode) Encode() string {
 var (
 	errNotCode     = errors.New("a connection code starts with " + codePrefix + " (todomux serve code prints it on the server)")
 	errDamagedCode = errors.New("the connection code isn't complete, or has a mistake in it: copy all of it again")
-	errNewerCode   = errors.New("the connection code is from a newer todomux: update this one")
 )
+
+// ErrNewerCode is a whole connection code that this todomux can't read.
+var ErrNewerCode = errors.New("the connection code is from a newer todomux: update this one")
 
 // ParseConnectionCode reads what [ConnectionCode.Encode] wrote, ignoring
 // any spaces and line breaks that copying it added. Its errors are for the
@@ -111,7 +113,7 @@ func ParseConnectionCode(s string) (ConnectionCode, error) {
 		return c, errDamagedCode
 	}
 	if b[0] != codeVersion {
-		return c, errNewerCode
+		return c, ErrNewerCode
 	}
 
 	// The checksum fits, so what follows can be wrong only if something

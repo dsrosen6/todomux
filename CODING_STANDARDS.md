@@ -129,9 +129,23 @@ here updates the rule in the same commit, or doesn't break it.
 - **A launch has one source of tasks, the server or the local database, and never falls back from
   one to the other.** `--db` chooses a local database over whatever is configured; without it, a
   `server` set anywhere beats `db`. There is no flag for the server: its code is a secret. Every
-  command that touches tasks gets its service from `withService`, which is where that is decided.
+  command that touches tasks gets its service from `withService`, and the app from `runApp`; both
+  open it with `cli.Connections`, which is where that is decided.
   With a server, no database file is opened or made. `todomux serve` is the exception: it always
   serves the local database, and runs whatever is wrong with `server`.
+- **The app changes its source only through `tui.Connections`**, which `cli.Connections` implements.
+  It owns every service and closes each once. The order is: check the new source, save the config
+  file, switch; if a step fails, the source and the file stay as they were. `--db` or
+  `TODOMUX_SERVER` forces the source, and the dialog then says so and changes nothing.
+- **Switching starts a fresh `Model`** (`tui/source.go`), so nothing of the old source stays in
+  memory. Every command is counted and its result tagged with its `session`. The app waits for the old
+  session's commands (5s at most, then cancels them and says a change may not have been saved)
+  before it switches, and drops anything later. So a command that only waits (a timer, the next
+  event) is bound to `Env.Waits`, never `Env.Ctx`, or the switch hangs until the limit; timers use
+  `widget.After`, not `tea.Tick`. Only state that outlives a source (the options, the screen's size)
+  is carried over, in `arrive`.
+- **A connection code is never shown**, not even in part: dots in its field, and errors name the
+  server and addresses only. An error with advice is a `cli.ConnectionError` (`tui.Explained`).
 - **`internal/httpclient` never sends a write twice**, and neither may anything above it: a lost
   reply may mean the change was made. Its errors say which it is: `todo.ErrUnreachable` alone
   means nothing was changed, `ErrMaybeSaved` with it means nobody knows, and `ErrRefused` (the
@@ -347,8 +361,8 @@ here updates the rule in the same commit, or doesn't break it.
 - **What is done all the time takes one key; rare layout changes go behind `ctrl+w`.** Focus
   moves (`shift`+arrows, `H`/`J`/`K`/`L`), zoom (`z`), canvas switching (`[`/`]`), the manager
   (`M`), Settings (`,`) and the command palette (`:`) are single keys in the Canvas context, so they reach every widget and
-  stop at a text field; split, resize, close widget, new and rename canvas and the canvas picker
-  stay prefixed. Each action has one default. Never `alt`+arrows or `ctrl`+`h`/`j`/`k`/`l`: Danny's
+  stop at a text field; split, resize, close widget, new and rename canvas, the canvas picker
+  and the server connection (`S`) stay prefixed. Each action has one default. Never `alt`+arrows or `ctrl`+`h`/`j`/`k`/`l`: Danny's
   multiplexer owns them. A mode or overlay that binds one of these keys keeps it (resize mode's
   `shift+left`/`right`, View settings' `shift+up`/`down`, the task page's and the browser's `z`
   for their size).
@@ -397,7 +411,8 @@ here updates the rule in the same commit, or doesn't break it.
   because action names contain dots.
 - **Config is strict**: an unknown key or bad value stops startup naming the file, key and allowed
   values. A missing file is fine; the file is read only at startup.
-- **There is one write path to the config file**: `writeback.go` sets one key and writes atomically.
+- **There is one write path to the config file**: `writeback.go` sets or removes one key, keeps the
+  others and their order, and writes atomically.
   Never viper's `WriteConfig` (it bakes defaults, env and flags into the file), and no `config set`
   command.
 - **Commands are built by factories, call only `todo.Service`, and print through the command's
@@ -421,6 +436,11 @@ Product rules Danny chose or approved. Change one only with his say-so.
   A field already open stays open and can be typed in, and saved once the server is back; a text
   area with changes doesn't close until then, or `esc` would lose them. A server that refuses
   todomux (its token or version) shows `✕` and the reason instead, and is not retried.
+- **A server that can't be used at launch opens the Server connection dialog** over an empty screen
+  with the reason, and the app never falls back to this machine's tasks by itself. Quitting there
+  leaves the config alone and exits 1 with the error. Without a terminal, and for `todomux add`, it
+  is an error at once. A bad `server` in the config file counts as one; any other config error,
+  and a bad `TODOMUX_SERVER`, stops startup.
 - **A change whose fate is unknown "may not have been saved"**, and is never made again by itself.
   A new task's draft stays open, saying to check first, and if the task turns out to have been
   added, the draft moves below it and the footer says so.

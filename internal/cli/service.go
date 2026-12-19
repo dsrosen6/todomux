@@ -314,16 +314,10 @@ func (s *service) install(ctx context.Context, listen string, force bool) error 
 		return err
 	}
 	s.printf(`
-To connect another machine, copy this connection code, all of it:
+To connect another machine, open todomux there, press : for the command
+palette and choose "Connect to a server". Then paste this connection code:
 
 %s
-
-On that machine, put it in ~/.config/todomux/config.json, or add it to the
-settings already there:
-
-  {
-    "server": "the code"
-  }
 
 Whoever has the code can read and change all your tasks. To see it again, run
 todomux serve code.

@@ -14,11 +14,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/dsrosen6/todomux/internal/daemon"
-	"github.com/dsrosen6/todomux/internal/httpclient"
-	"github.com/dsrosen6/todomux/internal/local"
-	"github.com/dsrosen6/todomux/internal/sqlite"
 	"github.com/dsrosen6/todomux/internal/todo"
-	"github.com/dsrosen6/todomux/internal/wire"
 )
 
 // version is set at build time with
@@ -40,7 +36,8 @@ type Environment struct {
 }
 
 // A TUIRunner runs the interactive app over svc until the user quits.
-// cfg in opts carries the client settings, such as the date format.
+// cfg in opts carries the client settings, such as the date format. svc is
+// nil when opts has a Problem.
 type TUIRunner func(ctx context.Context, svc todo.Service, opts TUIOptions) error
 
 // TUIOptions are what the command line tells the interactive app.
@@ -56,6 +53,12 @@ type TUIOptions struct {
 	Config Config
 	// Settings lists and changes client settings, for the Settings menu.
 	Settings *Settings
+	// Connections says where the tasks come from, and changes that. It
+	// closes each service in its time, svc too.
+	Connections *Connections
+	// Problem is why the configured server can't be used, for the app to
+	// ask what to do instead. If it isn't settled, the app returns it.
+	Problem error
 }
 
 // Execute runs the command line and returns the process exit code. An
@@ -78,26 +81,7 @@ func NewRootCmd(env Environment, runTUI TUIRunner) *cobra.Command {
 		SilenceUsage:  true,
 		SilenceErrors: true,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			return withService(cmd, env, func(svc todo.Service, l *loaded) error {
-				opts := TUIOptions{
-					Config:   l.cfg,
-					Settings: &Settings{l: l},
-					RememberCanvas: func(name string) error {
-						return updateState(l.paths.State, func(s *state) { s.LastCanvas = name })
-					},
-				}
-				if cmd.Flags().Changed("canvas") {
-					name, _ := cmd.Flags().GetString("canvas")
-					c, err := findCanvas(cmd.Context(), svc, name)
-					if err != nil {
-						return err
-					}
-					opts.Canvas = c.Name
-				} else {
-					opts.Canvas = readState(l.paths.State).LastCanvas
-				}
-				return runTUI(cmd.Context(), svc, opts)
-			})
+			return runApp(cmd, env, runTUI)
 		},
 	}
 	root.Flags().String("canvas", "", "open the canvas with this name (default: the last one used)")
@@ -117,54 +101,73 @@ func NewRootCmd(env Environment, runTUI TUIRunner) *cobra.Command {
 	return root
 }
 
+// runApp opens the interactive app on the tasks the configuration chooses.
+// When that is a server that can't be used, the app asks what to do, if
+// there is someone to ask. It never falls back to the local database.
+func runApp(cmd *cobra.Command, env Environment, runTUI TUIRunner) (err error) {
+	ctx := cmd.Context()
+	l, err := loadForApp(env, cmd)
+	if err != nil {
+		return err
+	}
+	canAsk := env.Host != nil && env.Host.Terminal
+	if l.badServer != nil && (!canAsk || l.origins["db"].kind == fromFlag) {
+		return l.badServer
+	}
+	conns := &Connections{l: l}
+	defer func() {
+		if cerr := conns.close(); err == nil {
+			err = cerr
+		}
+	}()
+	opts := TUIOptions{
+		Canvas:      readState(l.paths.State).LastCanvas,
+		Config:      l.cfg,
+		Settings:    &Settings{l: l},
+		Connections: conns,
+		RememberCanvas: func(name string) error {
+			return updateState(l.paths.State, func(s *state) { s.LastCanvas = name })
+		},
+	}
+	if err := conns.start(ctx); err != nil {
+		_, aboutServer := errors.AsType[*ConnectionError](err)
+		if !aboutServer || !canAsk || ctx.Err() != nil {
+			return err
+		}
+		opts.Problem = err
+	}
+	svc := conns.service()
+	if cmd.Flags().Changed("canvas") {
+		opts.Canvas, _ = cmd.Flags().GetString("canvas")
+		if svc != nil {
+			c, err := findCanvas(ctx, svc, opts.Canvas)
+			if err != nil {
+				return err
+			}
+			opts.Canvas = c.Name
+		}
+	}
+	return runTUI(ctx, svc, opts)
+}
+
 // withService loads the configuration and calls fn with it and the service
 // it chooses: the server's if one is set, and otherwise one over the local
 // database. It never falls back from one to the other.
-func withService(cmd *cobra.Command, env Environment, fn func(todo.Service, *loaded) error) error {
+func withService(cmd *cobra.Command, env Environment, fn func(todo.Service, *loaded) error) (err error) {
 	l, err := load(env, cmd)
 	if err != nil {
 		return err
 	}
-	with := withDatabase
-	if l.cfg.Server != "" {
-		with = withServer
-	}
-	return with(cmd, l, func(svc todo.Service) error { return fn(svc, l) })
-}
-
-// withServer connects to the server and calls fn with it.
-func withServer(cmd *cobra.Command, l *loaded, fn func(todo.Service) error) error {
-	code, err := l.cfg.ServerCode()
-	if err != nil {
-		return err
-	}
-	c, err := httpclient.Connect(cmd.Context(), code, httpclient.Options{Version: version})
-	if errors.Is(err, wire.ErrUnauthorized) {
-		return fmt.Errorf("%w in the connection code from %s: it has changed on the server, where todomux serve code prints the new code",
-			err, describe(l.origins["server"], l.paths.Config))
-	}
-	if err != nil {
-		return err
-	}
-	defer c.Close()
-	return fn(c)
-}
-
-// withDatabase opens the local database and calls fn with a service over
-// it, closing the database afterwards.
-func withDatabase(cmd *cobra.Command, l *loaded, fn func(todo.Service) error) (err error) {
-	store, err := sqlite.Open(cmd.Context(), l.cfg.DB)
-	if err != nil {
-		return err
-	}
+	conns := &Connections{l: l}
 	defer func() {
-		if cerr := store.Close(); cerr != nil && err == nil {
-			err = fmt.Errorf("closing database: %w", cerr)
+		if cerr := conns.close(); err == nil {
+			err = cerr
 		}
 	}()
-	svc := local.New(store)
-	defer svc.Close() // before the store closes: deferred calls run last-in first-out
-	return fn(svc)
+	if err := conns.start(cmd.Context()); err != nil {
+		return err
+	}
+	return fn(conns.service(), l)
 }
 
 // findCanvas returns the canvas called name, ignoring case. An unknown

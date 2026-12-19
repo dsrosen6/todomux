@@ -7,6 +7,7 @@ import (
 	"errors"
 	"io"
 	"net"
+	"slices"
 	"strings"
 	"syscall"
 
@@ -43,7 +44,7 @@ func dialAny(ctx context.Context, dial dialFunc, code wire.ConnectionCode) (net.
 			results <- result{i, conn, err}
 		}()
 	}
-	failed := &dialError{addrs: code.Addresses, errs: make([]error, len(code.Addresses))}
+	failed := &DialError{addrs: code.Addresses, errs: make([]error, len(code.Addresses))}
 	for n := range code.Addresses {
 		r := <-results
 		if r.err != nil {
@@ -105,15 +106,16 @@ func handshakeError(err error) error {
 	return ErrDifferentServer
 }
 
-// A dialError is why none of the server's addresses would do.
-type dialError struct {
+// A DialError is why none of the server's addresses would do: what
+// connecting came to at each.
+type DialError struct {
 	addrs []string
 	errs  []error // one for each of addrs
 }
 
 // Error tells the addresses apart by what went wrong there, the ones that
 // the user can do something about first.
-func (e *dialError) Error() string {
+func (e *DialError) Error() string {
 	var old, different, silent []string
 	for i, addr := range e.addrs {
 		switch err := e.errs[i]; {
@@ -138,4 +140,11 @@ func (e *dialError) Error() string {
 	return strings.Join(parts, "; ")
 }
 
-func (e *dialError) Unwrap() []error { return e.errs }
+// Answered reports whether anything answered at one of the addresses.
+func (e *DialError) Answered() bool {
+	return slices.ContainsFunc(e.errs, func(err error) bool {
+		return errors.Is(err, errUnencrypted) || errors.Is(err, ErrDifferentServer)
+	})
+}
+
+func (e *DialError) Unwrap() []error { return e.errs }

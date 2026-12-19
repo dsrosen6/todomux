@@ -93,11 +93,15 @@ func (m *Model) openPalette() tea.Cmd {
 		if paletteSkips[a] {
 			continue
 		}
-		p.actions = append(p.actions, paletteEntry{
+		e := paletteEntry{
 			label:  capitalize(a.Description()),
 			detail: m.env.KeyFor(a, stack),
 			run:    func(m *Model, _ layout.LeafID) tea.Cmd { return m.action(a, 0) },
-		})
+		}
+		if a == keymap.Server {
+			m.nameConnection(&e)
+		}
+		p.actions = append(p.actions, e)
 	}
 	return m.openOverlay(p, id)
 }

@@ -347,8 +347,8 @@ func (c *Client) unreachable(cause error, maybeSaved bool) error {
 		msg: fmt.Sprintf("%v on %s: %s", todo.ErrUnreachable, c.where, reason(cause)),
 		is:  []error{todo.ErrUnreachable},
 	}
-	if errors.Is(cause, ErrDifferentServer) {
-		e.is = append(e.is, ErrDifferentServer)
+	if dial, ok := errors.AsType[*DialError](cause); ok {
+		e.is = append(e.is, dial) // and so ErrDifferentServer, if one answered
 	}
 	if maybeSaved {
 		e.msg += "; " + todo.ErrMaybeSaved.Error()
@@ -387,7 +387,7 @@ func reason(err error) string {
 	if e, ok := errors.AsType[*url.Error](err); ok {
 		err = e.Err
 	}
-	if e, ok := errors.AsType[*dialError](err); ok {
+	if e, ok := errors.AsType[*DialError](err); ok {
 		return e.Error()
 	}
 	if e, ok := errors.AsType[net.Error](err); ok && e.Timeout() {

@@ -215,6 +215,11 @@ func (m *Model) overlayMsg(msg overlayMsg) tea.Cmd {
 		}
 		return cmd
 	}
+	if done, ok := msg.msg.(attemptMsg); ok && done.err == nil {
+		// The source has changed, even if the dialog has closed.
+		m.leave()
+		return nil
+	}
 	if o == nil || o.gen != msg.gen {
 		if lostText(msg.msg) != "" {
 			m.keepUnsaved(msg.from, msg.msg)

@@ -135,8 +135,16 @@ changes made there reach the clients too.
 
 ### On each client
 
-Put the connection code in the config file (`todomux config path` says where that is), and let only
-yourself read the file, with `chmod 600`:
+1. Open `todomux`.
+2. Press `:` for the command palette and choose **Connect to a server**.
+3. Paste the connection code and press `enter`.
+
+todomux checks the server, saves the code and shows the server's tasks. To change its address,
+connect to another server, or go back to the tasks on this machine, choose **Server connection** in
+the palette. Disconnecting removes the code; the tasks on this machine are as you left them.
+
+You can also put the code in the config file yourself (`todomux config path` says where that is).
+Let only yourself read the file then, with `chmod 600`:
 
 ```json
 {
@@ -165,7 +173,8 @@ Until todomux encrypted its connections, a client had the server's URL as `serve
 To move on:
 
 1. On the server, update todomux, then run `todomux serve restart` and `todomux serve code`.
-2. On each client, update todomux, put the code in place of the URL in `server`, and remove `token`.
+2. On each client, update todomux and open it: it asks for another code, so paste this one. `token` in
+   the config file is then unused, and you can remove it.
 
 The server's address and token stay as they were. To have it reached over every private network, run
 `todomux serve install` on it and choose that, before `todomux serve code`.
@@ -182,7 +191,11 @@ second time.
 
 If something other than your server answers at its address, as on another network, nothing is sent to
 it. If the server refuses the token, or the versions don't match, todomux stops trying and says why. Fix
-that, then start it again.
+that, then choose **Server connection** to connect again, with a new code if it is the token.
+
+If the server can't be used when todomux starts, it says why and asks: try again, change the address,
+connect with another code, or use the tasks on this machine, which removes the code. It never shows
+this machine's tasks without being told to. `todomux add` fails with the reason.
 
 ### Starting from tasks you already have
 

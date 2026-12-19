@@ -42,6 +42,8 @@ var (
 	Done = lipgloss.NewStyle().Foreground(ColorFaint).Strikethrough(true)
 	// Accent marks keys and what is active.
 	Accent = lipgloss.NewStyle().Foreground(ColorAccent)
+	// Good is for good news, such as being connected.
+	Good = lipgloss.NewStyle().Foreground(ColorDone)
 	// Warning is for errors and destructive questions.
 	Warning = lipgloss.NewStyle().Foreground(ColorWarning)
 	// Cursor is a text field's cursor. Rows under a list cursor use

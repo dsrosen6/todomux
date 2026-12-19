@@ -38,6 +38,9 @@ func runTUI(ctx context.Context, svc todo.Service, opts cli.TUIOptions) error {
 		tui.WithCanvas(opts.Canvas),
 		tui.WithKeymap(opts.Config.Bindings),
 		tui.WithCanvasOpened(opts.RememberCanvas))
+	if opts.Connections != nil {
+		tuiOpts = append(tuiOpts, tui.WithConnections(connections{opts.Connections}), tui.WithProblem(opts.Problem))
+	}
 	if opts.Settings != nil {
 		tuiOpts = append(tuiOpts, tui.WithSettings(settings{opts.Settings}))
 	}
@@ -65,6 +68,14 @@ func clientOptions(cfg cli.Config) []tui.Option {
 		tui.WithBrowserSize(tui.BrowserSize(cfg.BrowserSize)),
 	}
 }
+
+// connections gives the app the command line's way to change where the
+// tasks come from.
+type connections struct {
+	*cli.Connections
+}
+
+func (c connections) Current() tui.Source { return tui.Source(c.Connections.Current()) }
 
 // settings gives the app's Settings menu the command line's settings.
 type settings struct {

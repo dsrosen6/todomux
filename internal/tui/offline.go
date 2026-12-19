@@ -39,7 +39,7 @@ func (m *Model) watchConnection(changed <-chan struct{}) tea.Cmd {
 	if m.source == nil {
 		return nil
 	}
-	ctx, src := m.env.Ctx, m.source
+	ctx, src := m.env.Waits, m.source
 	return func() tea.Msg {
 		if changed != nil {
 			select {
@@ -60,6 +60,9 @@ func (m *Model) connection(msg connectionMsg) tea.Cmd {
 	if m.lost == nil && m.status == m.lostStatus {
 		m.status = ""
 	}
+	if m.lost != nil && m.status == m.notice {
+		m.status = "" // that it is connected is no longer so
+	}
 	return m.watchConnection(msg.changed)
 }
 
@@ -74,7 +77,7 @@ func (m *Model) nextFailure() tea.Cmd {
 	if m.source == nil {
 		return nil
 	}
-	ctx, failures := m.env.Ctx, m.failures
+	ctx, failures := m.env.Waits, m.failures
 	return func() tea.Msg {
 		select {
 		case err := <-failures:
@@ -87,10 +90,11 @@ func (m *Model) nextFailure() tea.Cmd {
 
 // guard returns the service the app uses in place of svc, a server's.
 func (m *Model) guard(ctx context.Context, svc todo.Service) todo.Service {
-	m.failures = make(chan error, 16)
+	failures := make(chan error, 16)
+	m.failures = failures
 	return connection.Guard(svc, m.source, func(err error) {
 		select {
-		case m.failures <- err:
+		case failures <- err:
 		case <-ctx.Done():
 		}
 	})
@@ -101,7 +105,12 @@ func (m *Model) guard(ctx context.Context, svc todo.Service) todo.Service {
 // it would have shown is read again after reconnecting.
 func (m *Model) report(err error) {
 	save, ok := errors.AsType[*connection.SaveError](err)
+	if ok {
+		m.failed = save.Error()
+	}
 	switch {
+	case !ok && m.leaving != nil && errors.Is(err, context.Canceled):
+		m.cutShort()
 	case ok && save.Unsent:
 		m.offlineStatus(save.Error())
 	case ok && strings.HasPrefix(m.status, orphanStatus):
@@ -200,7 +209,7 @@ func changes(a keymap.Action, stack []keymap.Context) string {
 // from the service.
 func readsAhead(o overlay) bool {
 	switch o.(type) {
-	case *palette, *settingsMenu, *canvasPicker, *namePrompt:
+	case *palette, *settingsMenu, *canvasPicker, *namePrompt, *connectDialog:
 		return false
 	}
 	return true
@@ -331,7 +340,7 @@ func (m *Model) keepUnsaved(from overlay, msg tea.Msg) {
 // reopenUnsaved opens the next overlay holding text that couldn't be
 // saved, unless the user is in the middle of something.
 func (m *Model) reopenUnsaved() tea.Cmd {
-	if len(m.unsaved) == 0 || m.overlay != nil || m.help != nil || m.confirm != nil ||
+	if len(m.unsaved) == 0 || m.leaving != nil || m.overlay != nil || m.help != nil || m.confirm != nil ||
 		slices.ContainsFunc(m.stack(), keymap.Context.IsText) {
 		return nil
 	}
