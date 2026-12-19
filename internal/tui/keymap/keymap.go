@@ -62,7 +62,7 @@ func New(name string, bindings []Binding) (Keymap, error) {
 			continue
 		}
 		if err := k.add(nb); err != nil {
-			errs = append(errs, err)
+			errs = append(errs, fmt.Errorf("%s: %w", nb.Action, err))
 		}
 	}
 	if err := errors.Join(errs...); err != nil {
@@ -102,15 +102,15 @@ func (k *Keymap) add(b Binding) error {
 	exact, prefix := k.exact[b.Context], k.prefix[b.Context]
 	seq := b.Sequence()
 	if other, ok := exact[seq]; ok {
-		return fmt.Errorf("%s: %q in %s is already bound to %s", b.Action, seq, b.Context, other)
+		return fmt.Errorf("%q in %s is already bound to %s", seq, b.Context, other)
 	}
 	if prefix[seq] {
-		return fmt.Errorf("%s: %q in %s starts a longer binding", b.Action, seq, b.Context)
+		return fmt.Errorf("%q in %s starts a longer binding", seq, b.Context)
 	}
 	for i := 1; i < len(b.Keys); i++ {
 		p := strings.Join(b.Keys[:i], " ")
 		if other, ok := exact[p]; ok {
-			return fmt.Errorf("%s: %q in %s starts with %q, bound to %s", b.Action, seq, b.Context, p, other)
+			return fmt.Errorf("%q in %s starts with %q, bound to %s", seq, b.Context, p, other)
 		}
 	}
 	for i := 1; i < len(b.Keys); i++ {
@@ -146,46 +146,98 @@ func (k Keymap) Bindings() []Binding {
 // action name is unknown, the keymap doesn't bind the action, a key is
 // invalid, or the result has conflicting bindings.
 func (k Keymap) WithOverrides(overrides map[string][]string) (Keymap, error) {
-	bindings := k.Bindings()
+	out, bad := k.WithGoodOverrides(overrides)
+	if len(bad) == 0 {
+		return out, nil
+	}
 	var errs []error
-	for _, name := range slices.Sorted(maps.Keys(overrides)) {
-		action := Action(name)
-		if !action.Valid() {
-			errs = append(errs, fmt.Errorf("%w %q", ErrUnknownAction, name))
-			continue
+	for _, name := range slices.Sorted(maps.Keys(bad)) {
+		errs = append(errs, fmt.Errorf("%s: %w", name, bad[name]))
+	}
+	return Keymap{}, fmt.Errorf("keys: %w", errors.Join(errs...))
+}
+
+// WithGoodOverrides is [Keymap.WithOverrides] without the overrides that
+// can't be used: bad says what is wrong with each, by action name. Their
+// actions keep the keys they have in k, but for those a good override has
+// taken. Of two overrides that want the same key, the first by name is the
+// good one.
+func (k Keymap) WithGoodOverrides(overrides map[string][]string) (out Keymap, bad map[string]error) {
+	bad = map[string]error{}
+	names := slices.Sorted(maps.Keys(overrides))
+	wanted := map[string][]Binding{}
+	for _, name := range names {
+		bindings, err := k.override(Action(name), overrides[name])
+		if err != nil {
+			bad[name] = err
 		}
-		var ctxs []Context
-		for _, b := range bindings {
-			if b.Action == action && !slices.Contains(ctxs, b.Context) {
-				ctxs = append(ctxs, b.Context)
-			}
+		wanted[name] = bindings
+	}
+
+	out = Keymap{name: k.name, exact: map[Context]map[string]Action{}, prefix: map[Context]map[string]bool{}}
+	for _, b := range k.Bindings() {
+		if _, ok := overrides[string(b.Action)]; !ok {
+			_ = out.add(b) // k has no conflicts
 		}
-		if c, ok := unboundByDefault[action]; ok && len(ctxs) == 0 {
-			ctxs = []Context{c}
-		}
-		if len(ctxs) == 0 {
-			errs = append(errs, fmt.Errorf("%s: not available in keymap %s", name, k.name))
-			continue
-		}
-		bindings = slices.DeleteFunc(bindings, func(b Binding) bool { return b.Action == action })
-		for _, s := range overrides[name] {
-			keys, err := parseSequence(s)
-			if err != nil {
-				errs = append(errs, fmt.Errorf("%s: %w", name, err))
-				continue
-			}
-			for _, c := range ctxs {
-				if c.IsText() && isPrintable(keys[0]) {
-					continue // a printable key is text there, never an action
-				}
-				bindings = append(bindings, Binding{Context: c, Keys: keys, Action: action})
+	}
+	for _, name := range names {
+		if bad[name] == nil {
+			if err := out.addAll(wanted[name]); err != nil {
+				bad[name] = err
 			}
 		}
 	}
-	if err := errors.Join(errs...); err != nil {
-		return Keymap{}, fmt.Errorf("keys: %w", err)
+	for _, b := range k.Bindings() {
+		if bad[string(b.Action)] != nil {
+			_ = out.add(b) // unless the key is taken
+		}
 	}
-	return New(k.name, bindings)
+	return out, bad
+}
+
+// override returns what binds action to seqs instead of its keys in k.
+func (k Keymap) override(action Action, seqs []string) ([]Binding, error) {
+	if !action.Valid() {
+		return nil, fmt.Errorf("%w %q", ErrUnknownAction, action)
+	}
+	var ctxs []Context
+	for _, b := range k.bindings {
+		if b.Action == action && !slices.Contains(ctxs, b.Context) {
+			ctxs = append(ctxs, b.Context)
+		}
+	}
+	if c, ok := unboundByDefault[action]; ok && len(ctxs) == 0 {
+		ctxs = []Context{c}
+	}
+	if len(ctxs) == 0 {
+		return nil, fmt.Errorf("not available in keymap %s", k.name)
+	}
+	var out []Binding
+	for _, s := range seqs {
+		keys, err := parseSequence(s)
+		if err != nil {
+			return nil, err
+		}
+		for _, c := range ctxs {
+			if c.IsText() && isPrintable(keys[0]) {
+				continue // a printable key is text there, never an action
+			}
+			out = append(out, Binding{Context: c, Keys: keys, Action: action})
+		}
+	}
+	return out, nil
+}
+
+// addAll adds all of bindings, or none if one of them conflicts.
+func (k *Keymap) addAll(bindings []Binding) error {
+	was := k.bindings
+	for _, b := range bindings {
+		if err := k.add(b); err != nil {
+			*k, _ = New(k.name, was)
+			return err
+		}
+	}
+	return nil
 }
 
 // match is the outcome of looking a sequence up through a context stack.

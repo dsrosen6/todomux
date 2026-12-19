@@ -54,12 +54,25 @@ every setting, its value and where it comes from. The config file is JSON:
 ```
 
 An open todomux follows the file: save a change to it, key bindings included, and the app shows it
-within a second or two, or once you have finished what you are typing. If something in the file is
-wrong, the app says what and goes on with the settings it had. Only `db`, `server` and `token` need a
-restart.
+within a second or two, or once you have finished what you are typing. Only `db`, `server` and `token`
+need a restart.
 
 A setting can also come from an environment variable: `TODOMUX_WEEK_START` for `week_start`, and so
 on.
+
+A mistake in a setting doesn't keep you from your tasks. todomux ignores a value that isn't allowed,
+a setting it doesn't know and a single bad key binding, and uses what it would without them:
+
+- The app lists them in a window when it starts, with what is allowed and what it uses instead. `r`
+  there removes the lines from the file; `esc` leaves the file alone, and the window is back at the
+  next start. An app that is already open says in its bottom line what is wrong with a change to the
+  file.
+- Commands such as `todomux add` print each as a warning on standard error.
+- `todomux config show` marks them as ignored.
+
+Two things do stop todomux from starting: a bad `db`, `server` or `token`, as it could then show the
+wrong tasks, and a file that isn't valid JSON. (With a bad `server`, the app asks what to do instead.)
+An open app keeps the settings it had.
 
 ### Printing a view
 

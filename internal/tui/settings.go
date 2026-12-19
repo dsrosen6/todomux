@@ -45,7 +45,7 @@ func (m *Model) settingSaved(msg settingSavedMsg) tea.Cmd {
 }
 
 // settingsChangedMsg reports that the settings were changed outside the app,
-// or what is wrong with them if problem isn't nil.
+// and what is newly wrong with them if problem isn't nil.
 type settingsChangedMsg struct {
 	problem error
 }
@@ -70,14 +70,16 @@ func (m *Model) watchSettings() tea.Cmd {
 // settingsChanged takes note of a change of the settings outside the app,
 // which [Model.followSettings] applies, and waits for the next.
 func (m *Model) settingsChanged(msg settingsChangedMsg) tea.Cmd {
+	m.settingsDue = true
+	if msg.problem == nil && len(m.opts.settings.Problems().lines()) > 0 {
+		return m.watchSettings() // what was said of those lines is still so
+	}
 	if m.problemStatus != "" && m.status == m.problemStatus {
 		m.status = "" // it is no longer so
 	}
 	m.settingsProblem = ""
 	if msg.problem != nil {
 		m.settingsProblem = msg.problem.Error()
-	} else {
-		m.settingsDue = true
 	}
 	return m.watchSettings()
 }

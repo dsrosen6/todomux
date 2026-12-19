@@ -98,7 +98,7 @@ func (m *Model) helpAction(a keymap.Action, count int) tea.Cmd {
 	case keymap.Quit:
 		return tea.Quit
 	default:
-		h.scroll(a, count)
+		scrollRows(&h.rows, a, count)
 	}
 	return nil
 }
@@ -214,6 +214,7 @@ var contextTitles = map[keymap.Context]string{
 	keymap.OptionFilter:   "Filtering options",
 	keymap.ServerForm:     "Server connection",
 	keymap.AssistantSetup: "Connecting an assistant",
+	keymap.ConfigProblems: "Config problems",
 	keymap.Confirm:        "Confirm",
 	keymap.SettingsMenu:   "Settings",
 	keymap.ManagerList:    "Collections",
@@ -350,10 +351,11 @@ func (h *help) Title() string { return "Help" }
 func (h *help) Scroll() widget.Scroll { return h.rows.Scroll() }
 func (h *help) ScrollTo(first int)    { h.rows.ScrollTo(first) }
 
-// scroll moves the shown rows for a row action.
-func (h *help) scroll(a keymap.Action, count int) {
+// scrollRows scrolls rows, a list without a cursor, for a row action. It
+// reports whether a is one.
+func scrollRows(rows *widget.Viewport, a keymap.Action, count int) bool {
 	step := max(1, count)
-	s := h.rows.Scroll()
+	s := rows.Scroll()
 	first := s.First
 	switch a {
 	case keymap.CursorDown:
@@ -368,8 +370,11 @@ func (h *help) scroll(a keymap.Action, count int) {
 		first = 0
 	case keymap.CursorBottom:
 		first = s.Total
+	default:
+		return false
 	}
-	h.rows.ScrollTo(first)
+	rows.ScrollTo(first)
+	return true
 }
 
 // BodyWidth implements [wideOverlay]: as wide as the columns help needs

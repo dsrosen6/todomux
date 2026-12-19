@@ -378,7 +378,10 @@ func TestLaunchWithoutItsServer(t *testing.T) {
 		h := newHarness(t)
 		h.host = &daemon.Host{Terminal: true}
 		h.writeConfig(h.configFile(), `{"server": "http://nas:8636", "mouse": "maybe"}`)
-		wantFailure(t, h.run(), `key "mouse"`)
+		wantSuccess(t, h.run())
+		if got := h.tuiOpts.Settings.Problems().List; h.tuiOpts.Problem == nil || len(got) != 1 || got[0].Name != "mouse" {
+			t.Errorf("the app got the problem %v and %v ignored, want the server's and mouse", h.tuiOpts.Problem, got)
+		}
 	})
 	t.Run("a bad code in the environment", func(t *testing.T) {
 		h := newHarness(t)

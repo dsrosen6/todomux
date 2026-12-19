@@ -635,7 +635,7 @@ func TestInstallRefusals(t *testing.T) {
 		{"any port", func(*machine) {}, []string{"--listen", "127.0.0.1:0"}, "want a port from 1 to 65535"},
 		{"not our address", func(*machine) {}, []string{"--listen", "203.0.113.77:8636"}, "doesn't have the address 203.0.113.77:8636"},
 		{"relative db in the file", func(m *machine) { m.writeConfig(m.configFile(), `{"db": "my.db"}`) }, []string{"--listen", "127.0.0.1:8637"}, "make it an absolute path"},
-		{"bad config", func(m *machine) { m.writeConfig(m.configFile(), `{"dbb": ""}`) }, []string{"--listen", "127.0.0.1:8637"}, `unknown key "dbb"`},
+		{"bad config", func(m *machine) { m.writeConfig(m.configFile(), `{"db": ""}`) }, []string{"--listen", "127.0.0.1:8637"}, `key "db": got ""`},
 		{"temporary binary", func(m *machine) { m.harness.host.TempDirs = []string{m.home} }, []string{"--listen", "127.0.0.1:8637"}, "a temporary file"},
 	}
 	for _, tt := range tests {
@@ -806,9 +806,9 @@ func TestServiceStatusAndRestart(t *testing.T) {
 	status("Answering:  yes\n")
 
 	// A config the server can't start with doesn't cost the running one.
-	m.writeConfig(m.configFile(), `{"tokn": ""}`)
+	m.writeConfig(m.configFile(), `{"token": " "}`)
 	pid := m.pid
-	wantFailure(t, m.run("serve", "restart"), `unknown key "tokn"`)
+	wantFailure(t, m.run("serve", "restart"), `key "token": want`)
 	m.writeConfig(m.configFile(), `{}`)
 	wantFailure(t, m.run("serve", "restart"), "has no token any more")
 	if m.pid != pid {

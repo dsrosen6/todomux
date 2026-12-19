@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"reflect"
 	"slices"
 	"strconv"
@@ -87,16 +88,18 @@ func (s *Settings) Set(key, value string) (Config, error) {
 	}
 	s.l.ownWrite = true
 
-	// Nothing outranks the file for this key, so the file's new value is
-	// the effective one.
-	s.l.v.Set(key, typed)
-	s.l.origins[key] = origin{kind: fromFile}
-	cfg, err := decode(s.l.v, s.l.paths.Config)
+	// What others have changed in the file since is left for Changed to
+	// find.
+	file, err := s.l.used.with(key, typed)
 	if err != nil {
 		return Config{}, err
 	}
-	s.l.cfg = cfg
-	return cfg, nil
+	next, err := s.l.merge(file)
+	if err != nil {
+		return Config{}, err
+	}
+	s.l.adopt(next)
+	return s.l.cfg, nil
 }
 
 // Config returns the configuration in use.
@@ -114,9 +117,11 @@ const lookEvery = 500 * time.Millisecond
 
 // Changed waits until someone else has changed the config file, an editor
 // or another todomux, and returns nil once what it says now is in use (see
-// [Settings.Config]). A file that can't be used is an error saying why, and
-// everything stays as it was. When ctx is done it returns ctx's error. What
-// [Settings.Set] writes is no change of someone else's.
+// [Settings.Config]). An error says what is wrong with the file: either none
+// of it can be used, and everything stays as it was, or some lines are
+// ignored that weren't before (see [Settings.Problems]). When ctx is done it
+// returns ctx's error. What [Settings.Set] writes is no change of someone
+// else's.
 func (s *Settings) Changed(ctx context.Context) error {
 	ticks := time.NewTicker(lookEvery)
 	defer ticks.Stop()
@@ -131,10 +136,10 @@ func (s *Settings) Changed(ctx context.Context) error {
 		file, ok := s.l.look()
 		settled := ok && found != nil && file.same(*found)
 		var news bool
+		var problem error
 		if settled {
-			news = s.l.take(file)
+			news, problem = s.l.take(file)
 		}
-		problem := s.l.problem
 		s.l.mu.Unlock()
 		found = nil
 		if ok && !settled {
@@ -147,8 +152,8 @@ func (s *Settings) Changed(ctx context.Context) error {
 }
 
 // Refresh takes over what the config file says now, for a program that
-// doesn't wait for [Settings.Changed]. If the file can't be used, the error
-// says why and everything stays as it was.
+// doesn't wait for [Settings.Changed]. If none of the file can be used, the
+// error says why and everything stays as it was.
 func (s *Settings) Refresh() error {
 	s.l.mu.Lock()
 	defer s.l.mu.Unlock()
@@ -167,43 +172,62 @@ func inApp(problem error) error {
 	return problem
 }
 
+// readOnce reports whether path isn't an ordinary file, but one such as a
+// pipe, which is empty once read, and may hold up whoever reads it again.
+func readOnce(path string) bool {
+	info, err := os.Stat(path)
+	return err == nil && !info.Mode().IsRegular() && !info.IsDir()
+}
+
 // look reads the config file, reporting whether it says anything else than
 // when it was last looked at. One that isn't an ordinary file, such as the
 // pipe a shell gives for <(…), can be read only once and never changes.
 // Hold l.mu.
 func (l *loaded) look() (configFile, bool) {
-	if info, err := os.Stat(l.paths.Config); err == nil && !info.Mode().IsRegular() && !info.IsDir() {
+	if readOnce(l.paths.Config) {
 		return l.file, false
 	}
 	file := readConfigFile(l.paths.Config)
 	return file, !file.same(l.file)
 }
 
-// atLaunch are the settings a running todomux keeps as they were when it
-// started, whatever the config file says later: where the tasks come from,
-// which the app changes only with [Connections], and the server's token.
+// atLaunch are the settings that todomux must have right: where the tasks
+// come from, and the server's token. A bad value stops it from starting. A
+// running one keeps them as they were when it started, whatever the config
+// file says later; the app changes the first two only with [Connections].
 var atLaunch = []string{"db", "server", "token"}
 
-// take makes what file says the configuration in use, or notes the problem
-// with it and leaves everything as it was. It reports whether there is
-// something to tell the user: other settings, or a problem that came or
-// went. Hold l.mu.
-func (l *loaded) take(file configFile) (news bool) {
+// take makes what file says the configuration in use, or notes why it can't
+// be and leaves everything as it was. It reports whether there is something
+// to tell the user: other settings, or a problem that came or went; and what
+// is wrong, if they haven't been told. Hold l.mu.
+func (l *loaded) take(file configFile) (news bool, problem error) {
 	before, own := l.problem, l.ownWrite
 	l.file, l.ownWrite = file, false
 	next, err := l.merge(file)
 	if l.problem = err; err != nil {
 		// A menu change to a file known to be bad is no news.
-		return !own || before == nil || before.Error() != err.Error()
+		return !own || before == nil || before.Error() != err.Error(), err
 	}
+	was, told := l.cfg, l.told
+	l.adopt(next)
+	l.told = l.ignoredInFile()
+	if l.told != "" && (before != nil || l.told != told) {
+		problem = &ignoredError{filepath.Base(l.paths.Config), l.fileProblems()}
+	}
+	return before != nil || l.told != told || !reflect.DeepEqual(was, l.cfg), problem
+}
+
+// adopt takes over next, but for the settings that stay as they were at
+// launch. Hold l.mu.
+func (l *loaded) adopt(next *loaded) {
 	for _, key := range atLaunch {
 		next.v.Set(key, l.v.Get(key))
 		next.origins[key] = l.origins[key]
 	}
 	was := l.cfg
-	l.cfg, l.v, l.origins = next.cfg, next.v, next.origins
+	l.cfg, l.v, l.origins, l.used, l.ignored = next.cfg, next.v, next.origins, next.used, next.ignored
 	l.cfg.DB, l.cfg.Server, l.cfg.Token = was.DB, was.Server, was.Token
-	return before != nil || !reflect.DeepEqual(was, l.cfg)
 }
 
 // typed returns value, spelled as in st.values, as the config file holds it.

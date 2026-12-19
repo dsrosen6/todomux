@@ -200,12 +200,16 @@ func TestMCPSettings(t *testing.T) {
 		call("add_tasks", `{"collection":"Trips","tasks":[{"title":"Boat","values":{"Due":"this week"}}]}`, start.Format(time.DateOnly))
 	}
 
-	// A bad file leaves them as they were, says why, and can be put right.
+	// A bad line costs only itself, is told, and can be put right.
 	write(`{"week_start": "sunday", "number_style": "big", "mouse": false}`)
-	call("list_settings", `{}`, `"value":"sunday"`, `"name":"Mouse","value":true`, `"note":"Something is wrong with the config file`, `number_style`)
-	call("edit_settings", `{"settings":[{"setting":"date_format","value":"us"}]}`, `"edited"`, `"note":"Something is wrong`)
+	call("list_settings", `{}`, `"value":"sunday"`, `"name":"Mouse","value":false`, `"note":"todomux works, but ignores`, `number_style: \"big\" isn't valid (solid, thin or plain), using solid`)
+	call("edit_settings", `{"settings":[{"setting":"date_format","value":"us"}]}`, `"edited"`, `"note":"todomux works`)
 	call("edit_settings", `{"settings":[{"setting":"number_style","value":"solid"}]}`, `"value":"solid"}]}`)
 	call("list_settings", `{}`, `"name":"Mouse","value":false`, `"value":"us"`)
+
+	// A file that can't be used leaves them as they were.
+	write(`{"mouse": true, "token": ""} {}`)
+	call("list_settings", `{}`, `"name":"Mouse","value":false`, `"note":"Something is wrong with the config file`)
 	write(`{"week_start": `)
 	call("edit_settings", `{"settings":[{"setting":"mouse","value":true}]}`, `"failed"`, `config file`)
 }

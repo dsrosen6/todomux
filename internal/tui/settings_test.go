@@ -28,6 +28,9 @@ type fakeSettings struct {
 	fail error
 	// saved lists the saves made, as "key=value".
 	saved []string
+	// problems are what is ignored, and removed the lines taken out.
+	problems tui.ConfigProblems
+	removed  []string
 	// keymap is the one in the config file, the standard one if nil.
 	keymap *keymap.Keymap
 
@@ -71,6 +74,23 @@ func (f *fakeSettings) Changed(ctx context.Context) error {
 		}
 		f.mu.Unlock()
 	}
+}
+
+func (f *fakeSettings) Problems() tui.ConfigProblems {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.problems
+}
+
+func (f *fakeSettings) RemoveLines(lines []string) error {
+	if f.fail != nil {
+		return f.fail
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.removed = append(f.removed, lines...)
+	f.problems.List = slices.DeleteFunc(slices.Clone(f.problems.List), func(p tui.ConfigProblem) bool { return slices.Contains(lines, p.Line) })
+	return nil
 }
 
 // later lets the app see what was changed elsewhere.

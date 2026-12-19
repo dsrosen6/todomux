@@ -72,6 +72,9 @@ var standardBindings = []struct {
 	// Connecting an assistant.
 	{AssistantSetup, Copy, []string{"y", "enter"}},
 
+	// What is ignored of the config file.
+	{ConfigProblems, RemoveLines, []string{"r"}},
+
 	// Overlays.
 	{Confirm, ConfirmYes, []string{"y"}},
 	{Confirm, ConfirmNo, []string{"n"}},

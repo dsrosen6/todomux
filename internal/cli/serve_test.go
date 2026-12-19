@@ -240,7 +240,7 @@ func TestTokenIsNeverPrinted(t *testing.T) {
 		{"bad in env", `{}`, "hunter2\n", []string{"serve"}, `environment variable TODOMUX_TOKEN: key "token": want`},
 		{"wrong type", `{"token": ["hunter2"]}`, "", []string{"serve"}, `key "token": want`},
 		{"malformed file", `{"token": "hunter2" "hunter2"}`, "", []string{"serve"}, "config file "},
-		{"another key is bad", `{"token": "hunter2", "mouse": 3}`, "", []string{"serve"}, `key "mouse"`},
+		{"another key is bad", `{"token": "hunter2", "mouse": 3}`, "", []string{"config", "path"}, "mouse: 3 isn't valid"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -258,6 +258,21 @@ func TestTokenIsNeverPrinted(t *testing.T) {
 				t.Errorf("output holds the token: %q", out)
 			}
 		})
+	}
+}
+
+// TestServeWithABadLine shows that a mistake in a setting doesn't keep the
+// server from starting.
+func TestServeWithABadLine(t *testing.T) {
+	h := newHarness(t)
+	h.writeConfig(h.configFile(), `{"token": "of-my-own", "number_style": "big", "tokn": "hunter2"}`)
+	s := h.serve("--listen", "127.0.0.1:0")
+	if status, body := s.do("POST", wire.CreateCollection.Path(), `{"name":"Mine"}`, "of-my-own"); status != http.StatusOK {
+		t.Fatalf("creating a collection = %d %s", status, body)
+	}
+	r := s.stop()
+	if r.code != 0 || !strings.HasPrefix(r.stderr, "Warning: ") || strings.Count(r.stderr, "Warning: ") != 2 || strings.Contains(r.stderr, "hunter2") {
+		t.Errorf("serve: %+v, want two warnings that show no secret", r)
 	}
 }
 

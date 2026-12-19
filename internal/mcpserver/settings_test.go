@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/dsrosen6/todomux/internal/mcpserver"
@@ -13,6 +14,7 @@ import (
 // package cli.
 type memorySettings struct {
 	list    []mcpserver.Setting
+	ignored []string
 	problem error
 	saved   []string
 }
@@ -26,7 +28,9 @@ func newSettings() *memorySettings {
 	}}
 }
 
-func (m *memorySettings) List() ([]mcpserver.Setting, error) { return slices.Clone(m.list), m.problem }
+func (m *memorySettings) List() ([]mcpserver.Setting, []string, error) {
+	return slices.Clone(m.list), m.ignored, m.problem
+}
 
 func (m *memorySettings) Set(key, value string) error {
 	i := slices.IndexFunc(m.list, func(s mcpserver.Setting) bool { return s.Key == key })
@@ -104,6 +108,31 @@ func TestSettingsWithProblem(t *testing.T) {
 		}
 	}
 	// The value in use is written all the same: the file may have another.
+	if want := []string{"date_format=iso"}; !slices.Equal(m.saved, want) {
+		t.Errorf("saved %q, want %q", m.saved, want)
+	}
+}
+
+// TestSettingsWithIgnoredLines shows that an assistant hears what todomux
+// ignores, without being told that it won't start, and that the value used
+// instead can be saved in place of the bad one.
+func TestSettingsWithIgnoredLines(t *testing.T) {
+	m := newSettings()
+	m.ignored = []string{`date_format: "long" isn't valid, using iso`, "colour: not a setting todomux knows"}
+	m.list[2].Ignored = true
+	a := connectWith(t, localService(t), "", m)
+	listed := a.ask("list_settings", nil)
+	edited := a.ask("edit_settings", object{"settings": []object{{"setting": "date_format", "value": "iso"}, {"setting": "mouse", "value": true}}})
+	for _, r := range []object{listed, edited} {
+		note, _ := r["note"].(string)
+		if strings.Contains(note, "won't start") || !strings.Contains(note, m.ignored[0]) || !strings.Contains(note, m.ignored[1]) {
+			t.Errorf("note = %q, want both problems and that todomux works", note)
+		}
+	}
+	if got := list(listed, "settings"); len(got) != len(m.list) {
+		t.Errorf("settings = %v, want them all", got)
+	}
+	// The other setting's value is in the file already, so it isn't written.
 	if want := []string{"date_format=iso"}; !slices.Equal(m.saved, want) {
 		t.Errorf("saved %q, want %q", m.saved, want)
 	}

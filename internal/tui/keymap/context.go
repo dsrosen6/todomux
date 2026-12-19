@@ -41,6 +41,10 @@ const (
 	// AssistantSetup is the dialog that says how to connect an assistant.
 	AssistantSetup Context = "assistant"
 
+	// ConfigProblems is the window that lists what is ignored of the
+	// config file.
+	ConfigProblems Context = "config-problems"
+
 	// Overlays.
 	Confirm      Context = "confirm"
 	SettingsMenu Context = "settings"
@@ -83,7 +87,7 @@ const (
 )
 
 var contexts = []Context{
-	Editing, EditingLines, CommandPalette, Searching, OptionFilter, ServerForm, AssistantSetup, Confirm, SettingsMenu, ManagerList, CanvasList, TrashList, ViewForm, CollectionForm, Picker, TaskPage, Browser, HelpPage,
+	Editing, EditingLines, CommandPalette, Searching, OptionFilter, ServerForm, AssistantSetup, ConfigProblems, Confirm, SettingsMenu, ManagerList, CanvasList, TrashList, ViewForm, CollectionForm, Picker, TaskPage, Browser, HelpPage,
 	Checklist, Table, Number, ColumnResizing, List, Widget, Canvas, Global,
 }
 

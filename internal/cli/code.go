@@ -112,6 +112,7 @@ func printCode(cmd *cobra.Command, env Environment, listen string) error {
 			return err
 		}
 	}
+	l.warn(cmd.ErrOrStderr())
 	if listen == "" {
 		listen = privateListen
 		note = fmt.Sprintf("There is no todomux service here, so this is for a server started with\ntodomux serve --listen %s. For another address, give this command the\nsame --listen.\n", listen)

@@ -154,6 +154,9 @@ const (
 	// EmptyTrash deletes everything in it for good.
 	RestoreItem Action = "item.restore"
 	EmptyTrash  Action = "trash.empty"
+	// RemoveLines removes what the Config problems window lists from the
+	// config file.
+	RemoveLines Action = "config.remove-lines"
 )
 
 // Text-editing actions. Keys not bound to one of these go to the text field.
@@ -249,6 +252,7 @@ var actions = []struct {
 	{CycleSetting, "change value"},
 	{PrevChoice, "previous choice"},
 	{NextChoice, "next choice"},
+	{RemoveLines, "remove bad lines"},
 	{ConfirmYes, "yes"},
 	{ConfirmNo, "no"},
 

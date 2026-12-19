@@ -186,7 +186,7 @@ and the config file, with its token, stay as they are.`,
 
 func (s *service) install(ctx context.Context, listen string, force bool) error {
 	// Everything that can be found wrong is, before anything changes.
-	l, err := load(s.env, s.cmd)
+	l, err := loadAndWarn(s.env, s.cmd)
 	if err != nil {
 		return err
 	}
@@ -513,6 +513,7 @@ func (s *service) restart(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	l.warn(s.cmd.ErrOrStderr())
 	if l.cfg.Token == "" {
 		return fmt.Errorf("%s has no token any more: run todomux serve install to make one", l.paths.Config)
 	}
@@ -596,6 +597,7 @@ func (s *service) status(ctx context.Context) error {
 	if err := tw.Flush(); err != nil {
 		return err
 	}
+	l.warn(s.cmd.ErrOrStderr())
 	if !st.Running {
 		s.printLog(ctx, time.Time{}, 5)
 	}

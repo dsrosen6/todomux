@@ -105,4 +105,15 @@ func (s settings) Set(key, value string) error {
 	return err
 }
 
+func (s settings) Problems() tui.ConfigProblems {
+	p := s.s.Problems()
+	out := tui.ConfigProblems{File: p.File, Path: p.Path}
+	for _, c := range p.List {
+		out.List = append(out.List, tui.ConfigProblem{Name: c.Name, Wrong: c.Wrong, Allowed: c.Allowed, Using: c.Using, Line: c.Line})
+	}
+	return out
+}
+
+func (s settings) RemoveLines(lines []string) error { return s.s.RemoveLines(lines) }
+
 func (s settings) Changed(ctx context.Context) error { return s.s.Changed(ctx) }

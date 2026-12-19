@@ -22,6 +22,7 @@ func newConfigCmd(env Environment) *cobra.Command {
 			if err != nil {
 				return err
 			}
+			l.warn(cmd.ErrOrStderr())
 			paths := l.paths
 			_, err = fmt.Fprintf(cmd.OutOrStdout(), "config:   %s\ndatabase: %s\nstate:    %s\n",
 				paths.Config, paths.DB, paths.State)
@@ -36,7 +37,8 @@ func newConfigCmd(env Environment) *cobra.Command {
 		Short: "Print each setting's effective value and where it comes from",
 		Long: `Print each setting's effective value and where it comes from: the
 default, the config file, an environment variable or a flag. Flags beat
-environment variables, which beat the file, which beats the defaults.
+environment variables, which beat the file, which beats the defaults. What is
+wrong in the file or a variable is marked "ignored", with the reason.
 
 A server is used instead of the local database, unless --db is given.`,
 		Args: cobra.NoArgs,
@@ -51,7 +53,17 @@ A server is used instead of the local database, unless --db is given.`,
 				if s.key == "db" && l.cfg.Server != "" {
 					from += "; not used, as server is set"
 				}
+				for _, p := range l.ignored {
+					if p.key == s.key && p.action == "" {
+						from += "; ignored in " + p.where() + ": " + p.reason()
+					}
+				}
 				fmt.Fprintf(tw, "%s\t%s\t(%s)\n", s.key, s.show(l.v.Get(s.key)), from)
+			}
+			for _, p := range l.ignored {
+				if p.key == "" || p.action != "" {
+					fmt.Fprintf(tw, "%s\tignored\t(%s: %s)\n", p.Name, p.where(), p.reason())
+				}
 			}
 			return tw.Flush()
 		},

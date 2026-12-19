@@ -41,7 +41,7 @@ running as a service, without a login.`,
   todomux serve --listen 192.168.1.5:8636`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			l, err := load(env, cmd)
+			l, err := loadAndWarn(env, cmd)
 			if err != nil {
 				return err
 			}

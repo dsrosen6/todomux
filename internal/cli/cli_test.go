@@ -369,135 +369,40 @@ func TestConfigFileBeatsDefaultAndEnvBeatsFile(t *testing.T) {
 	}
 }
 
-func TestStrictConfigValidation(t *testing.T) {
+// TestConfigThatStopsTodomux is what is too wrong to go on without: which
+// tasks there are, the token, and a file that can't be read.
+func TestConfigThatStopsTodomux(t *testing.T) {
 	tests := []struct {
 		name    string
 		content string
 		env     map[string]string
 		want    []string
 	}{
-		{
-			name:    "unknown key",
-			content: `{"db": "/x.db", "colour": "red"}`,
-			want:    []string{"config file ", `unknown key "colour"`, "known keys: db"},
-		},
-		{
-			name:    "bad value type",
-			content: `{"db": 5}`,
-			want:    []string{"config file ", `key "db"`, "want a file path"},
-		},
-		{
-			name:    "empty value",
-			content: `{"db": ""}`,
-			want:    []string{"config file ", `key "db"`, "want a file path"},
-		},
-		{
-			name:    "empty env value",
-			content: `{}`,
-			env:     map[string]string{"TODOMUX_DB": ""},
-			want:    []string{"environment variable TODOMUX_DB", `key "db"`, "want a file path"},
-		},
-		{
-			name:    "unknown keymap",
-			content: `{"keymap": "emacs"}`,
-			want:    []string{"config file ", `key "keymap"`, `"emacs"`, "want one of standard"},
-		},
-		{
-			name:    "unknown keymap from env",
-			content: `{}`,
-			env:     map[string]string{"TODOMUX_KEYMAP": "emacs"},
-			want:    []string{"environment variable TODOMUX_KEYMAP", `key "keymap"`, "want one of standard"},
-		},
-		{
-			name:    "keys not an object",
-			content: `{"keys": ["a"]}`,
-			want:    []string{"config file ", `key "keys"`, "want an object mapping action names to lists of keys"},
-		},
-		{
-			name:    "keys value not a list",
-			content: `{"keys": {"task.add": "n"}}`,
-			want:    []string{"config file ", `key "keys"`, "want an object mapping action names to lists of keys"},
-		},
-		{
-			name:    "unknown action",
-			content: `{"keys": {"task.add": ["n"], "task.frobnicate": ["f"]}}`,
-			want:    []string{"config file ", `unknown action "task.frobnicate"`},
-		},
-		{
-			name:    "bad key",
-			content: `{"keys": {"task.add": ["hyperspace+n"]}}`,
-			want:    []string{"config file ", "task.add", `unknown key "hyperspace+n"`},
-		},
-		{
-			name:    "conflicting keys",
-			content: `{"keys": {"task.add": ["space"]}}`,
-			want:    []string{"config file ", `"space" in checklist is already bound`, `"space" in table is already bound`},
-		},
-		{
-			name:    "bad date format",
-			content: `{"date_format": "ISO"}`,
-			want:    []string{"config file ", `key "date_format"`, "want one of iso, us, eu"},
-		},
-		{
-			name:    "bad date format type",
-			content: `{"date_format": 1}`,
-			want:    []string{"config file ", `key "date_format"`, "want one of iso, us, eu"},
-		},
-		{
-			name:    "bad time format",
-			content: `{"time_format": "am/pm"}`,
-			want:    []string{"config file ", `key "time_format"`, "want one of 24h, 12h"},
-		},
-		{
-			name:    "bad time format env",
-			content: `{}`,
-			env:     map[string]string{"TODOMUX_TIME_FORMAT": "12"},
-			want:    []string{"environment variable TODOMUX_TIME_FORMAT", `key "time_format"`, "want one of 24h, 12h"},
-		},
-		{
-			name:    "bad week_start",
-			content: `{"week_start": "Monday"}`,
-			want:    []string{"config file ", `key "week_start"`, `got "Monday"`, "want one of monday, sunday"},
-		},
-		{
-			name:    "bad week_start env value",
-			content: `{}`,
-			env:     map[string]string{"TODOMUX_WEEK_START": "saturday"},
-			want:    []string{"environment variable TODOMUX_WEEK_START", `key "week_start"`, "want one of monday, sunday"},
-		},
-		{
-			name:    "bad number_style",
-			content: `{"number_style": "huge"}`,
-			want:    []string{"config file ", `key "number_style"`, `got "huge"`, "want one of solid, thin, plain"},
-		},
-		{
-			name:    "bad number_style env value",
-			content: `{}`,
-			env:     map[string]string{"TODOMUX_NUMBER_STYLE": "Big"},
-			want:    []string{"environment variable TODOMUX_NUMBER_STYLE", `key "number_style"`, "want one of solid, thin, plain"},
-		},
-		{
-			name:    "malformed JSON",
-			content: `{"db": `,
-			want:    []string{"config file "},
-		},
+		{"bad value type", `{"db": 5, "colour": "red"}`, nil, []string{"config file ", `key "db"`, "want a file path"}},
+		{"empty value", `{"db": ""}`, nil, []string{"config file ", `key "db"`, "want a file path"}},
+		{"empty env value", `{}`, map[string]string{"TODOMUX_DB": ""}, []string{"environment variable TODOMUX_DB", `key "db"`, "want a file path"}},
+		{"bad token", `{"token": "hunter2 hunter2"}`, nil, []string{"config file ", `key "token": want a string of printable ASCII`}},
+		{"bad token from env", `{}`, map[string]string{"TODOMUX_TOKEN": "hunter2 hunter2"}, []string{"environment variable TODOMUX_TOKEN", `key "token"`}},
+		{"malformed JSON", `{"db": `, nil, []string{"config file "}},
+		{"not an object", `["db"]`, nil, []string{"config file "}},
+		{"more after the object", `{"mouse": true} {}`, nil, []string{"config file "}},
+		{"empty file", ``, nil, []string{"config file "}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			h := newHarness(t)
-			for k, v := range tt.env {
-				h.env[k] = v
-			}
-			cfg := filepath.Join(h.home, ".config", "todomux", "config.json")
-			h.writeConfig(cfg, tt.content)
-
-			for _, args := range [][]string{{"config", "path"}, {"add", "Milk"}, {}} {
+			maps.Copy(h.env, tt.env)
+			h.writeConfig(h.configFile(), tt.content)
+			for _, args := range [][]string{{"config", "path"}, {"config", "show"}, {"add", "Milk"}, {}} {
 				r := h.run(args...)
-				for _, w := range append(tt.want, cfg) {
-					if tt.env != nil && w == cfg {
-						continue // an env error names the variable, not the file
-					}
+				for _, w := range tt.want {
 					wantFailure(t, r, w)
+				}
+				if tt.env == nil {
+					wantFailure(t, r, h.configFile())
+				}
+				if strings.Contains(r.stderr, "hunter2") {
+					t.Errorf("stderr holds the token: %q", r.stderr)
 				}
 			}
 			if h.tuiRan {

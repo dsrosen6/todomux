@@ -1,0 +1,24 @@
+╭─ Inbox ──────────────────────────────────────────────────────────── 0 tasks ─╮
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│       ╭─ Config problems ────────────────────────────────────────────╮       │
+│       │ These lines in config.json were ignored:                     │       │
+│       │                                                              │       │
+│       │ number_style   "big" isn't valid        using solid          │       │
+│       │                (solid, thin or plain)                        │       │
+│       │ colour         not a setting todomux knows                   │       │
+│       │                                                              │       │
+│       │ ~/.config/todomux/config.json                                │       │
+│       ╰──────────────────────────────────────────────────────────────╯       │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+ ◆ Main                               r remove these lines · esc close · ? help

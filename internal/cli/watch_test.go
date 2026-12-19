@@ -164,9 +164,7 @@ func TestChangedKeepsWhatIsInUse(t *testing.T) {
 		for _, tt := range []struct{ file, want string }{
 			{`{"date_format": "eu",`, "config.json not used"},
 			{``, "config.json not used"},
-			{`{"date_format": "eu", "number_style": "big"}`, `key "number_style": got "big", want one of solid, thin, plain`},
-			{`{"date_format": "eu", "colour": "red"}`, `unknown key "colour"`},
-			{`{"date_format": "eu", "keys": {"app.quti": ["x"]}}`, `app.quti`},
+			{`{"date_format": "eu", "db": ""}`, `key "db": got "", want a file path`},
 			{`{"date_format": "eu", "token": "hunter2 hunter2"}`, `key "token": want`},
 		} {
 			h.writeConfig(h.configFile(), tt.file)
@@ -186,6 +184,42 @@ func TestChangedKeepsWhatIsInUse(t *testing.T) {
 			f.wantProblem("unreadable", "permission denied")
 			f.want("date_format", "us")
 		}
+	})
+}
+
+// TestChangedIgnoresBadLines shows that a line that can't be used costs an
+// open app only that line, and is told once.
+func TestChangedIgnoresBadLines(t *testing.T) {
+	h := newHarness(t)
+	follow(t, h, `{"number_style": "thin", "mouse": false, "keys": {"task.add": ["n"]}}`, func(f *follower) {
+		h.writeConfig(h.configFile(), `{"date_format": "us", "number_style": "big", "mouse": false, "keys": {"task.add": ["N"], "app.quti": ["x"]}}`)
+		f.wantProblem("bad lines", "config.json has 2 problems: ", `number_style: "big" isn't valid (solid, thin or plain), using solid; keys: app.quti: not an action todomux knows`)
+		f.want("date_format", "us")
+		f.want("number_style", "solid")
+		f.want("mouse", "false")
+		if got := f.s.Config().Keys; len(got) != 1 || got["task.add"][0] != "N" {
+			t.Errorf("keys = %v, want the good one", got)
+		}
+		f.wantQuiet("still bad")
+
+		// Another change says nothing of what has been told.
+		h.writeConfig(h.configFile(), `{"date_format": "eu", "number_style": "big", "mouse": false, "keys": {"task.add": ["N"], "app.quti": ["x"]}}`)
+		f.wantChange("another setting")
+		f.want("date_format", "eu")
+		h.writeConfig(h.configFile(), `{"number_style": "big"}`)
+		f.wantProblem("one left", `config.json: number_style: "big"`)
+		f.want("date_format", "iso")
+
+		// A file that can't be used at all changes nothing, and what is
+		// ignored is told again once it can be.
+		h.writeConfig(h.configFile(), `{"number_style": "big", "date_format": "us", "token": "hunter2 hunter2"}`)
+		f.wantProblem("a bad token", "config.json not used", `key "token"`)
+		f.want("date_format", "iso")
+		h.writeConfig(h.configFile(), `{"number_style": "big", "date_format": "us"}`)
+		f.wantProblem("without it", "number_style")
+		f.want("date_format", "us")
+		h.writeConfig(h.configFile(), `{"date_format": "us"}`)
+		f.wantChange("put right")
 	})
 }
 
@@ -264,8 +298,8 @@ func TestChangedAndTheMenu(t *testing.T) {
 		f.want("date_format", "eu")
 		f.want("number_style", "plain")
 
-		// In a file with a problem elsewhere, the menu's change is saved
-		// and used, and the problem isn't told again for it.
+		// Beside a bad line, the menu's change is saved and used, and the
+		// problem isn't told again for it.
 		h.writeConfig(h.configFile(), `{"date_format": "eu", "number_style": "plain", "task_page_size": "huge"}`)
 		f.wantProblem("a bad value", "task_page_size")
 		set("mouse", "false")
@@ -328,14 +362,18 @@ func TestRefresh(t *testing.T) {
 	if err := s.Refresh(); err != nil || s.Config().Weekday() != time.Sunday {
 		t.Errorf("Refresh = %v, the week starts on %v; want Sunday", err, s.Config().Weekday())
 	}
-	h.writeConfig(h.configFile(), `{"week_start": "friday"}`)
+	h.writeConfig(h.configFile(), `{"week_start": "monday", "token": " "}`)
 	for range 2 { // for as long as it lasts
-		if err := s.Refresh(); err == nil || !strings.Contains(err.Error(), "week_start") || s.Config().Weekday() != time.Sunday {
+		if err := s.Refresh(); err == nil || !strings.Contains(err.Error(), "token") || s.Config().Weekday() != time.Sunday {
 			t.Errorf("Refresh = %v, the week starts on %v; want a problem and Sunday kept", err, s.Config().Weekday())
 		}
 	}
+	h.writeConfig(h.configFile(), `{"week_start": "friday"}`)
+	if err := s.Refresh(); err != nil || len(s.Problems().List) != 1 || s.Config().Weekday() != time.Monday {
+		t.Errorf("Refresh = %v, ignoring %v, the week starts on %v; want friday ignored and Monday", err, s.Problems().List, s.Config().Weekday())
+	}
 	h.writeConfig(h.configFile(), `{}`)
-	if err := s.Refresh(); err != nil || s.Config().Weekday() != time.Monday {
+	if err := s.Refresh(); err != nil || len(s.Problems().List) != 0 || s.Config().Weekday() != time.Monday {
 		t.Errorf("Refresh = %v, the week starts on %v; want Monday", err, s.Config().Weekday())
 	}
 }

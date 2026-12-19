@@ -358,7 +358,8 @@ here updates the rule in the same commit, or doesn't break it.
   open over it. Any other overlay's box is as tall as the canvas less 2 lines above and below,
   capped at 20 rows (`overlayMaxHeight`), whatever it shows (`overlayBox`), and its content
   scrolls; only help and a `shortOverlay` (a
-  small prompt that never changes height, such as the canvas name prompt) are as tall as their
+  small prompt such as the canvas name prompt, which never changes height, and the Config problems
+  window, which does only when the file changes) are as tall as their
   content. A `largeOverlay` (the collection browser) fills the canvas less a margin (or all
   of it, per `browser_size`), framed like a focused widget, and takes clicks in its body and
   sideways scrolling as a widget does (no drags or hovering). A new keymap context needs entries
@@ -492,18 +493,25 @@ here updates the rule in the same commit, or doesn't break it.
   injected `LookupEnv`, never viper's `AutomaticEnv`, so tests stay hermetic and `config show` can
   name each value's source. Non-scalar keys (`keys`) are `noEnv`. viper's key delimiter is `::`
   because action names contain dots.
-- **Config is strict**: an unknown key or bad value stops startup naming the file, key and allowed
-  values. A missing file is fine.
+- **Config is forgiving, but never silent**: a bad value, in the file or a variable, and a setting
+  todomux doesn't know are ignored and reported (`cli.Problem`), each costing only itself, down to one
+  entry of `keys`; whatever counts next (the file, then the default) is used instead. The app lists
+  them in the Config problems window, commands warn on stderr, `config show` marks them, and an
+  assistant hears of them from `list_settings`. Only a bad `db`, `server` or `token` (`atLaunch`),
+  where a guess could show the wrong tasks or weaken security, and a file that isn't JSON stop
+  startup, naming the file and key. A missing file is fine. A setting made of entries, as `keys` is,
+  checks them one by one (`sifted.bind`). The value of a setting todomux doesn't know is never shown:
+  it may be a mistyped `token`.
 - **An open app follows the config file** (`Settings.Changed`), by reading it every half second and
-  taking what two looks in a row found, through the same `merge` as at startup. A file that can't be
-  used changes nothing: the app says what is wrong and keeps the settings it has. `db`, `server` and
-  `token` stay as they were at launch (`atLaunch`), and nothing is said about them. The app's own
-  writes are recognized by making no difference, not by skipping a look, which could skip someone
-  else's change too.
-- **There is one write path to the config file**: `writeback.go` sets or removes one key, keeps the
-  others and their order, writes atomically to the file a symbolic link leads to, and starts again
-  if another program wrote meanwhile.
-  Never viper's `WriteConfig` (it bakes defaults, env and flags into the file), and no `config set`
+  taking what two looks in a row found, through the same `merge` as at startup. Ignored lines are
+  told in the footer, once, when they change. A file that would stop startup changes nothing: the
+  app says what is wrong and keeps the settings it has. `db`, `server` and `token` stay as they were
+  at launch (`atLaunch`), and nothing is said about them. The app's own writes are recognized by
+  making no difference, not by skipping a look, which could skip someone else's change too.
+- **There is one write path to the config file**: `writeback.go` (`editConfig`) sets or removes one
+  key, or removes the lines that are ignored, keeps the others and their order, writes atomically to
+  the file a symbolic link leads to, and starts again if another program wrote meanwhile. Never
+  viper's `WriteConfig` (it bakes defaults, env and flags into the file), and no `config set`
   command.
 - **Commands are built by factories, call only `todo.Service`, and print through the command's
   writers**; errors print once to stderr and exit 1.
@@ -543,8 +551,14 @@ Product rules Danny chose or approved. Change one only with his say-so.
 - **A server that can't be used at launch opens the Server connection dialog** over an empty screen
   with the reason, and the app never falls back to this machine's tasks by itself. Quitting there
   leaves the config alone and exits 1 with the error. Without a terminal, and for commands such as
-  `todomux add`, it is an error at once. A bad `server` in the config file counts as one; any other config error,
-  and a bad `TODOMUX_SERVER`, stops startup.
+  `todomux add`, it is an error at once. A bad `server` in the config file counts as one; a bad `db`, `token` or
+  `TODOMUX_SERVER`, and a config file that isn't JSON, stop startup.
+- **The Config problems window** opens over the canvas at every launch while something in the config
+  file or the environment is ignored, after the Server connection dialog if that comes first, and
+  never later in a session. It lists every problem with what is allowed and what is used instead.
+  `esc` or `enter` closes it and changes nothing. `r` removes the lines it lists from the file, and
+  nothing else ever does; a line put right meanwhile stays. A variable is listed by its name and can't
+  be removed, so `r` isn't offered for variables alone.
 - **A change whose fate is unknown "may not have been saved"**, and is never made again by itself.
   A new task's draft stays open, saying to check first, and if the task turns out to have been
   added, the draft moves below it and the footer says so.

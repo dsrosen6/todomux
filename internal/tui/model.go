@@ -117,6 +117,9 @@ type Model struct {
 	// until the footer can say so, and problemStatus the last it said.
 	settingsDue                    bool
 	settingsProblem, problemStatus string
+	// problemsShown is set once the Config problems window has had its
+	// turn.
+	problemsShown bool
 	// err ends the app: Run returns it.
 	err error
 }
@@ -192,7 +195,7 @@ func (m *Model) Init() tea.Cmd {
 	if m.env.Service == nil {
 		return m.session.track(tea.Batch(m.openConnection(), m.watchSettings()))
 	}
-	return m.session.track(tea.Batch(m.subscribe(), m.watchSettings()))
+	return m.session.track(tea.Batch(m.subscribe(), m.watchSettings(), m.showProblems()))
 }
 
 // Update implements [tea.Model].

@@ -61,7 +61,7 @@ as this command, with --config, --db and environment variables included.`,
   todomux mcp setup --db ~/work.db`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			l, err := load(env, cmd)
+			l, err := loadAndWarn(env, cmd)
 			if err != nil {
 				return err
 			}
@@ -80,18 +80,22 @@ as this command, with --config, --db and environment variables included.`,
 // config file has them at each call.
 type assistantSettings struct{ s *Settings }
 
-func (a assistantSettings) List() ([]mcpserver.Setting, error) {
-	problem := a.s.Refresh()
-	var out []mcpserver.Setting
+func (a assistantSettings) List() (all []mcpserver.Setting, ignored []string, err error) {
+	err = a.s.Refresh()
+	problems := a.s.Problems().List
+	for _, p := range problems {
+		ignored = append(ignored, p.String())
+	}
 	for _, in := range a.s.List() {
 		st, _ := lookupSetting(in.Key)
 		s := mcpserver.Setting{Key: in.Key, Name: in.Label, Value: st.typed(in.Value), SetBy: in.SetBy}
+		s.Ignored = slices.ContainsFunc(problems, func(p Problem) bool { return p.key == in.Key })
 		for _, v := range in.Values {
 			s.Values = append(s.Values, st.typed(v))
 		}
-		out = append(out, s)
+		all = append(all, s)
 	}
-	return out, problem
+	return all, ignored, err
 }
 
 func (a assistantSettings) Set(key, value string) error {

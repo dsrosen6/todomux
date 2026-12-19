@@ -43,6 +43,9 @@ func removeConfigKey(path, key string) error {
 // something else, such as another todomux, wrote to the file meanwhile, so
 // that neither change is lost.
 func editConfig(path string, edit func([]jsonEntry) ([]jsonEntry, bool)) error {
+	if readOnce(path) {
+		return &fileError{path, errors.New("it isn't an ordinary file, so it can't be changed")}
+	}
 	for range editTries {
 		was := readConfigFile(path)
 		if was.err != nil {
@@ -140,9 +143,10 @@ func readObject(b []byte) ([]jsonEntry, error) {
 }
 
 // setEntry replaces key's value, whatever the case it is written in, as
-// viper ignores that, or adds key at the end.
+// viper ignores that, or adds key at the end. Of several, it is the last
+// that counts.
 func setEntry(entries []jsonEntry, key string, value json.RawMessage) []jsonEntry {
-	for i, e := range entries {
+	for i, e := range slices.Backward(entries) {
 		if strings.EqualFold(e.key, key) {
 			entries[i].value = value
 			return entries

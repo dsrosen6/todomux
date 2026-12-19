@@ -156,7 +156,7 @@ func (m *Model) arrive() tea.Cmd {
 	next := newModel(m.ctx, src.Service, o)
 	next.width, next.height = m.width, m.height
 	next.pageSize, next.browserSize = m.pageSize, m.browserSize
-	next.settingsProblem = m.settingsProblem
+	next.settingsProblem, next.problemsShown = m.settingsProblem, m.problemsShown
 	*m = *next
 
 	now := "using the tasks on this machine"
@@ -175,7 +175,7 @@ func (m *Model) arrive() tea.Cmd {
 		}
 		return nil
 	}
-	return m.session.track(tea.Batch(m.subscribe(), m.watchSettings(), release))
+	return m.session.track(tea.Batch(m.subscribe(), m.watchSettings(), m.showProblems(), release))
 }
 
 // lostLeaving says what became of changes that were still being saved when

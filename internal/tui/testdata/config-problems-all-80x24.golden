@@ -1,0 +1,24 @@
+╭─ Inbox ──────────────────────────────────────────────────────────── 0 tasks ─╮
+│                                                                              │
+│       ╭─ Config problems ────────────────────────────────────────────╮       │
+│       │ These lines in config.json were ignored:                     │       │
+│       │                                                              │       │
+│       │ number_style               "big" isn't valid                 │       │
+│       │                            (solid, thin or plain)            │       │
+│       │                            using solid                       │       │
+│       │ colour                     not a setting todomux knows       │       │
+│       │ keys: task.edit            "space" in checklist is already   │       │
+│       │                            bound to task.toggle-check        │       │
+│       │                            using enter, e                    │       │
+│       │                                                              │       │
+│       │ ~/.config/todomux/config.json                                │       │
+│       │                                                              │       │
+│       │ This environment variable was ignored:                       │       │
+│       │                                                              │       │
+│       │ TODOMUX_SCROLL_INDICATOR   "markers" isn't valid             │       │
+│       │                            (both, scrollbar or position)     │       │
+│       │                            using both                        │       │
+│       ╰──────────────────────────────────────────────────────────────╯       │
+│                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+ ◆ Main                               r remove these lines · esc close · ? help

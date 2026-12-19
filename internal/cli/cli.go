@@ -161,7 +161,7 @@ func runApp(cmd *cobra.Command, env Environment, runTUI TUIRunner) (err error) {
 // it chooses: the server's if one is set, and otherwise one over the local
 // database. It never falls back from one to the other.
 func withService(cmd *cobra.Command, env Environment, fn func(todo.Service, *loaded) error) error {
-	l, err := load(env, cmd)
+	l, err := loadAndWarn(env, cmd)
 	if err != nil {
 		return err
 	}

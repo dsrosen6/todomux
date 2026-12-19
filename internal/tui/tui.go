@@ -233,9 +233,17 @@ type Settings interface {
 	// saving fails.
 	Set(key, value string) error
 	// Changed waits until someone else has changed the settings, and then
-	// returns nil, or what is wrong with them while those before stay in
-	// use. When ctx is done it returns ctx's error.
+	// returns nil, or what is wrong with them that wasn't before. Options
+	// has what can be used of them. When ctx is done it returns ctx's
+	// error.
 	Changed(ctx context.Context) error
+	// Problems returns what is ignored of the settings, because it can't
+	// be used: the config file's lines first.
+	Problems() ConfigProblems
+	// RemoveLines removes lines of the config file, each a
+	// [ConfigProblem.Line], leaving one that has been put right since. It
+	// is called from a command, as Set is.
+	RemoveLines(lines []string) error
 }
 
 // Setting is one client setting as the Settings menu shows it.

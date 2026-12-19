@@ -20,8 +20,7 @@ func TestConfigShow(t *testing.T) {
 		args []string
 		want func(home string) string
 		// loose compares the output with runs of spaces as one.
-		loose   bool
-		wantErr string
+		loose bool
 	}{
 		{
 			name: "defaults",
@@ -109,41 +108,6 @@ func TestConfigShow(t *testing.T) {
 					"browser_size      large       (default)\n"
 			},
 		},
-		{
-			name:    "bad bool from env",
-			env:     map[string]string{"TODOMUX_DIM_UNFOCUSED": "maybe"},
-			wantErr: `environment variable TODOMUX_DIM_UNFOCUSED: key "dim_unfocused": got "maybe", want true or false`,
-		},
-		{
-			name:    "bad scrollbar size in file",
-			file:    `{"scrollbar_size": "huge"}`,
-			wantErr: `key "scrollbar_size": got "huge", want one of thin, large`,
-		},
-		{
-			name:    "bad scroll indicator from env",
-			env:     map[string]string{"TODOMUX_SCROLL_INDICATOR": "markers"},
-			wantErr: `environment variable TODOMUX_SCROLL_INDICATOR: key "scroll_indicator": got "markers", want one of both, scrollbar, position`,
-		},
-		{
-			name:    "bad table dividers in file",
-			file:    `{"table_dividers": "dots"}`,
-			wantErr: `key "table_dividers": got "dots", want one of full, header, grid, underline, stripes`,
-		},
-		{
-			name:    "bad done linger in file",
-			file:    `{"done_linger": 1.5}`,
-			wantErr: `key "done_linger": got 1.5, want a whole number of seconds from 0 to 60`,
-		},
-		{
-			name:    "bad done linger from env",
-			env:     map[string]string{"TODOMUX_DONE_LINGER": "-1"},
-			wantErr: `environment variable TODOMUX_DONE_LINGER: key "done_linger": got "-1", want a whole number of seconds from 0 to 60`,
-		},
-		{
-			name:    "bad bool in file",
-			file:    `{"mouse": "yes"}`,
-			wantErr: `key "mouse": got "yes", want true or false`,
-		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -153,10 +117,6 @@ func TestConfigShow(t *testing.T) {
 				h.writeConfig(filepath.Join(h.home, ".config", "todomux", "config.json"), tt.file)
 			}
 			r := h.run(append([]string{"config", "show"}, tt.args...)...)
-			if tt.wantErr != "" {
-				wantFailure(t, r, tt.wantErr)
-				return
-			}
 			wantSuccess(t, r)
 			got, want := r.stdout, tt.want(h.home)
 			if tt.loose {

@@ -63,7 +63,8 @@ type overlay interface {
 }
 
 // A shortOverlay, such as the canvas name prompt, is a small prompt whose
-// box is as tall as its body, which never changes height. Every other
+// box is as tall as its body, which never changes height, or the Config
+// problems window, whose body does only when the file changes. Every other
 // overlay's box keeps one height while it is open, as the task page's
 // does.
 type shortOverlay interface {
@@ -215,6 +216,10 @@ func (m *Model) overlayMsg(msg overlayMsg) tea.Cmd {
 			cmd = tea.Batch(cmd, m.toOverlay(o.Update(saved)))
 		}
 		return cmd
+	}
+	if removed, ok := msg.msg.(linesRemovedMsg); ok {
+		// They have been, even if the window has closed.
+		m.linesRemoved(removed)
 	}
 	if del, ok := msg.msg.(widget.DeleteMsg); ok {
 		return m.delete(del, func(cmd tea.Cmd) tea.Cmd {

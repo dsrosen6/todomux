@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -151,7 +152,7 @@ type setting struct {
 	// noEnv is set for a key no environment variable sets: one that
 	// isn't a single value.
 	noEnv bool
-	// want describes the allowed values, for error messages.
+	// want describes the allowed values, for messages.
 	want  string
 	valid func(v any) bool
 	// problem says what is wrong with a value that isn't valid, in place
@@ -178,7 +179,7 @@ var settings = []setting{
 	{key: "token", label: "Server token", def: "", secret: true, want: "a string of printable ASCII characters with no spaces", valid: isToken},
 	oneOf("week_start", "monday", "sunday").named("Week starts on"),
 	oneOf("keymap", keymap.Presets()...).named("Keymap"),
-	{key: "keys", label: "Key bindings", def: map[string]any{}, noEnv: true, want: `an object mapping action names to lists of keys, e.g. {"task.add": ["a", "n"]}`, valid: isKeyLists},
+	{key: "keys", label: "Key bindings", def: map[string]any{}, noEnv: true, want: `action names with lists of keys, such as {"task.add": ["a", "n"]}`, valid: isObject},
 	boolean("mouse", true).named("Mouse"),
 	oneOf("date_format", "iso", "us", "eu").named("Date format"),
 	oneOf("time_format", "24h", "12h").named("Time format"),
@@ -216,12 +217,21 @@ func oneOf(key string, values ...string) setting {
 		key:    key,
 		def:    values[0],
 		values: values,
-		want:   "one of " + strings.Join(values, ", "),
+		want:   eitherOf(values),
 		valid: func(v any) bool {
 			s, ok := v.(string)
 			return ok && slices.Contains(values, s)
 		},
 	}
+}
+
+// eitherOf lists values as "solid, thin or plain".
+func eitherOf(values []string) string {
+	n := len(values) - 1
+	if n == 0 {
+		return values[0]
+	}
+	return strings.Join(values[:n], ", ") + " or " + values[n]
 }
 
 // boolean is a true/false setting. The file holds a JSON boolean; an
@@ -322,25 +332,11 @@ func isToken(v any) bool {
 	return ok && wire.ValidToken(s)
 }
 
-// isKeyLists reports whether v is a JSON object of string lists. Whether
-// the action names and keys are valid is checked when the keymap is built.
-func isKeyLists(v any) bool {
-	m, ok := v.(map[string]any)
-	if !ok {
-		return false
-	}
-	for _, keys := range m {
-		list, ok := keys.([]any)
-		if !ok {
-			return false
-		}
-		for _, k := range list {
-			if _, ok := k.(string); !ok {
-				return false
-			}
-		}
-	}
-	return true
+// isObject reports whether v is a JSON object. What is in keys, the one
+// setting that is, is checked entry by entry: see [sifted.bind].
+func isObject(v any) bool {
+	_, ok := v.(map[string]any)
+	return ok
 }
 
 // loaded is a loaded configuration and how it was put together. The app
@@ -350,15 +346,22 @@ type loaded struct {
 	// merge puts a configuration together as this one was, with the same
 	// flags and environment, from another state of the config file.
 	merge func(configFile) (*loaded, error)
-	// file is the config file as last looked at, and problem is why what
-	// it said then isn't in use, if it isn't. ownWrite is set once todomux
-	// has itself written to the file since.
-	file     configFile
-	problem  error
-	ownWrite bool
+	// file is the config file as last looked at, and problem is why
+	// nothing it said then is in use, if so. used is the file as it was
+	// when it last could be, with what todomux has changed in it since.
+	// ownWrite is set once todomux has itself written to the file since
+	// the last look.
+	file, used configFile
+	problem    error
+	ownWrite   bool
+	// ignored is what used and the environment hold that can't be used,
+	// and told what the user was last told of that in the file.
+	ignored []Problem
+	told    string
 
 	cfg   Config
 	paths Paths
+	home  string
 	// v holds the merged values, for reading one back by key.
 	v *viper.Viper
 	// origins says where each key's effective value came from.
@@ -405,13 +408,24 @@ func (o origin) overridden() bool {
 	return o.kind == fromEnv || o.kind == fromFlag
 }
 
-// load resolves the file locations and the effective configuration. An
-// unknown key or a bad value is an error naming where it came from, the key
-// and the allowed values. A missing config file is fine.
+// load resolves the file locations and the effective configuration. A file
+// that isn't JSON, or a bad value of one of the [atLaunch] settings, is an
+// error naming where it came from, the key and what is wanted. Anything else
+// wrong is ignored, and listed in the result: see [loaded.warn]. A missing
+// config file is fine.
 func load(env Environment, cmd *cobra.Command) (*loaded, error) {
 	l, err := loadForApp(env, cmd)
 	if err == nil && l.badServer != nil {
 		return nil, l.badServer
+	}
+	return l, err
+}
+
+// loadAndWarn is load for a command that says on stderr what is ignored.
+func loadAndWarn(env Environment, cmd *cobra.Command) (*loaded, error) {
+	l, err := load(env, cmd)
+	if err == nil {
+		l.warn(cmd.ErrOrStderr())
 	}
 	return l, err
 }
@@ -452,6 +466,28 @@ func readConfigFile(path string) configFile {
 	return configFile{data: b, err: err}
 }
 
+// entries are the members of the file's JSON object.
+func (f configFile) entries() ([]jsonEntry, error) {
+	if data := bytes.TrimSpace(f.data); len(data) == 0 || isNull(data) {
+		return nil, nil
+	}
+	return readObject(f.data)
+}
+
+// with is f with key set to value, as [setConfigKey] sets it.
+func (f configFile) with(key string, value any) (configFile, error) {
+	entries, err := f.entries()
+	if err != nil {
+		return f, err
+	}
+	raw, err := json.Marshal(value)
+	if err != nil {
+		return f, err
+	}
+	data, err := writeObject(setEntry(entries, key, raw))
+	return configFile{data: data}, err
+}
+
 // same reports whether f and other say the same.
 func (f configFile) same(other configFile) bool {
 	return f.missing == other.missing && bytes.Equal(f.data, other.data) && fmt.Sprint(f.err) == fmt.Sprint(other.err)
@@ -467,7 +503,8 @@ func (e *fileError) Error() string { return "config file " + e.path + ": " + e.e
 func (e *fileError) Unwrap() error { return e.err }
 
 // merge puts the effective configuration together from defaults, file,
-// environment variables and flags.
+// environment variables and flags, leaving out what can't be used: where a
+// value is bad, the next one that would count does.
 func merge(env Environment, cmd *cobra.Command, paths Paths, file configFile) (*loaded, error) {
 	again := func(f configFile) (*loaded, error) { return merge(env, cmd, paths, f) }
 	v := viper.NewWithOptions(viper.KeyDelimiter(keyDelimiter))
@@ -484,19 +521,34 @@ func merge(env Environment, cmd *cobra.Command, paths Paths, file configFile) (*
 	if file.err != nil {
 		return nil, &fileError{paths.Config, file.err}
 	}
+	var says sifted
 	if !file.missing {
+		// Viper says whether it is JSON, and then gets only what is good.
 		if err := v.ReadConfig(bytes.NewReader(file.data)); err != nil {
 			return nil, &fileError{paths.Config, err}
 		}
+		entries, err := file.entries()
+		if err != nil {
+			return nil, &fileError{paths.Config, err}
+		}
+		says = sift(entries)
 	}
-	if err := checkKeys(v, paths.Config); err != nil {
-		return nil, err
+	use := func() error {
+		good, err := writeObject(says.good)
+		if err != nil {
+			return err
+		}
+		return v.ReadConfig(bytes.NewReader(good))
+	}
+	if err := use(); err != nil {
+		return nil, &fileError{paths.Config, err}
 	}
 
 	// Viper only reads the process environment, so env vars are applied
 	// here from the injected lookup. Set outranks flags in viper, so an env
 	// value is applied only when its flag wasn't given.
 	origins := map[string]origin{}
+	var badEnv []Problem
 	for _, s := range settings {
 		origins[s.key] = origin{kind: fromDefault}
 		if v.InConfig(s.key) {
@@ -515,14 +567,27 @@ func merge(env Environment, cmd *cobra.Command, paths Paths, file configFile) (*
 		if s.noEnv {
 			continue
 		}
-		if val, ok := env.LookupEnv(envName(s.key)); ok {
+		val, ok := env.LookupEnv(envName(s.key))
+		switch {
+		case !ok:
+		case !s.valid(val) && !slices.Contains(atLaunch, s.key):
+			badEnv = append(badEnv, Problem{Name: envName(s.key), Wrong: shown(strconv.Quote(val)) + " isn't valid", Allowed: s.want, key: s.key})
+		default:
 			v.Set(s.key, val)
 			origins[s.key] = origin{kind: fromEnv, name: envName(s.key)}
 		}
 	}
+	bindings, err := says.bind(v.GetString("keymap"))
+	if err == nil {
+		err = use()
+	}
+	if err != nil {
+		return nil, &fileError{paths.Config, err}
+	}
 
 	var badServer error
-	for _, s := range settings {
+	for _, key := range atLaunch {
+		s, _ := lookupSetting(key)
 		if val := v.Get(s.key); !s.valid(val) {
 			if s.key == "server" && servesDatabase(cmd) {
 				// It is about the server this machine is a client of, so
@@ -553,12 +618,29 @@ func merge(env Environment, cmd *cobra.Command, paths Paths, file configFile) (*
 		origins["server"] = db
 	}
 
-	cfg, err := decode(v, paths.Config)
-	if err != nil {
-		return nil, err
+	cfg := Config{Bindings: bindings}
+	if err := v.UnmarshalExact(&cfg); err != nil {
+		return nil, &fileError{paths.Config, err}
 	}
 	paths.DB = cfg.DB
-	return &loaded{merge: again, file: file, cfg: cfg, paths: paths, v: v, origins: origins, badServer: badServer}, nil
+	home, _ := env.LookupEnv("HOME")
+	l := &loaded{
+		merge: again, file: file, used: file, ignored: append(says.problems, badEnv...),
+		cfg: cfg, paths: paths, home: home, v: v, origins: origins, badServer: badServer,
+	}
+	for i, p := range l.ignored {
+		switch {
+		case p.action != "":
+			l.ignored[i].Using = boundTo(bindings, p.action)
+		case p.key == "keys":
+			l.ignored[i].Using = "the " + cfg.Keymap + " keys"
+		case p.key != "":
+			st, _ := lookupSetting(p.key)
+			l.ignored[i].Using = st.show(v.Get(p.key))
+		}
+	}
+	l.told = l.ignoredInFile()
+	return l, nil
 }
 
 // servesDatabase reports whether cmd is `todomux serve` or one of its
@@ -570,40 +652,6 @@ func servesDatabase(cmd *cobra.Command) bool {
 		}
 	}
 	return false
-}
-
-// decode reads the merged values into a Config, building its keymap.
-func decode(v *viper.Viper, file string) (Config, error) {
-	var cfg Config
-	if err := v.UnmarshalExact(&cfg); err != nil {
-		return Config{}, &fileError{file, err}
-	}
-	preset, err := keymap.Preset(cfg.Keymap) // already validated
-	if err != nil {
-		return Config{}, err
-	}
-	if cfg.Bindings, err = preset.WithOverrides(cfg.Keys); err != nil {
-		// Only the file sets keys. Several problems are joined on one
-		// line, so the error is still printed as one.
-		return Config{}, &fileError{file, errors.New(strings.ReplaceAll(err.Error(), "\n", "; "))}
-	}
-	return cfg, nil
-}
-
-// checkKeys rejects keys the config doesn't know. Defaults and flags only
-// register known keys, so an unknown one came from the file.
-func checkKeys(v *viper.Viper, file string) error {
-	var known []string
-	for _, s := range settings {
-		known = append(known, s.key)
-	}
-	for _, k := range v.AllKeys() {
-		top, _, _ := strings.Cut(k, keyDelimiter)
-		if !slices.Contains(known, top) {
-			return &fileError{file, fmt.Errorf("unknown key %q (known keys: %s)", top, strings.Join(known, ", "))}
-		}
-	}
-	return nil
 }
 
 // badValue says that err is wrong with a value from o.

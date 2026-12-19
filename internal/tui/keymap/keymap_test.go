@@ -164,6 +164,53 @@ func TestWithOverridesErrors(t *testing.T) {
 	}
 }
 
+// TestWithGoodOverrides shows that a bad override costs only itself.
+func TestWithGoodOverrides(t *testing.T) {
+	tests := []struct {
+		name      string
+		overrides map[string][]string
+		bad       map[string]string // by action, what its error says
+		keys      map[Action][]string
+	}{
+		{"all good", map[string][]string{"task.add": {"n"}}, nil, map[Action][]string{AddTask: {"n"}}},
+		{"unknown action", map[string][]string{"task.ad": {"x"}, "task.add": {"n"}},
+			map[string]string{"task.ad": `unknown action "task.ad"`}, map[Action][]string{AddTask: {"n"}}},
+		{"unknown key beside a good one", map[string][]string{"task.add": {"n", "ctlr+n"}, "task.open": {"O"}},
+			map[string]string{"task.add": `unknown key "ctlr+n"`}, map[Action][]string{AddTask: {"a"}, OpenTask: {"O"}}},
+		{"a key the keymap uses", map[string][]string{"task.add": {"n", "d"}, "task.open": {"O"}},
+			map[string]string{"task.add": `"d" in checklist is already bound to task.delete`},
+			map[Action][]string{AddTask: {"a"}, DeleteTask: {"d", "delete"}, OpenTask: {"O"}}},
+		{"the same key twice", map[string][]string{"task.add": {"n"}, "task.open": {"n"}},
+			map[string]string{"task.open": `"n" in checklist is already bound to task.add`},
+			map[Action][]string{AddTask: {"n"}, OpenTask: {"o"}}},
+		{"part of a longer one", map[string][]string{"task.add": {"ctrl+n"}, "task.open": {"ctrl+n o"}},
+			map[string]string{"task.open": `starts with "ctrl+n"`},
+			map[Action][]string{AddTask: {"ctrl+n"}, OpenTask: {"o"}}},
+		{"a good one that took a bad one's key", map[string][]string{"task.add": {"d"}, "task.delete": {"ctlr+x"}},
+			map[string]string{"task.delete": `unknown key "ctlr+x"`},
+			map[Action][]string{AddTask: {"d"}, DeleteTask: {"delete"}}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			k, bad := Standard().WithGoodOverrides(tt.overrides)
+			if len(bad) != len(tt.bad) {
+				t.Errorf("bad = %v, want %v", bad, tt.bad)
+			}
+			for name, want := range tt.bad {
+				if err := bad[name]; err == nil || !strings.Contains(err.Error(), want) {
+					t.Errorf("bad[%s] = %v, want %q", name, err, want)
+				}
+			}
+			for a, want := range tt.keys {
+				wantKeys(t, k, a, checklistStack, want...)
+			}
+			if _, err := New("again", k.Bindings()); err != nil {
+				t.Errorf("the result conflicts: %v", err)
+			}
+		})
+	}
+}
+
 func TestEffective(t *testing.T) {
 	k := Standard()
 	has := func(stack []Context, ctx Context, seq string) bool {
