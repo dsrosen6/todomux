@@ -222,6 +222,10 @@ func (r *remote) QueryCollection(ctx context.Context, id todo.CollectionID, opts
 	return r.call(false, func() (todo.ViewResult, error) { return r.Service.QueryCollection(ctx, id, opts) })
 }
 
+func (r *remote) FindTasks(ctx context.Context, id todo.CollectionID, q todo.TaskQuery, opts todo.QueryOptions) (todo.ViewResult, error) {
+	return r.call(false, func() (todo.ViewResult, error) { return r.Service.FindTasks(ctx, id, q, opts) })
+}
+
 func (r *remote) MatchingViews(ctx context.Context, id todo.TaskID, opts todo.QueryOptions) ([]todo.View, error) {
 	return r.call(false, func() ([]todo.View, error) { return r.Service.MatchingViews(ctx, id, opts) })
 }

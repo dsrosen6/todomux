@@ -39,6 +39,7 @@ var (
 	DeleteView      = Method[ViewRequest, Empty]{"delete-view"}
 	QueryView       = Method[QueryViewRequest, todo.ViewResult]{"query-view"}
 	QueryCollection = Method[QueryCollectionRequest, todo.ViewResult]{"query-collection"}
+	FindTasks       = Method[FindTasksRequest, todo.ViewResult]{"find-tasks"}
 	MatchingViews   = Method[TaskQueryRequest, []todo.View]{"matching-views"}
 
 	SaveCanvas   = Method[SaveCanvasRequest, todo.Canvas]{"save-canvas"}
@@ -139,6 +140,13 @@ type QueryViewRequest struct {
 // QueryCollectionRequest is [todo.Service]'s QueryCollection.
 type QueryCollectionRequest struct {
 	ID      todo.CollectionID `json:"id"`
+	Options Options           `json:"options"`
+}
+
+// FindTasksRequest is [todo.Service]'s FindTasks.
+type FindTasksRequest struct {
+	ID      todo.CollectionID `json:"id"`
+	Query   todo.TaskQuery    `json:"query"`
 	Options Options           `json:"options"`
 }
 

@@ -56,6 +56,9 @@ type TUIOptions struct {
 	// Connections says where the tasks come from, and changes that. It
 	// closes each service in its time, svc too.
 	Connections *Connections
+	// Assistant says how to connect an AI assistant to the tasks the app
+	// shows now, or why that can't be told.
+	Assistant func() (AssistantSetup, error)
 	// Problem is why the configured server can't be used, for the app to
 	// ask what to do instead. If it isn't settled, the app returns it.
 	Problem error
@@ -88,7 +91,7 @@ func NewRootCmd(env Environment, runTUI TUIRunner) *cobra.Command {
 	root.PersistentFlags().String("config", "", "config file (default $XDG_CONFIG_HOME/todomux/config.json)")
 	root.PersistentFlags().String("db", "", "local database file to use, even if a server is configured (default $XDG_DATA_HOME/todomux/todomux.db)")
 
-	root.AddCommand(newAddCmd(env), newConfigCmd(env), newServeCmd(env))
+	root.AddCommand(newAddCmd(env), newConfigCmd(env), newServeCmd(env), newMCPCmd(env))
 
 	// Cobra falls back to os.Args when args are nil.
 	args := env.Args
@@ -125,6 +128,7 @@ func runApp(cmd *cobra.Command, env Environment, runTUI TUIRunner) (err error) {
 		Config:      l.cfg,
 		Settings:    &Settings{l: l},
 		Connections: conns,
+		Assistant:   func() (AssistantSetup, error) { return assistantSetup(env, l) },
 		RememberCanvas: func(name string) error {
 			return updateState(l.paths.State, func(s *state) { s.LastCanvas = name })
 		},

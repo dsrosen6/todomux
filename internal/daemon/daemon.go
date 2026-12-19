@@ -193,10 +193,11 @@ func addrs() ([]Addr, error) {
 // temporary one, or since Go 1.24 the build cache.
 var goCache = regexp.MustCompile(`/go-build[0-9]*/|/[0-9a-f]{64}-d/`)
 
-// Binary is the path a service should run todomux by. It prefers the path
-// todomux was called by to the file that leads to: package managers point
-// a lasting symlink at a file that goes with the next update. A binary that
-// won't last is an error.
+// Binary is the path another program should run todomux by. It prefers the
+// path todomux was called by to the file that leads to: package managers
+// point a lasting symlink at a file that goes with the next update. When it
+// was called by such a file itself, the todomux of the PATH may be that
+// symlink. A binary that won't last is an error.
 func (h *Host) Binary() (string, error) {
 	if h.Executable == "" {
 		return "", errors.New("can't tell where the todomux binary is")
@@ -205,16 +206,23 @@ func (h *Host) Binary() (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("the running todomux binary is gone: %w", err)
 	}
-	if p, err := exec.LookPath(h.Invoked); err == nil {
-		if p, err = filepath.Abs(p); err == nil {
-			info, err := os.Stat(p)
-			if err == nil && os.SameFile(info, exe) && !h.temporary(p) && !h.temporary(h.Executable) {
-				return p, nil
-			}
-		}
-	}
 	if h.temporary(h.Executable) {
-		return "", fmt.Errorf("a service can't use %s, a temporary file: install todomux somewhere lasting first, such as with go install, and run that", h.Executable)
+		return "", fmt.Errorf("this todomux is %s, a temporary file: install todomux somewhere lasting first, such as with go install, and run that", h.Executable)
+	}
+	for _, name := range []string{h.Invoked, "todomux"} {
+		p, err := exec.LookPath(name)
+		if err != nil {
+			continue
+		}
+		if p, err = filepath.Abs(p); err != nil {
+			continue
+		}
+		if info, err := os.Stat(p); err != nil || !os.SameFile(info, exe) || h.temporary(p) {
+			continue
+		}
+		if !strings.Contains(p, "/Cellar/") { // Homebrew's, named by version
+			return p, nil
+		}
 	}
 	return h.Executable, nil
 }

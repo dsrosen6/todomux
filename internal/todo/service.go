@@ -228,6 +228,16 @@ type Service interface {
 	// times read in opts.Zone, as [Service.QueryView]'s do. A missing
 	// collection is [ErrNotFound].
 	QueryCollection(ctx context.Context, id CollectionID, opts QueryOptions) (ViewResult, error)
+	// FindTasks is [Service.QueryCollection] narrowed and ordered by q, a
+	// one-off question of which nothing is saved: the tasks that meet its
+	// filter and match its search, in the order of its sorts. The
+	// result's View has q's filter and sorts, and its Hidden counts the
+	// tasks that either the filter or the search left out. Relative dates
+	// in the filter are worked out as [Service.QueryView] does. A filter
+	// or sort a view couldn't have, and one by a column the collection
+	// doesn't have, is [ErrInvalid]; a missing collection is
+	// [ErrNotFound].
+	FindTasks(ctx context.Context, id CollectionID, q TaskQuery, opts QueryOptions) (ViewResult, error)
 	// MatchingViews returns the saved views of the task's collection whose
 	// filter includes the task with the given ID now, in creation order,
 	// whatever their type (a Number view counts the tasks it includes). It

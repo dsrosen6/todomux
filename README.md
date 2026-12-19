@@ -55,6 +55,38 @@ every setting, its value and where it comes from. The config file is JSON:
 A setting can also come from an environment variable: `TODOMUX_WEEK_START` for `week_start`, and so
 on.
 
+## Using it with Claude
+
+An AI assistant such as Claude can work with your tasks: "what's due this week?", "add milk and eggs
+to Groceries", "mark the invoice as sent". todomux comes with what it needs, a server for the Model
+Context Protocol (MCP) that the assistant starts by itself.
+
+1. Run `todomux mcp setup`. Or in the app, press `:` and choose **Connect an assistant**, where `y`
+   copies what to paste.
+2. For Claude Desktop, paste the settings it gives into the file it names, and restart Claude
+   Desktop. For Claude Code, run the command it gives.
+3. Ask Claude what is on your lists.
+
+The setup is for the tasks that todomux uses when you run it: your
+[server's](#using-it-from-several-machines), or those on this machine. With `--db` or another option
+it is for those instead: `todomux mcp setup --db ~/work.db`. Run it again if you move todomux. If you
+connect to a server later, or stop using one, restart the assistant. Other assistants that can start
+a local MCP server need the same command: todomux's full path, then `mcp`.
+
+An assistant can:
+
+- see your collections, views and canvases, read a view as you see it, and find tasks by any column
+  or by words in them
+- add, edit, complete and delete tasks, several at a time
+- list the Trash and restore from it
+
+It can't change collections, columns, views, canvases or settings yet. What it deletes goes to the
+Trash, where you can restore it for 30 days. To delete something for good, it first has to be told
+what would go, and how much.
+
+The assistant sees the tasks it reads, so the company behind it does too. Most ask you before they
+use a tool that changes something, unless you turn that off.
+
 ## Using it from several machines
 
 Run `todomux serve` on a machine that is always on, the server, and point todomux on your other

@@ -103,6 +103,13 @@ func (h *Handler) methods() {
 		}
 		return svc.QueryCollection(ctx, r.ID, opts)
 	})
+	handle(h, wire.FindTasks, func(ctx context.Context, r wire.FindTasksRequest) (todo.ViewResult, error) {
+		opts, err := r.Options.QueryOptions()
+		if err != nil {
+			return todo.ViewResult{}, err
+		}
+		return svc.FindTasks(ctx, r.ID, r.Query, opts)
+	})
 	handle(h, wire.MatchingViews, func(ctx context.Context, r wire.TaskQueryRequest) ([]todo.View, error) {
 		opts, err := r.Options.QueryOptions()
 		if err != nil {

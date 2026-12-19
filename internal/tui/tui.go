@@ -41,6 +41,7 @@ type options struct {
 	browserSize  BrowserSize
 	settings     Settings
 	connections  Connections
+	assistant    func() (AssistantSetup, error)
 	problem      error
 }
 
@@ -251,6 +252,13 @@ type Setting struct {
 // the Server connection dialog doesn't open.
 func WithConnections(c Connections) Option {
 	return func(o *options) { o.connections = c }
+}
+
+// WithAssistant gives the app how to connect an AI assistant to the tasks
+// it shows now, or why that can't be told. Without it, the app says that
+// there is none.
+func WithAssistant(setup func() (AssistantSetup, error)) Option {
+	return func(o *options) { o.assistant = setup }
 }
 
 // WithProblem says why the configured server can't be used, when the app is

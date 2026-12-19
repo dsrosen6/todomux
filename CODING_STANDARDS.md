@@ -13,15 +13,19 @@ here updates the rule in the same commit, or doesn't break it.
 
 - **No new dependency without Danny's approval.** Allowed: Charm (`charm.land/*`,
   `github.com/charmbracelet/*`), cobra, viper, sqlc (a tool, not a module), goose and the SQLite
-  driver (`modernc.org/sqlite`, pure Go, no cgo). Turned down so far: bubbles components,
+  driver (`modernc.org/sqlite`, pure Go, no cgo), and the MCP SDK
+  (`github.com/modelcontextprotocol/go-sdk`) with the `github.com/google/jsonschema-go` its tools'
+  schemas are made of. Turned down so far: bubbles components,
   bubblezone, bubble-table, teatest, testify, go-cmp, clock libraries, staticcheck via the `tool`
   directive. Don't import `pflag` directly (it would become a direct dependency); pass
   `*cobra.Command`.
 - **Package boundaries are fixed** and `deps_test.go` enforces them: `internal/todo` imports no
   other todomux package, `internal/tui` imports only `todo` (never `local` or `sqlite`),
   `internal/wire` imports only `todo`, `internal/httpserver` and `internal/httpclient` only `todo`
-  and `wire` (the CLI hands the server the `local` service), `internal/daemon` no todomux package,
-  and only `internal/cli` imports cobra or viper. `internal/tui/keymap`
+  and `wire` (the CLI hands the server the `local` service), `internal/mcpserver`
+  only `todo` and the app's date format (`internal/tui/datefmt`, so that both read the same words),
+  `internal/daemon` no todomux package. Only `internal/cli` imports cobra or viper, and only
+  `internal/mcpserver` the MCP SDK. `internal/tui/keymap`
   and `internal/tui/layout` stay stdlib-only.
 - **An interface belongs to its consumer.** `local.Store` is defined in `local`; `sqlite` imports
   `local` only because `InTx`'s signature names it. Don't move it into a package of its own.
@@ -182,6 +186,36 @@ here updates the rule in the same commit, or doesn't break it.
 - **A save that closes a field carries the field with it**, and its result implements
   `widget.LostText`: if the save is lost, the field opens again as it was, after whatever else is
   open by then. An overlay closed meanwhile gets the result all the same and opens again.
+
+## Assistants
+
+`internal/mcpserver` serves an AI assistant ([ADR 0011](docs/adr/0011-assistants-work-by-name-over-the-service.md)).
+
+- **A feature isn't done until assistants have it.** `parity_test.go` fails for a `todo.Service`
+  method, a field of a `todo` type or a Settings menu setting without an entry: name the tool, or
+  the reason there is none. `later(…)` is only for what an open issue brings. Never open to an
+  assistant: running the server, connecting to one or disconnecting, and driving an open app.
+- **A tool speaks in names** and takes back the values it gives. Look names up through `names.go`,
+  whose errors list what would be valid, and put values through `values.go`. A wrong argument is
+  an error that says what to send instead.
+- **Few tools, each described for a reader who has only that text**, with a short example, enums
+  for fixed choices, and what to use instead where two are easily confused. The server's
+  `instructions` are all an assistant sees before it looks for a tool: keep what they are for in
+  the first 512 characters, and all of it under 4,096.
+- **Say truthfully what a tool does** with its `effect`. No write is ever marked idempotent, since
+  an app may then send it twice, and nothing is retried here: `todo.ErrMaybeSaved` is reported as
+  "may have been saved".
+- **Adding, editing and deleting take several things a call** (`each`). One that fails is reported
+  with its reason and the rest are still done; when the server can't be reached, the rest isn't
+  tried.
+- **What can't be undone takes two calls** (`confirmations`): the first gives the counts and a
+  code, and what is passed to `ask` must hold everything the description depends on.
+- **A list gives 50 at a time** (`paged`) with the total, and both the reply and the tool's
+  description tell the assistant to fetch the rest itself when it needs them. Long text is left
+  out of lists and said to be.
+- **Only MCP messages reach standard output** under `todomux mcp`; anything else goes to stderr.
+- **Tests run against the local service and one behind a server**, through the SDK's client
+  (`everywhere`), and `mcp_test.go` at the root runs the real binary.
 
 ## Built-in columns
 
@@ -369,7 +403,7 @@ here updates the rule in the same commit, or doesn't break it.
   remap to such keys.
 - **Every action has a standard binding, unless it is listed in `unboundByDefault`**
   (`keymap/actions.go`) with the context a `keys` override binds it in: optional modes, such as
-  the Table's resize mode, and what is rarely opened, such as the Trash, left for users and later
+  the Table's resize mode, and what is rarely opened, such as the Trash and connecting an assistant, left for users and later
   keymaps (vim) to bind.
 - **What is done all the time takes one key; rare layout changes go behind `ctrl+w`.** Focus moves
   (`shift`+arrows, `H`/`J`/`K`/`L`), zoom (`z`), canvas switching (`[`/`]`), the manager (`M`),
@@ -436,6 +470,11 @@ here updates the rule in the same commit, or doesn't break it.
   lists), listens on this machine only (`127.0.0.1:8636`) unless `--listen` says otherwise
   (`serve install` recommends every private network), and takes its address before it opens the
   database.
+
+- **`todomux mcp setup` and the app's dialog show one text**, `cli.assistantSetup`. It changes no
+  other program's files, never holds a secret, and carries what an assistant's todomux wouldn't
+  have by itself (flags and environment variables), then reads the configuration that way to check
+  that it leads to the same tasks. Where it can't, it is an error that says what to do.
 
 ## Behaviour decisions
 

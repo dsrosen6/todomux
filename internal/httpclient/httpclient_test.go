@@ -429,7 +429,7 @@ func TestConnectErrors(t *testing.T) {
 		{"unreachable", nil, todo.ErrUnreachable, "can't reach the todomux server on nas: no answer from " + serverAddr + " (connection refused)"},
 		{"wrong token", unauthorized(), todo.ErrRefused, "the todomux server on nas refused the token"},
 		{"newer server", version(wire.APIVersion + 1), todo.ErrRefused, "update this todomux: the todomux server on nas "},
-		{"older server", version(-1), todo.ErrRefused, "update todomux on the server: the todomux server on nas speaks API version -1 (it is todomux v-server) and this todomux version 3 (v-client)"},
+		{"older server", version(-1), todo.ErrRefused, "update todomux on the server: the todomux server on nas speaks API version -1 (it is todomux v-server) and this todomux version 4 (v-client)"},
 		{"web page", status(200, "<html>"), todo.ErrUnreachable, "something else seems to answer there"},
 		{"not found", status(404, "nope"), todo.ErrUnreachable, "unexpected reply: 404 Not Found"},
 		{"login page", status(401, "nope"), todo.ErrUnreachable, "unexpected reply: 401 Unauthorized"},

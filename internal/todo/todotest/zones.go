@@ -117,6 +117,11 @@ func testZones(t *testing.T, newService func(t *testing.T, now func() time.Time)
 				t.Fatalf("QueryCollection tasks = %+v, %v; want one", r.Tasks, err)
 			}
 			read["QueryCollection"] = r.Tasks[0]
+			r, err = f.svc.FindTasks(t.Context(), f.coll.ID, todo.TaskQuery{Filter: f.create.Filter}, tt.opts)
+			if err != nil || len(r.Tasks) != 1 {
+				t.Fatalf("FindTasks created today = %+v, %v; want one", r.Tasks, err)
+			}
+			read["FindTasks"] = r.Tasks[0]
 			for _, v := range []todo.View{f.all, f.due, f.create} {
 				tasks := query(t, f, v, tt.opts)
 				if len(tasks) != 1 {

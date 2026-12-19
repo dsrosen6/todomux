@@ -37,12 +37,23 @@ func TestBinary(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	// The PATH's todomux, for a file of its own.
+	onPath := filepath.Join(dir, "homebrew", "bin")
+	brewed := writeFile(t, filepath.Join(dir, "homebrew", "Cellar", "todomux", "2.0", "bin", "todomux"), "x")
+	if err := os.MkdirAll(onPath, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(brewed, filepath.Join(onPath, "todomux")); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", onPath)
 	tests := []struct {
 		name, invoked, exe string
 		want               string // "" for an error
 	}{
 		{"as called", versioned, versioned, versioned},
 		{"lasting symlink kept", link, versioned, link},
+		{"as called, by Homebrew's versioned path", brewed, brewed, filepath.Join(onPath, "todomux")},
 		{"symlink in a temporary directory", tmpLink, versioned, versioned},
 		{"called by another program's path", other, versioned, versioned},
 		{"called by a name that isn't found", "no-such-todomux", versioned, versioned},

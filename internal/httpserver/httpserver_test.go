@@ -265,7 +265,7 @@ func TestTasksViewsAndCanvases(t *testing.T) {
 
 func TestVersion(t *testing.T) {
 	status, body := newServer(t).send(t, http.MethodGet, wire.VersionPath, "")
-	if want := `{"api":3,"app":"test"}` + "\n"; status != http.StatusOK || string(body) != want {
+	if want := `{"api":4,"app":"test"}` + "\n"; status != http.StatusOK || string(body) != want {
 		t.Errorf("version = %d %s, want %s", status, body, want)
 	}
 }

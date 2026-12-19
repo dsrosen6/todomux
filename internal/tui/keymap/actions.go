@@ -42,6 +42,10 @@ const (
 	// Server opens the Server connection dialog, to connect to a server or
 	// change that.
 	Server Action = "server.open"
+	// Assistant opens the dialog that says how to connect an AI assistant.
+	// The standard keymap leaves it unbound: it is in the command palette,
+	// and needed once.
+	Assistant Action = "assistant.open"
 	// Palette opens the command palette: every action, canvas,
 	// collection and view, found by name.
 	Palette Action = "palette.open"
@@ -76,7 +80,8 @@ const (
 	// OpenTask opens the task page of the task under the cursor.
 	OpenTask Action = "task.open"
 	// Copy puts what the cursor is on on the system clipboard: a
-	// Checklist task's title, a Table cell or a task page field.
+	// Checklist task's title, a Table cell, a task page field or an
+	// assistant's settings.
 	Copy Action = "clipboard.copy"
 )
 
@@ -191,6 +196,7 @@ var actions = []struct {
 	{Manager, "collections"},
 	{Settings, "settings"},
 	{Server, "server connection"},
+	{Assistant, "connect an assistant"},
 	{Palette, "command palette"},
 	{Trash, "trash"},
 
@@ -255,7 +261,7 @@ var actions = []struct {
 // unboundByDefault are the actions the standard keymap leaves for users
 // (and later keymaps) to bind, each with the context a binding of it
 // goes in.
-var unboundByDefault = map[Action]Context{ColumnResize: Table, Trash: Canvas}
+var unboundByDefault = map[Action]Context{ColumnResize: Table, Trash: Canvas, Assistant: Canvas}
 
 // Actions returns every defined action, in help order.
 func Actions() []Action {

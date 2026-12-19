@@ -38,6 +38,9 @@ const (
 	// the keys that move between them.
 	ServerForm Context = "server"
 
+	// AssistantSetup is the dialog that says how to connect an assistant.
+	AssistantSetup Context = "assistant"
+
 	// Overlays.
 	Confirm      Context = "confirm"
 	SettingsMenu Context = "settings"
@@ -80,7 +83,7 @@ const (
 )
 
 var contexts = []Context{
-	Editing, EditingLines, CommandPalette, Searching, OptionFilter, ServerForm, Confirm, SettingsMenu, ManagerList, CanvasList, TrashList, ViewForm, CollectionForm, Picker, TaskPage, Browser, HelpPage,
+	Editing, EditingLines, CommandPalette, Searching, OptionFilter, ServerForm, AssistantSetup, Confirm, SettingsMenu, ManagerList, CanvasList, TrashList, ViewForm, CollectionForm, Picker, TaskPage, Browser, HelpPage,
 	Checklist, Table, Number, ColumnResizing, List, Widget, Canvas, Global,
 }
 

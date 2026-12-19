@@ -477,6 +477,8 @@ func (m *Model) action(a keymap.Action, count int) tea.Cmd {
 		return m.openSettings()
 	case keymap.Server:
 		return m.openConnection()
+	case keymap.Assistant:
+		return m.openAssistant()
 	}
 	switch a {
 	case keymap.NewCanvas:

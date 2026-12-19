@@ -1,0 +1,24 @@
+╭─ Inbox ──────────────────────────────────────────────────────────── 0 tasks ─╮
+│                                                                              │
+│       ╭─ Connect an assistant ────────────────────────── 1–17 of 26 ─╮       │
+│       │ An assistant can read and change your tasks. These settings  ┃       │
+│       │ give it the tasks on this machine, in                        ┃       │
+│       │ /home/me/.local/share/todomux/todomux.db.                    ┃       │
+│       │                                                              ┃       │
+│       │ › Claude Desktop                                             ┃       │
+│       │   Choose Edit Config and paste this into                     ┃       │
+│       │   ~/.config/Claude/claude_desktop_config.json. Then start    ┃       │
+│       │   Claude Desktop again.                                      ┃       │
+│       │                                                              ┃       │
+│       │   {                                                          ┃       │
+│       │     "mcpServers": {                                          ┃       │
+│       │       "todomux": {                                           │       │
+│       │         "command": "/usr/bin/todomux",                       │       │
+│       │         "args": [                                            │       │
+│       │           "mcp"                                              │       │
+│       │         ]                                                    │       │
+│       │       }                                                      │       │
+│       ╰──────────────────────────────────────────────────────────────╯       │
+│                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+ ◆ Main              y copy for Claude Desktop · down next · esc close · ? help

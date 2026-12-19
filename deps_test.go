@@ -14,8 +14,9 @@ const module = "github.com/dsrosen6/todomux"
 
 // TestDependencyRule checks the package boundaries: todo depends on no other
 // todomux package, tui only on todo, wire only on todo, httpserver and
-// httpclient only on todo and wire, daemon on none, and only cli imports
-// cobra or viper.
+// httpclient only on todo and wire, mcpserver only on todo and the app's date
+// format, daemon on none, only cli imports cobra or viper, and only mcpserver
+// the MCP SDK.
 func TestDependencyRule(t *testing.T) {
 	imports := packageImports(t)
 	if len(imports) == 0 {
@@ -35,6 +36,10 @@ func TestDependencyRule(t *testing.T) {
 				t.Errorf("%s imports %s; httpserver may depend only on todo and wire", pkg, dep)
 			case isUnder(pkg, "internal/httpclient") && isInternal && !isUnder(internal, "internal/todo") && !isUnder(internal, "internal/wire"):
 				t.Errorf("%s imports %s; httpclient may depend only on todo and wire", pkg, dep)
+			case isUnder(pkg, "internal/mcpserver") && isInternal && !isUnder(internal, "internal/todo") && internal != "internal/tui/datefmt":
+				t.Errorf("%s imports %s; mcpserver may depend only on todo and tui/datefmt", pkg, dep)
+			case (isUnder(dep, "github.com/modelcontextprotocol") || isUnder(dep, "github.com/google/jsonschema-go")) && pkg != "internal/mcpserver":
+				t.Errorf("%s imports %s; only internal/mcpserver may", pkg, dep)
 			case isUnder(pkg, "internal/daemon") && isInternal:
 				t.Errorf("%s imports %s; daemon must not depend on other todomux packages", pkg, dep)
 			case (isUnder(dep, "github.com/spf13/cobra") || isUnder(dep, "github.com/spf13/viper")) && pkg != "internal/cli":

@@ -116,11 +116,13 @@ func TestEveryField(t *testing.T) {
 	wantSame(t, filled[todo.Default](t))
 	wantSame(t, filled[todo.View](t))
 	wantSame(t, filled[todo.ViewResult](t))
+	wantSame(t, filled[todo.TaskQuery](t))
 	wantSame(t, filled[todo.Canvas](t))
 	wantSame(t, filled[todo.Event](t))
 	wantSame(t, filled[todo.TrashEntry](t))
 	wantSame(t, filled[wire.TrashRequest](t))
 	wantSame(t, filled[wire.UpdateTaskRequest](t))
+	wantSame(t, filled[wire.FindTasksRequest](t))
 	wantSame(t, filled[wire.RenameBuiltInRequest](t))
 }
 
@@ -132,6 +134,7 @@ func TestZeroValues(t *testing.T) {
 	wantSame(t, todo.Default{})
 	wantSame(t, todo.View{})
 	wantSame(t, todo.ViewResult{})
+	wantSame(t, todo.TaskQuery{})
 	wantSame(t, todo.Canvas{})
 	wantSame(t, todo.Event{})
 	wantSame(t, todo.TrashEntry{})

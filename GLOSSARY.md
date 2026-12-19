@@ -164,6 +164,20 @@ _Avoid_: LAN (which a VPN isn't), intranet, tailnet
 A server that the operating system keeps running, set up with `todomux serve install`: it starts with the machine and again after a crash, under its user's own account.
 _Avoid_: Daemon, unit, agent, background process
 
+## Assistants
+
+**Assistant**:
+An AI program, such as Claude, that reads and changes the collections for the user through todomux's tools. It is a client like the app, and starts `todomux mcp` itself to reach them.
+_Avoid_: Agent, bot, AI, LLM, Claude (for any of them)
+
+**Tool**:
+One thing an assistant can do with todomux, such as finding or adding tasks. It speaks in the names the user sees: collections, views, columns, options and canvases go by name, and only tasks by ID.
+_Avoid_: Command, function, endpoint, action (which is the app's)
+
+**Confirmation code**:
+What a tool gives an assistant in place of doing something that can't be undone, along with what would be lost. Only the same call with the code does it: once, and not if anything it described has changed.
+_Avoid_: Token, connection code, confirm (which is the app's question)
+
 ## Input
 
 **Action**:

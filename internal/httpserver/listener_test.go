@@ -176,7 +176,7 @@ func TestPrivateOnly(t *testing.T) {
 // were encrypted.
 func TestPlainClientIsToldToUpdate(t *testing.T) {
 	tests := []struct{ name, method, path, want string }{
-		{"version", "GET", wire.VersionPath, `{"api":3,"app":"test"}`},
+		{"version", "GET", wire.VersionPath, `{"api":4,"app":"test"}`},
 		{"a change", "POST", wire.CreateCollection.Path(), `"code":"unavailable","message":"the server now encrypts its connections: update todomux on this machine"`},
 		{"events", "GET", wire.EventsPath, `"code":"unavailable"`},
 	}

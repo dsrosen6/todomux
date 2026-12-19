@@ -69,6 +69,9 @@ var standardBindings = []struct {
 	{ServerForm, DeleteWord, []string{"ctrl+w"}},
 	{ServerForm, Quit, []string{"ctrl+c"}},
 
+	// Connecting an assistant.
+	{AssistantSetup, Copy, []string{"y", "enter"}},
+
 	// Overlays.
 	{Confirm, ConfirmYes, []string{"y"}},
 	{Confirm, ConfirmNo, []string{"n"}},

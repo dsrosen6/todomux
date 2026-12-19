@@ -210,6 +210,7 @@ var contextTitles = map[keymap.Context]string{
 	keymap.Searching:      "Search",
 	keymap.OptionFilter:   "Filtering options",
 	keymap.ServerForm:     "Server connection",
+	keymap.AssistantSetup: "Connecting an assistant",
 	keymap.Confirm:        "Confirm",
 	keymap.SettingsMenu:   "Settings",
 	keymap.ManagerList:    "Collections",

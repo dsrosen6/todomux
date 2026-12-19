@@ -137,6 +137,22 @@ type QueryOptions struct {
 	WeekStart time.Weekday
 }
 
+// A TaskQuery is a one-off question about a collection's tasks, as
+// [Service.FindTasks] answers it. The zero TaskQuery asks for all of them
+// in creation order.
+type TaskQuery struct {
+	// Filter and Sorts are as a [View]'s.
+	Filter Filter `json:"filter,omitempty"`
+	Sorts  []Sort `json:"sorts,omitzero"`
+	// Search keeps the tasks in which every word of it, separated by
+	// spaces, is somewhere, ignoring case: in the title, the body or a
+	// custom column's value, as text, as the labels of its options or
+	// status, or as a number or date in ISO form. A word may be a part of
+	// a longer one, and each may be in another column. Blank searches for
+	// nothing and keeps every task.
+	Search string `json:"search,omitzero"`
+}
+
 // A ViewResult is what a view shows: computed by the service, rendered by
 // the client.
 type ViewResult struct {

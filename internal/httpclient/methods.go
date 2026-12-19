@@ -163,6 +163,13 @@ func (c *Client) QueryCollection(ctx context.Context, id todo.CollectionID, opts
 	return r, err
 }
 
+// FindTasks implements [todo.Service].
+func (c *Client) FindTasks(ctx context.Context, id todo.CollectionID, q todo.TaskQuery, opts todo.QueryOptions) (todo.ViewResult, error) {
+	r, err := c.read(ctx, wire.FindTasks, wire.FindTasksRequest{ID: id, Query: q, Options: c.options(opts)})
+	inZone(opts, r.Tasks...)
+	return r, err
+}
+
 // MatchingViews implements [todo.Service].
 func (c *Client) MatchingViews(ctx context.Context, id todo.TaskID, opts todo.QueryOptions) ([]todo.View, error) {
 	return c.read(ctx, wire.MatchingViews, wire.TaskQueryRequest{ID: id, Options: c.options(opts)})

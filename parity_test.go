@@ -1,0 +1,476 @@
+package main
+
+import (
+	"context"
+	"fmt"
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"maps"
+	"path/filepath"
+	"reflect"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"github.com/dsrosen6/todomux/internal/cli"
+	"github.com/dsrosen6/todomux/internal/local/localtest"
+	"github.com/dsrosen6/todomux/internal/mcpserver"
+	"github.com/dsrosen6/todomux/internal/todo"
+)
+
+// parity is how an assistant gets at one thing todomux has. TestParity
+// fails for anything without an entry, so that whoever adds a feature
+// decides about assistants then.
+type parity struct {
+	// tools are the MCP tools it is read or changed with.
+	tools []string
+	// later is the issue that brings what is still missing.
+	later int
+	// out is why an assistant doesn't get it, or not by itself.
+	out string
+}
+
+func tools(names ...string) parity { return parity{tools: names} }
+func out(why string) parity        { return parity{out: why} }
+func later(issue int) parity       { return parity{later: issue} }
+
+// then says that issue brings the rest.
+func (p parity) then(issue int) parity {
+	p.later = issue
+	return p
+}
+
+// The issues that bring what is "not yet" here: the later phases of the
+// MCP server.
+const (
+	collectionTools = 38
+	viewTools       = 39
+	canvasTools     = 40
+	settingTools    = 41
+)
+
+// Reasons for what an assistant never gets.
+const (
+	byName   = "an assistant names things; IDs are for programs"
+	internal = "it serves the app's own screen"
+)
+
+// methodParity has the methods of [todo.Service].
+var methodParity = map[string]parity{
+	"CreateCollection": later(collectionTools),
+	"ListCollections":  tools("list_collections"),
+	"RenameCollection": later(collectionTools),
+	"RenameBuiltIn":    later(collectionTools),
+	"DeleteCollection": later(collectionTools),
+	"SetDefault":       later(collectionTools),
+	"SetBodyDefault":   later(collectionTools),
+	"ListColumns":      tools("list_collections"),
+	"AddColumn":        later(collectionTools),
+	"UpdateColumn":     later(collectionTools),
+	"DeleteColumn":     later(collectionTools),
+	"ChangeColumnType": later(collectionTools),
+
+	"CreateTask":      tools("add_tasks"),
+	"UpdateTask":      tools("edit_tasks", "complete_tasks"),
+	"GetTask":         tools("read_task"),
+	"DeleteTask":      tools("delete_tasks"),
+	"QueryView":       tools("read_view"),
+	"QueryCollection": out("find_tasks reads a whole collection with FindTasks"),
+	"FindTasks":       tools("find_tasks"),
+	"MatchingViews":   tools("read_task"),
+
+	"SaveView":      later(viewTools),
+	"GetView":       out("list_views gives every view whole"),
+	"ListViews":     tools("list_views"),
+	"DuplicateView": later(viewTools),
+	"DeleteView":    later(viewTools),
+
+	"SaveCanvas":   later(canvasTools),
+	"GetCanvas":    out("list_canvases gives every canvas whole"),
+	"ListCanvases": tools("list_canvases"),
+	"DeleteCanvas": later(canvasTools),
+
+	"ListTrash":     tools("list_trash"),
+	"Restore":       tools("restore_from_trash"),
+	"DeleteForGood": tools("delete_for_good", "empty_trash"),
+	"EmptyTrash":    out("empty_trash deletes what it described one by one, so nothing that came since goes with it"),
+
+	"Subscribe": out("an assistant reads when it needs to"),
+}
+
+// fieldParity has the exported fields of the structs of package todo.
+var fieldParity = map[string]parity{
+	"Collection.ID":          out(byName),
+	"Collection.Name":        tools("list_collections").then(collectionTools),
+	"Collection.TitleName":   tools("list_collections").then(collectionTools),
+	"Collection.CreatedName": tools("list_collections").then(collectionTools),
+	"Collection.UpdatedName": tools("list_collections").then(collectionTools),
+	"Collection.BodyName":    tools("list_collections").then(collectionTools),
+	"Collection.TaskCount":   tools("list_collections"),
+	"Collection.Defaults":    tools("list_collections", "add_tasks").then(collectionTools),
+	"Collection.BodyDefault": tools("list_collections", "add_tasks").then(collectionTools),
+
+	"Column.ID":           out(byName),
+	"Column.CollectionID": out("list_collections gives columns with their collection"),
+	"Column.Name":         tools("list_collections").then(collectionTools),
+	"Column.Type":         tools("list_collections").then(collectionTools),
+	"Column.HasTime":      tools("list_collections").then(collectionTools),
+	"Column.Options":      tools("list_collections").then(collectionTools),
+	"Column.Categories":   tools("list_collections").then(collectionTools),
+	"Option.ID":           out(byName),
+	"Option.Label":        tools("list_collections").then(collectionTools),
+	"Category.ID":         out(byName),
+	"Category.Name":       tools("list_collections").then(collectionTools),
+	"Category.Statuses":   tools("list_collections").then(collectionTools),
+	"Default.Value":       tools("list_collections").then(collectionTools),
+	"Default.Day":         tools("list_collections").then(collectionTools),
+
+	"Task.ID":           tools("read_view", "find_tasks", "read_task"),
+	"Task.CollectionID": tools("read_task"),
+	"Task.Title":        tools("read_view", "find_tasks", "read_task", "add_tasks", "edit_tasks"),
+	"Task.Body":         tools("read_task", "add_tasks", "edit_tasks"),
+	"Task.Values":       tools("read_view", "find_tasks", "read_task", "add_tasks", "edit_tasks"),
+	"Task.Created":      tools("read_task"),
+	"Task.Updated":      tools("read_task"),
+	"TaskPatch.Title":   tools("edit_tasks"),
+	"TaskPatch.Body":    tools("edit_tasks"),
+	"TaskPatch.Set":     tools("edit_tasks", "complete_tasks"),
+	"TaskPatch.Clear":   tools("edit_tasks"),
+	"Date.Time":         tools("read_task", "add_tasks", "edit_tasks"),
+	"Date.HasTime":      tools("read_task", "add_tasks", "edit_tasks"),
+
+	"View.ID":         out(byName),
+	"View.Name":       tools("list_views", "read_view").then(viewTools),
+	"View.Type":       tools("list_views").then(viewTools),
+	"View.Collection": tools("list_views").then(viewTools),
+	"View.Sorts":      tools("list_views", "read_view").then(viewTools),
+	"View.Columns":    tools("list_views", "read_view").then(viewTools),
+	"View.Pin":        later(viewTools),
+	"View.Number":     tools("list_views", "read_view").then(viewTools),
+	"View.Filter":     tools("list_views", "read_view").then(viewTools),
+	"View.Check":      tools("list_views", "read_view", "complete_tasks").then(viewTools),
+
+	"ColumnEntry.Column": tools("list_views").then(viewTools),
+	"ColumnEntry.Hidden": tools("list_views").then(viewTools),
+	"ColumnEntry.Width":  later(viewTools),
+	"ColumnEntry.Wrap":   later(viewTools),
+
+	"NumberSettings.Aggregate": tools("list_views", "read_view").then(viewTools),
+	"NumberSettings.Column":    tools("list_views", "read_view").then(viewTools),
+	"NumberSettings.Title":     tools("list_views").then(viewTools),
+	"NumberSettings.Prefix":    tools("list_views").then(viewTools),
+	"NumberSettings.Suffix":    tools("list_views").then(viewTools),
+
+	"Check.Column":         tools("list_views", "complete_tasks").then(viewTools),
+	"Check.Status":         tools("list_views", "complete_tasks").then(viewTools),
+	"Check.Category":       tools("list_views", "complete_tasks").then(viewTools),
+	"Filter.Join":          tools("find_tasks", "list_views").then(viewTools),
+	"Filter.Conditions":    tools("find_tasks", "list_views").then(viewTools),
+	"Condition.Column":     tools("find_tasks", "list_views").then(viewTools),
+	"Condition.Op":         tools("find_tasks", "list_views").then(viewTools),
+	"Condition.Text":       tools("find_tasks", "list_views").then(viewTools),
+	"Condition.Number":     tools("find_tasks", "list_views").then(viewTools),
+	"Condition.Date":       tools("find_tasks", "list_views").then(viewTools),
+	"Condition.Labels":     tools("find_tasks", "list_views").then(viewTools),
+	"Condition.Group":      tools("find_tasks", "list_views").then(viewTools),
+	"DateOperand.Day":      tools("find_tasks", "list_views").then(viewTools),
+	"DateOperand.Relative": tools("find_tasks", "list_views").then(viewTools),
+	"DateOperand.Offset":   tools("find_tasks", "list_views").then(viewTools),
+	"Sort.Column":          tools("find_tasks", "list_views").then(viewTools),
+	"Sort.Desc":            tools("find_tasks", "list_views").then(viewTools),
+
+	"TaskQuery.Filter": tools("find_tasks"),
+	"TaskQuery.Sorts":  tools("find_tasks"),
+	"TaskQuery.Search": tools("find_tasks"),
+
+	"ViewResult.View":       tools("read_view"),
+	"ViewResult.Collection": tools("read_view"),
+	"ViewResult.Columns":    tools("read_view"),
+	"ViewResult.Tasks":      tools("read_view", "find_tasks"),
+	"ViewResult.Hidden":     tools("read_view", "find_tasks"),
+	"ViewResult.Number":     tools("read_view"),
+	"ViewColumn.Column":     tools("read_view"),
+	"ViewColumn.Hidden":     out("read_view leaves hidden columns out, as the widget does"),
+
+	"QueryOptions.Zone":      out("it is the zone of the machine todomux runs on"),
+	"QueryOptions.WeekStart": out("it is the machine's own setting"),
+
+	"Canvas.ID":                out(byName),
+	"Canvas.Name":              tools("list_canvases").then(canvasTools),
+	"Canvas.Root":              tools("list_canvases").then(canvasTools),
+	"Split.Dir":                tools("list_canvases").then(canvasTools),
+	"Split.Ratio":              tools("list_canvases").then(canvasTools),
+	"Split.A":                  tools("list_canvases").then(canvasTools),
+	"Split.B":                  tools("list_canvases").then(canvasTools),
+	"WidgetNode.ViewID":        tools("list_canvases").then(canvasTools),
+	"WidgetNode.TitleOverride": tools("list_canvases").then(canvasTools),
+	"WidgetNode.Trashed":       tools("list_canvases").then(canvasTools),
+
+	"TrashRef.Kind":             tools("list_trash", "restore_from_trash", "delete_for_good"),
+	"TrashRef.ID":               tools("list_trash", "restore_from_trash", "delete_for_good"),
+	"TrashEntry.TrashRef":       tools("list_trash"),
+	"TrashEntry.Name":           tools("list_trash"),
+	"TrashEntry.Collection":     out("list_trash names it: CollectionName"),
+	"TrashEntry.CollectionName": tools("list_trash"),
+	"TrashEntry.Deleted":        tools("list_trash"),
+	"TrashEntry.DaysLeft":       tools("list_trash"),
+	"TrashEntry.Tasks":          tools("list_trash", "delete_for_good", "empty_trash"),
+	"TrashEntry.Views":          tools("list_trash", "delete_for_good", "empty_trash"),
+	"Trashed.TrashRef":          out("it is the store's record of what list_trash shows"),
+	"Trashed.Name":              out("it is the store's record of what list_trash shows"),
+	"Trashed.Collection":        out("it is the store's record of what list_trash shows"),
+	"Trashed.Deleted":           out("it is the store's record of what list_trash shows"),
+	"Trashed.Tasks":             out("it is the store's record of what list_trash shows"),
+	"Trashed.WithCollection":    out("it is the store's record of what list_trash shows"),
+
+	"Event.Kind":         out(internal),
+	"Event.CollectionID": out(internal),
+	"Event.TaskIDs":      out(internal),
+	"Event.ViewID":       out(internal),
+	"Event.CanvasID":     out(internal),
+}
+
+// settingParity has the settings of the Settings menu, by key.
+var settingParity = map[string]parity{
+	"week_start":       later(settingTools),
+	"mouse":            later(settingTools),
+	"date_format":      later(settingTools),
+	"time_format":      later(settingTools),
+	"dim_unfocused":    later(settingTools),
+	"number_style":     later(settingTools),
+	"scrollbar_size":   later(settingTools),
+	"scroll_indicator": later(settingTools),
+	"column_markers":   later(settingTools),
+	"table_dividers":   later(settingTools),
+	"done_linger":      later(settingTools),
+	"task_page_size":   later(settingTools),
+	"browser_size":     later(settingTools),
+}
+
+// TestParity checks that everything todomux has is either in a tool or
+// left out for a reason, and that every tool is for something.
+func TestParity(t *testing.T) {
+	have := toolNames(t)
+	for _, c := range []struct {
+		what    string
+		things  []string
+		entries map[string]parity
+	}{
+		{"method of todo.Service", serviceMethods(), methodParity},
+		{"field of package todo", todoFields(t, filepath.Join("internal", "todo")), fieldParity},
+		{"setting of the Settings menu", menuSettings(t), settingParity},
+	} {
+		if len(c.things) == 0 {
+			t.Errorf("found no %s", c.what)
+		}
+		for _, problem := range disparity(c.what, c.things, c.entries, have) {
+			t.Error(problem)
+		}
+	}
+
+	// A method's entry must be true: the server calls just those that some
+	// tool is for.
+	called := methodsCalled(t, filepath.Join("internal", "mcpserver"))
+	for _, name := range serviceMethods() {
+		if p := methodParity[name]; called[name] != (len(p.tools) > 0) {
+			t.Errorf("internal/mcpserver calls todo.Service.%s: %t, but its entry in parity_test.go is %+v", name, called[name], p)
+		}
+	}
+
+	used := map[string]bool{}
+	for _, entries := range []map[string]parity{methodParity, fieldParity, settingParity} {
+		for _, p := range entries {
+			for _, name := range p.tools {
+				used[name] = true
+			}
+		}
+	}
+	for _, name := range have {
+		if !used[name] {
+			t.Errorf("no entry in parity_test.go names the tool %s", name)
+		}
+	}
+}
+
+// disparity says what is wrong with entries as the parity of things, each
+// a what, when the MCP server has the tools called have.
+func disparity(what string, things []string, entries map[string]parity, have []string) []string {
+	var problems []string
+	for _, thing := range things {
+		p, ok := entries[thing]
+		switch {
+		case !ok:
+			problems = append(problems, fmt.Sprintf("%s is a new %s: give assistants a tool for it in internal/mcpserver, or say in parity_test.go why they don't get it", thing, what))
+		case len(p.tools) == 0 && p.later == 0 && p.out == "":
+			problems = append(problems, fmt.Sprintf("the entry of %s says nothing", thing))
+		case p.out != "" && (len(p.tools) > 0 || p.later != 0):
+			problems = append(problems, fmt.Sprintf("the entry of %s has it both left out and not", thing))
+		}
+		for _, name := range p.tools {
+			if !slices.Contains(have, name) {
+				problems = append(problems, fmt.Sprintf("the entry of %s names the tool %s, which there isn't", thing, name))
+			}
+		}
+	}
+	for _, thing := range slices.Sorted(maps.Keys(entries)) {
+		if !slices.Contains(things, thing) {
+			problems = append(problems, fmt.Sprintf("there is an entry for %s, which is no %s", thing, what))
+		}
+	}
+	return problems
+}
+
+func TestDisparity(t *testing.T) {
+	have := []string{"read"}
+	for _, tt := range []struct {
+		name    string
+		things  []string
+		entries map[string]parity
+		want    string // in the only problem, or "" for none
+	}{
+		{"covered", []string{"A", "B", "C"}, map[string]parity{"A": tools("read").then(38), "B": later(38), "C": out("why")}, ""},
+		{"new", []string{"A", "New"}, map[string]parity{"A": tools("read")}, "New is a new thing"},
+		{"gone", nil, map[string]parity{"Old": tools("read")}, "Old, which is no thing"},
+		{"no such tool", []string{"A"}, map[string]parity{"A": tools("write")}, "write, which there isn't"},
+		{"empty", []string{"A"}, map[string]parity{"A": {}}, "says nothing"},
+		{"both", []string{"A"}, map[string]parity{"A": {tools: have, out: "why"}}, "left out and not"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			got := disparity("thing", tt.things, tt.entries, have)
+			if tt.want == "" && len(got) > 0 || tt.want != "" && (len(got) != 1 || !strings.Contains(got[0], tt.want)) {
+				t.Errorf("disparity = %q, want one with %q", got, tt.want)
+			}
+		})
+	}
+}
+
+// toolNames returns the MCP server's tools.
+func toolNames(t *testing.T) []string {
+	t.Helper()
+	clientEnd, serverEnd := mcp.NewInMemoryTransports()
+	server, err := mcpserver.New(localtest.New(t), mcpserver.Options{}).Connect(t.Context(), serverEnd, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer server.Close()
+	client, err := mcp.NewClient(&mcp.Implementation{Name: "test"}, nil).Connect(t.Context(), clientEnd, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer client.Close()
+	var names []string
+	for tool, err := range client.Tools(t.Context(), nil) {
+		if err != nil {
+			t.Fatal(err)
+		}
+		names = append(names, tool.Name)
+	}
+	return names
+}
+
+func serviceMethods() []string {
+	var names []string
+	for m := range reflect.TypeFor[todo.Service]().Methods() {
+		names = append(names, m.Name)
+	}
+	return names
+}
+
+// methodsCalled returns the names of the methods called on a field called
+// svc in the package in dir.
+func methodsCalled(t *testing.T, dir string) map[string]bool {
+	t.Helper()
+	called := map[string]bool{}
+	for _, f := range sources(t, dir) {
+		for n := range ast.Preorder(f) {
+			method, ok := n.(*ast.SelectorExpr)
+			if !ok {
+				continue
+			}
+			if svc, ok := method.X.(*ast.SelectorExpr); ok && svc.Sel.Name == "svc" {
+				called[method.Sel.Name] = true
+			}
+		}
+	}
+	return called
+}
+
+// sources parses the files of the package in dir, less its tests.
+func sources(t *testing.T, dir string) []*ast.File {
+	t.Helper()
+	paths, err := filepath.Glob(filepath.Join(dir, "*.go"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var files []*ast.File
+	for _, path := range paths {
+		if strings.HasSuffix(path, "_test.go") {
+			continue
+		}
+		f, err := parser.ParseFile(token.NewFileSet(), path, nil, parser.SkipObjectResolution)
+		if err != nil {
+			t.Fatal(err)
+		}
+		files = append(files, f)
+	}
+	return files
+}
+
+// todoFields returns the exported fields of dir's exported structs, as
+// "Task.Title". An embedded struct goes by its name.
+func todoFields(t *testing.T, dir string) []string {
+	t.Helper()
+	var fields []string
+	for _, f := range sources(t, dir) {
+		for n := range ast.Preorder(f) {
+			spec, ok := n.(*ast.TypeSpec)
+			if !ok || !spec.Name.IsExported() {
+				continue
+			}
+			s, ok := spec.Type.(*ast.StructType)
+			if !ok {
+				continue
+			}
+			for _, field := range s.Fields.List {
+				names := field.Names
+				if id, ok := field.Type.(*ast.Ident); ok && len(names) == 0 {
+					names = []*ast.Ident{id}
+				}
+				if len(names) == 0 {
+					t.Errorf("%s embeds something this test doesn't understand", spec.Name.Name)
+				}
+				for _, name := range names {
+					if name.IsExported() {
+						fields = append(fields, spec.Name.Name+"."+name.Name)
+					}
+				}
+			}
+		}
+	}
+	return fields
+}
+
+// menuSettings returns the keys of the settings the app's Settings menu
+// shows.
+func menuSettings(t *testing.T) []string {
+	t.Helper()
+	home := t.TempDir()
+	var keys []string
+	var stderr strings.Builder
+	code := cli.Execute(t.Context(), cli.Environment{
+		Stdout: &stderr, Stderr: &stderr,
+		LookupEnv: func(k string) (string, bool) { return home, k == "HOME" },
+	}, func(_ context.Context, _ todo.Service, opts cli.TUIOptions) error {
+		for _, s := range opts.Settings.List() {
+			keys = append(keys, s.Key)
+		}
+		return nil
+	})
+	if code != 0 {
+		t.Fatalf("todomux exited with %d: %s", code, stderr.String())
+	}
+	return keys
+}

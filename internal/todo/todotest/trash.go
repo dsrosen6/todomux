@@ -396,6 +396,7 @@ func testTrash(t *testing.T, newService func(t *testing.T) todo.Service) {
 			"RenameBuiltIn":    second(svc.RenameBuiltIn(t.Context(), work.ID, todo.TitleColumnID, "X")),
 			"DeleteCollection": svc.DeleteCollection(t.Context(), work.ID),
 			"QueryCollection":  second(svc.QueryCollection(t.Context(), work.ID, todo.QueryOptions{})),
+			"FindTasks":        second(svc.FindTasks(t.Context(), work.ID, todo.TaskQuery{}, todo.QueryOptions{})),
 			"SaveView":         second(svc.SaveView(t.Context(), todo.View{Name: "X", Type: todo.ViewTable, Collection: work.ID})),
 			"GetView":          second(svc.GetView(t.Context(), v.ID)),
 			// Nothing in it can be reached through the Trash.

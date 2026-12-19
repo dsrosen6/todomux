@@ -41,6 +41,16 @@ func runTUI(ctx context.Context, svc todo.Service, opts cli.TUIOptions) error {
 	if opts.Connections != nil {
 		tuiOpts = append(tuiOpts, tui.WithConnections(connections{opts.Connections}), tui.WithProblem(opts.Problem))
 	}
+	if opts.Assistant != nil {
+		tuiOpts = append(tuiOpts, tui.WithAssistant(func() (tui.AssistantSetup, error) {
+			s, err := opts.Assistant()
+			out := tui.AssistantSetup{Intro: s.Intro}
+			for _, p := range s.Parts {
+				out.Parts = append(out.Parts, tui.SetupPart(p))
+			}
+			return out, err
+		}))
+	}
 	if opts.Settings != nil {
 		tuiOpts = append(tuiOpts, tui.WithSettings(settings{opts.Settings}))
 	}
