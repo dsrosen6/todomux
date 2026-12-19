@@ -109,7 +109,7 @@ func (s *Service) updateColumn(ctx context.Context, tx Store, old todo.Column, c
 // migrateValues brings the values of column old, now changed to c, in
 // line with it: deleted options and statuses leave every task's value,
 // and turning HasTime off cuts the time from every date. It returns the
-// tasks it changed.
+// tasks it changed, leaving out those in the Trash.
 func (s *Service) migrateValues(ctx context.Context, tx Store, old, c todo.Column) ([]todo.Task, error) {
 	deleted := deletedOptions(old, c)
 	cutTime := old.HasTime && !c.HasTime
@@ -124,8 +124,12 @@ func (s *Service) migrateValues(ctx context.Context, tx Store, old, c todo.Colum
 	if err != nil {
 		return nil, err
 	}
+	trashed, err := tx.ListTrashedTasks(ctx, c.CollectionID)
+	if err != nil {
+		return nil, err
+	}
 	var changed []todo.Task
-	for _, t := range tasks {
+	for i, t := range slices.Concat(tasks, trashed) {
 		v, ok := t.Values[c.ID]
 		if !ok {
 			continue
@@ -144,7 +148,9 @@ func (s *Service) migrateValues(ctx context.Context, tx Store, old, c todo.Colum
 		if err := tx.SetValues(ctx, t); err != nil {
 			return nil, err
 		}
-		changed = append(changed, t)
+		if i < len(tasks) {
+			changed = append(changed, t)
+		}
 	}
 	return changed, nil
 }
@@ -196,16 +202,10 @@ func (s *Service) DeleteColumn(ctx context.Context, id todo.ColumnID) error {
 		if c, err = tx.GetColumn(ctx, id); err != nil {
 			return err
 		}
-		if views, err = unref(ctx, tx, c, false); err != nil {
+		if views, err = viewsUsing(ctx, tx, id); err != nil {
 			return err
 		}
-		if err := dropDefault(ctx, tx, c); err != nil {
-			return err
-		}
-		if err := tx.DeleteColumn(ctx, id); err != nil {
-			return err
-		}
-		return tx.ClearValues(ctx, c)
+		return tx.Trash(ctx, todo.InTrash(id), s.now(), false)
 	})
 	if err != nil {
 		return err
@@ -343,8 +343,8 @@ func hasOptions(t todo.ColumnType) bool {
 // noun names an option in errors: "option" or "status".
 //
 // yagni: deleting the highest option and adding another can reuse its ID.
-// Harmless, since the delete removed it from every task in the same
-// transaction and filters match options by label.
+// Harmless, since the delete removed it from every task, those in the
+// Trash too, in the same transaction and filters match options by label.
 func cleanOptions(noun string, opts, old []todo.Option) ([]todo.Option, error) {
 	if len(opts) == 0 {
 		return nil, nil
@@ -513,10 +513,10 @@ func (s *Service) ChangeColumnType(ctx context.Context, c todo.Column) (todo.Col
 		if err := cleanColumn(&c, todo.Column{}); err != nil {
 			return err
 		}
-		if views, err = unref(ctx, tx, old, true); err != nil {
+		if views, err = retyped(ctx, tx, old); err != nil {
 			return err
 		}
-		// unref has already saved the views it changed: re-read.
+		// retyped has already saved the views it changed: re-read.
 		unwrapped, err := unwrap(ctx, tx, c)
 		if err != nil {
 			return err

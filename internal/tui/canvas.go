@@ -70,7 +70,10 @@ func (m *Model) show(l *leaf, v todo.View) {
 	if l.node.ViewID == v.ID {
 		st = l.searching()
 	}
-	l.node.ViewID, l.viewType = v.ID, v.Type
+	if l.node.Trashed != 0 && l.node.Trashed != v.ID {
+		l.node.TitleOverride = "" // it was for the view in the Trash
+	}
+	l.node.ViewID, l.node.Trashed, l.viewType = v.ID, 0, v.Type
 	l.widget = m.viewWidget(v)
 	l.restore(st)
 }
@@ -83,9 +86,11 @@ func (l *leaf) restore(st search.State) {
 	}
 }
 
-// empty makes l an empty widget.
+// empty makes l an empty widget. Its node keeps its link to the view it
+// showed, so that saving the canvas doesn't lose it and the widget shows
+// the view again if that is restored from the Trash.
 func (m *Model) empty(l *leaf) {
-	l.node, l.viewType, l.search = todo.WidgetNode{}, "", search.State{}
+	l.node, l.viewType, l.search = l.node.Emptied(), "", search.State{}
 	l.widget = emptywidget.New(m.env)
 }
 
@@ -272,7 +277,7 @@ func (m *Model) open(msg canvasLoadedMsg) tea.Cmd {
 		cmds = append(cmds, m.toLeaf(id, c.leaves[id].widget.Init()))
 	}
 	c.saved = c.state()
-	return tea.Batch(cmds...)
+	return tea.Batch(append(cmds, m.undoWaiting())...)
 }
 
 // fromTodo builds the layout tree for a saved one, creating a widget for

@@ -43,7 +43,9 @@ const (
 	SettingsMenu Context = "settings"
 	ManagerList  Context = "manager"
 	CanvasList   Context = "canvas-picker"
-	ViewForm     Context = "view-settings"
+	// TrashList is the Trash.
+	TrashList Context = "trash"
+	ViewForm  Context = "view-settings"
 	// CollectionForm is the collection settings page.
 	CollectionForm Context = "collection-settings"
 	Picker         Context = "picker"
@@ -78,7 +80,7 @@ const (
 )
 
 var contexts = []Context{
-	Editing, EditingLines, CommandPalette, Searching, OptionFilter, ServerForm, Confirm, SettingsMenu, ManagerList, CanvasList, ViewForm, CollectionForm, Picker, TaskPage, Browser, HelpPage,
+	Editing, EditingLines, CommandPalette, Searching, OptionFilter, ServerForm, Confirm, SettingsMenu, ManagerList, CanvasList, TrashList, ViewForm, CollectionForm, Picker, TaskPage, Browser, HelpPage,
 	Checklist, Table, Number, ColumnResizing, List, Widget, Canvas, Global,
 }
 

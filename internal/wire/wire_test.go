@@ -63,7 +63,7 @@ func fill(t *testing.T, v reflect.Value, depth int) {
 	case reflect.TypeFor[todo.Node]():
 		v.Set(reflect.ValueOf(todo.Split{Dir: todo.TopBottom, Ratio: 0.25,
 			A: todo.WidgetNode{ViewID: 3, TitleOverride: "Today"},
-			B: todo.Split{Dir: todo.LeftRight, Ratio: 1.0 / 3, A: todo.WidgetNode{}, B: todo.WidgetNode{ViewID: 4}}}))
+			B: todo.Split{Dir: todo.LeftRight, Ratio: 1.0 / 3, A: todo.WidgetNode{Trashed: 5, TitleOverride: "Gone"}, B: todo.WidgetNode{ViewID: 4}}}))
 		return
 	}
 	switch v.Kind() {
@@ -118,6 +118,8 @@ func TestEveryField(t *testing.T) {
 	wantSame(t, filled[todo.ViewResult](t))
 	wantSame(t, filled[todo.Canvas](t))
 	wantSame(t, filled[todo.Event](t))
+	wantSame(t, filled[todo.TrashEntry](t))
+	wantSame(t, filled[wire.TrashRequest](t))
 	wantSame(t, filled[wire.UpdateTaskRequest](t))
 	wantSame(t, filled[wire.RenameBuiltInRequest](t))
 }
@@ -132,6 +134,7 @@ func TestZeroValues(t *testing.T) {
 	wantSame(t, todo.ViewResult{})
 	wantSame(t, todo.Canvas{})
 	wantSame(t, todo.Event{})
+	wantSame(t, todo.TrashEntry{})
 	wantSame(t, []todo.Collection(nil))
 	wantSame(t, []todo.Collection{})
 }
@@ -146,6 +149,8 @@ func TestNilAndEmptyDiffer(t *testing.T) {
 	wantSame(t, todo.TaskPatch{Set: map[todo.ColumnID]todo.Value{3: nil}, Clear: []todo.ColumnID{4}})
 	wantSame(t, todo.Column{Options: []todo.Option{}, Categories: []todo.Category{{Statuses: []todo.Option{}}}})
 	wantSame(t, todo.ViewResult{Tasks: []todo.Task{}, Number: new(0.0)})
+	// A group whose conditions have all gone with their columns.
+	wantSame(t, todo.View{Filter: todo.Filter{Conditions: []todo.Condition{{Group: &todo.Filter{}}}}})
 }
 
 func TestValues(t *testing.T) {

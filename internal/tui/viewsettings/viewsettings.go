@@ -2,8 +2,7 @@
 // opened with `v` from any widget showing it. It switches how the view
 // shows (its type), renames it, changes its collection, shows, hides,
 // orders, pins and wraps a Table's columns, wraps a Checklist's titles,
-// and duplicates or deletes it (the delete prompt says how many widgets
-// on how many canvases it empties).
+// and duplicates it or moves it to the Trash.
 //
 // Every change is saved at once, so every widget showing the view follows
 // it. The form is a list of sections (see [Model.sections]); each section
@@ -51,7 +50,6 @@ type Model struct {
 
 	view        todo.View
 	collections []todo.Collection
-	canvases    []todo.Canvas
 	// columns are the view's columns, hidden ones included, in the
 	// view's order, as its last query gave them.
 	columns []todo.ViewColumn
@@ -75,6 +73,8 @@ type Model struct {
 	// unsaved are texts that couldn't be saved because the connection was
 	// lost, to open again once nothing else is open.
 	unsaved []*typed
+	// deleting is set once the view is being deleted.
+	deleting bool
 }
 
 // typed is an open text field or filter condition as it was when saved,
@@ -116,7 +116,6 @@ func New(env widget.Env, id todo.ViewID) *Model {
 type loadedMsg struct {
 	view        todo.View
 	collections []todo.Collection
-	canvases    []todo.Canvas
 	columns     []todo.ViewColumn
 }
 
@@ -136,8 +135,7 @@ func (s savedMsg) LostText() string {
 	return s.typed.edit.field.Value()
 }
 
-// Init loads the view and its columns, the collections it may show, and
-// the canvases that may show it.
+// Init loads the view and its columns, and the collections it may show.
 func (m *Model) Init() tea.Cmd {
 	env, id := m.env, m.id
 	return func() tea.Msg {
@@ -152,11 +150,7 @@ func (m *Model) Init() tea.Cmd {
 		if err != nil {
 			return widget.ErrorMsg{Err: err}
 		}
-		canvases, err := env.Service.ListCanvases(env.Ctx)
-		if err != nil {
-			return widget.ErrorMsg{Err: err}
-		}
-		return loadedMsg{view: r.View, collections: collections, canvases: canvases, columns: r.Columns}
+		return loadedMsg{view: r.View, collections: collections, columns: r.Columns}
 	}
 }
 
@@ -497,7 +491,7 @@ func (m *Model) stepColumn(by int) tea.Cmd {
 	return m.save(v)
 }
 
-// manage is Duplicate view and Delete view….
+// manage is Duplicate view and Delete view.
 func (m *Model) manage() []row {
 	dup := row{value: "Duplicate view", hints: []keymap.Action{keymap.Select}}
 	dup.act = func(a keymap.Action) (tea.Cmd, bool) {
@@ -506,12 +500,12 @@ func (m *Model) manage() []row {
 		}
 		return m.duplicate(), true
 	}
-	del := row{value: "Delete view…", hints: []keymap.Action{keymap.Select}}
+	del := row{value: "Delete view", hints: []keymap.Action{keymap.Select}}
 	del.act = func(a keymap.Action) (tea.Cmd, bool) {
 		if a != keymap.Select {
 			return nil, false
 		}
-		return m.askDelete(), true
+		return m.delete(), true
 	}
 	return []row{dup, del}
 }
@@ -535,21 +529,19 @@ func (m *Model) duplicate() tea.Cmd {
 	}
 }
 
-// askDelete asks before deleting the view, saying how many widgets that
-// empties.
-func (m *Model) askDelete() tea.Cmd {
-	widgets, canvases := todo.Usage(m.canvases, m.view.ID)
-	prompt := fmt.Sprintf("Delete view %q?", m.view.Name)
-	if widgets > 0 {
-		prompt += fmt.Sprintf(" %s on %s will be emptied.", count(widgets, "widget"), count(canvases, "canvas"))
+// deletedMsg reports the end of deleting the view.
+type deletedMsg struct {
+	err error
+}
+
+// delete moves the view to the Trash, once however often it is asked to.
+// The form then closes.
+func (m *Model) delete() tea.Cmd {
+	if m.deleting {
+		return nil
 	}
-	env, id := m.env, m.view.ID
-	return widget.Confirm(prompt, func() tea.Msg {
-		if err := env.Service.DeleteView(env.Ctx, id); err != nil {
-			return widget.ErrorMsg{Err: err}
-		}
-		return widget.CloseMsg{}
-	})
+	m.deleting = true
+	return widget.Delete(todo.InTrash(m.view.ID), m.view.Name, func(err error) tea.Msg { return deletedMsg{err} })
 }
 
 // save stores v as the view. The form shows it at once; if the save fails,
@@ -601,17 +593,6 @@ func (m *Model) reopen() {
 	m.unsaved = m.unsaved[1:]
 	m.edit, m.draft, m.cursor = t.edit, t.draft, t.cursor
 	m.viewport.Follow()
-}
-
-// count is n with its noun, plural unless n is 1: "2 widgets".
-func count(n int, noun string) string {
-	if n == 1 {
-		return "1 " + noun
-	}
-	if strings.HasSuffix(noun, "s") {
-		return fmt.Sprintf("%d %ses", n, noun)
-	}
-	return fmt.Sprintf("%d %ss", n, noun)
 }
 
 // active returns the rows that take actions, in order.
@@ -732,7 +713,7 @@ func (m *Model) Text(msg tea.KeyPressMsg) tea.Cmd {
 func (m *Model) Update(msg tea.Msg) tea.Cmd {
 	switch msg := msg.(type) {
 	case loadedMsg:
-		m.view, m.collections, m.canvases, m.columns, m.loaded = msg.view, msg.collections, msg.canvases, msg.columns, true
+		m.view, m.collections, m.columns, m.loaded = msg.view, msg.collections, msg.columns, true
 		m.last = msg
 		m.moveTo(m.cursor, len(m.active()))
 	case retargetMsg:
@@ -748,6 +729,12 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 		if msg.err != nil {
 			return tea.Batch(widget.ErrorCmd(msg.err), m.Init())
 		}
+	case deletedMsg:
+		if msg.err != nil {
+			m.deleting = false
+			return widget.ErrorCmd(msg.err)
+		}
+		return widget.Close
 	case duplicatedMsg:
 		m.last.view, m.unsaved = msg.view, nil
 		m.id, m.view, m.edit, m.draft, m.pick = msg.view.ID, msg.view, nil, nil, nil

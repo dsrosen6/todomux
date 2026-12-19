@@ -60,7 +60,7 @@ func (s *Store) UpdateCanvas(ctx context.Context, c todo.Canvas) error {
 	return nil
 }
 
-// DeleteCanvas deletes the canvas with the given ID. A missing canvas
+// DeleteCanvas deletes the canvas with the given ID for good. A missing canvas
 // gives an error wrapping [todo.ErrNotFound].
 func (s *Store) DeleteCanvas(ctx context.Context, id todo.CanvasID) error {
 	n, err := s.q.DeleteCanvas(ctx, int64(id))
@@ -83,12 +83,28 @@ func (s *Store) GetCanvas(ctx context.Context, id todo.CanvasID) (todo.Canvas, e
 	return decodeCanvas(row)
 }
 
-// ListCanvases returns every canvas in creation order.
+// ListCanvases returns every canvas in creation order. A widget whose view
+// is in the Trash still names it: the service keeps such links out of
+// sight (see ADR 0010).
 func (s *Store) ListCanvases(ctx context.Context) ([]todo.Canvas, error) {
 	rows, err := s.q.ListCanvases(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("listing canvases: %w", err)
 	}
+	return decodeCanvases(rows)
+}
+
+// ListTrashedCanvases is [Store.ListCanvases] for those in the Trash.
+func (s *Store) ListTrashedCanvases(ctx context.Context) ([]todo.Canvas, error) {
+	rows, err := s.q.ListTrashedCanvases(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("listing canvases in the trash: %w", err)
+	}
+	return decodeCanvases(rows)
+}
+
+func decodeCanvases(rows []sqlcgen.Canvas) ([]todo.Canvas, error) {
+	var err error
 	canvases := make([]todo.Canvas, len(rows))
 	for i, r := range rows {
 		if canvases[i], err = decodeCanvas(r); err != nil {

@@ -352,10 +352,6 @@ func TestTableDelete(t *testing.T) {
 	test(t, func(t *testing.T) {
 		h, v := tableApp(t, groceries...)
 		h.press("down", "d")
-		h.wantConfirm(`Delete task "Eggs"?`)
-		h.press("n")
-		h.wantRows(v, "Milk|[ ]|Aldi|2|[ ]", "Eggs|[x]||12|[x]", "Bread|[ ]|Bakery on Main Street|0.5|[ ]")
-		h.press("delete", "y")
 		h.wantRows(v, "Milk|[ ]|Aldi|2|[ ]", "Bread|[ ]|Bakery on Main Street|0.5|[ ]")
 		h.wantCursor("Bread")
 	})
@@ -432,10 +428,12 @@ func TestTableColumnMenuDelete(t *testing.T) {
 	test(t, func(t *testing.T) {
 		h, v := tableApp(t, groceries...)
 		h.press("right", "right", "m", "down", "down", "enter")
-		h.wantConfirm(`Delete column "Store"? This deletes it from 2 tasks in Groceries.`)
+		h.wantConfirm(`Delete column "Store"? It goes to the Trash with its values in 2 tasks in Groceries.`)
 		h.press("n")
 		h.wantRows(v, "Milk|[ ]|Aldi|2|[ ]", "Eggs|[x]||12|[x]", "Bread|[ ]|Bakery on Main Street|0.5|[ ]")
 		h.press("m", "down", "down", "enter", "y")
+		h.wantScreen(`Deleted "Store" · u to undo`)
+		h.press("home") // clears the footer
 		h.noScreen("Store", "Aldi")
 		h.wantRows(v, "Milk|[ ]|2|[ ]", "Eggs|[x]|12|[x]", "Bread|[ ]|0.5|[ ]")
 		// The cursor keeps its place, now on the next column.
@@ -455,8 +453,10 @@ func TestTableColumnMenuDeleteFiltered(t *testing.T) {
 		h := start(t, svc, 80, 24)
 		h.noScreen("Bread")
 		h.press("right", "right", "m", "down", "down", "enter")
-		h.wantConfirm(`Delete column "Store"? This deletes it from 2 tasks in Groceries.`)
+		h.wantConfirm(`Delete column "Store"? It goes to the Trash with its values in 2 tasks in Groceries.`)
 		h.press("y")
+		h.wantScreen(`Deleted "Store" · u to undo`)
+		h.press("home") // clears the footer
 		h.noScreen("Store", "Aldi")
 		h.wantRows(v, "Milk|[ ]|2|[ ]")
 		// The tasks the view hides lose the column too.
@@ -478,9 +478,9 @@ func TestTableColumnMenuDeleteCounts(t *testing.T) {
 	test(t, func(t *testing.T) {
 		h, _ := tableApp(t, groceries[:1]...)
 		h.press("right", "right", "m", "down", "down", "enter")
-		h.wantConfirm(`Delete column "Store"? This deletes it from 1 task in Groceries.`)
+		h.wantConfirm(`Delete column "Store"? It goes to the Trash with its value in 1 task in Groceries.`)
 		h.press("n", "right", "right", "m", "down", "down", "enter")
-		h.wantConfirm(`Delete column "Urgent"? No task in Groceries has a value in it.`)
+		h.wantConfirm(`Delete column "Urgent"? It goes to the Trash. No task in Groceries has a value in it.`)
 	})
 }
 

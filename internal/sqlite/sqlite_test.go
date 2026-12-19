@@ -2,6 +2,7 @@ package sqlite_test
 
 import (
 	"database/sql"
+	"errors"
 	"fmt"
 	"io/fs"
 	"os"
@@ -305,6 +306,15 @@ func TestMigrateSingleCollectionViews(t *testing.T) {
 
 	// Up to this migration only: later ones change the views again.
 	s := openWith(t, path, realMigrations(t, 2))
+	// Which ListViews needs, and migration 7 adds.
+	if db, err = sql.Open("sqlite", path); err != nil {
+		t.Fatal(err)
+	}
+	_, err = db.Exec(`ALTER TABLE views ADD COLUMN deleted_at TEXT; ALTER TABLE views ADD COLUMN with_collection INTEGER NOT NULL DEFAULT 0;`)
+	db.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
 	views, err := s.ListViews(t.Context())
 	if err != nil {
 		t.Fatalf("ListViews: %v", err)
@@ -518,5 +528,121 @@ func TestMigrateTaskBody(t *testing.T) {
 	milk, err := s.GetTask(t.Context(), 1)
 	if err != nil || milk.Title != "Milk" || milk.Body != "" {
 		t.Errorf("GetTask = %+v, %v; want Milk with no body", milk, err)
+	}
+}
+
+// TestMigrateTrash checks migration 7, which makes every table anew: all
+// that was in them is still there and nothing is in the Trash, tasks and
+// columns still go with their collection, and a name is taken only by what
+// isn't in the Trash.
+func TestMigrateTrash(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "todomux.db")
+	openWith(t, path, realMigrations(t, 6)).Close()
+
+	db, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = db.Exec(`
+		INSERT INTO collections (id, name, title_name, created_name, updated_name, body_name, body_default, defaults) VALUES
+			(3, 'Home', 'Task', 'Made', 'Changed', 'Text', 'Hello', '{"10":4}'), (5, 'Work', 'Title', 'Created', 'Updated', 'Notes', '', '{}');
+		INSERT INTO columns (id, collection_id, name, type, position, config) VALUES
+			(10, 3, 'Est', 'number', 2, '{}'), (11, 3, 'Day', 'date', 1, '{"has_time":true}'), (12, 5, 'Est', 'text', 1, '{}');
+		INSERT INTO tasks (id, collection_id, title, data, body, created_at, updated_at) VALUES
+			(7, 3, 'Milk', '{"10":3}', 'Oat', '2026-12-14T09:30:00Z', '2026-12-15T09:30:00Z'),
+			(8, 5, 'Report', '{}', '', '2026-12-14T09:30:00Z', '2026-12-14T09:30:00Z');
+		INSERT INTO views (id, name, type, definition) VALUES (2, 'Home', 'table', '{"collection":3,"pin":10}'), (4, 'Work', 'table', '{"collection":5}');
+		INSERT INTO canvases (id, name, layout) VALUES (6, 'Main', '{"widget":{"view_id":2,"title_override":"Mine"}}');`)
+	db.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	s, err := sqlite.Open(t.Context(), path)
+	if err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	defer s.Close()
+	ctx := t.Context()
+
+	collections, err := s.ListCollections(ctx)
+	wantCollections := []todo.Collection{
+		{ID: 3, Name: "Home", TitleName: "Task", CreatedName: "Made", UpdatedName: "Changed", BodyName: "Text", BodyDefault: "Hello",
+			Defaults: map[todo.ColumnID]todo.Default{10: {Value: todo.Number(4)}}, TaskCount: 1},
+		{ID: 5, Name: "Work", TitleName: "Title", CreatedName: "Created", UpdatedName: "Updated", BodyName: "Notes", TaskCount: 1},
+	}
+	if err != nil || !reflect.DeepEqual(collections, wantCollections) {
+		t.Errorf("collections = %+v, %v;\nwant %+v", collections, err, wantCollections)
+	}
+	columns, err := s.ListColumns(ctx, 3)
+	wantColumns := []todo.Column{{ID: 11, CollectionID: 3, Name: "Day", Type: todo.TypeDate, HasTime: true}, {ID: 10, CollectionID: 3, Name: "Est", Type: todo.TypeNumber}}
+	if err != nil || !reflect.DeepEqual(columns, wantColumns) {
+		t.Errorf("columns = %+v, %v;\nwant %+v", columns, err, wantColumns)
+	}
+	tasks, err := s.ListTasks(ctx, 3)
+	made := time.Date(2026, time.December, 14, 9, 30, 0, 0, time.UTC)
+	wantTasks := []todo.Task{{ID: 7, CollectionID: 3, Title: "Milk", Body: "Oat", Values: map[todo.ColumnID]todo.Value{10: todo.Number(3)}, Created: made, Updated: made.AddDate(0, 0, 1)}}
+	if err != nil || !reflect.DeepEqual(tasks, wantTasks) {
+		t.Errorf("tasks = %+v, %v;\nwant %+v", tasks, err, wantTasks)
+	}
+	views, err := s.ListViews(ctx)
+	wantViews := []todo.View{{ID: 2, Name: "Home", Type: todo.ViewTable, Collection: 3, Pin: 10}, {ID: 4, Name: "Work", Type: todo.ViewTable, Collection: 5}}
+	if err != nil || !reflect.DeepEqual(views, wantViews) {
+		t.Errorf("views = %+v, %v;\nwant %+v", views, err, wantViews)
+	}
+	canvases, err := s.ListCanvases(ctx)
+	wantCanvases := []todo.Canvas{{ID: 6, Name: "Main", Root: todo.WidgetNode{ViewID: 2, TitleOverride: "Mine"}}}
+	if err != nil || !reflect.DeepEqual(canvases, wantCanvases) {
+		t.Errorf("canvases = %+v, %v;\nwant %+v", canvases, err, wantCanvases)
+	}
+	if trash, err := s.ListTrash(ctx); err != nil || len(trash) != 0 {
+		t.Errorf("trash = %+v, %v; want none", trash, err)
+	}
+
+	// Names: as before among what isn't in the Trash, in whatever case.
+	if _, err := s.CreateCollection(ctx, "HOME"); !errors.Is(err, todo.ErrConflict) {
+		t.Errorf("creating a second Home: error = %v, want ErrConflict", err)
+	}
+	if _, err := s.CreateColumn(ctx, todo.Column{CollectionID: 3, Name: "est", Type: todo.TypeText}); !errors.Is(err, todo.ErrConflict) {
+		t.Errorf("creating a second Est: error = %v, want ErrConflict", err)
+	}
+	for _, ref := range []todo.TrashRef{todo.InTrash(todo.CollectionID(5)), todo.InTrash(todo.ColumnID(10)), todo.InTrash(todo.ViewID(2)), todo.InTrash(todo.CanvasID(6))} {
+		if err := s.Trash(ctx, ref, made, false); err != nil {
+			t.Fatalf("Trash %v: %v", ref, err)
+		}
+	}
+	work, err := s.CreateCollection(ctx, "work")
+	if err != nil {
+		t.Errorf("creating a collection named as one in the trash: %v", err)
+	}
+	if _, err := s.CreateColumn(ctx, todo.Column{CollectionID: 3, Name: "est", Type: todo.TypeText}); err != nil {
+		t.Errorf("creating a column named as one in the trash: %v", err)
+	}
+	if _, err := s.CreateView(ctx, todo.View{Name: "home", Type: todo.ViewTable, Collection: 3}); err != nil {
+		t.Errorf("creating a view named as one in the trash: %v", err)
+	}
+	if _, err := s.CreateCanvas(ctx, todo.Canvas{Name: "main"}); err != nil {
+		t.Errorf("creating a canvas named as one in the trash: %v", err)
+	}
+
+	// The foreign keys point at the new tables.
+	if _, err := s.CreateTask(ctx, todo.Task{CollectionID: 99, Title: "X"}, made); !errors.Is(err, todo.ErrNotFound) {
+		t.Errorf("creating a task in no collection: error = %v, want ErrNotFound", err)
+	}
+	if err := s.DeleteCollection(ctx, 5); err != nil {
+		t.Fatal(err)
+	}
+	if tasks, err := s.ListTasks(ctx, 5); err != nil || len(tasks) != 0 {
+		t.Errorf("tasks of a collection deleted for good = %+v, %v; want none", tasks, err)
+	}
+	if columns, err := s.ListColumns(ctx, 5); err != nil || len(columns) != 0 {
+		t.Errorf("columns of a collection deleted for good = %+v, %v; want none", columns, err)
+	}
+	// An ID is never used again, even the highest.
+	if err := s.DeleteCollection(ctx, work.ID); err != nil {
+		t.Fatal(err)
+	}
+	if c, err := s.CreateCollection(ctx, "Work"); err != nil || c.ID <= work.ID {
+		t.Errorf("CreateCollection = %+v, %v; want an ID after %d", c, err, work.ID)
 	}
 }

@@ -22,8 +22,9 @@ func TestCopyChecklistTitle(t *testing.T) {
 
 		// y still answers a confirm yes, copying nothing.
 		h.clipboard = ""
-		h.press("d", "y")
-		h.wantTasks(v, "Milk")
+		h.press("ctrl+w", "x", "y")
+		h.wantScreen("Empty canvas")
+		h.wantTasks(v, "Milk", "Bread")
 		if h.clipboard != "" {
 			t.Errorf("answering a confirm copied %q", h.clipboard)
 		}

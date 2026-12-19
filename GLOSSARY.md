@@ -52,6 +52,14 @@ _Avoid_: Status group, status type
 What one custom column starts as in each new task of its collection: a fixed value, or for a Date column a relative date resolved when the task is created. Together a collection's defaults are its default task, like Notion's default page template. They belong to the collection, not to each column; Title has none. Values given while adding a task override them.
 _Avoid_: Template, preset, initial value
 
+**Trash**:
+Where deleted tasks, collections, views, canvases and custom columns are for 30 days, after which they are removed for good. Meanwhile each can be restored, with everything it had and to where it was, or deleted for good sooner; nothing in it can be opened or edited, and nothing outside it shows it. A collection is there as one thing with its tasks, columns and views. The overlay of the same name lists it all, newest first; it opens from the command palette and the manager.
+_Avoid_: Bin, archive, deleted items
+
+**Undo**:
+Restoring the last thing deleted in this app window, then the one before, with `u`. It undoes deletions only, never edits, and never what another window, machine or assistant deleted: that is restored from the Trash.
+_Avoid_: Revert, rollback
+
 **Relation**:
 A column whose values point at tasks in another collection.
 _Avoid_: Link, reference
@@ -103,11 +111,11 @@ A region on a canvas that shows one view. Its title is the view's name.
 _Avoid_: Pane, module, tile, window
 
 **Empty widget**:
-A widget that has no view yet. It asks for a collection first (or a new one), then one of that collection's views (or a new one, of a type chosen), to fill it.
+A widget that has no view, or whose view is in the Trash: it shows that view again if it is restored before the user fills the widget. It asks for a collection first (or a new one), then one of that collection's views (or a new one, of a type chosen), to fill it.
 _Avoid_: Placeholder, blank pane, view picker
 
 **Manager**:
-The overlay listing every collection, with its task and view counts. Collections are renamed, deleted and created there, and each opens its Collection settings, which list its views. Finding a view by name across collections is the command palette's job.
+The overlay listing every collection, with its task and view counts. Collections are renamed, deleted and created there, and each opens its Collection settings, which list its views. Its last row opens the Trash. Finding a view by name across collections is the command palette's job.
 _Avoid_: Library, view list, collection browser (that is the next entry)
 
 **Collection browser**:

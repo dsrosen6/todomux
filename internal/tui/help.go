@@ -214,6 +214,7 @@ var contextTitles = map[keymap.Context]string{
 	keymap.SettingsMenu:   "Settings",
 	keymap.ManagerList:    "Collections",
 	keymap.CanvasList:     "Canvases",
+	keymap.TrashList:      "Trash",
 	keymap.ViewForm:       "View settings",
 	keymap.CollectionForm: "Collection settings",
 	keymap.Picker:         "Options",

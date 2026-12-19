@@ -29,7 +29,8 @@ type Store interface {
 	// SetBodyDefault replaces the text a collection's new tasks' bodies
 	// start as.
 	SetBodyDefault(ctx context.Context, id todo.CollectionID, body string) error
-	// DeleteCollection deletes a collection with its columns and tasks.
+	// DeleteCollection deletes a collection for good with its columns and
+	// tasks.
 	DeleteCollection(ctx context.Context, id todo.CollectionID) error
 	// CreateColumn adds c after its collection's other columns.
 	CreateColumn(ctx context.Context, c todo.Column) (todo.Column, error)
@@ -40,7 +41,8 @@ type Store interface {
 	// UpdateColumn writes c's name, type and type-specific settings over
 	// the column with c.ID.
 	UpdateColumn(ctx context.Context, c todo.Column) error
-	// DeleteColumn deletes a column but not its values (see ClearValues).
+	// DeleteColumn deletes a column for good with its tasks' values and
+	// its default.
 	DeleteColumn(ctx context.Context, id todo.ColumnID) error
 	// ClearValues removes c's value from every task in its collection.
 	ClearValues(ctx context.Context, c todo.Column) error
@@ -65,6 +67,29 @@ type Store interface {
 	GetView(ctx context.Context, id todo.ViewID) (todo.View, error)
 	ListViews(ctx context.Context) ([]todo.View, error)
 	DeleteView(ctx context.Context, id todo.ViewID) error
+
+	// Trash puts a thing in the Trash, deleted at the given time, with
+	// saying that it is a view that goes with its collection. What is in
+	// the Trash, and what is in a collection that is there, the methods
+	// above that read don't return; a name in it may be taken. Those that
+	// write by ID, the Delete methods above included, work on it too.
+	//
+	// Values and defaults of a column in the Trash are kept but never
+	// returned, and what is written leaves them alone. The references to
+	// it in views, and to views in the Trash in canvases, are returned:
+	// see trash.go.
+	Trash(ctx context.Context, ref todo.TrashRef, at time.Time, with bool) error
+	// Restore takes a thing out of the Trash, called name.
+	Restore(ctx context.Context, ref todo.TrashRef, name string) error
+	// ListTrash returns everything in the Trash of the given kinds (every
+	// kind if none is given), in no promised order.
+	ListTrash(ctx context.Context, kinds ...todo.TrashKind) ([]todo.Trashed, error)
+	// ListTrashedTasks returns the tasks of a collection that are in the
+	// Trash themselves, and ListTrashedViews and ListTrashedCanvases every
+	// view and canvas there.
+	ListTrashedTasks(ctx context.Context, collection todo.CollectionID) ([]todo.Task, error)
+	ListTrashedViews(ctx context.Context) ([]todo.View, error)
+	ListTrashedCanvases(ctx context.Context) ([]todo.Canvas, error)
 
 	CreateCanvas(ctx context.Context, c todo.Canvas) (todo.Canvas, error)
 	UpdateCanvas(ctx context.Context, c todo.Canvas) error
@@ -294,7 +319,7 @@ func (s *Service) DeleteTask(ctx context.Context, id todo.TaskID) error {
 	if err != nil {
 		return err
 	}
-	if err := s.store.DeleteTask(ctx, id); err != nil {
+	if err := s.store.Trash(ctx, todo.InTrash(id), s.now(), false); err != nil {
 		return err
 	}
 	s.events.publish(taskEvent(todo.TaskDeleted, t))

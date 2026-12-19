@@ -61,7 +61,7 @@ func TestViewSettingsOpensAndCloses(t *testing.T) {
 		h, _ := startShared(t)
 		h.press("v")
 		h.wantScreen("View settings", "› Show as     ● Checklist  Table  Number", "Name        Groceries", "Collection  Groceries",
-			"Duplicate view", "Delete view…", "esc cancel")
+			"Duplicate view", "Delete view", "esc cancel")
 
 		// Widget keys don't reach the widget while it is open.
 		h.press("down", "space")
@@ -283,21 +283,13 @@ func TestViewSettingsDelete(t *testing.T) {
 	test(t, func(t *testing.T) {
 		h, s := startShared(t)
 		h.press("v", "end", "enter")
-		h.wantConfirm(`Delete view "Groceries"? 2 widgets on 1 canvas will be emptied.`)
-
-		// No keeps everything, with the form still open.
-		h.press("n")
-		h.wantScreen("View settings")
-		if n := len(mustListViews(t, h.svc)); n != 2 {
-			t.Fatalf("after declining, %d views, want 2", n)
-		}
-
-		h.press("enter", "y")
 		h.noScreen("View settings", "Milk")
+		h.wantScreen(`Deleted "Groceries" · u to undo`)
 		if got := mustListViews(t, h.svc); len(got) != 1 || got[0].ID != s.workView.ID {
 			t.Fatalf("after Delete view, views = %+v, want only Work", got)
 		}
-		want := todo.Node(todo.Split{Dir: todo.LeftRight, Ratio: 0.5, A: todo.WidgetNode{}, B: todo.WidgetNode{}})
+		empty := todo.WidgetNode{Trashed: s.view.ID}
+		want := todo.Node(todo.Split{Dir: todo.LeftRight, Ratio: 0.5, A: empty, B: empty})
 		if got := h.root(); !reflect.DeepEqual(got, want) {
 			t.Errorf("after Delete view, root = %+v, want %+v", got, want)
 		}

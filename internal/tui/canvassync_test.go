@@ -206,7 +206,7 @@ func TestCanvasCreateAndDeleteFollowOtherWindows(t *testing.T) {
 
 		// One (now on Later) deletes Work, which two has open: Later takes
 		// its place.
-		one.press("ctrl+w", "s", "k", "d", "y", "esc")
+		one.press("ctrl+w", "s", "k", "d", "esc")
 		settleAll(one, two)
 		two.wantTabs("Main  ◆ Later")
 		two.wantScreen(`canvas "Work" was deleted elsewhere`)

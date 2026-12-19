@@ -3,6 +3,7 @@ package widget
 import (
 	"fmt"
 	"slices"
+	"strings"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -36,13 +37,19 @@ func ConfirmLoss(env Env, coll todo.CollectionID, col todo.ColumnID, lost func(t
 	}
 }
 
-// Tasks says how many tasks n is: "1 task" or "12 tasks".
-func Tasks(n int) string {
-	if n == 1 {
-		return "1 task"
+// Count is n with its noun, plural unless n is 1: "2 canvases".
+func Count(n int, noun string) string {
+	switch {
+	case n == 1:
+		return "1 " + noun
+	case strings.HasSuffix(noun, "s"):
+		return fmt.Sprintf("%d %ses", n, noun)
 	}
-	return fmt.Sprintf("%d tasks", n)
+	return fmt.Sprintf("%d %ss", n, noun)
 }
+
+// Tasks says how many tasks n is: "1 task" or "12 tasks".
+func Tasks(n int) string { return Count(n, "task") }
 
 // ItsValues is "its value" for one task, else "its values".
 func ItsValues(n int) string {
@@ -53,13 +60,14 @@ func ItsValues(n int) string {
 }
 
 // DeleteColumnPrompt asks to delete column name of collection coll, n of
-// whose tasks have a value in it, such as `Delete column "Store"? This
-// deletes it from 12 tasks in Groceries.`
+// whose tasks have a value in it, such as `Delete column "Store"? It goes
+// to the Trash with its values in 12 tasks in Groceries.`
 func DeleteColumnPrompt(name, coll string, n int) string {
+	prompt := fmt.Sprintf("Delete column %q? It goes to the Trash", name)
 	if n == 0 {
-		return fmt.Sprintf("Delete column %q? No task in %s has a value in it.", name, coll)
+		return prompt + fmt.Sprintf(". No task in %s has a value in it.", coll)
 	}
-	return fmt.Sprintf("Delete column %q? This deletes it from %s in %s.", name, Tasks(n), coll)
+	return prompt + fmt.Sprintf(" with %s in %s in %s.", ItsValues(n), Tasks(n), coll)
 }
 
 // TimeOffPrompt asks to turn off the time of day in Date column name, n

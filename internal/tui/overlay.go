@@ -29,6 +29,7 @@ import (
 // [widget.CloseMsg], [widget.CloseAllMsg], [widget.CollectionSettingsMsg]
 // (which opens that collection's settings page over it: it stays drawn,
 // dimmed, behind the page, and closing the page brings it back, reloaded),
+// [widget.DeleteMsg], [widget.TrashMsg] (the Trash, over it likewise),
 // [widget.BrowseMsg] (the collection browser, over it likewise) and
 // [widget.OpenTaskMsg] (the task page, over it likewise). Its key hints go
 // in the footer only: it lists them in Hints, and may word them as a
@@ -215,6 +216,15 @@ func (m *Model) overlayMsg(msg overlayMsg) tea.Cmd {
 		}
 		return cmd
 	}
+	if del, ok := msg.msg.(widget.DeleteMsg); ok {
+		return m.delete(del, func(cmd tea.Cmd) tea.Cmd {
+			return tag(cmd, func(inner tea.Msg) tea.Msg { return overlayMsg{gen: msg.gen, msg: inner, from: msg.from} })
+		})
+	}
+	if done, ok := msg.msg.(trashDoneMsg); ok {
+		// What left the Trash has, even if the overlay has closed.
+		m.trashDone(done)
+	}
 	if done, ok := msg.msg.(attemptMsg); ok && done.err == nil {
 		// The source has changed, even if the dialog has closed.
 		m.leave()
@@ -247,6 +257,8 @@ func (m *Model) overlayMsg(msg overlayMsg) tea.Cmd {
 		return inner.run(m, o.leaf)
 	case widget.BrowseMsg:
 		return m.openOver(newBrowser(m.env, inner.Collection, true))
+	case widget.TrashMsg:
+		return m.openOver(newTrash(m.env))
 	case widget.OpenTaskMsg:
 		return m.openOver(taskpage.New(m.env, inner.Task, inner.Edit))
 	case widget.CopyMsg:
@@ -277,6 +289,8 @@ func (m *Model) overlayAction(a keymap.Action, count int) tea.Cmd {
 	switch a {
 	case keymap.Quit:
 		return tea.Quit
+	case keymap.Undo:
+		return m.undo()
 	case keymap.Cancel:
 		return m.backOverlay()
 	case keymap.Help:

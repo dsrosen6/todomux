@@ -1,7 +1,6 @@
 package tui
 
 import (
-	"fmt"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -12,7 +11,7 @@ import (
 )
 
 // canvasPicker is the canvas picker overlay: every canvas, to open one
-// or delete it. It shows the root's live list of canvases.
+// or move it to the Trash. It shows the root's live list of canvases.
 type canvasPicker struct {
 	// list returns every canvas and the open one's index, or -1.
 	list     func() ([]canvasRef, int)
@@ -69,8 +68,7 @@ func (p *canvasPicker) action(a keymap.Action, _ int) (tea.Cmd, bool) {
 			return nil, true
 		}
 		c := canvases[p.cursor]
-		prompt := fmt.Sprintf("Delete canvas %q? Views are kept.", c.name)
-		return widget.Confirm(prompt, func() tea.Msg { return deleteCanvasMsg{id: c.id} }), true
+		return func() tea.Msg { return deleteCanvasMsg{id: c.id} }, true
 	default:
 		return nil, false
 	}

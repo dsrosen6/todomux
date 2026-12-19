@@ -24,8 +24,8 @@ import (
 // field or method a server must understand: servers refuse requests with
 // members they don't know, while clients ignore unknown members of replies.
 //
-// Version 1 was spoken over plain HTTP.
-const APIVersion = 2
+// Version 1 was spoken over plain HTTP, and version 2 knew no Trash.
+const APIVersion = 3
 
 // Paths of the two routes that aren't a [Method]. Both are GETs.
 // [VersionPath], the form of [Version] and the way the token is sent must

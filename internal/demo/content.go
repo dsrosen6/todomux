@@ -1,6 +1,10 @@
 package demo
 
-import "github.com/dsrosen6/todomux/internal/todo"
+import (
+	"fmt"
+
+	"github.com/dsrosen6/todomux/internal/todo"
+)
 
 // when is an optional day relative to today.
 type when struct {
@@ -504,4 +508,33 @@ func (s *seeder) canvases() {
 		stacked(0.75, s.widget("Groceries"), s.widget("Items left")),
 		stacked(0.5, s.widget("Home"),
 			beside(0.6, s.widget("Reading list"), stacked(0.5, s.widget("Average rating"), s.widget("Still to spend"))))))
+}
+
+// trash deletes a few things, so that the Trash has one of every kind: the
+// Done columns of Work and Reading are there too.
+func (s *seeder) trash() {
+	old := s.collection("Garage sale")
+	for _, title := range []string{"Price the old bike", "Borrow two folding tables", "Put up signs"} {
+		s.task(old.ID, title, nil)
+	}
+	s.view(todo.View{Name: "Garage sale", Type: todo.ViewChecklist, Collection: old.ID})
+	stray := s.task(old.ID, "Cancel the newspaper", nil)
+	scratch := s.canvas("Scratch", s.widget("Garage sale"))
+	home := s.views["Chores"].Collection
+	task := s.task(home, "Buy a fax machine", nil)
+	view := s.view(todo.View{Name: "Someday", Type: todo.ViewTable, Collection: home})
+	if s.err != nil {
+		return
+	}
+	for _, err := range []error{
+		s.svc.DeleteTask(s.ctx, stray.ID), // hidden until its collection is restored
+		s.svc.DeleteTask(s.ctx, task.ID),
+		s.svc.DeleteView(s.ctx, view.ID),
+		s.svc.DeleteCanvas(s.ctx, scratch.ID),
+		s.svc.DeleteCollection(s.ctx, old.ID),
+	} {
+		if err != nil {
+			s.fail(fmt.Errorf("filling the Trash: %w", err))
+		}
+	}
 }

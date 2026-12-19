@@ -507,7 +507,7 @@ func (m *Model) action(a keymap.Action, count int) (tea.Cmd, bool) {
 		case columnItem:
 			return m.askDelete(it.col), true
 		case viewItem:
-			return m.askDeleteView(it.view), true
+			return m.deleteView(it.view), true
 		case defaultItem:
 			return m.setDefault(it.col.ID, todo.Default{}), true
 		case bodyItem:
@@ -672,35 +672,17 @@ func (m *Model) renameView(v todo.View) func(string) tea.Cmd {
 	}
 }
 
-// askDeleteView confirms deleting view v, saying how many widgets that
-// empties.
-func (m *Model) askDeleteView(v todo.View) tea.Cmd {
-	env := m.env
-	return widget.Confirm(deleteViewPrompt(v, m.canvases), func() tea.Msg {
-		return doneMsg{err: env.Service.DeleteView(env.Ctx, v.ID)}
-	})
+// viewDeletedMsg reports the end of deleting a view.
+type viewDeletedMsg struct {
+	err error
 }
 
-// deleteViewPrompt asks whether to delete v, saying how many widgets that
-// empties, as in `Delete view "Today"? 2 widgets on 2 canvases will be
-// emptied.`
-func deleteViewPrompt(v todo.View, canvases []todo.Canvas) string {
-	prompt := fmt.Sprintf("Delete view %q?", v.Name)
-	if widgets, on := todo.Usage(canvases, v.ID); widgets > 0 {
-		prompt += fmt.Sprintf(" %s on %s will be emptied.", count(widgets, "widget"), count(on, "canvas"))
-	}
-	return prompt
-}
-
-// count is n with its noun, plural unless n is 1: "2 widgets".
-func count(n int, noun string) string {
-	if n == 1 {
-		return "1 " + noun
-	}
-	if strings.HasSuffix(noun, "s") {
-		return fmt.Sprintf("%d %ses", n, noun)
-	}
-	return fmt.Sprintf("%d %ss", n, noun)
+// deleteView moves view v to the Trash. Its row goes at once, and comes
+// back if the delete fails.
+func (m *Model) deleteView(v todo.View) tea.Cmd {
+	m.views = slices.DeleteFunc(slices.Clone(m.views), func(o todo.View) bool { return o.ID == v.ID })
+	m.selected() // clamps the cursor
+	return widget.Delete(todo.InTrash(v.ID), v.Name, func(err error) tea.Msg { return viewDeletedMsg{err} })
 }
 
 // viewTypePicker is the list of view types, open under "+ New view…".
@@ -889,9 +871,8 @@ type addFailedMsg struct {
 func (m *Model) askDelete(c todo.Column) tea.Cmd {
 	env, coll := m.env, m.collection.Name
 	prompt := func(n int) string { return widget.DeleteColumnPrompt(c.Name, coll, n) }
-	return widget.ConfirmLoss(env, m.id, c.ID, nil, prompt, func() tea.Msg {
-		return doneMsg{err: env.Service.DeleteColumn(env.Ctx, c.ID)}
-	})
+	done := func(err error) tea.Msg { return doneMsg{err: err} }
+	return widget.ConfirmLoss(env, m.id, c.ID, nil, prompt, widget.Delete(todo.InTrash(c.ID), c.Name, done))
 }
 
 // optionAction handles an action while a column's options are open.
@@ -1043,6 +1024,8 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 			msg.then(msg.col)
 		}
 		return m.load()
+	case viewDeletedMsg:
+		return tea.Batch(widget.ErrorCmd(msg.err), m.load())
 	case viewCreatedMsg:
 		if msg.err != nil {
 			return widget.ErrorCmd(msg.err)

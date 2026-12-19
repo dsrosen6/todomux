@@ -59,7 +59,7 @@ func (s *Service) MatchingViews(ctx context.Context, id todo.TaskID, opts todo.Q
 	if err != nil {
 		return nil, err
 	}
-	views, err := s.store.ListViews(ctx)
+	views, err := s.ListViews(ctx)
 	if err != nil {
 		return nil, err
 	}

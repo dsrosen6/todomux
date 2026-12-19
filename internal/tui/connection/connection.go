@@ -185,3 +185,15 @@ func (g *guard) SaveCanvas(ctx context.Context, c todo.Canvas) (todo.Canvas, err
 func (g *guard) DeleteCanvas(ctx context.Context, id todo.CanvasID) error {
 	return g.remove(func() error { return g.Service.DeleteCanvas(ctx, id) })
 }
+
+func (g *guard) Restore(ctx context.Context, ref todo.TrashRef) (todo.TrashEntry, error) {
+	return g.change(maybe, func() (todo.TrashEntry, error) { return g.Service.Restore(ctx, ref) })
+}
+
+func (g *guard) DeleteForGood(ctx context.Context, ref todo.TrashRef) error {
+	return g.remove(func() error { return g.Service.DeleteForGood(ctx, ref) })
+}
+
+func (g *guard) EmptyTrash(ctx context.Context) (int, error) {
+	return g.change(maybe, func() (int, error) { return g.Service.EmptyTrash(ctx) })
+}

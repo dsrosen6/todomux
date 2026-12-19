@@ -242,3 +242,20 @@ func (r *remote) DeleteCanvas(ctx context.Context, id todo.CanvasID) error {
 	_, err := r.call(true, func() (struct{}, error) { return struct{}{}, r.Service.DeleteCanvas(ctx, id) })
 	return err
 }
+
+func (r *remote) ListTrash(ctx context.Context) ([]todo.TrashEntry, error) {
+	return r.call(false, func() ([]todo.TrashEntry, error) { return r.Service.ListTrash(ctx) })
+}
+
+func (r *remote) Restore(ctx context.Context, ref todo.TrashRef) (todo.TrashEntry, error) {
+	return r.call(true, func() (todo.TrashEntry, error) { return r.Service.Restore(ctx, ref) })
+}
+
+func (r *remote) DeleteForGood(ctx context.Context, ref todo.TrashRef) error {
+	_, err := r.call(true, func() (struct{}, error) { return struct{}{}, r.Service.DeleteForGood(ctx, ref) })
+	return err
+}
+
+func (r *remote) EmptyTrash(ctx context.Context) (int, error) {
+	return r.call(true, func() (int, error) { return r.Service.EmptyTrash(ctx) })
+}

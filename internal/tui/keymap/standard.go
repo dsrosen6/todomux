@@ -79,6 +79,10 @@ var standardBindings = []struct {
 	{ManagerList, DeleteItem, []string{"d"}},
 	{HelpPage, FilterItems, []string{"/"}},
 	{CanvasList, DeleteItem, []string{"d"}},
+	{TrashList, RestoreItem, []string{"enter", "r"}},
+	{TrashList, DeleteItem, []string{"d"}},
+	{TrashList, EmptyTrash, []string{"E"}},
+	{TrashList, FilterItems, []string{"/"}},
 	{ViewForm, ToggleItem, []string{"space"}},
 	{ViewForm, AddItem, []string{"a"}},
 	{ViewForm, DeleteItem, []string{"d"}},
@@ -175,6 +179,7 @@ var standardBindings = []struct {
 	// Global.
 	{Global, FocusNext, []string{"tab"}},
 	{Global, FocusPrev, []string{"shift+tab"}},
+	{Global, Undo, []string{"u"}},
 	{Global, Help, []string{"?"}},
 	{Global, Quit, []string{"q", "ctrl+c"}},
 	{Global, Cancel, []string{"esc"}},

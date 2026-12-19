@@ -298,16 +298,16 @@ func TestOverlaysScroll(t *testing.T) {
 		v := arrangeChecklist(t, svc, "Milk")
 		h := start(t, svc, 50, 16)
 		h.press("?")
-		h.wantScreen(" 1–12 of 53 ─╮")
+		h.wantScreen(" 1–12 of 54 ─╮")
 		h.wheel(0, 0, tea.MouseWheelDown) // anywhere
-		h.wantScreen(" 2–13 of 53 ─╮")
+		h.wantScreen(" 2–13 of 54 ─╮")
 
 		x, y := h.boxEdge("Help")
 		h.click(x, y+13) // the track's last cell, under the search line
-		h.wantScreen(" 42–53 of 53 ─╮")
+		h.wantScreen(" 43–54 of 54 ─╮")
 		h.drag(x, y+2)
 		h.release(x, y+2)
-		h.wantScreen(" 1–12 of 53 ─╮")
+		h.wantScreen(" 1–12 of 54 ─╮")
 		h.press("esc")
 		h.wantTasks(v, "Milk") // the clicks didn't reach the widget
 	})

@@ -3,6 +3,7 @@ package local
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/dsrosen6/todomux/internal/todo"
@@ -27,16 +28,37 @@ func (s *Service) SaveCanvas(ctx context.Context, c todo.Canvas) (todo.Canvas, e
 	for _, v := range views {
 		exists[v.ID] = true
 	}
-	if c.Root != nil {
-		if err := checkNode(c.Root, exists); err != nil {
-			return todo.Canvas{}, fmt.Errorf("canvas %q: %w", c.Name, err)
-		}
+	trashed, err := trashedIDs[todo.ViewID](ctx, s.store, todo.TrashView)
+	if err != nil {
+		return todo.Canvas{}, err
 	}
-
 	canvases, err := s.store.ListCanvases(ctx)
 	if err != nil {
 		return todo.Canvas{}, err
 	}
+	var old todo.Canvas
+	if c.ID != 0 {
+		i := slices.IndexFunc(canvases, func(o todo.Canvas) bool { return o.ID == c.ID })
+		if i < 0 {
+			return todo.Canvas{}, fmt.Errorf("canvas %d: %w", c.ID, todo.ErrNotFound)
+		}
+		old = canvases[i]
+	}
+	if c.Root != nil {
+		// A client that hasn't heard yet that a view on the canvas was
+		// deleted still shows it there.
+		err := checkNode(c.Root, func(id todo.ViewID) bool {
+			n, _ := todo.Usage([]todo.Canvas{old}, id)
+			return exists[id] || trashed[id] && n > 0
+		})
+		if err != nil {
+			return todo.Canvas{}, fmt.Errorf("canvas %q: %w", c.Name, err)
+		}
+		c.Root, _ = todo.MapWidgets(c.Root, func(w todo.WidgetNode) todo.WidgetNode {
+			return linked(w, func(id todo.ViewID) bool { return exists[id] || trashed[id] })
+		})
+	}
+
 	for _, other := range canvases {
 		if other.ID != c.ID && strings.EqualFold(other.Name, c.Name) {
 			return todo.Canvas{}, fmt.Errorf("canvas %q already exists: %w", other.Name, todo.ErrConflict)
@@ -53,12 +75,12 @@ func (s *Service) SaveCanvas(ctx context.Context, c todo.Canvas) (todo.Canvas, e
 		return todo.Canvas{}, err
 	}
 	s.events.publish(todo.Event{Kind: kind, CanvasID: c.ID})
-	return c, nil
+	return hideViews(c, trashed), nil
 }
 
 // checkNode validates a layout tree: splits are well formed and every
 // widget's view exists.
-func checkNode(n todo.Node, views map[todo.ViewID]bool) error {
+func checkNode(n todo.Node, exists func(todo.ViewID) bool) error {
 	switch n := n.(type) {
 	case todo.Split:
 		if !n.Dir.Valid() {
@@ -70,12 +92,12 @@ func checkNode(n todo.Node, views map[todo.ViewID]bool) error {
 		if n.A == nil || n.B == nil {
 			return fmt.Errorf("split is missing a child: %w", todo.ErrInvalid)
 		}
-		if err := checkNode(n.A, views); err != nil {
+		if err := checkNode(n.A, exists); err != nil {
 			return err
 		}
-		return checkNode(n.B, views)
+		return checkNode(n.B, exists)
 	case todo.WidgetNode:
-		if n.ViewID != 0 && !views[n.ViewID] {
+		if n.ViewID != 0 && !exists(n.ViewID) {
 			return fmt.Errorf("widget view %d: %w", n.ViewID, todo.ErrNotFound)
 		}
 		return nil
@@ -87,7 +109,7 @@ func checkNode(n todo.Node, views map[todo.ViewID]bool) error {
 func (s *Service) DeleteCanvas(ctx context.Context, id todo.CanvasID) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if err := s.store.DeleteCanvas(ctx, id); err != nil {
+	if err := s.store.Trash(ctx, todo.InTrash(id), s.now(), false); err != nil {
 		return err
 	}
 	s.events.publish(todo.Event{Kind: todo.CanvasDeleted, CanvasID: id})
@@ -96,10 +118,29 @@ func (s *Service) DeleteCanvas(ctx context.Context, id todo.CanvasID) error {
 
 // GetCanvas implements [todo.Service].
 func (s *Service) GetCanvas(ctx context.Context, id todo.CanvasID) (todo.Canvas, error) {
-	return s.store.GetCanvas(ctx, id)
+	c, err := s.store.GetCanvas(ctx, id)
+	if err != nil {
+		return todo.Canvas{}, err
+	}
+	trashed, err := trashedIDs[todo.ViewID](ctx, s.store, todo.TrashView)
+	if err != nil {
+		return todo.Canvas{}, err
+	}
+	return hideViews(c, trashed), nil
 }
 
 // ListCanvases implements [todo.Service].
 func (s *Service) ListCanvases(ctx context.Context) ([]todo.Canvas, error) {
-	return s.store.ListCanvases(ctx)
+	canvases, err := s.store.ListCanvases(ctx)
+	if err != nil {
+		return nil, err
+	}
+	trashed, err := trashedIDs[todo.ViewID](ctx, s.store, todo.TrashView)
+	if err != nil {
+		return nil, err
+	}
+	for i, c := range canvases {
+		canvases[i] = hideViews(c, trashed)
+	}
+	return canvases, nil
 }

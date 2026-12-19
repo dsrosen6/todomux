@@ -33,7 +33,7 @@ type canvasCreatedMsg struct {
 type (
 	// openCanvasMsg opens a canvas and closes the picker.
 	openCanvasMsg struct{ id todo.CanvasID }
-	// deleteCanvasMsg deletes a canvas: the answer to its confirm.
+	// deleteCanvasMsg moves a canvas to the Trash.
 	deleteCanvasMsg struct{ id todo.CanvasID }
 	// createCanvasMsg creates a canvas with one empty widget and opens it.
 	createCanvasMsg struct{ name string }
@@ -63,8 +63,13 @@ func (m *Model) canvasRequest(msg tea.Msg) tea.Cmd {
 // canvasDeletedMsg reports the end of deleting a canvas.
 type canvasDeletedMsg struct {
 	id todo.CanvasID
-	// index is where the canvas was in the list.
+	// ref is the canvas as it was in the list, and index where it was.
+	ref   canvasRef
 	index int
+	// deletion is the delete, for Undo; nil if it was deleted elsewhere.
+	deletion *deletion
+	// fresh is the Main created because it was the last, 0 for none.
+	fresh todo.CanvasID
 	// list is every canvas left, including a fresh Main when the last
 	// was deleted; nil when the server can't be reached to list them.
 	list []canvasRef
@@ -241,13 +246,22 @@ func (m *Model) renameCanvas(name string) tea.Cmd {
 	return tea.Batch(m.saveCanvas(), m.remember(name))
 }
 
-// deleteCanvas deletes a canvas, keeping its views, once pending saves
-// have finished. Deleting the last canvas leaves a fresh empty Main.
+// deleteCanvas moves a canvas to the Trash, keeping its views, once pending
+// saves have finished. Deleting the last canvas leaves a fresh empty Main.
+// The canvas leaves the list at once.
 func (m *Model) deleteCanvas(id todo.CanvasID) tea.Cmd {
 	index := slices.IndexFunc(m.canvases, func(c canvasRef) bool { return c.id == id })
+	if index < 0 {
+		return nil // it is being deleted already
+	}
+	ref := m.canvases[index]
+	d := &deletion{ref: todo.InTrash(id), name: ref.name, running: true}
+	m.remembers(d)
+	m.setCanvases(slices.Delete(slices.Clone(m.canvases), index, index+1))
 	var was *canvas
 	if m.canvas != nil && m.canvas.id == id {
 		was = m.canvas
+		d.wasOpen = true
 		// Nothing more is saved to the canvas being deleted; the
 		// canvas that takes its place opens once the delete is done.
 		m.keepSearches() // in case it can't be deleted
@@ -256,9 +270,10 @@ func (m *Model) deleteCanvas(id todo.CanvasID) tea.Cmd {
 	}
 	env := m.env
 	return m.whenSaved(func() tea.Msg {
-		msg := canvasDeletedMsg{id: id, index: max(0, index), was: was}
+		msg := canvasDeletedMsg{id: id, ref: ref, index: index, deletion: d, was: was}
 		msg.err = env.Service.DeleteCanvas(env.Ctx, id)
-		list, err := canvasesLeft(env)
+		list, fresh, err := canvasesLeft(env)
+		msg.fresh = fresh
 		if err != nil && !connection.Lost(err) {
 			return fatalMsg{err}
 		}
@@ -268,32 +283,40 @@ func (m *Model) deleteCanvas(id todo.CanvasID) tea.Cmd {
 }
 
 // canvasesLeft lists the canvases left after a delete, creating Main when
-// none is (see [createFirstCanvas]).
-func canvasesLeft(env widget.Env) ([]canvasRef, error) {
+// none is (see [createFirstCanvas]), and returns its ID then as fresh.
+func canvasesLeft(env widget.Env) (list []canvasRef, fresh todo.CanvasID, err error) {
 	canvases, err := env.Service.ListCanvases(env.Ctx)
 	if err != nil {
-		return nil, fmt.Errorf("listing canvases: %w", err)
+		return nil, 0, fmt.Errorf("listing canvases: %w", err)
 	}
 	if len(canvases) == 0 {
 		c, err := createFirstCanvas(env)
 		if err != nil {
-			return nil, err
+			return nil, 0, err
 		}
-		canvases = []todo.Canvas{c}
+		canvases, fresh = []todo.Canvas{c}, c.ID
 	}
-	return refs(canvases), nil
+	return refs(canvases), fresh, nil
 }
 
 // deleted handles the end of deleting a canvas. When it was the open
 // canvas, the canvas now in its place in the list opens. If it couldn't
 // be deleted for want of the server, it is back as it was.
 func (m *Model) deleted(msg canvasDeletedMsg) tea.Cmd {
+	var undo tea.Cmd
+	if msg.deletion != nil {
+		msg.deletion.fresh = msg.fresh
+		undo = m.deleteDone(deletedMsg{deletion: msg.deletion, err: msg.err})
+	}
 	if connection.Lost(msg.err) {
 		m.report(msg.err)
+		if !slices.ContainsFunc(m.canvases, func(c canvasRef) bool { return c.id == msg.id }) {
+			m.setCanvases(slices.Insert(slices.Clone(m.canvases), min(msg.index, len(m.canvases)), msg.ref))
+		}
 		if m.canvas == nil {
 			m.canvas = msg.was
 		}
-		return nil // what became of it is read again after reconnecting
+		return undo // what became of it is read again after reconnecting
 	}
 	if msg.list == nil { // it has gone, and the rest are as last read
 		msg.list = slices.DeleteFunc(slices.Clone(m.canvases), func(c canvasRef) bool { return c.id == msg.id })
@@ -301,11 +324,9 @@ func (m *Model) deleted(msg canvasDeletedMsg) tea.Cmd {
 	m.setCanvases(msg.list)
 	if msg.err != nil {
 		m.status = fmt.Sprintf("deleting canvas: %v", msg.err)
-	} else {
-		delete(m.searches, msg.id)
 	}
 	if m.canvas != nil {
-		return nil
+		return undo
 	}
 	var target canvasTarget
 	if len(msg.list) > 0 {
@@ -314,5 +335,5 @@ func (m *Model) deleted(msg canvasDeletedMsg) tea.Cmd {
 	if msg.err != nil {
 		target.id = msg.id // still there: reopen it
 	}
-	return m.loadCanvas(target)
+	return tea.Batch(undo, m.loadCanvas(target))
 }

@@ -171,7 +171,7 @@ func TestCollectionSettingsBuiltInsOnlyRename(t *testing.T) {
 			t.Errorf("on Done, hints read %q", got)
 		}
 		h.press("d")
-		h.wantConfirm(`Delete column "Done"? No task in Groceries has a value in it.`)
+		h.wantConfirm(`Delete column "Done"? It goes to the Trash. No task in Groceries has a value in it.`)
 		h.press("y")
 		if got := h.columns(s.groceries.ID); !reflect.DeepEqual(got, []todo.Column{s.store, s.qty}) {
 			t.Errorf("columns = %+v, want Store and Qty", got)
@@ -324,7 +324,7 @@ func TestCollectionSettingsLossCounts(t *testing.T) {
 		h.press("down", "down", "down", "t", "enter", "up", "enter")
 		h.wantConfirm(`Turn off the time of day in "At"? 2 tasks' dates in it lose their time.`)
 		h.press("n", "d")
-		h.wantConfirm(`Delete column "At"? This deletes it from 3 tasks in Groceries.`)
+		h.wantConfirm(`Delete column "At"? It goes to the Trash with its values in 3 tasks in Groceries.`)
 		h.press("n")
 
 		// Remind: no task's date in it has a time, so nothing is lost
@@ -341,12 +341,13 @@ func TestCollectionSettingsDeleteColumn(t *testing.T) {
 	test(t, func(t *testing.T) {
 		h, s := startStocked(t)
 		h.press("down", "down", "down", "down", "down", "down", "down", "down", "down", "down", "down", "d")
-		h.wantConfirm(`Delete column "Store"? This deletes it from 1 task in Groceries.`)
+		h.wantConfirm(`Delete column "Store"? It goes to the Trash with its value in 1 task in Groceries.`)
 		h.press("y")
 		if got := h.columns(s.groceries.ID); !reflect.DeepEqual(got, []todo.Column{s.done, s.qty}) {
 			t.Errorf("columns = %+v, want Qty only", got)
 		}
-		h.wantScreen("Groceries · collection settings")
+		h.wantScreen("Groceries · collection settings", `Deleted "Store" · u to undo`)
+		h.press("home") // clears the footer
 		h.noScreen("Store")
 	})
 }

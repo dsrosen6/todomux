@@ -85,6 +85,13 @@ type Model struct {
 	pageSize    TaskPageSize
 	browserSize BrowserSize
 
+	// deletions are what was deleted here, for Undo, the last one last.
+	// undoing is set while one is being restored, and undos counts the
+	// Undos pressed meanwhile (see undo.go).
+	deletions []*deletion
+	undoing   bool
+	undos     int
+
 	// source says whether the server can be reached; nil with a local
 	// service, and then nothing below is ever set (see offline.go).
 	source connection.Source
@@ -274,6 +281,10 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.created(msg)
 	case canvasDeletedMsg:
 		return m, m.deleted(msg)
+	case deletedMsg:
+		return m, m.deleteDone(msg)
+	case restoredMsg:
+		return m, m.restored(msg)
 	default:
 		return m, m.broadcast(msg)
 	}
@@ -283,6 +294,9 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 // leafMsg handles a widget command's result: requests to the canvas are
 // carried out here, and anything else goes back to the widget.
 func (m *Model) leafMsg(msg leafMsg) tea.Cmd {
+	if del, ok := msg.msg.(widget.DeleteMsg); ok {
+		return m.delete(del, func(cmd tea.Cmd) tea.Cmd { return m.toLeaf(msg.leaf, cmd) })
+	}
 	var l *leaf
 	if m.canvas != nil {
 		l = m.canvas.leaves[msg.leaf]
@@ -449,6 +463,8 @@ func (m *Model) action(a keymap.Action, count int) tea.Cmd {
 	case keymap.Help:
 		m.openHelp()
 		return nil
+	case keymap.Undo:
+		return m.undo()
 	case keymap.Cancel:
 		// esc never quits. The status message is already cleared by
 		// the key.
@@ -475,6 +491,8 @@ func (m *Model) action(a keymap.Action, count int) tea.Cmd {
 		return m.askRenameCanvas()
 	case keymap.Manager:
 		return m.openManager()
+	case keymap.Trash:
+		return m.openOverlay(newTrash(m.env), 0)
 	case keymap.Palette:
 		return m.openPalette()
 	}

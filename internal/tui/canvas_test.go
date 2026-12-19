@@ -47,13 +47,10 @@ func startThree(t *testing.T, w, h int) (*harness, threeViews) {
 }
 
 // wantFocus fails the test unless the focused widget's cursor is on the
-// task named title. It asks to delete the task, reads the question, and
-// answers no.
+// task named title.
 func (h *harness) wantFocus(title string) {
 	h.t.Helper()
-	h.press("d")
-	h.wantConfirm(`Delete task "` + title + `"?`)
-	h.press("n")
+	h.wantCursor(title)
 }
 
 // root returns the saved layout of the first canvas.

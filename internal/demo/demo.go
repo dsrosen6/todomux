@@ -37,6 +37,7 @@ func Seed(ctx context.Context, svc todo.Service, now time.Time) error {
 	s.reading()
 	s.groceries()
 	s.canvases()
+	s.trash()
 	return s.err
 }
 
@@ -212,13 +213,15 @@ func (s *seeder) widget(name string) todo.WidgetNode {
 	return todo.WidgetNode{ViewID: v.ID}
 }
 
-func (s *seeder) canvas(name string, root todo.Node) {
+func (s *seeder) canvas(name string, root todo.Node) todo.Canvas {
 	if s.err != nil {
-		return
+		return todo.Canvas{}
 	}
-	if _, err := s.svc.SaveCanvas(s.ctx, todo.Canvas{Name: name, Root: root}); err != nil {
-		s.fail(fmt.Errorf("saving canvas %s: %w", name, err))
+	c, err := s.svc.SaveCanvas(s.ctx, todo.Canvas{Name: name, Root: root})
+	if err != nil {
+		s.fail(fmt.Errorf("creating canvas %s: %w", name, err))
 	}
+	return c
 }
 
 // opt returns the ID of c's option or status with the given label.

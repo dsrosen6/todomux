@@ -12,12 +12,14 @@ import (
 )
 
 // RunClocked runs the parts of the contract that need to control the
-// service's clock: the built-in Created and Updated columns, and dates in
-// a client's own zone. newService must return a fresh, empty service that reads the time from now; it is
-// called once per subtest.
+// service's clock: the built-in Created and Updated columns, dates in a
+// client's own zone, and how long things stay in the Trash. newService must
+// return a fresh, empty service that reads the time from now; it is called
+// once per subtest.
 func RunClocked(t *testing.T, newService func(t *testing.T, now func() time.Time) todo.Service) {
 	t.Run("Stamps", func(t *testing.T) { testStamps(t, newService) })
 	t.Run("Zones", func(t *testing.T) { testZones(t, newService) })
+	t.Run("TrashDays", func(t *testing.T) { testTrashDays(t, newService) })
 }
 
 // clock is a settable time for a service under test.

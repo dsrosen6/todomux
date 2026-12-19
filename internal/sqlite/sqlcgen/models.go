@@ -4,10 +4,15 @@
 
 package sqlcgen
 
+import (
+	"database/sql"
+)
+
 type Canvas struct {
-	ID     int64
-	Name   string
-	Layout string
+	ID        int64
+	Name      string
+	Layout    string
+	DeletedAt sql.NullString
 }
 
 type Collection struct {
@@ -19,6 +24,7 @@ type Collection struct {
 	UpdatedName string
 	BodyName    string
 	BodyDefault string
+	DeletedAt   sql.NullString
 }
 
 type Column struct {
@@ -28,6 +34,7 @@ type Column struct {
 	Type         string
 	Position     int64
 	Config       string
+	DeletedAt    sql.NullString
 }
 
 type Task struct {
@@ -38,11 +45,14 @@ type Task struct {
 	CreatedAt    string
 	UpdatedAt    string
 	Body         string
+	DeletedAt    sql.NullString
 }
 
 type View struct {
-	ID         int64
-	Name       string
-	Type       string
-	Definition string
+	ID             int64
+	Name           string
+	Type           string
+	Definition     string
+	DeletedAt      sql.NullString
+	WithCollection int64
 }

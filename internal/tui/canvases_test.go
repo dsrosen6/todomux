@@ -243,8 +243,8 @@ func TestCanvasPicker(t *testing.T) {
 
 		// While it is open, keys don't reach the canvas: tab doesn't
 		// move focus, d doesn't delete a task.
-		h.press("ctrl+w", "s", "tab", "esc", "d")
-		h.wantScreen(`Delete task "Task A"?`)
+		h.press("ctrl+w", "s", "tab", "d", "esc")
+		h.wantFocus("Task A")
 	})
 }
 
@@ -258,9 +258,8 @@ func TestPickerDeletesCanvas(t *testing.T) {
 
 		// Deleting another canvas keeps the open one.
 		h.press("ctrl+w", "s", "j", "d")
-		h.wantConfirm(`Delete canvas "Work"? Views are kept.`)
-		h.press("y")
-		h.wantScreen("Canvases", "◆ Main")
+		h.wantScreen("Canvases", "◆ Main", `Deleted "Work" · u to undo`)
+		h.press("home") // clears the footer
 		h.noScreen("Work")
 		h.wantTabs("◆ Main")
 		if got := canvasNames(t, svc); !reflect.DeepEqual(got, []string{"Main"}) {
@@ -270,16 +269,8 @@ func TestPickerDeletesCanvas(t *testing.T) {
 			t.Errorf("views = %+v, want them kept: %+v", got, views)
 		}
 
-		// n declines.
-		h.press("d", "n")
-		h.wantTabs("◆ Main")
-		h.wantScreen("Canvases", "◆ Main")
-		if got := canvasNames(t, svc); !reflect.DeepEqual(got, []string{"Main"}) {
-			t.Errorf("canvases = %v, want Main kept", got)
-		}
-
 		// Deleting the last canvas leaves a fresh, empty Main.
-		h.press("d", "y")
+		h.press("d")
 		h.wantTabs("◆ Main")
 		h.wantScreen("Canvases", "Choose a collection")
 		cs := mustListCanvases(t, svc)
@@ -306,12 +297,12 @@ func TestPickerDeletesOpenCanvas(t *testing.T) {
 		h.wantTabs("One  ◆ Two  Three")
 
 		// The canvas after it in the list takes its place.
-		h.press("ctrl+w", "s", "d", "y")
+		h.press("ctrl+w", "s", "d")
 		h.wantTabs("One  ◆ Three")
 		h.wantScreen("Canvases")
 
 		// Deleting the last in the list opens the one before.
-		h.press("d", "y")
+		h.press("d")
 		h.wantTabs("◆ One")
 	})
 }

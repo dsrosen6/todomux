@@ -65,8 +65,9 @@ type viewsCheckedMsg struct {
 // widget, and one whose view changes type is rebuilt for the new type.
 // The widgets themselves re-read their data.
 //
-// The service has already emptied deleted views' widgets in the saved
-// canvas, so nothing is saved here.
+// A deleted view's widgets are empty in the saved canvas too, with a link
+// to the view, so nothing is saved here. When the view is restored, the
+// canvas's own event fills them again (see [Model.followCanvas]).
 func (m *Model) followViews(e todo.Event) tea.Cmd {
 	if m.canvas == nil {
 		return nil

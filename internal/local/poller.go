@@ -23,7 +23,8 @@ func WithPollInterval(d time.Duration) Option {
 // [Store.DataVersion] and publishes a Resync when it changes, and
 // publishes a DayChanged at each local midnight. With no subscribers
 // nothing runs, so a one-shot command such as `todomux add` starts no
-// goroutine.
+// goroutine. A second goroutine alongside keeps the Trash to its 30 days
+// (see [Service.TendTrash]).
 type poller struct {
 	interval time.Duration
 
@@ -55,6 +56,7 @@ func (s *Service) watch(ctx context.Context) {
 		pollCtx, stop := context.WithCancel(context.Background())
 		p.stop = stop
 		p.running.Go(func() { s.poll(pollCtx, p.interval, last) })
+		p.running.Go(func() { s.TendTrash(pollCtx) })
 	}
 	context.AfterFunc(ctx, func() {
 		p.mu.Lock()

@@ -12,6 +12,8 @@ const (
 	Help      Action = "help.open"
 	FocusNext Action = "widget.focus-next"
 	FocusPrev Action = "widget.focus-prev"
+	// Undo restores the last thing deleted in this app window.
+	Undo Action = "app.undo"
 )
 
 // Canvas actions. The standard keymap gives focus moves, zoom, canvas
@@ -43,6 +45,9 @@ const (
 	// Palette opens the command palette: every action, canvas,
 	// collection and view, found by name.
 	Palette Action = "palette.open"
+	// Trash opens the Trash. The standard keymap leaves it unbound: it is
+	// in the command palette and at the bottom of the manager.
+	Trash Action = "trash.open"
 )
 
 // Widget actions, available in every view type.
@@ -140,6 +145,10 @@ const (
 	// FilterItems searches what is listed, narrowing it to what matches as
 	// it is typed: help's bindings, or a Checklist's or Table's tasks.
 	FilterItems Action = "item.filter"
+	// RestoreItem restores what is under the cursor in the Trash, and
+	// EmptyTrash deletes everything in it for good.
+	RestoreItem Action = "item.restore"
+	EmptyTrash  Action = "trash.empty"
 )
 
 // Text-editing actions. Keys not bound to one of these go to the text field.
@@ -160,6 +169,7 @@ var actions = []struct {
 	{Help, "help"},
 	{FocusNext, "focus next widget"},
 	{FocusPrev, "focus previous widget"},
+	{Undo, "undo delete"},
 
 	{SplitRight, "split right"},
 	{SplitBelow, "split below"},
@@ -182,6 +192,7 @@ var actions = []struct {
 	{Settings, "settings"},
 	{Server, "server connection"},
 	{Palette, "command palette"},
+	{Trash, "trash"},
 
 	{ViewSettings, "view settings"},
 	{CollectionSettings, "collection settings"},
@@ -222,6 +233,8 @@ var actions = []struct {
 
 	{RenameItem, "rename"},
 	{DeleteItem, "delete"},
+	{RestoreItem, "restore"},
+	{EmptyTrash, "empty trash"},
 	{AddItem, "add"},
 	{ToggleItem, "toggle"},
 	{FilterItems, "search"},
@@ -242,7 +255,7 @@ var actions = []struct {
 // unboundByDefault are the actions the standard keymap leaves for users
 // (and later keymaps) to bind, each with the context a binding of it
 // goes in.
-var unboundByDefault = map[Action]Context{ColumnResize: Table}
+var unboundByDefault = map[Action]Context{ColumnResize: Table, Trash: Canvas}
 
 // Actions returns every defined action, in help order.
 func Actions() []Action {

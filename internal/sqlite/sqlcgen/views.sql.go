@@ -7,6 +7,7 @@ package sqlcgen
 
 import (
 	"context"
+	"database/sql"
 )
 
 const createView = `-- name: CreateView :one
@@ -40,7 +41,7 @@ func (q *Queries) DeleteView(ctx context.Context, id int64) (int64, error) {
 }
 
 const getView = `-- name: GetView :one
-SELECT id, name, type, definition FROM views WHERE id = ?1
+SELECT id, name, type, definition, deleted_at, with_collection FROM views WHERE id = ?1 AND deleted_at IS NULL
 `
 
 func (q *Queries) GetView(ctx context.Context, id int64) (View, error) {
@@ -51,12 +52,48 @@ func (q *Queries) GetView(ctx context.Context, id int64) (View, error) {
 		&i.Name,
 		&i.Type,
 		&i.Definition,
+		&i.DeletedAt,
+		&i.WithCollection,
 	)
 	return i, err
 }
 
+const listTrashedViews = `-- name: ListTrashedViews :many
+SELECT id, name, type, definition, deleted_at, with_collection FROM views WHERE deleted_at IS NOT NULL ORDER BY id
+`
+
+func (q *Queries) ListTrashedViews(ctx context.Context) ([]View, error) {
+	rows, err := q.db.QueryContext(ctx, listTrashedViews)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []View
+	for rows.Next() {
+		var i View
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.Type,
+			&i.Definition,
+			&i.DeletedAt,
+			&i.WithCollection,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listViews = `-- name: ListViews :many
-SELECT id, name, type, definition FROM views ORDER BY id
+SELECT id, name, type, definition, deleted_at, with_collection FROM views WHERE deleted_at IS NULL ORDER BY id
 `
 
 func (q *Queries) ListViews(ctx context.Context) ([]View, error) {
@@ -73,6 +110,8 @@ func (q *Queries) ListViews(ctx context.Context) ([]View, error) {
 			&i.Name,
 			&i.Type,
 			&i.Definition,
+			&i.DeletedAt,
+			&i.WithCollection,
 		); err != nil {
 			return nil, err
 		}
@@ -85,6 +124,43 @@ func (q *Queries) ListViews(ctx context.Context) ([]View, error) {
 		return nil, err
 	}
 	return items, nil
+}
+
+const restoreView = `-- name: RestoreView :execrows
+UPDATE views SET name = ?1, deleted_at = NULL, with_collection = 0
+WHERE id = ?2 AND deleted_at IS NOT NULL
+`
+
+type RestoreViewParams struct {
+	Name string
+	ID   int64
+}
+
+func (q *Queries) RestoreView(ctx context.Context, arg RestoreViewParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, restoreView, arg.Name, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const trashView = `-- name: TrashView :execrows
+UPDATE views SET deleted_at = ?1, with_collection = ?2
+WHERE id = ?3 AND deleted_at IS NULL
+`
+
+type TrashViewParams struct {
+	DeletedAt      sql.NullString
+	WithCollection int64
+	ID             int64
+}
+
+func (q *Queries) TrashView(ctx context.Context, arg TrashViewParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, trashView, arg.DeletedAt, arg.WithCollection, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 const updateView = `-- name: UpdateView :execrows

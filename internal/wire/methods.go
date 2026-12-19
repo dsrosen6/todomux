@@ -45,6 +45,11 @@ var (
 	GetCanvas    = Method[CanvasRequest, todo.Canvas]{"get-canvas"}
 	ListCanvases = Method[Empty, []todo.Canvas]{"list-canvases"}
 	DeleteCanvas = Method[CanvasRequest, Empty]{"delete-canvas"}
+
+	ListTrash     = Method[Empty, []todo.TrashEntry]{"list-trash"}
+	Restore       = Method[TrashRequest, todo.TrashEntry]{"restore"}
+	DeleteForGood = Method[TrashRequest, Empty]{"delete-for-good"}
+	EmptyTrash    = Method[Empty, int]{"empty-trash"}
 )
 
 // Empty is a request or a reply that holds nothing.
@@ -146,4 +151,9 @@ type SaveCanvasRequest struct {
 // CanvasRequest names a canvas.
 type CanvasRequest struct {
 	ID todo.CanvasID `json:"id"`
+}
+
+// TrashRequest names a thing in the Trash.
+type TrashRequest struct {
+	Ref todo.TrashRef `json:"ref"`
 }

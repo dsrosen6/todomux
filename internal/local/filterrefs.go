@@ -11,7 +11,8 @@ import (
 // Keeping views in step with column changes. Filter conditions, sorts,
 // column entries, Number columns and checks refer to columns by ID, and
 // Select and Status operands are labels, so:
-//   - deleting a column drops every reference to it;
+//   - deleting a column leaves every reference to it in place, out of
+//     sight, to work again when it is restored (see trash.go);
 //   - changing a column's type drops the references that depend on its
 //     type (all but column entries and the pin), and the entries' wrap
 //     when the new type doesn't wrap;
@@ -22,36 +23,52 @@ import (
 //
 // Renaming a column needs nothing: references are by ID.
 
-// unref updates every view of c's collection that refers to column c,
-// dropping its references with [todo.View.DropRefs]. With keepEntry, the
-// column's entry and a pin on it stay. It returns the views it changed.
-func unref(ctx context.Context, tx Store, c todo.Column, keepEntry bool) ([]todo.ViewID, error) {
+// retyped updates every view of c's collection that refers to column c,
+// whose type is changing, dropping its references with
+// [todo.View.DropRefs], all but the column's entry and a pin on it. It
+// returns the views it changed, as the others here do: leaving out those
+// in the Trash, which it changes too.
+func retyped(ctx context.Context, tx Store, c todo.Column) ([]todo.ViewID, error) {
+	return eachView(ctx, tx, c.CollectionID, func(v todo.View) (todo.View, bool) {
+		nv, n := v.DropRefs(func(id todo.ColumnID) bool { return id == c.ID })
+		if slices.ContainsFunc(v.Columns, func(e todo.ColumnEntry) bool { return e.Column == c.ID }) {
+			n--
+		}
+		if v.Pin == c.ID {
+			n--
+		}
+		nv.Columns, nv.Pin = v.Columns, v.Pin
+		return nv, n > 0
+	})
+}
+
+// eachView saves what fn makes of each view of a collection, those in the
+// Trash included, unless fn reports that it changed nothing. It returns
+// the views changed, leaving out those in the Trash.
+func eachView(ctx context.Context, tx Store, id todo.CollectionID, fn func(todo.View) (todo.View, bool)) ([]todo.ViewID, error) {
 	views, err := tx.ListViews(ctx)
 	if err != nil {
 		return nil, err
 	}
+	trashed, err := tx.ListTrashedViews(ctx)
+	if err != nil {
+		return nil, err
+	}
 	var changed []todo.ViewID
-	for _, v := range views {
-		if v.Collection != c.CollectionID {
+	for i, v := range slices.Concat(views, trashed) {
+		if v.Collection != id {
 			continue
 		}
-		nv, n := v.DropRefs(func(id todo.ColumnID) bool { return id == c.ID })
-		if keepEntry {
-			if slices.ContainsFunc(v.Columns, func(e todo.ColumnEntry) bool { return e.Column == c.ID }) {
-				n--
-			}
-			if v.Pin == c.ID {
-				n--
-			}
-			nv.Columns, nv.Pin = v.Columns, v.Pin
-		}
-		if n == 0 {
+		nv, ch := fn(v)
+		if !ch {
 			continue
 		}
 		if err := tx.UpdateView(ctx, nv); err != nil {
 			return nil, err
 		}
-		changed = append(changed, v.ID)
+		if i < len(views) {
+			changed = append(changed, v.ID)
+		}
 	}
 	return changed, nil
 }
@@ -63,21 +80,9 @@ func unwrap(ctx context.Context, tx Store, c todo.Column) ([]todo.ViewID, error)
 	if c.Type.Wraps() {
 		return nil, nil
 	}
-	views, err := tx.ListViews(ctx)
-	if err != nil {
-		return nil, err
-	}
-	var changed []todo.ViewID
-	for _, v := range views {
-		if v.Collection != c.CollectionID || v.Wrap(c.ID) == todo.WrapOff {
-			continue
-		}
-		if err := tx.UpdateView(ctx, v.WithWrap(c.ID, todo.WrapOff)); err != nil {
-			return nil, err
-		}
-		changed = append(changed, v.ID)
-	}
-	return changed, nil
+	return eachView(ctx, tx, c.CollectionID, func(v todo.View) (todo.View, bool) {
+		return v.WithWrap(c.ID, todo.WrapOff), v.Wrap(c.ID) != todo.WrapOff
+	})
 }
 
 // relabel updates every view of c's collection whose column was old and
@@ -111,15 +116,7 @@ func relabel(ctx context.Context, tx Store, old, c todo.Column) ([]todo.ViewID, 
 	if len(renamed) == 0 && len(recategorised) == 0 {
 		return nil, nil
 	}
-	views, err := tx.ListViews(ctx)
-	if err != nil {
-		return nil, err
-	}
-	var changed []todo.ViewID
-	for _, v := range views {
-		if v.Collection != c.CollectionID {
-			continue
-		}
+	return eachView(ctx, tx, c.CollectionID, func(v todo.View) (todo.View, bool) {
 		f, ch := v.Filter.Rewrite(func(cond todo.Condition) (todo.Condition, bool) {
 			if len(cond.Labels) == 0 || cond.Column != c.ID {
 				return cond, true
@@ -138,19 +135,12 @@ func relabel(ctx context.Context, tx Store, old, c todo.Column) ([]todo.ViewID, 
 			cond.Labels = labels
 			return cond, len(labels) > 0
 		})
+		v.Filter = f
 		if v.Check.Column == c.ID && !v.Check.Fits(c) {
 			v.Check, ch = todo.Check{}, true
 		}
-		if !ch {
-			continue
-		}
-		v.Filter = f
-		if err := tx.UpdateView(ctx, v); err != nil {
-			return nil, err
-		}
-		changed = append(changed, v.ID)
-	}
-	return changed, nil
+		return v, ch
+	})
 }
 
 // relabelOne returns label as renamed: its new label, "" when deleted, or

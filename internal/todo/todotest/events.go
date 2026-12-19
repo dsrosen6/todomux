@@ -175,6 +175,8 @@ func testEvents(t *testing.T, newService func(t *testing.T) todo.Service) {
 			},
 			func() error { _, err := svc.DuplicateView(ctx, 999); return err },
 			func() error { return svc.DeleteView(ctx, 999) },
+			func() error { _, err := svc.Restore(ctx, todo.InTrash(c.ID)); return err },
+			func() error { return svc.DeleteForGood(ctx, todo.InTrash(c.ID)) },
 		}
 		for i, fail := range failures {
 			if err := fail(); err == nil {

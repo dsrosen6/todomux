@@ -44,6 +44,9 @@ type Connections struct {
 type opened struct {
 	todo.Service
 	close func() error
+	// tend keeps a local database's Trash to its 30 days, until its
+	// context is done (see [local.Service.TendTrash]). Nil for a server's.
+	tend func(context.Context)
 }
 
 // SourceInfo says where the tasks come from.
@@ -344,7 +347,7 @@ func openDatabase(ctx context.Context, path string) (opened, error) {
 		return opened{}, err
 	}
 	svc := local.New(store)
-	return opened{svc, func() error {
+	return opened{Service: svc, tend: svc.TendTrash, close: func() error {
 		svc.Close() // before the store closes
 		if err := store.Close(); err != nil {
 			return fmt.Errorf("closing database: %w", err)
@@ -354,7 +357,8 @@ func openDatabase(ctx context.Context, path string) (opened, error) {
 }
 
 // withDatabase calls fn with a service over the local database, closing it
-// afterwards.
+// afterwards. Until fn returns, however long that is, it keeps the Trash
+// to its 30 days.
 func withDatabase(cmd *cobra.Command, l *loaded, fn func(todo.Service) error) (err error) {
 	o, err := openDatabase(cmd.Context(), l.cfg.DB)
 	if err != nil {
@@ -365,6 +369,11 @@ func withDatabase(cmd *cobra.Command, l *loaded, fn func(todo.Service) error) (e
 			err = cerr
 		}
 	}()
+	ctx, stop := context.WithCancel(cmd.Context())
+	var tending sync.WaitGroup
+	tending.Go(func() { o.tend(ctx) })
+	defer tending.Wait()
+	defer stop()
 	return fn(o)
 }
 
@@ -372,7 +381,7 @@ func withDatabase(cmd *cobra.Command, l *loaded, fn func(todo.Service) error) (e
 func openServer(ctx context.Context, code wire.ConnectionCode) (opened, error) {
 	client, err := httpclient.Connect(ctx, code, httpclient.Options{Version: version})
 	if err == nil {
-		return opened{client, func() error { client.Close(); return nil }}, nil
+		return opened{Service: client, close: func() error { client.Close(); return nil }}, nil
 	}
 	e := &ConnectionError{err: err}
 	dial, _ := errors.AsType[*httpclient.DialError](err)

@@ -100,6 +100,7 @@ func (s *Service) DeleteCollection(ctx context.Context, id todo.CollectionID) er
 	var (
 		deleted  []todo.ViewID
 		canvases []todo.CanvasID
+		now      = s.now()
 	)
 	err := s.store.InTx(ctx, func(tx Store) error {
 		collections, err := tx.ListCollections(ctx)
@@ -111,7 +112,8 @@ func (s *Service) DeleteCollection(ctx context.Context, id todo.CollectionID) er
 		}
 
 		// Only the collection's own views refer to its columns, and they
-		// go with it.
+		// go with it. Its tasks and columns need no mark of their own:
+		// nothing reaches them but through it.
 		views, err := tx.ListViews(ctx)
 		if err != nil {
 			return err
@@ -120,34 +122,18 @@ func (s *Service) DeleteCollection(ctx context.Context, id todo.CollectionID) er
 			if v.Collection != id {
 				continue
 			}
-			if err := tx.DeleteView(ctx, v.ID); err != nil {
+			if err := tx.Trash(ctx, todo.InTrash(v.ID), now, true); err != nil {
 				return err
 			}
 			deleted = append(deleted, v.ID)
 		}
 
-		if len(deleted) > 0 {
-			all, err := tx.ListCanvases(ctx)
-			if err != nil {
-				return err
-			}
-			for _, c := range all {
-				n := 0
-				for _, v := range deleted {
-					var k int
-					c.Root, k = todo.EmptyWidgets(c.Root, v)
-					n += k
-				}
-				if n == 0 {
-					continue
-				}
-				if err := tx.UpdateCanvas(ctx, c); err != nil {
-					return err
-				}
-				canvases = append(canvases, c.ID)
-			}
+		all, err := tx.ListCanvases(ctx)
+		if err != nil {
+			return err
 		}
-		return tx.DeleteCollection(ctx, id)
+		canvases = canvasesShowing(all, deleted...)
+		return tx.Trash(ctx, todo.InTrash(id), now, false)
 	})
 	if err != nil {
 		return err

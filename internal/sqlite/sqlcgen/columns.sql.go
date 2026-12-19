@@ -7,6 +7,7 @@ package sqlcgen
 
 import (
 	"context"
+	"database/sql"
 )
 
 const clearColumnValues = `-- name: ClearColumnValues :exec
@@ -52,20 +53,36 @@ func (q *Queries) CreateColumn(ctx context.Context, arg CreateColumnParams) (int
 	return id, err
 }
 
-const deleteColumn = `-- name: DeleteColumn :execrows
+const deleteColumn = `-- name: DeleteColumn :one
 DELETE FROM columns WHERE id = ?1
+RETURNING collection_id
 `
 
 func (q *Queries) DeleteColumn(ctx context.Context, id int64) (int64, error) {
-	result, err := q.db.ExecContext(ctx, deleteColumn, id)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected()
+	row := q.db.QueryRowContext(ctx, deleteColumn, id)
+	var collection_id int64
+	err := row.Scan(&collection_id)
+	return collection_id, err
+}
+
+const dropColumnDefault = `-- name: DropColumnDefault :exec
+UPDATE collections SET defaults = json_remove(defaults, ?1) WHERE collections.id = ?2
+`
+
+type DropColumnDefaultParams struct {
+	Path         interface{}
+	CollectionID int64
+}
+
+func (q *Queries) DropColumnDefault(ctx context.Context, arg DropColumnDefaultParams) error {
+	_, err := q.db.ExecContext(ctx, dropColumnDefault, arg.Path, arg.CollectionID)
+	return err
 }
 
 const getColumn = `-- name: GetColumn :one
-SELECT id, collection_id, name, type, position, config FROM columns WHERE id = ?1
+SELECT id, collection_id, name, type, position, config, deleted_at FROM columns
+WHERE columns.id = ?1 AND columns.deleted_at IS NULL
+  AND columns.collection_id IN (SELECT c.id FROM collections c WHERE c.deleted_at IS NULL)
 `
 
 func (q *Queries) GetColumn(ctx context.Context, id int64) (Column, error) {
@@ -78,14 +95,63 @@ func (q *Queries) GetColumn(ctx context.Context, id int64) (Column, error) {
 		&i.Type,
 		&i.Position,
 		&i.Config,
+		&i.DeletedAt,
 	)
 	return i, err
 }
 
+const listColumnTrash = `-- name: ListColumnTrash :many
+SELECT c.id, c.collection_id, c.name, c.deleted_at,
+    (SELECT count(*) FROM tasks t
+     WHERE t.collection_id = c.collection_id AND t.deleted_at IS NULL
+       AND json_type(t.data, '$."' || c.id || '"') IS NOT NULL) AS task_count
+FROM columns c
+WHERE c.deleted_at IS NOT NULL
+ORDER BY c.id
+`
+
+type ListColumnTrashRow struct {
+	ID           int64
+	CollectionID int64
+	Name         string
+	DeletedAt    sql.NullString
+	TaskCount    int64
+}
+
+// ListColumnTrash counts, for each column in the Trash, the tasks with a
+// value in it.
+func (q *Queries) ListColumnTrash(ctx context.Context) ([]ListColumnTrashRow, error) {
+	rows, err := q.db.QueryContext(ctx, listColumnTrash)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListColumnTrashRow
+	for rows.Next() {
+		var i ListColumnTrashRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.CollectionID,
+			&i.Name,
+			&i.DeletedAt,
+			&i.TaskCount,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listColumns = `-- name: ListColumns :many
-SELECT id, collection_id, name, type, position, config
-FROM columns
-WHERE collection_id = ?1
+SELECT id, collection_id, name, type, position, config, deleted_at FROM columns
+WHERE collection_id = ?1 AND deleted_at IS NULL
 ORDER BY position, id
 `
 
@@ -105,6 +171,7 @@ func (q *Queries) ListColumns(ctx context.Context, collectionID int64) ([]Column
 			&i.Type,
 			&i.Position,
 			&i.Config,
+			&i.DeletedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -117,6 +184,67 @@ func (q *Queries) ListColumns(ctx context.Context, collectionID int64) ([]Column
 		return nil, err
 	}
 	return items, nil
+}
+
+const listTrashedColumnIDs = `-- name: ListTrashedColumnIDs :many
+SELECT id FROM columns WHERE collection_id = ?1 AND deleted_at IS NOT NULL
+`
+
+func (q *Queries) ListTrashedColumnIDs(ctx context.Context, collectionID int64) ([]int64, error) {
+	rows, err := q.db.QueryContext(ctx, listTrashedColumnIDs, collectionID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []int64
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const restoreColumn = `-- name: RestoreColumn :execrows
+UPDATE columns SET name = ?1, deleted_at = NULL WHERE id = ?2 AND deleted_at IS NOT NULL
+`
+
+type RestoreColumnParams struct {
+	Name string
+	ID   int64
+}
+
+func (q *Queries) RestoreColumn(ctx context.Context, arg RestoreColumnParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, restoreColumn, arg.Name, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const trashColumn = `-- name: TrashColumn :execrows
+UPDATE columns SET deleted_at = ?1 WHERE id = ?2 AND deleted_at IS NULL
+`
+
+type TrashColumnParams struct {
+	DeletedAt sql.NullString
+	ID        int64
+}
+
+func (q *Queries) TrashColumn(ctx context.Context, arg TrashColumnParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, trashColumn, arg.DeletedAt, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 const updateColumn = `-- name: UpdateColumn :execrows

@@ -47,6 +47,21 @@ type WidgetNode struct {
 	// TitleOverride replaces the view's name in the widget's title bar
 	// when set.
 	TitleOverride string
+	// Trashed is set on an empty widget whose view is in the Trash, to
+	// that view: it shows the view again, under TitleOverride, when the
+	// view is restored. A client that saves the canvas sends it back
+	// unchanged, and leaves it out of a widget the user has filled; a
+	// widget with a ViewID has none.
+	Trashed ViewID
+}
+
+// Emptied returns the widget w becomes when the view it shows is deleted:
+// an empty one that keeps its link to the view.
+func (w WidgetNode) Emptied() WidgetNode {
+	if w.ViewID == 0 {
+		return w
+	}
+	return WidgetNode{Trashed: w.ViewID, TitleOverride: w.TitleOverride}
 }
 
 func (Split) isNode()      {}
@@ -76,20 +91,18 @@ func countWidgets(n Node, id ViewID) int {
 	return 0
 }
 
-// EmptyWidgets returns n with every widget showing the view with the given
-// ID made an empty widget (its title override dropped too), and how many
-// widgets that changed.
-func EmptyWidgets(n Node, id ViewID) (Node, int) {
+// MapWidgets returns n with every widget replaced by what fn makes of it,
+// and whether that changed any.
+func MapWidgets(n Node, fn func(WidgetNode) WidgetNode) (Node, bool) {
 	switch n := n.(type) {
 	case Split:
-		a, i := EmptyWidgets(n.A, id)
-		b, j := EmptyWidgets(n.B, id)
+		a, i := MapWidgets(n.A, fn)
+		b, j := MapWidgets(n.B, fn)
 		n.A, n.B = a, b
-		return n, i + j
+		return n, i || j
 	case WidgetNode:
-		if n.ViewID == id {
-			return WidgetNode{}, 1
-		}
+		w := fn(n)
+		return w, w != n
 	}
-	return n, 0
+	return n, false
 }

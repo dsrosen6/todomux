@@ -13,9 +13,11 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/dsrosen6/todomux/internal/cli"
 	"github.com/dsrosen6/todomux/internal/httpserver"
+	"github.com/dsrosen6/todomux/internal/sqlite"
 	"github.com/dsrosen6/todomux/internal/todo"
 	"github.com/dsrosen6/todomux/internal/wire"
 )
@@ -310,4 +312,40 @@ func TestServeIgnoresItsWeekStart(t *testing.T) {
 	if d, ok := task.Values[week.ID].(todo.Date); !ok || d.Time.Weekday().String() != "Wednesday" {
 		t.Errorf("this week starts on %v for a client whose weeks start on Wednesday", task.Values[week.ID])
 	}
+}
+
+// TestServeEmptiesTrash shows that a server removes what has been in the
+// Trash too long though no client ever connects.
+func TestServeEmptiesTrash(t *testing.T) {
+	h := newHarness(t)
+	h.env["TODOMUX_TOKEN"] = token
+	db := filepath.Join(t.TempDir(), "served.db")
+	store, err := sqlite.Open(t.Context(), db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	c, err := store.CreateCollection(t.Context(), "Home")
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now()
+	if err := store.Trash(t.Context(), todo.InTrash(c.ID), now.AddDate(0, 0, -todo.TrashDays-1), false); err != nil {
+		t.Fatal(err)
+	}
+	s := h.serve("--listen", "127.0.0.1:0", "--db", db)
+	for {
+		trash, err := store.ListTrash(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(trash) == 0 {
+			break
+		}
+		if time.Since(now) > 10*time.Second {
+			t.Fatalf("the trash still holds %+v", trash)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	wantSuccess(t, s.stop())
 }

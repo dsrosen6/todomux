@@ -69,13 +69,15 @@ func (h *harness) wantTasks(v todo.View, want ...string) {
 	}
 }
 
-// wantCursor checks which task the cursor is on, by asking to delete it
-// and reading the confirm, then answering no.
+// wantCursor checks which task the focused widget's cursor is on, by
+// opening its page and copying the first field, its title.
 func (h *harness) wantCursor(title string) {
 	h.t.Helper()
-	h.press("d")
-	h.wantConfirm(fmt.Sprintf("Delete task %q?", title))
-	h.press("n")
+	h.clipboard = ""
+	h.press("o", "y", "esc")
+	if h.clipboard != title {
+		h.t.Errorf("the cursor is on %q, want %q:\n%s", h.clipboard, title, h.screen())
+	}
 }
 
 func TestChecklistAdd(t *testing.T) {
@@ -244,18 +246,8 @@ func TestChecklistDelete(t *testing.T) {
 			test(t, func(t *testing.T) {
 				h, v := checklistApp(t, "Milk", "Eggs", "Bread")
 				h.press("down", key)
-				h.wantConfirm(`Delete task "Eggs"?`)
-				h.noScreen("space toggle Done")
-
-				// Keys that don't answer leave the question open.
-				h.press("j", "space", "a")
-				h.wantConfirm(`Delete task "Eggs"?`)
-				h.wantTasks(v, "Milk", "Eggs", "Bread")
-
-				h.press("y")
 				h.wantTasks(v, "Milk", "Bread")
-				h.wantScreen(" [ ] Milk\n [ ] Bread", "2 tasks")
-				h.noScreen("Delete task")
+				h.wantScreen(" [ ] Milk\n [ ] Bread", "2 tasks", `Deleted "Eggs" · u to undo`)
 				// The cursor keeps its row: now the next task.
 				h.wantCursor("Bread")
 			})
@@ -263,13 +255,22 @@ func TestChecklistDelete(t *testing.T) {
 	}
 }
 
-func TestChecklistDeleteDeclined(t *testing.T) {
+func TestConfirmDeclined(t *testing.T) {
 	for _, key := range []string{"n", "esc"} {
 		t.Run(key, func(t *testing.T) {
 			test(t, func(t *testing.T) {
 				h, v := checklistApp(t, "Milk")
-				h.press("d", key)
-				h.noScreen("Delete task")
+				h.press("ctrl+w", "x")
+				h.wantConfirm(`Close widget "Groceries"`)
+				h.noScreen("space toggle Done")
+
+				// Keys that don't answer leave the question open.
+				h.press("j", "space", "a", "u")
+				h.wantConfirm(`Close widget "Groceries"`)
+
+				h.press(key)
+				h.noScreen("Close widget")
+				h.wantScreen(" [ ] Milk")
 				h.wantTasks(v, "Milk")
 				if h.quit {
 					t.Error("answering the confirm quit")
@@ -379,9 +380,9 @@ func TestChecklistClick(t *testing.T) {
 func TestChecklistClickDuringConfirmOrEdit(t *testing.T) {
 	test(t, func(t *testing.T) {
 		h, v := checklistApp(t, "Milk", "Eggs")
-		h.press("d")
+		h.press("ctrl+w", "x")
 		h.click(2, 2)
-		h.wantConfirm(`Delete task "Milk"?`)
+		h.wantConfirm("Close widget")
 		h.press("n")
 		h.wantTasks(v, "Milk", "Eggs")
 
@@ -425,8 +426,8 @@ func TestGoldenChecklistAdding(t *testing.T) {
 	})
 }
 
-func TestGoldenChecklistConfirmDelete(t *testing.T) {
-	golden(t, "checklist-confirm-delete", func(t *testing.T, svc todo.Service) {
+func TestGoldenChecklistDeleted(t *testing.T) {
+	golden(t, "checklist-deleted", func(t *testing.T, svc todo.Service) {
 		arrangeChecklist(t, svc, "Milk", "x Eggs", "Bread")
 	}, func(h *harness) {
 		h.press("down", "d")

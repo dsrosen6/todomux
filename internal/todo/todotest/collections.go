@@ -96,8 +96,8 @@ func testDeleteCollection(t *testing.T, newService func(t *testing.T) todo.Servi
 			t.Errorf("ListViews = %+v,\nwant %+v", got, want)
 		}
 
-		main.Root = todo.Split{Dir: todo.LeftRight, Ratio: 0.5, A: todo.WidgetNode{}, B: todo.WidgetNode{ViewID: homeOnly.ID}}
-		other.Root = todo.WidgetNode{}
+		main.Root = todo.Split{Dir: todo.LeftRight, Ratio: 0.5, A: todo.WidgetNode{Trashed: workOnly.ID, TitleOverride: "Mine"}, B: todo.WidgetNode{ViewID: homeOnly.ID}}
+		other.Root = todo.WidgetNode{Trashed: workTable.ID}
 		if got, want := mustListCanvases(t, svc), []todo.Canvas{main, other}; !reflect.DeepEqual(got, want) {
 			t.Errorf("ListCanvases = %+v,\nwant %+v", got, want)
 		}

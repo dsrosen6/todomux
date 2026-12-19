@@ -213,7 +213,7 @@ type AssignViewMsg struct {
 // asked, and Yes's result comes back to that widget; otherwise nothing
 // happens.
 type ConfirmMsg struct {
-	// Prompt is the question, such as `Delete task "Milk"?`. The canvas
+	// Prompt is the question, such as `Close the empty widget?`. The canvas
 	// adds the keys that answer it.
 	Prompt string
 	Yes    tea.Cmd
@@ -224,6 +224,28 @@ type ConfirmMsg struct {
 func Confirm(prompt string, yes tea.Cmd) tea.Cmd {
 	return func() tea.Msg { return ConfirmMsg{Prompt: prompt, Yes: yes} }
 }
+
+// DeleteMsg asks the canvas to move a thing to the Trash: every delete in
+// the app goes through it, so that the footer can say what was deleted and
+// Undo can bring it back. It is carried out even if what asked has closed.
+type DeleteMsg struct {
+	Ref todo.TrashRef
+	// Name is the thing's name, or a task's title.
+	Name string
+	// Done makes the message that tells what asked how it went. The canvas
+	// reports neither a success nor a failure to it otherwise.
+	Done func(error) tea.Msg
+}
+
+// Delete returns a command asking the canvas to delete the thing ref names,
+// called name. See [DeleteMsg].
+func Delete(ref todo.TrashRef, name string, done func(error) tea.Msg) tea.Cmd {
+	return func() tea.Msg { return DeleteMsg{Ref: ref, Name: name, Done: done} }
+}
+
+// TrashMsg asks the canvas to open the Trash over the overlay that sent
+// it, which comes back when the Trash closes.
+type TrashMsg struct{}
 
 // CloseMsg asks the canvas to close the overlay that sent it.
 type CloseMsg struct{}

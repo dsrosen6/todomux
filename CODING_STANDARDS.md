@@ -54,13 +54,20 @@ here updates the rule in the same commit, or doesn't break it.
   affects the other); `week_start` and the client's time zone travel in `todo.QueryOptions` with
   every call that reads dates (queries, and creating, updating and reading a task), so server mode
   needs no settings API.
-- **A cascade is one `InTx` and leaves no dangling reference.** Deleting or retyping a column goes
-  through `local.unref` and `todo.View.DropRefs`, which clean filter conditions, sorts, column
-  entries, the pin, the Number column and the check. A new view field that names a column must be added to
-  `DropRefs`, or it silently points at nothing.
-- **Only a real task edit bumps Updated.** A cascade that rewrites task values (a column deleted,
+- **A delete is a mark; references stay stored and are hidden as they are read**
+  ([ADR 0010](docs/adr/0010-what-is-in-the-trash-stays-stored.md)). The Store returns views and
+  canvases as they are stored, so every read goes through `local`'s `view`, `hideColumns` and
+  `hideViews` before it leaves the service, and a name or ID check sees only what isn't deleted. A
+  new `todo.Service` method is tested with something in the Trash (`todotest/trash.go`).
+- **A cascade is one `InTx` and leaves no dangling reference.** Retyping a column, or removing one
+  for good, cleans every view, those in the Trash too (`eachView`), with `todo.View.DropRefs`: filter
+  conditions, sorts, column entries, the pin, the Number column and the check. A new view field that
+  names a column must be added to `DropRefs`, or it silently points at nothing.
+- **A client sends an emptied widget's link back** (`todo.WidgetNode.Trashed`), or the widget stays
+  empty when its view is restored.
+- **Only a real task edit bumps Updated.** A cascade that rewrites task values (a column
   retyped, an option removed, time of day turned off) writes with the Store's `SetValues` or
-  `ClearValues`, never `UpdateTask`, which stamps `updated_at`.
+  `ClearValues`, never `UpdateTask`, which stamps `updated_at`. Deleting and restoring don't either.
 
 ## Server
 
@@ -241,7 +248,9 @@ here updates the rule in the same commit, or doesn't break it.
   `Event.Affects` whether to re-query. Another process's deletions arrive only as `Resync`, so
   "my view is gone" is checked after a `Resync` too.
 - **The `data_version` poller runs only while the service has subscribers**, so one-shot commands
-  never start a goroutine. Call `(*local.Service).Close()` before closing the Store.
+  never start a goroutine. So does the hourly removal of what has been in the Trash for 30 days
+  (`TendTrash`), which `todomux serve` also runs itself. Call `(*local.Service).Close()` before
+  closing the Store.
 - **Every local layout change goes through `Model.saveCanvas`** (or bumps `canvas.edits`), or the
   canvas re-read after a save or `Resync` overwrites it. Wait with `m.whenSaved` before reading or
   deleting a canvas.
@@ -265,9 +274,12 @@ here updates the rule in the same commit, or doesn't break it.
 - **Input precedence is confirm > help > overlay > widget > root.** A resolved action goes to the
   focused widget's `Action` first; the root handles what it declines.
 - **Widgets and overlays ask the root for things with `widget` messages** (`ErrorMsg`, `Confirm`,
-  `AssignViewMsg`, `Close`, `CollectionSettingsMsg`, `BrowseMsg`, `OpenTaskMsg`, `CopyMsg`), never by reaching into it. Their commands
-  never use `tea.Sequence`: results are wrapped to route back, and only plain messages and
-  `tea.BatchMsg` survive.
+  `AssignViewMsg`, `Close`, `CollectionSettingsMsg`, `BrowseMsg`, `OpenTaskMsg`, `CopyMsg`,
+  `TrashMsg`), never by reaching into it. Their commands never use `tea.Sequence`: results are
+  wrapped to route back, and only plain messages and `tea.BatchMsg` survive.
+- **Everything the app deletes goes through `widget.Delete`**, never straight to the service, so that
+  the root can say so and undo it (`undo.go`). What is deleted leaves its list at once, so that a key
+  pressed again is for the next thing, and comes back if the delete fails.
 - **A command that blocks must return when its ctx is cancelled**, or the synctest bubble in TUI
   tests deadlocks.
 - **A widget with something to drag implements `widget.Dragger`**: after a left click in its body
@@ -357,15 +369,17 @@ here updates the rule in the same commit, or doesn't break it.
   remap to such keys.
 - **Every action has a standard binding, unless it is listed in `unboundByDefault`**
   (`keymap/actions.go`) with the context a `keys` override binds it in: optional modes, such as
-  the Table's resize mode, left for users and later keymaps (vim) to bind.
-- **What is done all the time takes one key; rare layout changes go behind `ctrl+w`.** Focus
-  moves (`shift`+arrows, `H`/`J`/`K`/`L`), zoom (`z`), canvas switching (`[`/`]`), the manager
-  (`M`), Settings (`,`) and the command palette (`:`) are single keys in the Canvas context, so they reach every widget and
-  stop at a text field; split, resize, close widget, new and rename canvas, the canvas picker
-  and the server connection (`S`) stay prefixed. Each action has one default. Never `alt`+arrows or `ctrl`+`h`/`j`/`k`/`l`: Danny's
-  multiplexer owns them. A mode or overlay that binds one of these keys keeps it (resize mode's
-  `shift+left`/`right`, View settings' `shift+up`/`down`, the task page's and the browser's `z`
-  for their size).
+  the Table's resize mode, and what is rarely opened, such as the Trash, left for users and later
+  keymaps (vim) to bind.
+- **What is done all the time takes one key; rare layout changes go behind `ctrl+w`.** Focus moves
+  (`shift`+arrows, `H`/`J`/`K`/`L`), zoom (`z`), canvas switching (`[`/`]`), the manager (`M`),
+  Settings (`,`) and the command palette (`:`) are single keys in the Canvas context, so they reach
+  every widget and stop at a text field, as undoing a delete (`u`, Global, so overlays have it too)
+  does; split, resize, close widget, new and rename canvas, the canvas picker and the server
+  connection (`S`) stay prefixed. Each action has one default. Never `alt`+arrows or
+  `ctrl`+`h`/`j`/`k`/`l`: Danny's multiplexer owns them. A mode or overlay that binds one of these
+  keys keeps it (resize mode's `shift+left`/`right`, View settings' `shift+up`/`down`, the task
+  page's and the browser's `z` for their size).
 - **The command palette offers every action of the focused widget's stack** (`Keymap.ActionsIn`,
   minus `paletteSkips` in `internal/tui/palette.go`), so a new action shows there with no work;
   one that means nothing once the palette has closed (list movement, cancelling) joins
@@ -444,12 +458,21 @@ Product rules Danny chose or approved. Change one only with his say-so.
 - **A change whose fate is unknown "may not have been saved"**, and is never made again by itself.
   A new task's draft stays open, saying to check first, and if the task turns out to have been
   added, the draft moves below it and the footer says so.
-- **Destructive actions confirm instead of offering undo**, stating consequences with counts of
-  what is actually lost: deleting or retyping a column, turning off its time of day, and deleting
-  an option, status or category count the tasks of the whole collection, not only the view's, that
-  lose a value, time or status (`widget.ConfirmLoss`). Turning off a time of day no date has asks
-  nothing. Deleting a collection that has tasks needs its name typed. During a y/n confirm only yes, no,
-  cancel and quit act.
+- **Deleting a task, view, canvas, collection or column moves it to the Trash for 30 days**, and
+  the footer offers `u to undo`. Tasks, views and canvases go without a question. Collections and
+  columns ask, with counts of what goes with them, in words that don't suggest the loss is final.
+  `u` goes back through what this window deleted, however long ago, and undoes nothing else: no
+  edits, and nothing another window, machine or assistant deleted. Undoing the delete of the open
+  canvas opens it again.
+- **The Trash is one overlay**, opened from the palette and the manager's last row: everything
+  deleted, newest first, with its kind, its collection and the days left. `enter` restores, `d`
+  deletes for good and `E` empties it; both of those ask, with counts. What was deleted from a
+  collection earlier shows only while the collection isn't there itself.
+- **What can't be restored confirms**, stating consequences with counts of what is actually lost:
+  retyping a column, turning off its time of day, and deleting an option, status or category count
+  the tasks of the whole collection, not only the view's, that lose a value, time or status
+  (`widget.ConfirmLoss`, which counts a deleted column's too). Turning off a time of day no date has
+  asks nothing. During a y/n confirm only yes, no, cancel and quit act.
 - **First launch makes an `Inbox` collection, an `Inbox` Checklist view and a `Main` canvas showing
   it**, with no sample tasks. If collections exist but no canvas does, `Main` opens with an empty
   widget. There is always at least one canvas.
@@ -490,7 +513,8 @@ Product rules Danny chose or approved. Change one only with his say-so.
 - **A widget's title is its view's name only** (or its title override), with the detail (a task
   count) at the right: no view type in it, and nothing in it opens View settings; `v` does.
 - **The manager lists collections only** (`M`), in the collections' order, each row
-  `Work   48 tasks · 7 views`, then `+ New collection…`. `enter` opens the collection's
+  `Work   48 tasks · 7 views`, then `+ New collection…` and the Trash with how many things are in it.
+  `enter` opens the collection's
   Collection settings over the manager (`esc` comes back to it); `r` renames and `d` deletes. It
   has no tree, folding or filter: finding a view by name across collections is the command
   palette's job ("Show view: …").
@@ -498,7 +522,7 @@ Product rules Danny chose or approved. Change one only with his say-so.
   tasks", in creation order: each with its type and the canvases showing it, or a faint `unused`
   when no widget does, then `+ New view…`. `enter` on a view puts it in the widget the page (or
   the manager under it) was opened from, when there is one, and closes back to the canvas; `r`
-  renames and `d` deletes it (saying how many widgets that empties). `+ New view…` asks only for
+  renames and `d` deletes it. `+ New view…` asks only for
   the type and makes a view named after the collection (plus its type unless a Checklist, a
   number added when taken), which the cursor goes to; it fills no widget.
 - **The empty widget picks a collection, then a view.** "Choose a collection" lists every
@@ -506,8 +530,8 @@ Product rules Danny chose or approved. Change one only with his say-so.
   `+ New collection…`, which asks for a name, makes the collection and goes straight to its
   first view's type. "Choose a view of Work" lists that collection's views with their types,
   then `+ New view…`, which asks only for the type. `esc` goes back a step; a click moves the
-  cursor. View settings doesn't say where the view is shown; deleting a view or collection
-  still says how many widgets it empties.
+  cursor. View settings doesn't say where the view is shown; deleting a collection still
+  says how many widgets it empties.
 - **The task page** opens with `o` on a Checklist or Table row, or by double-clicking a task's
   title, as an overlay over the canvas; `esc` closes it. It lists the title, then every custom
   column of the collection in creation order (hidden ones included), values wrapped in full; then

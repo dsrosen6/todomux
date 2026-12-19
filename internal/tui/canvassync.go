@@ -303,7 +303,7 @@ func (m *Model) canvasGone() tea.Cmd {
 	m.status = fmt.Sprintf("canvas %q was deleted elsewhere", c.name)
 	env := m.env
 	return m.whenSaved(func() tea.Msg {
-		list, err := canvasesLeft(env)
+		list, _, err := canvasesLeft(env)
 		if err != nil && !connection.Lost(err) {
 			return fatalMsg{err}
 		}

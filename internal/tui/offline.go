@@ -167,6 +167,7 @@ var changing = []keymap.Action{
 	keymap.SplitRight, keymap.SplitBelow, keymap.CloseWidget,
 	keymap.ResizeLeft, keymap.ResizeRight, keymap.ResizeUp, keymap.ResizeDown,
 	keymap.NewCanvas, keymap.RenameCanvas,
+	keymap.Undo, keymap.RestoreItem, keymap.EmptyTrash,
 }
 
 // forms are the contexts of lists in which choosing a row changes
@@ -276,6 +277,7 @@ type canvasLoadFailedMsg struct {
 // the server is back. A server that refuses todomux before it has shown
 // anything ends the app too.
 func (m *Model) canvasLoadFailed(msg canvasLoadFailedMsg) tea.Cmd {
+	m.undos = 0
 	waits := connection.Lost(msg.err) && (len(m.canvases) > 0 || !errors.Is(msg.err, todo.ErrRefused))
 	switch {
 	case !waits:

@@ -458,12 +458,9 @@ func (m *Model) renameColumn(c column, name string) tea.Cmd {
 	}
 }
 
-// deleteColumn deletes column c, with its values.
+// deleteColumn moves column c to the Trash, with its values.
 func (m *Model) deleteColumn(c column) tea.Cmd {
-	env, id := m.env, c.custom.ID
-	return func() tea.Msg {
-		return columnSavedMsg{err: env.Service.DeleteColumn(env.Ctx, id)}
-	}
+	return widget.Delete(todo.InTrash(c.custom.ID), c.name(), func(err error) tea.Msg { return columnSavedMsg{err: err} })
 }
 
 // sortBy makes column c the view's first sort key, in the given

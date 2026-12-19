@@ -73,24 +73,30 @@ func (s *Store) UpdateColumn(ctx context.Context, c todo.Column) error {
 	return nil
 }
 
-// DeleteColumn deletes the column with the given ID, leaving task values
-// alone (see [Store.ClearValues]). A missing column gives an error
-// wrapping [todo.ErrNotFound].
+// DeleteColumn deletes the column with the given ID for good, with its
+// tasks' values and its default. Call it in a transaction. A missing
+// column gives an error wrapping [todo.ErrNotFound].
 func (s *Store) DeleteColumn(ctx context.Context, id todo.ColumnID) error {
-	n, err := s.q.DeleteColumn(ctx, int64(id))
+	coll, err := s.q.DeleteColumn(ctx, int64(id))
 	if err != nil {
-		return fmt.Errorf("deleting column %d: %w", id, err)
+		return fmt.Errorf("column %d: %w", id, mapErr(err))
 	}
-	if n == 0 {
-		return fmt.Errorf("column %d: %w", id, todo.ErrNotFound)
+	if err := s.q.DropColumnDefault(ctx, sqlcgen.DropColumnDefaultParams{Path: jsonKey(id), CollectionID: coll}); err != nil {
+		return fmt.Errorf("dropping the default of column %d: %w", id, err)
 	}
-	return nil
+	return s.ClearValues(ctx, todo.Column{ID: id, CollectionID: todo.CollectionID(coll)})
+}
+
+// jsonKey is the JSON path of column id's member in tasks.data and
+// collections.defaults.
+func jsonKey(id todo.ColumnID) string {
+	return fmt.Sprintf(`$."%d"`, id)
 }
 
 // ClearValues removes c's value from every task in its collection.
 func (s *Store) ClearValues(ctx context.Context, c todo.Column) error {
 	err := s.q.ClearColumnValues(ctx, sqlcgen.ClearColumnValuesParams{
-		Path:         fmt.Sprintf(`$."%d"`, c.ID),
+		Path:         jsonKey(c.ID),
 		CollectionID: int64(c.CollectionID),
 	})
 	if err != nil {
@@ -99,7 +105,9 @@ func (s *Store) ClearValues(ctx context.Context, c todo.Column) error {
 	return nil
 }
 
-// columnTypes returns the type of every column in the given collection.
+// columnTypes returns the type of every column in the given collection,
+// leaving out those in the Trash: so no read returns a value or a default
+// of theirs.
 func (s *Store) columnTypes(ctx context.Context, collection todo.CollectionID) (map[todo.ColumnID]todo.ColumnType, error) {
 	cols, err := s.ListColumns(ctx, collection)
 	if err != nil {

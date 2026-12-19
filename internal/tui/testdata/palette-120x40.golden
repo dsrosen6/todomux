@@ -7,7 +7,7 @@
 │                                                          ││                                                          │
 │                                                          ││                                                          │
 │                                                          ││                                                          │
-│                           ╭─ Command palette ─────────────────────────────── 1–16 of 41 ─╮                           │
+│                           ╭─ Command palette ─────────────────────────────── 1–16 of 43 ─╮                           │
 │                           │ :                                                            │                           │
 │                           │ ──────────────────────────────────────────────────────────── │                           │
 │                           │ › Add task                                                 a ┃                           │
@@ -15,7 +15,7 @@
 │                           │   Toggle done                                          space ┃                           │
 │                           │   Edit title                                           enter ┃                           │
 │                           │   Open task                                                o ┃                           │
-│                           │   Copy to clipboard                                        y ┃                           │
+│                           │   Copy to clipboard                                        y │                           │
 │                           │   Search                                                   / │                           │
 │                           │   View settings                                            v │                           │
 │                           │   Collection settings                                      C │                           │

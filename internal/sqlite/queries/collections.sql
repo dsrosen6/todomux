@@ -5,7 +5,8 @@ RETURNING id, name, title_name, created_name, updated_name, body_name, defaults,
 -- name: ListCollections :many
 SELECT c.id, c.name, c.title_name, c.created_name, c.updated_name, c.body_name, c.defaults, c.body_default, count(t.id) AS task_count
 FROM collections c
-LEFT JOIN tasks t ON t.collection_id = c.id
+LEFT JOIN tasks t ON t.collection_id = c.id AND t.deleted_at IS NULL
+WHERE c.deleted_at IS NULL
 GROUP BY c.id
 ORDER BY c.id;
 
@@ -24,5 +25,22 @@ DELETE FROM collections WHERE id = @id;
 -- name: SetDefaults :execrows
 UPDATE collections SET defaults = @defaults WHERE id = @id;
 
+-- name: GetDefaults :one
+SELECT defaults FROM collections WHERE id = @id;
+
 -- name: SetBodyDefault :execrows
 UPDATE collections SET body_default = @body_default WHERE id = @id;
+
+-- name: TrashCollection :execrows
+UPDATE collections SET deleted_at = @deleted_at WHERE id = @id AND deleted_at IS NULL;
+
+-- name: RestoreCollection :execrows
+UPDATE collections SET name = @name, deleted_at = NULL WHERE id = @id AND deleted_at IS NOT NULL;
+
+-- name: ListCollectionTrash :many
+SELECT c.id, c.name, c.deleted_at, count(t.id) AS task_count
+FROM collections c
+LEFT JOIN tasks t ON t.collection_id = c.id AND t.deleted_at IS NULL
+WHERE c.deleted_at IS NOT NULL
+GROUP BY c.id
+ORDER BY c.id;

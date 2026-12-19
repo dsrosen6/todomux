@@ -19,7 +19,7 @@ func (s source) Connection() (<-chan struct{}, error) { return nil, s.err }
 // reads are the service's methods that change nothing. Any other must be
 // refused while there is no connection.
 var reads = []string{
-	"GetCanvas", "GetTask", "GetView", "ListCanvases", "ListCollections", "ListColumns", "ListViews",
+	"GetCanvas", "GetTask", "GetView", "ListCanvases", "ListCollections", "ListColumns", "ListTrash", "ListViews",
 	"MatchingViews", "QueryCollection", "QueryView", "Subscribe",
 }
 

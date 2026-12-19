@@ -289,10 +289,10 @@ func testDeleteView(t *testing.T, newService func(t *testing.T) todo.Service) {
 		}
 		main.Root = todo.Split{
 			Dir: todo.LeftRight, Ratio: 0.5,
-			A: todo.WidgetNode{},
-			B: todo.Split{Dir: todo.TopBottom, Ratio: 0.3, A: todo.WidgetNode{ViewID: kept.ID}, B: todo.WidgetNode{}},
+			A: todo.WidgetNode{Trashed: gone.ID, TitleOverride: "Mine"},
+			B: todo.Split{Dir: todo.TopBottom, Ratio: 0.3, A: todo.WidgetNode{ViewID: kept.ID}, B: todo.WidgetNode{Trashed: gone.ID}},
 		}
-		other.Root = todo.WidgetNode{}
+		other.Root = todo.WidgetNode{Trashed: gone.ID}
 		if got, want := mustListCanvases(t, svc), []todo.Canvas{main, other, untouched}; !reflect.DeepEqual(got, want) {
 			t.Errorf("after DeleteView, ListCanvases = %+v, want %+v", got, want)
 		}

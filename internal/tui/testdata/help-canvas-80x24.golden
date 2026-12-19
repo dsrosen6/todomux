@@ -1,5 +1,4 @@
 
-
 ╭─ Help ───────────────────────────────────────────────────────────────────────╮
 │ / search                                                                     │
 │ Canvas                               Canvas · ctrl+w, then                   │
@@ -18,6 +17,7 @@
 │   |               split right          ?            help                     │
 │   -               split below          tab          focus next widget        │
 │   shift+left      resize left          shift+tab    focus previous widget    │
+│                                        u            undo delete              │
 ╰──────────────────────────────────────────────────────────────────────────────╯
 
 

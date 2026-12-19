@@ -164,7 +164,7 @@ func TestModalDimsCanvas(t *testing.T) {
 		if faint(2) {
 			t.Fatal("the canvas is dim with no modal open")
 		}
-		for _, open := range [][]string{{"v"}, {"d"}} {
+		for _, open := range [][]string{{"v"}, {"ctrl+w", "x"}} {
 			h.press(open...)
 			if !faint(2) {
 				t.Errorf("after %v the canvas isn't dimmed:\n%q", open, h.rawLine(2))

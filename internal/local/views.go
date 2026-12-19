@@ -44,6 +44,12 @@ func (s *Service) SaveView(ctx context.Context, v todo.View) (todo.View, error) 
 	if err != nil {
 		return todo.View{}, err
 	}
+	var old todo.View // as stored
+	if v.ID != 0 {
+		if old, err = s.store.GetView(ctx, v.ID); err != nil {
+			return todo.View{}, err
+		}
+	}
 	// The body, Created and Updated are checked like the custom columns:
 	// the body filters as Text and can't be sorted by, Created and
 	// Updated sort and filter as Dates, and no check fits any of them.
@@ -80,8 +86,17 @@ func (s *Service) SaveView(ctx context.Context, v todo.View) (todo.View, error) 
 		if v, err = s.store.CreateView(ctx, v); err != nil {
 			return todo.View{}, err
 		}
-	} else if err := s.store.UpdateView(ctx, v); err != nil {
-		return todo.View{}, err
+	} else {
+		// Unless this edits more than the name, the view keeps what it has
+		// of columns in the Trash.
+		stored := v
+		if unedited(old, v, columns) {
+			stored = old
+			stored.Name = v.Name
+		}
+		if err := s.store.UpdateView(ctx, stored); err != nil {
+			return todo.View{}, err
+		}
 	}
 	s.events.publish(todo.Event{Kind: kind, ViewID: v.ID})
 	return v, nil
@@ -142,12 +157,36 @@ func checkWraps(v todo.View, columns []todo.Column) error {
 
 // GetView implements [todo.Service].
 func (s *Service) GetView(ctx context.Context, id todo.ViewID) (todo.View, error) {
-	return s.store.GetView(ctx, id)
+	return s.view(ctx, id)
 }
 
 // ListViews implements [todo.Service].
 func (s *Service) ListViews(ctx context.Context) ([]todo.View, error) {
-	return s.store.ListViews(ctx)
+	views, err := s.store.ListViews(ctx)
+	if err != nil {
+		return nil, err
+	}
+	trashed, err := trashedIDs[todo.ColumnID](ctx, s.store, todo.TrashColumn)
+	if err != nil {
+		return nil, err
+	}
+	for i, v := range views {
+		views[i] = hideColumns(v, trashed)
+	}
+	return views, nil
+}
+
+// view returns the view with the given ID as clients see it.
+func (s *Service) view(ctx context.Context, id todo.ViewID) (todo.View, error) {
+	v, err := s.store.GetView(ctx, id)
+	if err != nil {
+		return todo.View{}, err
+	}
+	trashed, err := trashedIDs[todo.ColumnID](ctx, s.store, todo.TrashColumn)
+	if err != nil {
+		return todo.View{}, err
+	}
+	return hideColumns(v, trashed), nil
 }
 
 // DuplicateView implements [todo.Service].
@@ -155,7 +194,7 @@ func (s *Service) DuplicateView(ctx context.Context, id todo.ViewID) (todo.View,
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	v, err := s.store.GetView(ctx, id)
+	v, err := s.view(ctx, id)
 	if err != nil {
 		return todo.View{}, err
 	}
@@ -164,7 +203,7 @@ func (s *Service) DuplicateView(ctx context.Context, id todo.ViewID) (todo.View,
 		return todo.View{}, err
 	}
 	v.ID = 0
-	v.Name = copyName(v.Name, views)
+	v.Name = freeName(v.Name+" copy", func(name string) bool { return viewNamed(views, name) })
 	if v, err = s.store.CreateView(ctx, v); err != nil {
 		return todo.View{}, err
 	}
@@ -172,17 +211,19 @@ func (s *Service) DuplicateView(ctx context.Context, id todo.ViewID) (todo.View,
 	return v, nil
 }
 
-// copyName returns the first of "<name> copy", "<name> copy 2", "<name>
-// copy 3", … that no view in views has, ignoring case.
-func copyName(name string, views []todo.View) string {
-	taken := func(n string) bool {
-		return slices.ContainsFunc(views, func(v todo.View) bool { return strings.EqualFold(v.Name, n) })
+// viewNamed reports whether one of views has the given name, ignoring case.
+func viewNamed(views []todo.View, name string) bool {
+	return slices.ContainsFunc(views, func(v todo.View) bool { return strings.EqualFold(v.Name, name) })
+}
+
+// freeName returns the first of "<name>", "<name> 2", "<name> 3", … that
+// isn't taken.
+func freeName(name string, taken func(string) bool) string {
+	free := name
+	for n := 2; taken(free); n++ {
+		free = fmt.Sprintf("%s %d", name, n)
 	}
-	candidate := name + " copy"
-	for n := 2; taken(candidate); n++ {
-		candidate = fmt.Sprintf("%s copy %d", name, n)
-	}
-	return candidate
+	return free
 }
 
 // DeleteView implements [todo.Service].
@@ -197,38 +238,19 @@ func (s *Service) DeleteView(ctx context.Context, id todo.ViewID) error {
 	if err != nil {
 		return err
 	}
-	var changed []todo.Canvas
-	for _, c := range canvases {
-		root, n := todo.EmptyWidgets(c.Root, id)
-		if n > 0 {
-			c.Root = root
-			changed = append(changed, c)
-		}
-	}
-	err = s.store.InTx(ctx, func(tx Store) error {
-		if err := tx.DeleteView(ctx, id); err != nil {
-			return err
-		}
-		for _, c := range changed {
-			if err := tx.UpdateCanvas(ctx, c); err != nil {
-				return err
-			}
-		}
-		return nil
-	})
-	if err != nil {
+	if err := s.store.Trash(ctx, todo.InTrash(id), s.now(), false); err != nil {
 		return err
 	}
 	s.events.publish(todo.Event{Kind: todo.ViewDeleted, ViewID: id})
-	for _, c := range changed {
-		s.events.publish(todo.Event{Kind: todo.CanvasUpdated, CanvasID: c.ID})
+	for _, c := range canvasesShowing(canvases, id) {
+		s.events.publish(todo.Event{Kind: todo.CanvasUpdated, CanvasID: c})
 	}
 	return nil
 }
 
 // QueryView implements [todo.Service].
 func (s *Service) QueryView(ctx context.Context, id todo.ViewID, opts todo.QueryOptions) (todo.ViewResult, error) {
-	v, err := s.store.GetView(ctx, id)
+	v, err := s.view(ctx, id)
 	if err != nil {
 		return todo.ViewResult{}, err
 	}

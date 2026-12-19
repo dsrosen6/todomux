@@ -8,6 +8,12 @@ import "context"
 // Those of a service on another machine may instead wrap [ErrUnreachable]
 // (with [ErrMaybeSaved] if a change may have been made) or [ErrRefused]. It
 // never makes a call twice.
+//
+// What a Delete method deletes goes to the Trash for [TrashDays] days, from
+// where [Service.Restore] brings it back; then it is removed for good.
+// While it is there no other method finds it: lists and counts leave it
+// out, and its ID is [ErrNotFound]. Its name is free for something else.
+// Deleting and restoring change no task's Created or Updated.
 type Service interface {
 	// CreateCollection creates a collection with no tasks. The name is
 	// trimmed, must not be empty, and must be unique ignoring case. Its
@@ -32,11 +38,11 @@ type Service interface {
 	// another of the collection's columns, built-in or custom, ignoring
 	// case ([ErrConflict]). A missing collection is [ErrNotFound].
 	RenameBuiltIn(ctx context.Context, id CollectionID, column ColumnID, name string) (Collection, error)
-	// DeleteCollection deletes the collection with the given ID and, in
-	// one transaction, everything that depends on it: its tasks and
-	// columns, and its views, with every widget showing them on every
-	// canvas emptied (as [Service.DeleteView] does). A missing collection
-	// is [ErrNotFound].
+	// DeleteCollection moves the collection with the given ID to the
+	// Trash and, in one transaction, everything that depends on it: its
+	// tasks and columns, and its views, with every widget showing them on
+	// every canvas emptied (as [Service.DeleteView] does). Together they
+	// are one thing in the Trash. A missing collection is [ErrNotFound].
 	DeleteCollection(ctx context.Context, id CollectionID) error
 
 	// SetDefault sets what the custom column with the given ID starts as
@@ -47,8 +53,8 @@ type Service interface {
 	// [RelativeDay] reads; it is stored in their normal form. Anything
 	// else is [ErrInvalid]. A missing column is [ErrNotFound].
 	//
-	// A default goes with its column: deleting the column or changing its
-	// type removes it, renaming it keeps it, and deleting an option (or
+	// A default goes with its column: deleting the column takes it to the
+	// Trash too, changing its type removes it, renaming it keeps it, and deleting an option (or
 	// turning a Date column's time off) changes it as it changes task
 	// values.
 	SetDefault(ctx context.Context, column ColumnID, d Default) (Collection, error)
@@ -99,12 +105,13 @@ type Service interface {
 	// and a view checking with a deleted status or category checks with
 	// none.
 	UpdateColumn(ctx context.Context, c Column) (Column, error)
-	// DeleteColumn deletes the column with the given ID and, in the same
-	// transaction, its value from every task and every view's filter
-	// conditions, sorts, column entries, Number column and check that
-	// refer to it (the Number column becomes 0, the check none). A pin
-	// on it moves back to the column before it (see [View.DropRefs]). A
-	// missing column is [ErrNotFound].
+	// DeleteColumn moves the column with the given ID to the Trash, with
+	// its value in every task and its default. Views lose every filter
+	// condition, sort, column entry, Number column and check that refers
+	// to it (the Number column becomes 0, the check none), and a pin on
+	// it moves back to the column before it (see [View.DropRefs]). All of
+	// it returns with the column, except to a view that has been edited
+	// since (see [Service.SaveView]). A missing column is [ErrNotFound].
 	DeleteColumn(ctx context.Context, id ColumnID) error
 	// ChangeColumnType gives the column with c.ID the type c.Type, with
 	// c's type-specific settings (HasTime, Options, Categories) under
@@ -113,8 +120,7 @@ type Service interface {
 	// collection; c.Name and c.CollectionID are ignored. Values are not
 	// converted: in the same transaction the column's value is cleared
 	// from every task, and every view's filter conditions, sorts, Number
-	// column and check that refer to it go, as [Service.DeleteColumn]
-	// does.
+	// column and check that refer to it go for good.
 	// Column entries keep it where it was in each view, and a pin on it
 	// stays; their wrap turns off when the new type doesn't wrap (see
 	// [ColumnType.Wraps]). The column's own
@@ -165,8 +171,8 @@ type Service interface {
 	// it, its times reading in opts.Zone. A missing task is
 	// [ErrNotFound].
 	GetTask(ctx context.Context, id TaskID, opts QueryOptions) (Task, error)
-	// DeleteTask deletes the task with the given ID. A missing task is
-	// [ErrNotFound].
+	// DeleteTask moves the task with the given ID to the Trash. A missing
+	// task is [ErrNotFound].
 	DeleteTask(ctx context.Context, id TaskID) error
 
 	// SaveView stores v as a whole: a new view when v.ID is 0, otherwise
@@ -187,6 +193,10 @@ type Service interface {
 	// [View.DropRefs] says. A new view (ID 0) with no check gets its
 	// collection's [DefaultCheck]. A missing view or collection is
 	// [ErrNotFound].
+	//
+	// A view that loses references to a column in the Trash gets them
+	// back with it as long as nothing but its name has been changed since:
+	// saving it otherwise is an edit, which stands as it is.
 	SaveView(ctx context.Context, v View) (View, error)
 	// GetView returns the view with the given ID.
 	GetView(ctx context.Context, id ViewID) (View, error)
@@ -197,9 +207,10 @@ type Service interface {
 	// 2", "<name> copy 3" and so on when that name is taken. A missing
 	// view is [ErrNotFound].
 	DuplicateView(ctx context.Context, id ViewID) (View, error)
-	// DeleteView deletes the view with the given ID and, in the same
-	// change, empties every widget showing it on every canvas. A missing
-	// view is [ErrNotFound].
+	// DeleteView moves the view with the given ID to the Trash and, in the
+	// same change, empties every widget showing it on every canvas. Such a
+	// widget keeps a link to the view (see [WidgetNode.Trashed]), to show
+	// it again when it is restored. A missing view is [ErrNotFound].
 	DeleteView(ctx context.Context, id ViewID) error
 	// QueryView computes what the view shows: its collection's columns,
 	// its tasks and, for a Number view, its aggregate. Relative dates
@@ -230,15 +241,43 @@ type Service interface {
 	// must not be empty, and must be unique ignoring case. Every split
 	// needs a valid direction, a ratio strictly between 0 and 1 and two
 	// children; every widget's view must exist ([ErrNotFound]).
+	//
+	// Links to views in the Trash are kept, so a client sends them back as
+	// it read them (see [WidgetNode.Trashed]). One that hasn't heard yet
+	// of a view's deletion or return may save the widget as it was before:
+	// the widget is stored, and returned, as it should be now. A link to a
+	// view that has been removed for good is dropped.
 	SaveCanvas(ctx context.Context, c Canvas) (Canvas, error)
 	// GetCanvas returns the canvas with the given ID.
 	GetCanvas(ctx context.Context, id CanvasID) (Canvas, error)
 	// ListCanvases returns every canvas in creation order.
 	ListCanvases(ctx context.Context) ([]Canvas, error)
-	// DeleteCanvas deletes the canvas with the given ID, keeping the
-	// views its widgets show. It may delete the last canvas: keeping one
+	// DeleteCanvas moves the canvas with the given ID to the Trash, keeping
+	// the views its widgets show. It may delete the last canvas: keeping one
 	// is the client's job. A missing canvas is [ErrNotFound].
 	DeleteCanvas(ctx context.Context, id CanvasID) error
+
+	// ListTrash returns what is in the Trash, newest first. What was
+	// deleted from a collection that has since been deleted itself isn't
+	// listed until the collection is restored, and no method here finds
+	// it: it is removed for good with the collection, if not before.
+	ListTrash(ctx context.Context) ([]TrashEntry, error)
+	// Restore brings a thing back from the Trash, with its ID, and returns
+	// its entry, Name being the name it has now: one that has been taken
+	// gets a number, as in "Groceries 2" (tasks keep their titles). It
+	// returns to everywhere it was that hasn't been changed since: a view
+	// to the widgets that showed it, a column to its place, its tasks'
+	// values, its default and the views that referred to it, and a
+	// collection with all it had. A thing that isn't in the Trash is
+	// [ErrNotFound].
+	Restore(ctx context.Context, ref TrashRef) (TrashEntry, error)
+	// DeleteForGood removes a thing in the Trash for good, with
+	// everything that depends on it. A thing that isn't in the Trash is
+	// [ErrNotFound].
+	DeleteForGood(ctx context.Context, ref TrashRef) error
+	// EmptyTrash removes everything in the Trash for good and returns how
+	// many things [Service.ListTrash] would have listed.
+	EmptyTrash(ctx context.Context) (int, error)
 
 	// Subscribe returns a channel of [Event]s reporting every change made
 	// after it returns, by any client. Each subscriber has its own buffer:

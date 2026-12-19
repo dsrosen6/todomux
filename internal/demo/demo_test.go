@@ -162,6 +162,17 @@ func TestSeedQueriesEveryView(t *testing.T) {
 		t.Errorf("%d views are on no canvas, want at least 3", unused)
 	}
 
+	// Something of every kind in the Trash.
+	trash, err := svc.ListTrash(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, kind := range todo.TrashKinds {
+		if !slices.ContainsFunc(trash, func(e todo.TrashEntry) bool { return e.Kind == kind }) {
+			t.Errorf("no %s is in the Trash", kind)
+		}
+	}
+
 	// A task no Checklist or Table shows, for the collection browser.
 	lost := false
 	collections, err := svc.ListCollections(t.Context())

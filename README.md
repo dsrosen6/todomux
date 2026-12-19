@@ -39,6 +39,9 @@ todomux add -c Work "Invoice" # the same, when there are several collections
 In the app, `?` lists every key, `:` finds any command, view or collection by name, and `,` opens
 the settings.
 
+What you delete goes to the Trash for 30 days. `u` undoes the last delete, and `:` then **Trash**
+lists everything there, to restore it or delete it for good.
+
 `todomux config path` prints where the config file and the database are, and `todomux config show`
 every setting, its value and where it comes from. The config file is JSON:
 

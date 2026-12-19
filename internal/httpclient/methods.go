@@ -188,3 +188,24 @@ func (c *Client) DeleteCanvas(ctx context.Context, id todo.CanvasID) error {
 	_, err := c.write(ctx, wire.DeleteCanvas, wire.CanvasRequest{ID: id})
 	return err
 }
+
+// ListTrash implements [todo.Service].
+func (c *Client) ListTrash(ctx context.Context) ([]todo.TrashEntry, error) {
+	return c.read(ctx, wire.ListTrash, wire.Empty{})
+}
+
+// Restore implements [todo.Service].
+func (c *Client) Restore(ctx context.Context, ref todo.TrashRef) (todo.TrashEntry, error) {
+	return c.write(ctx, wire.Restore, wire.TrashRequest{Ref: ref})
+}
+
+// DeleteForGood implements [todo.Service].
+func (c *Client) DeleteForGood(ctx context.Context, ref todo.TrashRef) error {
+	_, err := c.write(ctx, wire.DeleteForGood, wire.TrashRequest{Ref: ref})
+	return err
+}
+
+// EmptyTrash implements [todo.Service].
+func (c *Client) EmptyTrash(ctx context.Context) (int, error) {
+	return c.write(ctx, wire.EmptyTrash, wire.Empty{})
+}

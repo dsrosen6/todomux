@@ -379,7 +379,12 @@ func TestChangesRefusedWhileDisconnected(t *testing.T) {
 		{"add", nil, []string{"a"}, cantChange},
 		{"edit", nil, []string{"e"}, cantChange},
 		{"delete", nil, []string{"d"}, cantChange},
-		{"confirm", []string{"d"}, []string{"y"}, cantChange},
+		{"confirm", []string{"ctrl+w", "x"}, []string{"y"}, cantChange},
+		{"undo", []string{"d"}, []string{"u"}, cantChange},
+		{"trash", []string{"M", "end"}, []string{"enter"}, cantOpen},
+		{"restore", []string{"d", "M", "end", "enter"}, []string{"enter"}, cantChange},
+		{"delete for good", []string{"d", "M", "end", "enter"}, []string{"d"}, cantChange},
+		{"empty trash", []string{"d", "M", "end", "enter", "E"}, []string{"y"}, cantChange},
 		{"split", nil, []string{"ctrl+w", "|"}, cantChange},
 		{"close widget", nil, []string{"ctrl+w", "x"}, cantChange},
 		{"new canvas", nil, []string{"ctrl+w", "c"}, cantChange},
@@ -392,7 +397,7 @@ func TestChangesRefusedWhileDisconnected(t *testing.T) {
 		{"collection name", []string{"C", "enter", "x"}, []string{"enter"}, cantSave},
 		{"task page field", []string{"o"}, []string{"enter"}, cantChange},
 		{"task page title", []string{"o", "enter", "x"}, []string{"enter"}, cantSave},
-		{"new collection", []string{"M", "end", "enter", "x"}, []string{"enter"}, cantSave},
+		{"new collection", []string{"M", "end", "up", "enter", "x"}, []string{"enter"}, cantSave},
 		{"manager rename", []string{"M"}, []string{"r"}, cantChange},
 		{"canvas name", []string{"ctrl+w", "c", "x"}, []string{"enter"}, cantSave},
 	} {
@@ -540,8 +545,6 @@ func TestCanvasesThroughOutage(t *testing.T) {
 		o := startOnline(t, svc, 80, 24)
 		o.r.cutNext(cutBefore)
 		o.press("ctrl+w", "s", "d")
-		o.wantConfirm("Main")
-		o.press("y")
 		o.wantFooterHas(notSaved)
 		o.wantScreen("Task A", "Task B")
 		o.press("esc", "]")

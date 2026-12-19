@@ -7,6 +7,7 @@ package sqlcgen
 
 import (
 	"context"
+	"database/sql"
 )
 
 const createCollection = `-- name: CreateCollection :one
@@ -53,10 +54,66 @@ func (q *Queries) DeleteCollection(ctx context.Context, id int64) (int64, error)
 	return result.RowsAffected()
 }
 
+const getDefaults = `-- name: GetDefaults :one
+SELECT defaults FROM collections WHERE id = ?1
+`
+
+func (q *Queries) GetDefaults(ctx context.Context, id int64) (string, error) {
+	row := q.db.QueryRowContext(ctx, getDefaults, id)
+	var defaults string
+	err := row.Scan(&defaults)
+	return defaults, err
+}
+
+const listCollectionTrash = `-- name: ListCollectionTrash :many
+SELECT c.id, c.name, c.deleted_at, count(t.id) AS task_count
+FROM collections c
+LEFT JOIN tasks t ON t.collection_id = c.id AND t.deleted_at IS NULL
+WHERE c.deleted_at IS NOT NULL
+GROUP BY c.id
+ORDER BY c.id
+`
+
+type ListCollectionTrashRow struct {
+	ID        int64
+	Name      string
+	DeletedAt sql.NullString
+	TaskCount int64
+}
+
+func (q *Queries) ListCollectionTrash(ctx context.Context) ([]ListCollectionTrashRow, error) {
+	rows, err := q.db.QueryContext(ctx, listCollectionTrash)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListCollectionTrashRow
+	for rows.Next() {
+		var i ListCollectionTrashRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.DeletedAt,
+			&i.TaskCount,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listCollections = `-- name: ListCollections :many
 SELECT c.id, c.name, c.title_name, c.created_name, c.updated_name, c.body_name, c.defaults, c.body_default, count(t.id) AS task_count
 FROM collections c
-LEFT JOIN tasks t ON t.collection_id = c.id
+LEFT JOIN tasks t ON t.collection_id = c.id AND t.deleted_at IS NULL
+WHERE c.deleted_at IS NULL
 GROUP BY c.id
 ORDER BY c.id
 `
@@ -152,6 +209,23 @@ func (q *Queries) RenameCollection(ctx context.Context, arg RenameCollectionPara
 	return result.RowsAffected()
 }
 
+const restoreCollection = `-- name: RestoreCollection :execrows
+UPDATE collections SET name = ?1, deleted_at = NULL WHERE id = ?2 AND deleted_at IS NOT NULL
+`
+
+type RestoreCollectionParams struct {
+	Name string
+	ID   int64
+}
+
+func (q *Queries) RestoreCollection(ctx context.Context, arg RestoreCollectionParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, restoreCollection, arg.Name, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const setBodyDefault = `-- name: SetBodyDefault :execrows
 UPDATE collections SET body_default = ?1 WHERE id = ?2
 `
@@ -180,6 +254,23 @@ type SetDefaultsParams struct {
 
 func (q *Queries) SetDefaults(ctx context.Context, arg SetDefaultsParams) (int64, error) {
 	result, err := q.db.ExecContext(ctx, setDefaults, arg.Defaults, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const trashCollection = `-- name: TrashCollection :execrows
+UPDATE collections SET deleted_at = ?1 WHERE id = ?2 AND deleted_at IS NULL
+`
+
+type TrashCollectionParams struct {
+	DeletedAt sql.NullString
+	ID        int64
+}
+
+func (q *Queries) TrashCollection(ctx context.Context, arg TrashCollectionParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, trashCollection, arg.DeletedAt, arg.ID)
 	if err != nil {
 		return 0, err
 	}

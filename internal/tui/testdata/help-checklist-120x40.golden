@@ -6,7 +6,6 @@
 │                                                                                                                      │
 │                                                                                                                      │
 │                                                                                                                      │
-│                                                                                                                      │
 ╭─ Help ───────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
 │ / search                                                                                                             │
 │ Checklist                             Every view                               Canvas · ctrl+w, then                 │
@@ -27,6 +26,7 @@
 │   pgup        page up                                                            ?            help                   │
 │   pgdown      page down               Canvas · ctrl+w, then                      tab          focus next widget      │
 │                                         |               split right              shift+tab    focus previous widget  │
+│                                                                                  u            undo delete            │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 │                                                                                                                      │
 │                                                                                                                      │

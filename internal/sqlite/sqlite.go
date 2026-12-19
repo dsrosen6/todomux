@@ -241,11 +241,19 @@ func (s *Store) ListCollections(ctx context.Context) ([]todo.Collection, error) 
 	return cols, nil
 }
 
-// SetDefaults replaces the defaults of the collection with the given ID.
+// SetDefaults replaces the defaults of the collection with the given ID,
+// keeping those of its columns in the Trash, which no read returns.
 // A missing collection gives an error wrapping [todo.ErrNotFound].
 func (s *Store) SetDefaults(ctx context.Context, id todo.CollectionID, defaults map[todo.ColumnID]todo.Default) error {
 	data, err := encodeDefaults(defaults)
 	if err != nil {
+		return err
+	}
+	old, err := s.q.GetDefaults(ctx, int64(id))
+	if err != nil {
+		return fmt.Errorf("collection %d: %w", id, mapErr(err))
+	}
+	if data, err = s.keepTrashed(ctx, id, old, data); err != nil {
 		return err
 	}
 	n, err := s.q.SetDefaults(ctx, sqlcgen.SetDefaultsParams{ID: int64(id), Defaults: data})
@@ -306,7 +314,7 @@ func (s *Store) RenameBuiltIns(ctx context.Context, c todo.Collection) error {
 	return nil
 }
 
-// DeleteCollection deletes the collection with the given ID, and with it
+// DeleteCollection deletes the collection with the given ID for good, and with it
 // its columns and tasks. A missing collection gives an error wrapping
 // [todo.ErrNotFound].
 func (s *Store) DeleteCollection(ctx context.Context, id todo.CollectionID) error {
@@ -353,13 +361,27 @@ func formatTime(t time.Time) string {
 // ListTasks returns every task in the given collection, in creation
 // order. Times are in UTC.
 func (s *Store) ListTasks(ctx context.Context, collection todo.CollectionID) ([]todo.Task, error) {
-	types, err := s.columnTypes(ctx, collection)
-	if err != nil {
-		return nil, err
-	}
 	rows, err := s.q.ListTasks(ctx, int64(collection))
 	if err != nil {
 		return nil, fmt.Errorf("listing tasks: %w", err)
+	}
+	return s.decodeTasks(ctx, collection, rows)
+}
+
+// ListTrashedTasks is [Store.ListTasks] for the collection's tasks in the
+// Trash.
+func (s *Store) ListTrashedTasks(ctx context.Context, collection todo.CollectionID) ([]todo.Task, error) {
+	rows, err := s.q.ListTrashedTasks(ctx, int64(collection))
+	if err != nil {
+		return nil, fmt.Errorf("listing tasks in the trash: %w", err)
+	}
+	return s.decodeTasks(ctx, collection, rows)
+}
+
+func (s *Store) decodeTasks(ctx context.Context, collection todo.CollectionID, rows []sqlcgen.Task) ([]todo.Task, error) {
+	types, err := s.columnTypes(ctx, collection)
+	if err != nil {
+		return nil, err
 	}
 	tasks := make([]todo.Task, len(rows))
 	for i, r := range rows {
@@ -411,9 +433,10 @@ func decodeTask(r sqlcgen.Task, types map[todo.ColumnID]todo.ColumnType) (todo.T
 }
 
 // UpdateTask writes t's title, body and custom values, updated at
-// now. A missing task gives an error wrapping [todo.ErrNotFound].
+// now, keeping its values in columns in the Trash, which no read returns.
+// A missing task gives an error wrapping [todo.ErrNotFound].
 func (s *Store) UpdateTask(ctx context.Context, t todo.Task, now time.Time) error {
-	data, err := encodeValues(t.Values)
+	data, err := s.encodeTask(ctx, t)
 	if err != nil {
 		return err
 	}
@@ -434,10 +457,11 @@ func (s *Store) UpdateTask(ctx context.Context, t todo.Task, now time.Time) erro
 }
 
 // SetValues writes t's custom values over the task with t.ID, leaving
-// its title and updated time alone. A missing task gives an error
+// its title and updated time alone, and keeping its values in columns in
+// the Trash, as [Store.UpdateTask] does. A missing task gives an error
 // wrapping [todo.ErrNotFound].
 func (s *Store) SetValues(ctx context.Context, t todo.Task) error {
-	data, err := encodeValues(t.Values)
+	data, err := s.encodeTask(ctx, t)
 	if err != nil {
 		return err
 	}
@@ -451,7 +475,21 @@ func (s *Store) SetValues(ctx context.Context, t todo.Task) error {
 	return nil
 }
 
-// DeleteTask deletes the task with the given ID. A missing task gives an
+// encodeTask returns the tasks.data JSON for t's values over those of the
+// task with t.ID.
+func (s *Store) encodeTask(ctx context.Context, t todo.Task) (string, error) {
+	data, err := encodeValues(t.Values)
+	if err != nil {
+		return "", err
+	}
+	old, err := s.q.GetTaskData(ctx, int64(t.ID))
+	if err != nil {
+		return "", fmt.Errorf("task %d: %w", t.ID, mapErr(err))
+	}
+	return s.keepTrashed(ctx, todo.CollectionID(old.CollectionID), old.Data, data)
+}
+
+// DeleteTask deletes the task with the given ID for good. A missing task gives an
 // error wrapping [todo.ErrNotFound].
 func (s *Store) DeleteTask(ctx context.Context, id todo.TaskID) error {
 	n, err := s.q.DeleteTask(ctx, int64(id))

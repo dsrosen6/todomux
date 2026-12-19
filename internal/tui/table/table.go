@@ -393,7 +393,7 @@ func (m *Model) action(a keymap.Action, count int) (tea.Cmd, bool) {
 		if !ok {
 			return nil, true
 		}
-		return widget.Confirm(fmt.Sprintf("Delete task %q?", t.Title), m.delete(t.ID)), true
+		return m.delete(t), true
 	case keymap.ColumnMenu:
 		m.menu = newMenu(m.columns[m.col])
 		m.menu.fixed = m.fixed
@@ -483,12 +483,14 @@ func (m *Model) patch(id todo.TaskID, p todo.TaskPatch, e *editor) tea.Cmd {
 	}
 }
 
-// delete returns a command deleting the task with the given ID.
-func (m *Model) delete(id todo.TaskID) tea.Cmd {
-	env := m.env
-	return func() tea.Msg {
-		return savedMsg{err: env.Service.DeleteTask(env.Ctx, id)}
+// delete moves task t to the Trash. Its row goes at once, and comes back
+// if the delete fails.
+func (m *Model) delete(t todo.Task) tea.Cmd {
+	if m.linger.ID() == t.ID {
+		m.linger.Stop()
 	}
+	m.tasks, m.row = m.search.Remove(t.ID, m.tasks, m.row)
+	return widget.Delete(todo.InTrash(t.ID), t.Title, func(err error) tea.Msg { return savedMsg{err: err} })
 }
 
 // Text implements [widget.Widget].

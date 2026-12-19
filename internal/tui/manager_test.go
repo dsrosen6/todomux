@@ -2,6 +2,7 @@ package tui_test
 
 import (
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/dsrosen6/todomux/internal/local/localtest"
@@ -42,8 +43,11 @@ func TestManagerLists(t *testing.T) {
 			"│ › Groceries   1 task · 1 view ",
 			"│   Work        0 tasks · 2 views ",
 			"│   + New collection… ",
+			"│   Trash       empty ",
 			"enter settings · r rename · d delete · esc cancel")
 		h.press("end")
+		h.wantScreen("enter open · esc cancel")
+		h.press("up")
 		h.wantScreen("enter new collection · esc cancel")
 		h.press("esc")
 		h.noScreen("─ Collections ─")
@@ -79,7 +83,7 @@ func TestManagerRename(t *testing.T) {
 		if got := mustList(t, h.svc); got[1].Name != "Job" {
 			t.Errorf("collections = %+v, want Work renamed Job", got)
 		}
-		h.wantList("Groceries 1 task · 1 view › Job 0 tasks · 2 views + New collection…")
+		h.wantList("Groceries 1 task · 1 view › Job 0 tasks · 2 views + New collection… Trash empty")
 
 		// esc closes a field without saving.
 		h.press("r")
@@ -92,22 +96,22 @@ func TestManagerRename(t *testing.T) {
 func TestManagerCreateCollection(t *testing.T) {
 	test(t, func(t *testing.T) {
 		h, _ := startManaged(t)
-		h.press("end", "enter")
+		h.press("end", "up", "enter")
 		h.typeText("Home")
 		h.press("enter")
 		got := mustList(t, h.svc)
 		if len(got) != 3 || got[2].Name != "Home" {
 			t.Fatalf("collections = %+v, want Home added", got)
 		}
-		h.wantList("Groceries 1 task · 1 view Work 0 tasks · 2 views Home 0 tasks · 0 views › + New collection…")
+		h.wantList("Groceries 1 task · 1 view Work 0 tasks · 2 views Home 0 tasks · 0 views › + New collection… Trash empty")
 	})
 }
 
-func TestManagerDeleteEmptyCollection(t *testing.T) {
+func TestManagerDeletesCollection(t *testing.T) {
 	test(t, func(t *testing.T) {
 		h, s := startManaged(t)
 		h.press("down", "d")
-		h.wantConfirm(`Delete collection "Work"? views deleted: Work, Everything.`)
+		h.wantConfirm(`Delete collection "Work"? It goes to the Trash with its 2 views.`)
 		h.press("y")
 		if got := mustList(t, h.svc); len(got) != 1 {
 			t.Errorf("collections = %+v, want Work gone", got)
@@ -115,40 +119,34 @@ func TestManagerDeleteEmptyCollection(t *testing.T) {
 		if _, err := h.svc.GetView(t.Context(), s.workView.ID); err == nil {
 			t.Error("the Work view still exists")
 		}
-		h.wantList("Groceries 1 task · 1 view › + New collection…")
-	})
-}
+		h.wantList("Groceries 1 task · 1 view › + New collection… Trash 1 thing")
 
-func TestManagerDeleteCollectionTypedConfirm(t *testing.T) {
-	test(t, func(t *testing.T) {
-		h, s := startManaged(t)
-		h.press("d")
-		h.wantScreen(`Delete collection "Groceries"? 1 task deleted · views`,
-			"deleted: Groceries · 2 widgets emptied.",
-			`Type "Groceries" to delete it:`, "enter save · esc cancel")
-
-		// The wrong name does nothing.
-		h.typeText("Groc")
-		h.press("enter")
-		h.wantScreen(`type "Groceries" to delete the collection`)
-		if got := mustList(t, h.svc); len(got) != 2 {
-			t.Fatalf("collections = %+v, want both", got)
+		// A collection with tasks asks no more than that. n keeps it.
+		h.press("up", "d")
+		h.wantConfirm(`Delete collection "Groceries"? It goes to the Trash with its 1 task and 1 view, emptying 2 widgets.`)
+		h.press("n")
+		h.wantList("› Groceries 1 task · 1 view + New collection… Trash 1 thing")
+		h.press("d", "y")
+		if got := mustList(t, h.svc); len(got) != 0 {
+			t.Fatalf("collections = %+v, want none", got)
 		}
-
-		// esc goes back to the list; d starts over.
-		h.press("esc")
-		h.wantScreen("› Groceries   1 task")
-		h.press("d")
-		h.typeText(" groceries ")
-		h.press("enter")
-		if got := mustList(t, h.svc); len(got) != 1 || got[0].ID != s.work.ID {
-			t.Fatalf("collections = %+v, want only Work", got)
-		}
-		want := todo.Split{Dir: todo.LeftRight, Ratio: 0.5, A: todo.WidgetNode{}, B: todo.WidgetNode{}}
+		empty := todo.WidgetNode{Trashed: s.view.ID}
+		want := todo.Split{Dir: todo.LeftRight, Ratio: 0.5, A: empty, B: empty}
 		if got := h.root(); !reflect.DeepEqual(got, want) {
 			t.Errorf("canvas = %+v, want both widgets emptied", got)
 		}
-		h.wantList("› Work 0 tasks · 2 views + New collection…")
+		h.wantList("› + New collection… Trash 2 things")
+
+		// Undo brings each back with all it had, its widgets filled.
+		h.press("u")
+		h.wantList("Groceries 1 task · 1 view › + New collection… Trash 1 thing")
+		h.press("u", "esc")
+		if got := mustList(t, h.svc); len(got) != 2 {
+			t.Errorf("collections = %+v, want both back", got)
+		}
+		if n := strings.Count(h.screen(), "[ ] "); n != 2 {
+			t.Errorf("%d widgets show the task, want 2:\n%s", n, h.screen())
+		}
 	})
 }
 
@@ -253,20 +251,19 @@ func TestCollectionSettingsViewsRenameDelete(t *testing.T) {
 		h.wantScreen("› Office ")
 
 		h.press("d")
-		h.wantConfirm(`Delete view "Office"?`)
-		h.press("y")
+		h.wantScreen(`Deleted "Office" · u to undo`)
 		if views := mustListViews(t, h.svc); len(views) != 2 {
 			t.Errorf("views = %+v, want Office gone", views)
 		}
 		// The cursor stays in place, on the next row.
 		h.wantScreen("› Everything ")
+		h.press("esc", "up", "enter")
 		h.noScreen("Office")
 
-		// A view on a canvas says how many widgets it empties.
-		h.press("esc", "up", "enter", "down", "down", "d")
-		h.wantConfirm(`Delete view "Groceries"? 2 widgets on 1 canvas will be emptied.`)
-		h.press("y")
-		want := todo.Split{Dir: todo.LeftRight, Ratio: 0.5, A: todo.WidgetNode{}, B: todo.WidgetNode{}}
+		// A view on a canvas leaves its widgets empty.
+		h.press("down", "down", "d")
+		empty := todo.WidgetNode{Trashed: s.view.ID}
+		want := todo.Split{Dir: todo.LeftRight, Ratio: 0.5, A: empty, B: empty}
 		if got := h.root(); !reflect.DeepEqual(got, want) {
 			t.Errorf("canvas = %+v, want both widgets emptied", got)
 		}

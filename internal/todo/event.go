@@ -9,15 +9,16 @@ const (
 	CollectionCreated EventKind = "collection.created"
 	// CollectionUpdated: a collection was renamed. CollectionID is set.
 	CollectionUpdated EventKind = "collection.updated"
-	// CollectionDeleted: a collection was deleted, with its tasks and
-	// columns (they get no events of their own). CollectionID is set. The
-	// views and canvases the delete changed each get their own event:
-	// ViewUpdated, ViewDeleted and CanvasUpdated.
+	// CollectionDeleted: a collection went to the Trash, with its tasks
+	// and columns (they get no events of their own). CollectionID is set.
+	// The views and canvases the delete changed each get their own event:
+	// ViewDeleted and CanvasUpdated.
 	CollectionDeleted EventKind = "collection.deleted"
 
 	// ColumnCreated, ColumnUpdated and ColumnDeleted: a collection's
 	// columns changed. CollectionID is the collection. Deleting a column
-	// also empties its values, with no task events.
+	// also takes its values from the tasks, and restoring one brings them
+	// back, with no task events.
 	ColumnCreated EventKind = "column.created"
 	ColumnUpdated EventKind = "column.updated"
 	ColumnDeleted EventKind = "column.deleted"
@@ -41,6 +42,13 @@ const (
 	CanvasUpdated EventKind = "canvas.updated"
 	// CanvasDeleted: a canvas was deleted. CanvasID is set.
 	CanvasDeleted EventKind = "canvas.deleted"
+
+	// TrashPurged: things were removed from the Trash for good. Nothing
+	// but the Trash shows any change. No IDs are set. What goes to the
+	// Trash is reported as deleted (TaskDeleted, ViewDeleted, …), and what
+	// is restored from it as created, with a ViewUpdated or CanvasUpdated
+	// for each view or canvas that shows it again.
+	TrashPurged EventKind = "trash.purged"
 
 	// Resync means "anything may have changed": re-read everything shown.
 	// It replaces events a subscriber fell too far behind to receive, and

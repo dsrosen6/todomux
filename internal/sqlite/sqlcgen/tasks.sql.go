@@ -7,6 +7,7 @@ package sqlcgen
 
 import (
 	"context"
+	"database/sql"
 )
 
 const createTask = `-- name: CreateTask :one
@@ -49,7 +50,9 @@ func (q *Queries) DeleteTask(ctx context.Context, id int64) (int64, error) {
 }
 
 const getTask = `-- name: GetTask :one
-SELECT id, collection_id, title, data, created_at, updated_at, body FROM tasks WHERE id = ?1
+SELECT id, collection_id, title, data, created_at, updated_at, body, deleted_at FROM tasks
+WHERE tasks.id = ?1 AND tasks.deleted_at IS NULL
+  AND tasks.collection_id IN (SELECT c.id FROM collections c WHERE c.deleted_at IS NULL)
 `
 
 func (q *Queries) GetTask(ctx context.Context, id int64) (Task, error) {
@@ -63,14 +66,69 @@ func (q *Queries) GetTask(ctx context.Context, id int64) (Task, error) {
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.Body,
+		&i.DeletedAt,
 	)
 	return i, err
 }
 
+const getTaskData = `-- name: GetTaskData :one
+SELECT collection_id, data FROM tasks WHERE id = ?1
+`
+
+type GetTaskDataRow struct {
+	CollectionID int64
+	Data         string
+}
+
+func (q *Queries) GetTaskData(ctx context.Context, id int64) (GetTaskDataRow, error) {
+	row := q.db.QueryRowContext(ctx, getTaskData, id)
+	var i GetTaskDataRow
+	err := row.Scan(&i.CollectionID, &i.Data)
+	return i, err
+}
+
+const listTaskTrash = `-- name: ListTaskTrash :many
+SELECT id, collection_id, title, deleted_at FROM tasks WHERE deleted_at IS NOT NULL ORDER BY id
+`
+
+type ListTaskTrashRow struct {
+	ID           int64
+	CollectionID int64
+	Title        string
+	DeletedAt    sql.NullString
+}
+
+func (q *Queries) ListTaskTrash(ctx context.Context) ([]ListTaskTrashRow, error) {
+	rows, err := q.db.QueryContext(ctx, listTaskTrash)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListTaskTrashRow
+	for rows.Next() {
+		var i ListTaskTrashRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.CollectionID,
+			&i.Title,
+			&i.DeletedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listTasks = `-- name: ListTasks :many
-SELECT id, collection_id, title, data, created_at, updated_at, body
-FROM tasks
-WHERE collection_id = ?1
+SELECT id, collection_id, title, data, created_at, updated_at, body, deleted_at FROM tasks
+WHERE collection_id = ?1 AND deleted_at IS NULL
 ORDER BY id
 `
 
@@ -91,6 +149,7 @@ func (q *Queries) ListTasks(ctx context.Context, collectionID int64) ([]Task, er
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.Body,
+			&i.DeletedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -103,6 +162,56 @@ func (q *Queries) ListTasks(ctx context.Context, collectionID int64) ([]Task, er
 		return nil, err
 	}
 	return items, nil
+}
+
+const listTrashedTasks = `-- name: ListTrashedTasks :many
+SELECT id, collection_id, title, data, created_at, updated_at, body, deleted_at FROM tasks
+WHERE collection_id = ?1 AND deleted_at IS NOT NULL
+ORDER BY id
+`
+
+func (q *Queries) ListTrashedTasks(ctx context.Context, collectionID int64) ([]Task, error) {
+	rows, err := q.db.QueryContext(ctx, listTrashedTasks, collectionID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Task
+	for rows.Next() {
+		var i Task
+		if err := rows.Scan(
+			&i.ID,
+			&i.CollectionID,
+			&i.Title,
+			&i.Data,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.Body,
+			&i.DeletedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const restoreTask = `-- name: RestoreTask :execrows
+UPDATE tasks SET deleted_at = NULL WHERE id = ?1 AND deleted_at IS NOT NULL
+`
+
+func (q *Queries) RestoreTask(ctx context.Context, id int64) (int64, error) {
+	result, err := q.db.ExecContext(ctx, restoreTask, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 const setTaskData = `-- name: SetTaskData :execrows
@@ -118,6 +227,23 @@ type SetTaskDataParams struct {
 // changes made by a column change, which don't count as updates.
 func (q *Queries) SetTaskData(ctx context.Context, arg SetTaskDataParams) (int64, error) {
 	result, err := q.db.ExecContext(ctx, setTaskData, arg.Data, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const trashTask = `-- name: TrashTask :execrows
+UPDATE tasks SET deleted_at = ?1 WHERE id = ?2 AND deleted_at IS NULL
+`
+
+type TrashTaskParams struct {
+	DeletedAt sql.NullString
+	ID        int64
+}
+
+func (q *Queries) TrashTask(ctx context.Context, arg TrashTaskParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, trashTask, arg.DeletedAt, arg.ID)
 	if err != nil {
 		return 0, err
 	}

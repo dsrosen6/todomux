@@ -95,12 +95,28 @@ func (s *Store) GetView(ctx context.Context, id todo.ViewID) (todo.View, error) 
 	return decodeView(row)
 }
 
-// ListViews returns every view in creation order.
+// ListViews returns every view in creation order. One that refers to a
+// column in the Trash still does: the service keeps such references out of
+// sight (see ADR 0010).
 func (s *Store) ListViews(ctx context.Context) ([]todo.View, error) {
 	rows, err := s.q.ListViews(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("listing views: %w", err)
 	}
+	return decodeViews(rows)
+}
+
+// ListTrashedViews is [Store.ListViews] for those in the Trash.
+func (s *Store) ListTrashedViews(ctx context.Context) ([]todo.View, error) {
+	rows, err := s.q.ListTrashedViews(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("listing views in the trash: %w", err)
+	}
+	return decodeViews(rows)
+}
+
+func decodeViews(rows []sqlcgen.View) ([]todo.View, error) {
+	var err error
 	views := make([]todo.View, len(rows))
 	for i, r := range rows {
 		if views[i], err = decodeView(r); err != nil {
@@ -110,7 +126,7 @@ func (s *Store) ListViews(ctx context.Context) ([]todo.View, error) {
 	return views, nil
 }
 
-// DeleteView deletes the view with the given ID. A missing view gives an
+// DeleteView deletes the view with the given ID for good. A missing view gives an
 // error wrapping [todo.ErrNotFound].
 func (s *Store) DeleteView(ctx context.Context, id todo.ViewID) error {
 	n, err := s.q.DeleteView(ctx, int64(id))

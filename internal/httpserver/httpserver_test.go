@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -234,7 +235,7 @@ func TestTasksViewsAndCanvases(t *testing.T) {
 	canvas := must(t, s, wire.SaveCanvas, wire.SaveCanvasRequest{Canvas: todo.Canvas{Name: "Main",
 		Root: todo.Split{Dir: todo.LeftRight, Ratio: 0.3, A: todo.WidgetNode{ViewID: v.ID}, B: todo.WidgetNode{ViewID: dup.ID}}}})
 	must(t, s, wire.DeleteView, wire.ViewRequest{ID: dup.ID})
-	canvas.Root = todo.Split{Dir: todo.LeftRight, Ratio: 0.3, A: todo.WidgetNode{ViewID: v.ID}, B: todo.WidgetNode{}}
+	canvas.Root = todo.Split{Dir: todo.LeftRight, Ratio: 0.3, A: todo.WidgetNode{ViewID: v.ID}, B: todo.WidgetNode{Trashed: dup.ID}}
 	if got := must(t, s, wire.GetCanvas, wire.CanvasRequest{ID: canvas.ID}); !reflect.DeepEqual(got, canvas) {
 		t.Errorf("GetCanvas = %+v, want %+v", got, canvas)
 	}
@@ -244,6 +245,19 @@ func TestTasksViewsAndCanvases(t *testing.T) {
 	}
 
 	must(t, s, wire.DeleteTask, wire.DeleteTaskRequest{ID: task.ID})
+	trash := must(t, s, wire.ListTrash, wire.Empty{})
+	if len(trash) != 3 || !slices.ContainsFunc(trash, func(e todo.TrashEntry) bool {
+		return e.TrashRef == todo.InTrash(task.ID) && e.CollectionName != "" && e.DaysLeft == todo.TrashDays
+	}) {
+		t.Errorf("ListTrash = %+v, want the task, the canvas and the view", trash)
+	}
+	if e := must(t, s, wire.Restore, wire.TrashRequest{Ref: todo.InTrash(canvas.ID)}); e.Name != "Main" {
+		t.Errorf("Restore = %+v, want the canvas", e)
+	}
+	must(t, s, wire.DeleteForGood, wire.TrashRequest{Ref: todo.InTrash(dup.ID)})
+	if n := must(t, s, wire.EmptyTrash, wire.Empty{}); n != 1 {
+		t.Errorf("EmptyTrash = %d, want the one task left", n)
+	}
 	if _, err := call(t, s, wire.GetTask, wire.TaskQueryRequest{ID: task.ID, Options: monday}); !errors.Is(err, todo.ErrNotFound) {
 		t.Errorf("GetTask of a deleted task: %v, want ErrNotFound", err)
 	}
@@ -251,7 +265,7 @@ func TestTasksViewsAndCanvases(t *testing.T) {
 
 func TestVersion(t *testing.T) {
 	status, body := newServer(t).send(t, http.MethodGet, wire.VersionPath, "")
-	if want := `{"api":2,"app":"test"}` + "\n"; status != http.StatusOK || string(body) != want {
+	if want := `{"api":3,"app":"test"}` + "\n"; status != http.StatusOK || string(body) != want {
 		t.Errorf("version = %d %s, want %s", status, body, want)
 	}
 }

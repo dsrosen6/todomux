@@ -27,7 +27,7 @@
 │ Rows                                    [               previous canvas          ?            help                   │
 │   up, k       up                        M               collections              tab          focus next widget      │
 │   down, j     down                      ,               settings                 shift+tab    focus previous widget  │
-│   home        top                       :               command palette                                              │
+│   home        top                       :               command palette          u            undo delete            │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 │                                                                                                                      │
 │                                                                                                                      │

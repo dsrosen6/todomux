@@ -1,0 +1,24 @@
+╭─ Groceries ───────────────── 1 task ─╮╭─ Everything ──────────────── 1 task ─╮
+│  [ ] Milk                            ││  Title                │ Done │   Qty │
+│       ╭─ Trash ──────────────────────────────────────────────────────╮────── │
+│       │ / search                                                     │     2 │
+│       │   Store                     column · Groceries  30 days left │       │
+│       │ › Old                       canvas              30 days left │       │
+│       │   Cheap                     view · Groceries    30 days left │       │
+│       │   Hobbies                   collection          30 days left │       │
+│       │   Tea                       task · Groceries    27 days left │       │
+│       │                                                              │       │
+│       │                                                              │       │
+│       │                                                              │       │
+│       │                                                              │       │
+│       │                                                              │       │
+│       │                                                              │       │
+│       │                                                              │       │
+│       │                                                              │       │
+│       │                                                              │       │
+│       │                                                              │       │
+│       │                                                              │       │
+│       ╰──────────────────────────────────────────────────────────────╯       │
+│                                      ││                                      │
+╰──────────────────────────────────────╯╰──────────────────────────────────────╯
+ ◆ Main  Work enter restore · d delete for good · E empty · esc cancel · ? help

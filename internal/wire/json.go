@@ -234,6 +234,8 @@ func unmarshalDateOperand(dec *jsontext.Decoder, d *todo.DateOperand) error {
 //	{"split": {"dir": "left-right", "ratio": 0.5, "a": …, "b": …}}
 //	{"widget": {"view_id": 3, "title_override": "Today"}}
 //
+// An empty widget may have a trashed_view_id, which must be sent back.
+//
 // No node at all is null.
 type node struct {
 	Split  *split  `json:"split,omitzero"`
@@ -250,6 +252,7 @@ type split struct {
 type widget struct {
 	ViewID        todo.ViewID `json:"view_id,omitzero"`
 	TitleOverride string      `json:"title_override,omitzero"`
+	Trashed       todo.ViewID `json:"trashed_view_id,omitzero"`
 }
 
 func marshalNode(enc *jsontext.Encoder, n todo.Node) error {

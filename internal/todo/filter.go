@@ -12,8 +12,10 @@ import (
 // group (see [Condition.Group]), so that richer filters need no change to
 // saved views.
 type Filter struct {
-	Join       Join        `json:"join,omitzero"`
-	Conditions []Condition `json:"conditions,omitzero"`
+	Join Join `json:"join,omitzero"`
+	// Conditions are always in the JSON, so that an empty nested group is
+	// told from none.
+	Conditions []Condition `json:"conditions"`
 }
 
 // Join says how a filter's conditions combine.
@@ -97,7 +99,7 @@ type Condition struct {
 	Labels []string `json:"labels,omitzero"`
 
 	// Group, when set, makes the condition a nested group.
-	Group *Filter `json:"group,omitzero"`
+	Group *Filter `json:"group,omitempty"`
 }
 
 // Operator is a condition's test. Which operators a column takes depends

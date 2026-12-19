@@ -123,4 +123,17 @@ func (h *Handler) methods() {
 	handle(h, wire.DeleteCanvas, func(ctx context.Context, r wire.CanvasRequest) (wire.Empty, error) {
 		return wire.Empty{}, svc.DeleteCanvas(ctx, r.ID)
 	})
+
+	handle(h, wire.ListTrash, func(ctx context.Context, _ wire.Empty) ([]todo.TrashEntry, error) {
+		return svc.ListTrash(ctx)
+	})
+	handle(h, wire.Restore, func(ctx context.Context, r wire.TrashRequest) (todo.TrashEntry, error) {
+		return svc.Restore(ctx, r.Ref)
+	})
+	handle(h, wire.DeleteForGood, func(ctx context.Context, r wire.TrashRequest) (wire.Empty, error) {
+		return wire.Empty{}, svc.DeleteForGood(ctx, r.Ref)
+	})
+	handle(h, wire.EmptyTrash, func(ctx context.Context, _ wire.Empty) (int, error) {
+		return svc.EmptyTrash(ctx)
+	})
 }

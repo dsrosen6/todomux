@@ -116,10 +116,12 @@ func TestCollectionBrowserEditsTasks(t *testing.T) {
 		h.wantScreen(" 3 tasks ─╮")
 		taskTitled(t, h.svc, s.view, "Eggs")
 
-		// Delete it again, after a confirm.
+		// Delete it again. Undo brings it back, here too.
 		h.press("d")
-		h.wantConfirm(`Delete task "Eggs"?`)
-		h.press("y")
+		h.wantScreen(" 2 tasks ─╮", `Deleted "Eggs" · u to undo`)
+		h.press("u")
+		h.wantScreen(" 3 tasks ─╮", `Restored "Eggs"`)
+		h.press("end", "d", "home") // a key clears the footer
 		h.wantScreen(" 2 tasks ─╮")
 		h.noScreen("Eggs")
 
