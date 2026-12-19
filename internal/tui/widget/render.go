@@ -49,21 +49,57 @@ var (
 	// Cursor is a text field's cursor. Rows under a list cursor use
 	// [Highlight] instead.
 	Cursor = lipgloss.NewStyle().Reverse(true)
-	// CursorCell marks the cell under a table's cursor, inside a
-	// highlighted row.
-	CursorCell = lipgloss.NewStyle().Foreground(ColorAccent).Bold(true)
 	// Divider is a line between a Table's cells.
 	Divider = lipgloss.NewStyle().Foreground(ColorBorder)
 )
 
 // Match is style for letters a search matched, in text drawn in style:
 // the accent colour. Text already in it, as the cell under a table's
-// cursor is, has them underlined too.
+// cursor is, has them underlined in it too: a colour of its own, as a row
+// may be underlined in another (see [Underline]).
 func Match(style lipgloss.Style) lipgloss.Style {
 	if style.GetForeground() == ColorAccent {
-		return style.Underline(true)
+		return style.Underline(true).UnderlineColor(ColorAccent)
 	}
 	return style.Foreground(ColorAccent)
+}
+
+// The look of the cell under a Table's cursor, inside a highlighted row,
+// is here alone: [CursorCellText] for its text and [CursorCell] for the
+// cell behind it.
+
+// CursorCellText is style for text in the cell under a Table's cursor:
+// bold and in the accent colour, whatever colour style has. The rest of
+// style stays, such as a done title's strikethrough.
+func CursorCellText(style lipgloss.Style) lipgloss.Style {
+	return style.Foreground(ColorAccent).Bold(true)
+}
+
+// CursorCell fits s, one line of the cell under a Table's cursor (which
+// may hold ANSI styles), to width cells and gives all of them a lighter
+// background than [Highlight] gives the row around it. On 16-colour
+// terminals, where the row is in reverse video, the cell is left out of
+// it, so that it stands out even without colours.
+func CursorCell(s string, width int) string {
+	if basicColor.Load() {
+		return paint(s, width, "\x1b[27m")
+	}
+	return paint(s, width, sgrColor(48, ColorBorder))
+}
+
+// CursorCellEdge is divider, next to the cell under a Table's cursor, as
+// the half of it on the cell's side, in the cell's background: a line drawn
+// in the middle would leave a gap between the two. before is set for the
+// divider before the cell. On 16-colour terminals the line stays.
+func CursorCellEdge(divider string, before bool) string {
+	if basicColor.Load() {
+		return divider
+	}
+	half := "▌"
+	if before {
+		half = "▐"
+	}
+	return lipgloss.NewStyle().Foreground(ColorBorder).Render(half)
 }
 
 // BodyMark follows a task's title in a Checklist or Table when the task

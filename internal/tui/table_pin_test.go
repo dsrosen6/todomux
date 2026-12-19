@@ -38,7 +38,7 @@ func TestTablePinnedColumnsStay(t *testing.T) {
 		h.wantScreen("│  Title            │ Col A           ┃ Col B ", "3›")
 		// Half the pane is 38 cells: Title, the widest, is cut short so
 		// that Col A shows whole.
-		h.wantScreen("│  First            │ A value here... ┃ B value")
+		h.wantScreen("│  First            ▐ A value here... ▌ B value")
 
 		// Keys scroll only the columns after the pin, as little as
 		// shows the cursor's column.
@@ -118,6 +118,7 @@ func TestTablePinnedTakeAtMostHalf(t *testing.T) {
 				h.pinColA()
 				h.wantScreen(tt.want...)
 				h.noScreen(tt.no...)
+				h.press("down") // off the first row, whose cell's highlight covers the divider
 				line := []rune(screenLine(h.screen(), 3))
 				edge := -1
 				for x, r := range line {
@@ -151,6 +152,7 @@ func TestTablePinnedEdgeInEveryStyle(t *testing.T) {
 				arrangeWide(t, svc)
 				h := start(t, svc, 120, 40, tui.WithTableDividers(d))
 				h.pinColA()
+				h.press("down") // off the first row, whose cell's highlight covers the divider
 				for y, want := range map[int]string{1: "│ Col A           ┃ Col B", 2: "─╂─", 3: "┃ B value here..."} {
 					if line := screenLine(h.screen(), y); !strings.Contains(line, want) {
 						t.Errorf("row %d = %q, want %q in it", y, line, want)
@@ -189,7 +191,7 @@ func TestViewSettingsPin(t *testing.T) {
 		h.wantScreen("[x] Title  pinned")
 		h.noScreen("Done  pinned")
 		h.press("esc")
-		h.wantScreen("│  Title                ┃ Done │", "│  Milk                 ┃ [ ]  │")
+		h.wantScreen("│  Title                ┃ Done │", "│  Milk                 ▌ [ ]  │")
 		if got := h.view(v.ID).Pin; got != todo.TitleColumnID {
 			t.Errorf("view pin = %d, want Title", got)
 		}
@@ -243,12 +245,12 @@ func TestTablePinnedResizeKeys(t *testing.T) {
 		h.pinColA()
 		h.wantCell("First", "Col A")
 		h.press("<")
-		h.wantScreen("│  First             │ A value here.… ┃ B value")
+		h.wantScreen("│  First             ▐ A value here.… ▌ B value")
 		if a, title := h.width(v, "Col A"), h.width(v, "Title"); a != 14 || title != 0 {
 			t.Errorf("after < Col A = %d, Title = %d; want 14 and 0 (automatic)", a, title)
 		}
 		h.press(">", ">")
-		h.wantScreen("│  First           │ A value here...  ┃ B value")
+		h.wantScreen("│  First           ▐ A value here...  ▌ B value")
 		if a, title := h.width(v, "Col A"), h.width(v, "Title"); a != 16 || title != 15 {
 			t.Errorf("after > > Col A = %d, Title = %d; want 16 and 15", a, title)
 		}

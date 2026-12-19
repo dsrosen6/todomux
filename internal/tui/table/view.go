@@ -233,22 +233,25 @@ func (m *Model) rule(p placement, head bool) string {
 }
 
 // gapOn returns what goes between column i and the next on a header
-// (body unset) or row (body set) line: the divider, lit while it is
-// hovered, dragged or resized, with a space each side. The divider at the
-// pinned columns' edge is heavier, in every style. The header style draws
-// no other divider in the rows.
+// (body unset) or row (body set) line: the divider with a space each side.
 func (m *Model) gapOn(body bool) func(i int, edge bool) string {
-	return func(i int, edge bool) string {
-		switch {
-		case m.lit(i):
-			return " " + widget.Accent.Render("┃") + " "
-		case edge:
-			return " " + widget.Divider.Render("┃") + " "
-		case body && m.env.Dividers == widget.DividersHeader:
-			return "   "
-		}
-		return " " + widget.Divider.Render("│") + " "
+	return func(i int, edge bool) string { return " " + m.divider(i, edge, body) + " " }
+}
+
+// divider is the divider after column i on a header (body unset) or row
+// (body set) line, lit while it is hovered, dragged or resized. The one at
+// the pinned columns' edge is heavier, in every style. The header style
+// draws no other divider in the rows.
+func (m *Model) divider(i int, edge, body bool) string {
+	switch {
+	case m.lit(i):
+		return widget.Accent.Render("┃")
+	case edge:
+		return widget.Divider.Render("┃")
+	case body && m.env.Dividers == widget.DividersHeader:
+		return " "
 	}
+	return widget.Divider.Render("│")
 }
 
 // lit reports whether the divider after column i is lit: being dragged,
@@ -316,55 +319,88 @@ func (m *Model) rowLines(r row, p placement, lines int, cursor, focused bool) []
 			}
 		}
 	}
+	// The cell under the cursor takes the space each side of it too, up to
+	// the middle of the dividers, where their lines are drawn.
+	under := func(i int) bool { return cursor && focused && i == m.col }
+	space := func(i int) string {
+		if under(i) {
+			return widget.CursorCell(" ", 1)
+		}
+		return " "
+	}
+	leftmost := p.first
+	if p.edge >= 0 {
+		leftmost = 0
+	}
+	between := func(i int, edge bool) string {
+		next := i + 1
+		if edge {
+			next = p.first
+		}
+		d := m.divider(i, edge, true)
+		if d != " " && !m.lit(i) && (under(i) || under(next)) {
+			d = widget.CursorCellEdge(d, under(next))
+		}
+		return space(i) + d + space(next)
+	}
 	out := make([]string, lines)
 	for k := range out {
-		lead := " "
+		lead := space(leftmost)
 		if k == 0 && cursor && !focused {
 			lead = widget.Faint.Render("›")
 		}
 		out[k] = m.cells(p, lead, func(i int, c column) string {
-			if k == 0 && m.editingCell(r, i) {
-				if pv := m.datePreview(); pv != "" && p.widths[i] > ansi.StringWidth(pv)+1 {
-					w := p.widths[i] - ansi.StringWidth(pv) - 1
-					return m.edit.field.View(w) + " " + widget.Faint.Render(pv)
-				}
-				return m.edit.field.View(p.widths[i])
+			s := m.cellLine(r, i, k, cells[i], marks[i], checked, under(i))
+			if under(i) {
+				s = widget.CursorCell(s, p.widths[i])
 			}
-			text := ""
-			var lit []bool
-			if k < len(cells[i]) {
-				text = cells[i][k]
-				if marks[i] != nil {
-					lit = marks[i][k]
-				}
-			}
-			style := lipgloss.NewStyle()
-			if checked {
-				style = widget.Faint
-				if c.kind == titleColumn {
-					style = widget.Done
-				}
-			}
-			if cursor && focused && i == m.col {
-				style = style.Inherit(widget.CursorCell)
-			}
-			// Style each cell on its own: a style inside another breaks.
-			if w := p.widths[i]; k == len(cells[i])-1 && c.marked(r.task) && w > widget.BodyMarkWidth {
-				mark := widget.Faint
-				if cursor && focused && i == m.col {
-					mark = mark.Inherit(widget.CursorCell)
-				}
-				rest := max(0, w-ansi.StringWidth(text)-widget.BodyMarkWidth)
-				return search.Paint(text, 0, lit, style) + mark.Render(widget.BodyMark) + style.Render(strings.Repeat(" ", rest))
-			}
-			lead := 0
-			if c.rightAligned() {
-				lead = max(0, p.widths[i]-ansi.StringWidth(text))
-			}
-			return search.Paint(align(text, p.widths[i], c.rightAligned()), lead, lit, style)
-		}, m.gapOn(true), false)
+			return s
+		}, between, false)
 	}
 	return out
+}
+
+// cellLine renders line k of row r's cell in column i, whose text is
+// lines with the letters marked in marks highlighted. checked is set on a
+// done task's row, and under for the cell under the cursor, whose
+// background the caller paints.
+func (m *Model) cellLine(r row, i, k int, lines []string, marks [][]bool, checked, under bool) string {
+	c, width := m.columns[i], m.placed.widths[i]
+	if k == 0 && m.editingCell(r, i) {
+		if pv := m.datePreview(); pv != "" && width > ansi.StringWidth(pv)+1 {
+			return m.edit.field.View(width-ansi.StringWidth(pv)-1) + " " + widget.Faint.Render(pv)
+		}
+		return m.edit.field.View(width)
+	}
+	text := ""
+	var lit []bool
+	if k < len(lines) {
+		text = lines[k]
+		if marks != nil {
+			lit = marks[k]
+		}
+	}
+	style, mark := lipgloss.NewStyle(), widget.Faint
+	if checked {
+		style = widget.Faint
+		if c.kind == titleColumn {
+			style = widget.Done
+		}
+	}
+	if under {
+		style, mark = widget.CursorCellText(style), widget.CursorCellText(mark)
+	}
+	blank := style.Strikethrough(false) // only text is struck through
+	// Style each part on its own: a style inside another breaks.
+	if k == len(lines)-1 && c.marked(r.task) && width > widget.BodyMarkWidth {
+		rest := max(0, width-ansi.StringWidth(text)-widget.BodyMarkWidth)
+		return search.Paint(text, 0, lit, style) + mark.Render(widget.BodyMark) + blank.Render(strings.Repeat(" ", rest))
+	}
+	pad := blank.Render(strings.Repeat(" ", max(0, width-ansi.StringWidth(text))))
+	if c.rightAligned() {
+		return pad + search.Paint(text, 0, lit, style)
+	}
+	return search.Paint(text, 0, lit, style) + pad
 }
 
 // cells lays out one line: lead in the margin, then the pinned columns

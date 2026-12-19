@@ -409,6 +409,12 @@ here updates the rule in the same commit, or doesn't break it.
   outer lipgloss `Render` cuts backgrounds short. On 16-colour terminals `Highlight` falls back to
   reverse video. A whole-row underline or shade is `widget.Underline` or `widget.Stripe`, which
   re-apply themselves after every reset the same way.
+- **The cell under a Table's cursor is bold and in the accent colour on every row**, done or not, on
+  a lighter background than the rest of the row, up to the lines of the dividers (each drawn as the
+  half block nearest the cell) and over its full height; on 16-colour terminals it is the one part
+  of the row not in reverse video. `widget.CursorCellText`, `widget.CursorCell` and
+  `widget.CursorCellEdge` are the only places that say so. A cell being edited has the background
+  alone. A done title's strikethrough runs over its text only, not the space after it.
 - **Chrome drawing and hit-testing sit behind the `chrome` interface** (`roundedChrome`), and
   `internal/tui/layout` is pure geometry, so a new chrome style never touches layout.
 

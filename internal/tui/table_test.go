@@ -223,7 +223,7 @@ func TestTableEditNumber(t *testing.T) {
 		h.typeText("1.5e3")
 		h.press("enter")
 		h.wantRows(v, "Milk|[ ]|Aldi|1500|[ ]")
-		h.wantScreen("1500 │ [ ]")
+		h.wantScreen("1500 ▌ [ ]")
 
 		// Text that isn't a number is refused, and the field stays open.
 		h.press("enter", "ctrl+w")

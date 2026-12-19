@@ -2,7 +2,7 @@
 │  Title                │ Done │ Store                 │ Qty │ Urgent          │
 │ ──────────────────────┼──────┼───────────────────────┼─────┼──────────────── │
 │  Milk                 │ [ ]  │ Aldi                  │   2 │ [ ]             │
-│  Butter               │ [ ]  │ Lidl                  │     │ [ ]             │
+│  Butter               │ [ ]  ▐ Lidl                  ▌     │ [ ]             │
 │  Eggs                 │ [x]  │                       │  12 │ [x]             │
 │  Bread                │ [ ]  │ Bakery on Main Street │ 0.5 │ [ ]             │
 │                                                                              │

@@ -1,7 +1,8 @@
 package tui_test
 
 import (
-	"strconv"
+	"fmt"
+	"image/color"
 	"strings"
 	"testing"
 
@@ -19,8 +20,11 @@ type cell struct {
 	fg       string // the foreground parameters, "" for none
 	reversed bool
 	bold     bool
-	// underlined is set for an underline in the text's own colour.
+	// underlined is set for any underline; ul is its colour's parameters,
+	// "" for the text's own.
 	underlined bool
+	ul         string
+	struck     bool
 }
 
 // cells decodes one rendered line into cells, tracking the SGR state.
@@ -54,27 +58,36 @@ func cells(line string) []cell {
 				cur.underlined = true
 			case "7":
 				cur.reversed = true
+			case "9":
+				cur.struck = true
 			case "22":
 				cur.bold = false
 			case "24":
 				cur.underlined = false
 			case "27":
 				cur.reversed = false
+			case "29":
+				cur.struck = false
 			case "39":
 				cur.fg = ""
 			case "49":
 				cur.bg = ""
-			case "38", "48":
+			case "59":
+				cur.ul = ""
+			case "38", "48", "58":
 				end := i + 2 // 38;5;n
 				if i+1 < len(params) && params[i+1] == "2" {
 					end = i + 4 // 38;2;r;g;b
 				}
 				end = min(end, len(params)-1)
 				v := strings.Join(params[i+1:end+1], ";")
-				if params[i] == "38" {
+				switch params[i] {
+				case "38":
 					cur.fg = v
-				} else {
+				case "48":
 					cur.bg = v
+				case "58":
+					cur.ul = v
 				}
 				i = end
 			}
@@ -83,11 +96,18 @@ func cells(line string) []cell {
 	return out
 }
 
-// selectionBg is the selection background as SGR parameters.
-var selectionBg = func() string {
-	r, g, b, _ := widget.ColorSelection.RGBA()
-	return "2;" + strconv.Itoa(int(r>>8)) + ";" + strconv.Itoa(int(g>>8)) + ";" + strconv.Itoa(int(b>>8))
-}()
+// sgr is colour c as SGR parameters, as a [cell] holds them.
+func sgr(c color.Color) string {
+	r, g, b, _ := c.RGBA()
+	return fmt.Sprintf("2;%d;%d;%d", r>>8, g>>8, b>>8)
+}
+
+// selectionBg is the selection background as SGR parameters, and
+// cursorCellBg the background of the cell under a Table's cursor.
+var (
+	selectionBg  = sgr(widget.ColorSelection)
+	cursorCellBg = sgr(widget.ColorBorder)
+)
 
 // rawLine returns row y of the rendered screen, with its styles.
 func (h *harness) rawLine(y int) string {
@@ -107,7 +127,9 @@ func (h *harness) wantHighlight(y, from, to int, lit func(cell) bool) {
 	}
 }
 
-func hasSelectionBg(c cell) bool { return c.bg == selectionBg }
+// hasSelectionBg reports whether c is on a highlighted row, the cell under
+// a Table's cursor included.
+func hasSelectionBg(c cell) bool { return c.bg == selectionBg || c.bg == cursorCellBg }
 
 func TestCursorRowHighlightSpansStyledText(t *testing.T) {
 	test(t, func(t *testing.T) {

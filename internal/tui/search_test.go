@@ -1,7 +1,6 @@
 package tui_test
 
 import (
-	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -23,10 +22,7 @@ func (h *harness) search(s string) {
 }
 
 // accentFg is the accent colour as SGR parameters.
-var accentFg = func() string {
-	r, g, b, _ := widget.ColorAccent.RGBA()
-	return "2;" + strconv.Itoa(int(r>>8)) + ";" + strconv.Itoa(int(g>>8)) + ";" + strconv.Itoa(int(b>>8))
-}()
+var accentFg = sgr(widget.ColorAccent)
 
 // noSearch fails the test if a search line shows.
 func (h *harness) noSearch() {
@@ -39,7 +35,7 @@ func (h *harness) noSearch() {
 // wantLit fails the test unless the letters highlighted as matches, on the
 // line showing text, are want: those in the accent colour, and
 // underlined as well in the cell under a Table's cursor, which is in that
-// colour and bold anyway.
+// colour anyway.
 func (h *harness) wantLit(text, want string) {
 	h.t.Helper()
 	for y, l := range strings.Split(h.screen(), "\n") {
@@ -48,7 +44,7 @@ func (h *harness) wantLit(text, want string) {
 		}
 		got := ""
 		for _, c := range cells(h.rawLine(y)) {
-			if c.fg == accentFg && (!c.bold || c.underlined) && !strings.Contains("│┃╭╮╰╯─", c.text) {
+			if c.fg == accentFg && (c.bg != cursorCellBg || c.underlined) && !strings.Contains("│┃╭╮╰╯─", c.text) {
 				got += c.text
 			}
 		}

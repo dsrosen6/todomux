@@ -1,7 +1,7 @@
 ╭─ Wide ───────────────────────────────────────────────────────────────────────────────────────────────────── 2 tasks ─╮
 │  Title                │ Col A           ┃ Col B           │ Col C           │ Col D           │ Col E           │ 1› │
 │ ──────────────────────┼─────────────────╂─────────────────┼─────────────────┼─────────────────┼─────────────────┼─── │
-│  First                │ A value here... ┃ B value here... │ C value here... │ D value here... │ E value here... │ F  │
+│  First                │ A value here... ┃ B value here... │ C value here... ▐ D value here... ▌ E value here... │ F  │
 │  Second               │ A value here... ┃ B value here... │ C value here... │ D value here... │ E value here... │ F  │
 │                                                                                                                      │
 │                                                                                                                      │

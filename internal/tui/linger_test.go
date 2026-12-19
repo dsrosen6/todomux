@@ -103,7 +103,7 @@ func TestTableCheckedTaskLingers(t *testing.T) {
 		h := start(t, svc, 80, 24)
 		h.wantScreen("Milk", "Bread", "2 tasks")
 		h.press("space")
-		h.wantScreen("Milk                 │ [x]", "1 task")
+		h.wantScreen("Milk                 ▌ [x]", "1 task")
 		h.wantRows(v, "Bread|[ ]|Bakery on Main Street|0.5|[ ]")
 		h.wait(2 * time.Second)
 		h.noScreen("Milk")
@@ -111,9 +111,9 @@ func TestTableCheckedTaskLingers(t *testing.T) {
 
 		// Toggling the Done cell itself; moving along the row keeps it.
 		h.press("right", "space")
-		h.wantScreen("Bread                │ [x]")
+		h.wantScreen("Bread                ▐ [x]")
 		h.press("h")
-		h.wantScreen("Bread                │ [x]")
+		h.wantScreen("Bread                ▌ [x]")
 		h.wait(2 * time.Second)
 		h.noScreen("Bread")
 	})

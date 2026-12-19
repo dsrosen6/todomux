@@ -2,7 +2,7 @@
 │  / i                                                                         │
 │  Title                │ Done │ Store                 │ Qty │ Urgent          │
 │ ──────────────────────┼──────┼───────────────────────┼─────┼──────────────── │
-│  Milk                 │ [ ]  │ Aldi                  │   2 │ [ ]             │
+│  Milk                 ▌ [ ]  │ Aldi                  │   2 │ [ ]             │
 │  Bread                │ [ ]  │ Bakery on Main Street │ 0.5 │ [ ]             │
 │                                                                              │
 │                                                                              │
