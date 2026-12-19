@@ -9,6 +9,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/dsrosen6/todomux/internal/todo"
+	"github.com/dsrosen6/todomux/internal/tui/connection"
 	"github.com/dsrosen6/todomux/internal/tui/layout"
 	"github.com/dsrosen6/todomux/internal/tui/search"
 )
@@ -109,6 +110,7 @@ func (m *Model) canvasRefreshed(msg canvasRefreshedMsg) tea.Cmd {
 	if !reflect.DeepEqual(c.toTodo(c.root), msg.saved.Root) {
 		cmds = append(cmds, m.relayout(msg.saved.Root, msg.views))
 	}
+	c.saved = c.state()
 	return tea.Batch(cmds...)
 }
 
@@ -297,12 +299,12 @@ func (m *Model) canvasGone() tea.Cmd {
 	c := m.canvas
 	index := max(0, m.canvasIndex())
 	m.canvas, m.drag = nil, nil
-	m.queued = slices.DeleteFunc(m.queued, func(q todo.Canvas) bool { return q.ID == c.id })
+	m.queued = slices.DeleteFunc(m.queued, func(q canvasSave) bool { return q.canvas.ID == c.id })
 	m.status = fmt.Sprintf("canvas %q was deleted elsewhere", c.name)
 	env := m.env
 	return m.whenSaved(func() tea.Msg {
 		list, err := canvasesLeft(env)
-		if err != nil {
+		if err != nil && !connection.Lost(err) {
 			return fatalMsg{err}
 		}
 		return canvasDeletedMsg{id: c.id, index: index, list: list}

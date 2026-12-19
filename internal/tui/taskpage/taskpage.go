@@ -40,6 +40,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/dsrosen6/todomux/internal/todo"
+	"github.com/dsrosen6/todomux/internal/tui/connection"
 	"github.com/dsrosen6/todomux/internal/tui/keymap"
 	"github.com/dsrosen6/todomux/internal/tui/optionpicker"
 	"github.com/dsrosen6/todomux/internal/tui/textfield"
@@ -72,6 +73,12 @@ type Model struct {
 	// shownIn are the Checklist and Table views that include the task.
 	shownIn []shownView
 	loaded  bool
+	// last is the task as the service last gave it: what a change lost
+	// with the connection goes back to.
+	last todo.Task
+	// gone is set once the task is found deleted while the user is typing
+	// with a remote service: the page stays until they are done.
+	gone bool
 
 	// cursor is the index of the field under the cursor (see fields);
 	// viewport is the page's scroll position.
@@ -82,6 +89,34 @@ type Model struct {
 	field *textfield.Field
 	area  *textfield.Area
 	pick  *optionpicker.Picker
+	// start is the text the open field or area began with.
+	start string
+	// unsaved are fields that couldn't be saved because the connection
+	// was lost, to open again once none is open.
+	unsaved []*typed
+}
+
+// typed is a field or text area as it was when saved, and its column.
+type typed struct {
+	column todo.ColumnID
+	field  *textfield.Field
+	area   *textfield.Area
+	start  string
+}
+
+func (t *typed) text() string {
+	if t.area != nil {
+		return t.area.Value()
+	}
+	return t.field.Value()
+}
+
+// typed returns the open field or area, or nil.
+func (m *Model) typed() *typed {
+	if m.field == nil && m.area == nil {
+		return nil
+	}
+	return &typed{column: m.selected().ID, field: m.field, area: m.area, start: m.start}
 }
 
 // New returns the page of the task with the given ID, editing column
@@ -105,8 +140,28 @@ type shownView struct {
 	onCanvas bool
 }
 
-// savedMsg reports the end of a change to the task.
-type savedMsg struct{ err error }
+// savedMsg reports the end of a change to the task: the task as saved, and
+// the field it was typed in, if it was.
+type savedMsg struct {
+	task todo.Task
+	edit *typed
+	err  error
+}
+
+// LostText implements [widget.LostText].
+func (s savedMsg) LostText() string {
+	if s.edit == nil || !connection.Lost(s.err) {
+		return ""
+	}
+	return s.edit.text()
+}
+
+// goneMsg reports that the task has been deleted.
+type goneMsg struct{}
+
+// errGone is what the page says when its task has gone while the user was
+// typing.
+var errGone = errors.New("this task was deleted elsewhere: what you typed here can't be saved")
 
 // Init loads the task.
 func (m *Model) Init() tea.Cmd { return m.load() }
@@ -118,7 +173,7 @@ func (m *Model) load() tea.Cmd {
 	return func() tea.Msg {
 		t, err := env.Service.GetTask(env.Ctx, id, env.QueryOptions)
 		if errors.Is(err, todo.ErrNotFound) {
-			return widget.CloseMsg{}
+			return goneMsg{}
 		}
 		if err != nil {
 			return widget.ErrorMsg{Err: err}
@@ -129,7 +184,7 @@ func (m *Model) load() tea.Cmd {
 		}
 		i := slices.IndexFunc(collections, func(c todo.Collection) bool { return c.ID == t.CollectionID })
 		if i < 0 {
-			return widget.CloseMsg{} // deleted meanwhile
+			return goneMsg{} // deleted meanwhile
 		}
 		columns, err := env.Service.ListColumns(env.Ctx, t.CollectionID)
 		if errors.Is(err, todo.ErrNotFound) {
@@ -255,6 +310,10 @@ func (m *Model) Action(a keymap.Action, count int) (tea.Cmd, bool) {
 	if ok {
 		m.viewport.Follow()
 	}
+	if m.gone && !m.editing() {
+		return tea.Batch(cmd, widget.Close), ok
+	}
+	m.reopen()
 	return cmd, ok
 }
 
@@ -306,16 +365,16 @@ func (m *Model) edit(c todo.Column) tea.Cmd {
 		return widget.ErrorCmd(fmt.Errorf("%s can't be edited: todomux keeps it as the task changes", c.Name))
 	case c.ID == todo.TitleColumnID:
 		f := textfield.New(m.task.Title)
-		m.field = &f
+		m.field, m.start = &f, f.Value()
 	case c.Type == todo.TypeText:
 		a := textfield.NewArea(values.Show(c, v, m.env.Dates))
-		m.area = &a
+		m.area, m.start = &a, a.Value()
 	case values.Typed(c.Type):
 		f := textfield.New(values.Show(c, v, m.env.Dates))
-		m.field = &f
+		m.field, m.start = &f, f.Value()
 	case c.Type == todo.TypeCheckbox:
 		checked, _ := v.(todo.Checkbox)
-		return m.patch(todo.CheckPatch(c.ID, !bool(checked)))
+		return m.patch(todo.CheckPatch(c.ID, !bool(checked)), nil)
 	default:
 		if c.Type == todo.TypeStatus && len(c.Statuses()) == 0 {
 			return widget.ErrorCmd(fmt.Errorf("%s has no statuses yet: add some in Collection settings", c.Name))
@@ -359,8 +418,9 @@ func (m *Model) saveField() tea.Cmd {
 		}
 		p = values.Patch(c.ID, v)
 	}
+	edit := m.typed()
 	m.field = nil
-	return m.patch(p)
+	return m.patch(p, edit)
 }
 
 // areaAction handles an action while a text area is open: saving is the
@@ -371,9 +431,10 @@ func (m *Model) areaAction(a keymap.Action) (tea.Cmd, bool) {
 		c := m.selected()
 		// Line breaks typed at the end show nothing: they are dropped.
 		text := strings.TrimRight(m.area.Value(), "\n")
+		edit := m.typed()
 		m.area = nil
 		v, _ := values.Parse(c, text, m.env.Dates, time.Now(), m.env.QueryOptions.WeekStart)
-		return m.patch(values.Patch(c.ID, v)), true
+		return m.patch(values.Patch(c.ID, v), edit), true
 	case keymap.DeleteWord:
 		m.area.DeleteWord()
 	default:
@@ -383,16 +444,41 @@ func (m *Model) areaAction(a keymap.Action) (tea.Cmd, bool) {
 }
 
 // patch applies p to the task: at once on screen, then through the
-// service, if it changes anything.
-func (m *Model) patch(p todo.TaskPatch) tea.Cmd {
+// service, if it changes anything. edit is the field it was typed in, if
+// it was.
+func (m *Model) patch(p todo.TaskPatch, edit *typed) tea.Cmd {
 	if !values.Changes(m.task, p) {
 		return nil
 	}
 	m.task = m.task.Apply(p)
 	env, id := m.env, m.id
 	return func() tea.Msg {
-		_, err := env.Service.UpdateTask(env.Ctx, id, p, env.QueryOptions)
-		return savedMsg{err: err}
+		t, err := env.Service.UpdateTask(env.Ctx, id, p, env.QueryOptions)
+		return savedMsg{task: t, edit: edit, err: err}
+	}
+}
+
+// lost takes back a change the connection was lost under: the page goes
+// back to the task as last read, and a field typed opens again to be saved
+// again.
+func (m *Model) lost(msg savedMsg) {
+	m.task = m.last
+	if msg.edit != nil {
+		m.unsaved = append(m.unsaved, msg.edit)
+	}
+	m.reopen()
+}
+
+// reopen opens the next field that couldn't be saved, unless one is open.
+// One whose column has gone can't be.
+func (m *Model) reopen() {
+	for len(m.unsaved) > 0 && !m.editing() {
+		e := m.unsaved[0]
+		m.unsaved = m.unsaved[1:]
+		if i := slices.IndexFunc(m.fields(), func(c todo.Column) bool { return c.ID == e.column }); i >= 0 {
+			m.cursor, m.field, m.area, m.start = i, e.field, e.area, e.start
+			m.viewport.Follow()
+		}
 	}
 }
 
@@ -416,9 +502,22 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 	switch msg := msg.(type) {
 	case loadedMsg:
 		return m.show(msg)
+	case goneMsg:
+		if e := m.typed(); m.env.Remote && e != nil && e.text() != e.start {
+			m.gone = true
+			return widget.ErrorCmd(errGone)
+		}
+		return widget.Close
 	case savedMsg:
 		// Reload whatever happened: on failure, this undoes the change
 		// already shown.
+		if connection.Lost(msg.err) {
+			m.lost(msg)
+			return tea.Batch(widget.ErrorCmd(msg.err), m.load())
+		}
+		if msg.task.ID != 0 {
+			m.last = msg.task
+		}
 		if msg.err != nil {
 			return tea.Batch(widget.ErrorCmd(msg.err), m.load())
 		}
@@ -456,6 +555,7 @@ func (m *Model) show(msg loadedMsg) tea.Cmd {
 		at = m.selected().ID
 	}
 	m.task, m.collection, m.columns, m.shownIn = msg.task, msg.collection, msg.columns, msg.shownIn
+	m.last = msg.task
 	first := !m.loaded
 	m.loaded = true
 	i := slices.IndexFunc(m.fields(), func(c todo.Column) bool { return c.ID == at })
@@ -475,6 +575,7 @@ func (m *Model) show(msg loadedMsg) tea.Cmd {
 	if m.pick != nil && !m.pick.Reload(m.selected()) {
 		m.pick = nil // its column has changed type
 	}
+	m.reopen()
 	return nil
 }
 

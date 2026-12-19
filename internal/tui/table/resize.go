@@ -8,6 +8,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/dsrosen6/todomux/internal/todo"
+	"github.com/dsrosen6/todomux/internal/tui/connection"
 	"github.com/dsrosen6/todomux/internal/tui/keymap"
 	"github.com/dsrosen6/todomux/internal/tui/widget"
 )
@@ -67,8 +68,12 @@ type drag struct {
 	full              bool
 }
 
-// widthSavedMsg reports the end of a width save.
-type widthSavedMsg struct{ err error }
+// widthSavedMsg reports the end of a width save: view is the view as
+// saved.
+type widthSavedMsg struct {
+	view todo.View
+	err  error
+}
 
 // ErrPinnedFull is what the table says when a pinned column can't widen:
 // the pinned columns take half the width, and the others are as narrow as
@@ -153,8 +158,8 @@ func (m *Model) saveWidths() tea.Cmd {
 	m.resizing.saving, m.resizing.unsaved = true, false
 	v, env := m.view, m.env
 	return func() tea.Msg {
-		_, err := env.Service.SaveView(env.Ctx, v)
-		return widthSavedMsg{err: err}
+		v, err := env.Service.SaveView(env.Ctx, v)
+		return widthSavedMsg{view: v, err: err}
 	}
 }
 
@@ -164,8 +169,12 @@ func (m *Model) widthSaved(msg widthSavedMsg) tea.Cmd {
 	m.resizing.saving = false
 	if msg.err != nil {
 		m.resizing.unsaved = false
+		if connection.Lost(msg.err) && m.loaded {
+			m.load(m.last) // the widths last read
+		}
 		return tea.Batch(widget.ErrorCmd(msg.err), m.query())
 	}
+	m.last.View = msg.view
 	if m.resizing.unsaved && m.resizing.drag == nil {
 		return m.saveWidths()
 	}

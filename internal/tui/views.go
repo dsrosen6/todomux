@@ -8,9 +8,11 @@ import (
 
 	"github.com/dsrosen6/todomux/internal/todo"
 	"github.com/dsrosen6/todomux/internal/tui/collsettings"
+	"github.com/dsrosen6/todomux/internal/tui/connection"
 	"github.com/dsrosen6/todomux/internal/tui/layout"
 	"github.com/dsrosen6/todomux/internal/tui/manager"
 	"github.com/dsrosen6/todomux/internal/tui/viewsettings"
+	"github.com/dsrosen6/todomux/internal/tui/widget"
 )
 
 // openViewSettings opens View settings for the focused widget's view. An
@@ -99,6 +101,24 @@ func (m *Model) shows(view todo.ViewID) bool {
 	return false
 }
 
+// settingsOfflineMsg reports that widgets couldn't be rebuilt for a
+// settings change for want of the server.
+type settingsOfflineMsg struct{}
+
+// reconfigureWidgets gives every widget on the canvas the settings as
+// they are now, keeping what it shows. What reads differently with them,
+// such as a filter on this week, follows once the server is back.
+func (m *Model) reconfigureWidgets() {
+	if m.canvas == nil {
+		return
+	}
+	for _, l := range m.canvas.leaves {
+		if r, ok := l.widget.(widget.Reconfigurer); ok {
+			r.Reconfigure(m.env)
+		}
+	}
+}
+
 // checkViews returns a command reading the given views, to rebuild their
 // widgets if rebuild is set.
 func (m *Model) checkViews(ids []todo.ViewID, rebuild bool) tea.Cmd {
@@ -113,6 +133,8 @@ func (m *Model) checkViews(ids []todo.ViewID, rebuild bool) tea.Cmd {
 			switch {
 			case errors.Is(err, todo.ErrNotFound):
 				continue
+			case rebuild && connection.Lost(err):
+				return settingsOfflineMsg{}
 			case err != nil:
 				return nil // the next event or restart tries again
 			}

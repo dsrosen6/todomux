@@ -245,8 +245,9 @@ func (c *Client) checkVersion(v wire.Version) error {
 		older = "this todomux"
 	}
 	return &serverError{
-		msg: fmt.Sprintf("the todomux server at %s speaks API version %d (it is todomux %s) and this todomux version %d (%s): update %s",
-			c.url, v.API, v.App, wire.APIVersion, c.version, older),
+		// What to do comes first: a footer may cut the rest short.
+		msg: fmt.Sprintf("update %s: the todomux server at %s speaks API version %d (it is todomux %s) and this todomux version %d (%s)",
+			older, c.url, v.API, v.App, wire.APIVersion, c.version),
 		is: []error{todo.ErrRefused},
 	}
 }

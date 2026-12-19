@@ -3,6 +3,7 @@ package tui
 import (
 	"cmp"
 	"context"
+	"errors"
 	"slices"
 	"strings"
 	"time"
@@ -11,6 +12,7 @@ import (
 	"charm.land/lipgloss/v2"
 
 	"github.com/dsrosen6/todomux/internal/todo"
+	"github.com/dsrosen6/todomux/internal/tui/connection"
 	"github.com/dsrosen6/todomux/internal/tui/keymap"
 	"github.com/dsrosen6/todomux/internal/tui/layout"
 	"github.com/dsrosen6/todomux/internal/tui/taskpage"
@@ -55,7 +57,7 @@ type Model struct {
 	// waiting for it, at most one per canvas, and afterSaves what waits
 	// for every save to finish.
 	saving     bool
-	queued     []todo.Canvas
+	queued     []canvasSave
 	afterSaves []tea.Cmd
 
 	// confirm is the open yes/no question, if any. It sits in front of
@@ -75,21 +77,37 @@ type Model struct {
 	pageSize    TaskPageSize
 	browserSize BrowserSize
 
+	// source says whether the server can be reached; nil with a local
+	// service, and then nothing below is ever set (see offline.go).
+	source connection.Source
+	// lost is why the server can't be reached, nil while it can.
+	lost error
+	// failures are the changes that failed for want of the server.
+	failures chan error
+	// unsaved are closed overlays with typed text that couldn't be saved,
+	// to open again.
+	unsaved []overlay
+	// waiting is the canvas to open once the server is back, when none
+	// is open.
+	waiting *canvasTarget
+
 	// status is an error or notice for the footer, cleared by the next
-	// key.
-	status string
+	// key. lostStatus is the last one that was only about having no
+	// connection, cleared by reconnecting too.
+	status, lostStatus string
 	// err ends the app: Run returns it.
 	err error
 }
 
 // New returns the app's root model over svc. Service calls are bound to
-// ctx.
+// ctx. If svc is a [connection.Source] too, it is on another machine: the
+// app shows when it is out of reach, and changes nothing until it is back.
 func New(ctx context.Context, svc todo.Service, opts ...Option) *Model {
 	o := defaultOptions()
 	for _, opt := range opts {
 		opt(&o)
 	}
-	return &Model{
+	m := &Model{
 		opts: o,
 		env: widget.Env{
 			Ctx:           ctx,
@@ -109,6 +127,11 @@ func New(ctx context.Context, svc todo.Service, opts ...Option) *Model {
 		start:        canvasTarget{name: o.canvas},
 		canvasOpened: o.canvasOpened,
 	}
+	if src, ok := svc.(connection.Source); ok {
+		m.source = src
+		m.env.Service, m.env.Remote = m.guard(ctx, svc), true
+	}
+	return m
 }
 
 // Err returns the error that ended the app, if any.
@@ -133,6 +156,14 @@ func (m *Model) Init() tea.Cmd {
 
 // Update implements [tea.Model].
 func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	_, cmd := m.update(msg)
+	if again := m.reopenUnsaved(); again != nil {
+		cmd = tea.Batch(cmd, again)
+	}
+	return m, cmd
+}
+
+func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		m.width, m.height = msg.Width, msg.Height
@@ -159,11 +190,20 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.resolver.Expire(time.Now())
 	case subscribedMsg:
 		m.events = msg.events
-		return m, tea.Batch(m.loadCanvas(m.start), nextEvent(m.env.Ctx, m.events))
+		return m, tea.Batch(m.loadCanvas(m.start), nextEvent(m.env.Ctx, m.events), m.watchConnection(nil), m.nextFailure())
 	case eventMsg:
 		return m, m.event(msg)
+	case connectionMsg:
+		return m, m.connection(msg)
+	case saveFailedMsg:
+		m.report(msg.err)
+		return m, m.nextFailure()
 	case canvasLoadedMsg:
 		return m, m.open(msg)
+	case canvasLoadFailedMsg:
+		return m, m.canvasLoadFailed(msg)
+	case settingsOfflineMsg:
+		m.reconfigureWidgets()
 	case canvasSavedMsg:
 		return m, m.saved(msg)
 	case canvasRefreshedMsg:
@@ -176,7 +216,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.err = msg.err
 		return m, tea.Quit
 	case widget.ErrorMsg:
-		m.status = msg.Err.Error()
+		m.report(msg.Err)
 	case leafMsg:
 		return m, m.leafMsg(msg)
 	case overlayMsg:
@@ -200,12 +240,15 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 // leafMsg handles a widget command's result: requests to the canvas are
 // carried out here, and anything else goes back to the widget.
 func (m *Model) leafMsg(msg leafMsg) tea.Cmd {
-	if m.canvas == nil {
-		return nil
+	var l *leaf
+	if m.canvas != nil {
+		l = m.canvas.leaves[msg.leaf]
 	}
-	l, ok := m.canvas.leaves[msg.leaf]
-	if !ok {
-		return nil // the widget has gone
+	if l == nil { // the widget has gone
+		if text := lostText(msg.msg); text != "" {
+			m.orphaned(text)
+		}
+		return nil
 	}
 	switch inner := msg.msg.(type) {
 	case nil:
@@ -213,7 +256,7 @@ func (m *Model) leafMsg(msg leafMsg) tea.Cmd {
 	case widget.AssignViewMsg:
 		return m.assign(msg.leaf, inner.View)
 	case widget.ErrorMsg:
-		m.status = inner.Err.Error()
+		m.report(inner.Err)
 		return nil
 	case widget.ConfirmMsg:
 		m.ask(inner.Prompt, m.toLeaf(msg.leaf, inner.Yes))
@@ -333,12 +376,16 @@ func (m *Model) key(msg tea.KeyPressMsg) tea.Cmd {
 
 // action carries out a resolved action: an open confirm or overlay takes
 // it alone; otherwise the focused widget gets it first, then the canvas.
+// While the server is out of reach, one that would change something is
+// refused before any of them gets it.
 func (m *Model) action(a keymap.Action, count int) tea.Cmd {
 	switch {
 	case m.confirm != nil:
 		return m.answer(a)
 	case m.help != nil:
 		return m.helpAction(a, count)
+	case m.refuseAction(a, m.stack()):
+		return nil
 	case m.overlay != nil:
 		return m.overlayAction(a, count)
 	}
@@ -499,6 +546,10 @@ func (m *Model) statusLine() status {
 		s.tabs = append(s.tabs, c.name)
 	}
 	s.hints = m.hints()
+	s.disconnected = m.lost != nil
+	if errors.Is(m.lost, todo.ErrRefused) {
+		s.refusal = m.lost.Error()
+	}
 	return s
 }
 

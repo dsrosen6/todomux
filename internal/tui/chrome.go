@@ -83,7 +83,18 @@ type status struct {
 	pending string
 	// hints are the contextual key hints, "? help" last.
 	hints []hint
+	// disconnected is set while the server can't be reached, and refusal
+	// is then why it never will be, or "" while todomux keeps trying.
+	disconnected bool
+	refusal      string
 }
+
+// What the footer's right end says for as long as the server can't be
+// reached.
+const (
+	retryingMark = "disconnected, retrying"
+	refusedMark  = "✕ disconnected"
+)
 
 // A hint is a key and what it does, such as "a" and "add task".
 type hint struct {
@@ -292,9 +303,36 @@ func (roundedChrome) tabAt(s status, x int) (int, bool) {
 	return 0, false
 }
 
-func (roundedChrome) footer(width int, s status) string {
+// footer draws the canvas tabs at the left and, at the right, the message,
+// the pending sequence or the hints. While the server can't be reached its
+// right end says so, whatever else it shows: the rest gets the room left.
+// A refusal takes the place of the hints, and of the tabs too when it needs
+// their room to be read.
+func (c roundedChrome) footer(width int, s status) string {
 	if width <= 0 {
 		return ""
+	}
+	mark := ""
+	switch {
+	case s.refusal != "" && s.message == "" && s.pending == "":
+		s.message = "✕ " + s.refusal
+		tabs := 1
+		for i := range s.tabs {
+			tabs += ansi.StringWidth(tabText(s, i) + tabGap)
+		}
+		if tabs+ansi.StringWidth(s.message)+1 > width {
+			s.tabs = nil
+		}
+	case s.refusal != "":
+		mark = refusedMark
+	case s.disconnected:
+		mark = retryingMark
+	}
+	if mark != "" {
+		s.disconnected, s.refusal = false, ""
+		mark = " " + widget.Warning.Render(mark) + " "
+		mw := ansi.StringWidth(mark)
+		return widget.Fit(c.footer(width-mw, s)+mark, width)
 	}
 	left := " "
 	for i := range s.tabs {

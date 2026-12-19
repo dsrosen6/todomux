@@ -76,6 +76,9 @@ func New(env widget.Env) *Model {
 	return &Model{env: env}
 }
 
+// Reconfigure implements [widget.Reconfigurer].
+func (m *Model) Reconfigure(env widget.Env) { m.env = env }
+
 // collection returns the chosen collection, false when it has gone.
 func (m *Model) collection() (todo.Collection, bool) {
 	i := slices.IndexFunc(m.collections, func(c todo.Collection) bool { return c.ID == m.chosen })

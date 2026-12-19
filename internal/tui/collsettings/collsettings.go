@@ -41,6 +41,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/dsrosen6/todomux/internal/todo"
+	"github.com/dsrosen6/todomux/internal/tui/connection"
 	"github.com/dsrosen6/todomux/internal/tui/keymap"
 	"github.com/dsrosen6/todomux/internal/tui/statusedit"
 	"github.com/dsrosen6/todomux/internal/tui/textfield"
@@ -128,6 +129,9 @@ type Model struct {
 	choose  *valuePicker
 	// area is the body's default, open for editing.
 	area *textfield.Area
+	// unsaved is the body's default when it couldn't be saved because the
+	// connection was lost, to open again once nothing else is open.
+	unsaved *textfield.Area
 }
 
 // New returns the settings page of the collection with the given ID. It
@@ -290,9 +294,30 @@ type loadedMsg struct {
 type doneMsg struct {
 	col todo.Column
 	err error
+	// area is the body's default as typed, when that was the change.
+	area *textfield.Area
 	// then runs after a success, such as opening a new Select column's
 	// options.
 	then func(todo.Column)
+}
+
+// LostText implements [widget.LostText].
+func (d doneMsg) LostText() string {
+	if d.area == nil || !connection.Lost(d.err) {
+		return ""
+	}
+	return d.area.Value()
+}
+
+// reopen opens a body's default that couldn't be saved, unless something
+// is open.
+func (m *Model) reopen() {
+	if m.unsaved == nil || m.status != nil || m.edit != nil || m.area != nil || m.pick != nil || m.newView != nil || m.opts != nil || m.choose != nil {
+		return
+	}
+	m.area, m.unsaved = m.unsaved, nil
+	m.cursor = len(m.items()) - 1 // its row is the last
+	m.viewport.Follow()
 }
 
 // Init loads the page, after the view's collection when it was opened for
@@ -381,6 +406,7 @@ func (m *Model) Title() string {
 // row again if the page was scrolled away from it.
 func (m *Model) Action(a keymap.Action, count int) (tea.Cmd, bool) {
 	cmd, ok := m.action(a, count)
+	m.reopen()
 	if ok {
 		m.viewport.Follow()
 	}
@@ -485,7 +511,7 @@ func (m *Model) action(a keymap.Action, count int) (tea.Cmd, bool) {
 		case defaultItem:
 			return m.setDefault(it.col.ID, todo.Default{}), true
 		case bodyItem:
-			return m.setBodyDefault(""), true
+			return m.setBodyDefault("", nil), true
 		}
 		return nil, false
 	default:
@@ -539,8 +565,9 @@ func (m *Model) areaAction(a keymap.Action) (tea.Cmd, bool) {
 		if strings.TrimSpace(text) == "" {
 			text = ""
 		}
+		area := m.area
 		m.area = nil
-		return m.setBodyDefault(text), true
+		return m.setBodyDefault(text, area), true
 	case keymap.DeleteWord:
 		m.area.DeleteWord()
 	default:
@@ -550,15 +577,15 @@ func (m *Model) areaAction(a keymap.Action) (tea.Cmd, bool) {
 }
 
 // setBodyDefault saves the text the body of each new task starts as; ""
-// clears it.
-func (m *Model) setBodyDefault(text string) tea.Cmd {
+// clears it. area is where it was typed, if it was.
+func (m *Model) setBodyDefault(text string, area *textfield.Area) tea.Cmd {
 	if text == m.collection.BodyDefault {
 		return nil
 	}
 	env, id := m.env, m.id
 	return func() tea.Msg {
 		_, err := env.Service.SetBodyDefault(env.Ctx, id, text)
-		return doneMsg{err: err}
+		return doneMsg{err: err, area: area}
 	}
 }
 
@@ -1001,6 +1028,10 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 	case loadedMsg:
 		m.show(msg)
 	case doneMsg:
+		if msg.LostText() != "" {
+			m.unsaved = msg.area
+			m.reopen()
+		}
 		if msg.err != nil {
 			return widget.ErrorCmd(msg.err) // a text field stays open to fix
 		}
@@ -1038,6 +1069,9 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 	case todo.Event:
 		switch {
 		case m.id == 0:
+			if msg.Kind == todo.Resync {
+				return m.Init()
+			}
 		case msg.Kind == todo.TaskCreated, msg.Kind == todo.TaskUpdated, msg.Kind == todo.TaskDeleted:
 			// The page shows no tasks.
 		default:

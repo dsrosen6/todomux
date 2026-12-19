@@ -47,11 +47,15 @@ func nextEvent(ctx context.Context, events <-chan todo.Event) tea.Cmd {
 // widgets in step with their views, hands a service event to every widget
 // (and the open overlay), each of which decides whether it needs to
 // re-read, and waits for the next one. A change to canvases also re-reads
-// the list of canvases behind the tabs.
+// the list of canvases behind the tabs. A Resync, which follows
+// reconnecting to a server, also opens the canvas that was waiting for it.
 func (m *Model) event(msg eventMsg) tea.Cmd {
 	var list tea.Cmd
 	if canvasChanged(msg.event) {
 		list = m.listCanvases()
+	}
+	if msg.event.Kind == todo.Resync {
+		list = tea.Batch(list, m.openWaiting())
 	}
 	return tea.Batch(m.followCanvas(msg.event), m.followViews(msg.event), m.broadcast(msg.event), list, nextEvent(m.env.Ctx, m.events))
 }

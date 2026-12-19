@@ -24,6 +24,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/dsrosen6/todomux/internal/todo"
+	"github.com/dsrosen6/todomux/internal/tui/connection"
 	"github.com/dsrosen6/todomux/internal/tui/keymap"
 	"github.com/dsrosen6/todomux/internal/tui/textfield"
 	"github.com/dsrosen6/todomux/internal/tui/widget"
@@ -55,6 +56,10 @@ type Model struct {
 	// view's order, as its last query gave them.
 	columns []todo.ViewColumn
 	loaded  bool
+	// last is the view and its columns as the service last gave them,
+	// with the changes saved since: what a change lost with the
+	// connection goes back to.
+	last loadedMsg
 
 	// cursor is the index of the row under the cursor among the rows
 	// that take actions. viewport is the form's scroll position.
@@ -67,6 +72,17 @@ type Model struct {
 	draft *filterDraft
 	// pick is the open picker, if any.
 	pick *picker
+	// unsaved are texts that couldn't be saved because the connection was
+	// lost, to open again once nothing else is open.
+	unsaved []*typed
+}
+
+// typed is an open text field or filter condition as it was when saved,
+// and the row it was on.
+type typed struct {
+	edit   *editor
+	draft  *filterDraft
+	cursor int
 }
 
 // editor is a text field open in the form. done is called with the text
@@ -104,9 +120,20 @@ type loadedMsg struct {
 	columns     []todo.ViewColumn
 }
 
-// savedMsg reports the end of a change to the view.
+// savedMsg reports the end of a change to the view: the view as saved, and
+// what was typed or chosen for it, if anything was.
 type savedMsg struct {
-	err error
+	view  todo.View
+	typed *typed
+	err   error
+}
+
+// LostText implements [widget.LostText].
+func (s savedMsg) LostText() string {
+	if s.typed == nil || s.typed.edit == nil || !connection.Lost(s.err) {
+		return ""
+	}
+	return s.typed.edit.field.Value()
 }
 
 // Init loads the view and its columns, the collections it may show, and
@@ -347,8 +374,8 @@ func (m *Model) retargeted(msg retargetMsg) tea.Cmd {
 	prompt := fmt.Sprintf("Switch this view to %q? Its filters, sorts and column settings on %s's columns go.", msg.to.Name, from)
 	env, v := m.env, msg.view
 	return widget.Confirm(prompt, func() tea.Msg {
-		_, err := env.Service.SaveView(env.Ctx, v)
-		return savedMsg{err: err}
+		v, err := env.Service.SaveView(env.Ctx, v)
+		return savedMsg{view: v, err: err}
 	})
 }
 
@@ -531,9 +558,49 @@ func (m *Model) save(v todo.View) tea.Cmd {
 	m.view = v
 	env := m.env
 	return func() tea.Msg {
-		_, err := env.Service.SaveView(env.Ctx, v)
-		return savedMsg{err: err}
+		v, err := env.Service.SaveView(env.Ctx, v)
+		return savedMsg{view: v, err: err}
 	}
+}
+
+// keepTyped has cmd's save say what was open in the form before, if that
+// closed as it was saved.
+func (m *Model) keepTyped(before typed, cmd tea.Cmd) tea.Cmd {
+	if cmd == nil || before.edit == m.edit && before.draft == m.draft {
+		return cmd
+	}
+	return func() tea.Msg {
+		msg := cmd()
+		if saved, ok := msg.(savedMsg); ok {
+			saved.typed = &before
+			return saved
+		}
+		return msg
+	}
+}
+
+// lost takes back a change the connection was lost under: the form goes
+// back to the view as last read, and what was typed opens again to be
+// saved again.
+func (m *Model) lost(msg savedMsg) {
+	m.view, m.columns = m.last.view, m.last.columns
+	m.moveTo(m.cursor, len(m.active()))
+	if msg.typed != nil {
+		m.unsaved = append(m.unsaved, msg.typed)
+	}
+	m.reopen()
+}
+
+// reopen opens the next text that couldn't be saved, unless something is
+// open.
+func (m *Model) reopen() {
+	if len(m.unsaved) == 0 || m.edit != nil || m.draft != nil || m.pick != nil {
+		return
+	}
+	t := m.unsaved[0]
+	m.unsaved = m.unsaved[1:]
+	m.edit, m.draft, m.cursor = t.edit, t.draft, t.cursor
+	m.viewport.Follow()
 }
 
 // count is n with its noun, plural unless n is 1: "2 widgets".
@@ -565,7 +632,10 @@ func (m *Model) active() []row {
 // the overlay. An action it handles shows the cursor row again if the
 // form or picker was scrolled away from it.
 func (m *Model) Action(a keymap.Action, count int) (tea.Cmd, bool) {
+	before := typed{edit: m.edit, draft: m.draft, cursor: m.cursor}
 	cmd, ok := m.action(a, count)
+	cmd = m.keepTyped(before, cmd)
+	m.reopen()
 	if ok {
 		m.viewport.Follow()
 		if m.pick != nil {
@@ -663,14 +733,23 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 	switch msg := msg.(type) {
 	case loadedMsg:
 		m.view, m.collections, m.canvases, m.columns, m.loaded = msg.view, msg.collections, msg.canvases, msg.columns, true
+		m.last = msg
 		m.moveTo(m.cursor, len(m.active()))
 	case retargetMsg:
 		return m.retargeted(msg)
 	case savedMsg:
+		if connection.Lost(msg.err) {
+			m.lost(msg)
+			return tea.Batch(widget.ErrorCmd(msg.err), m.Init())
+		}
+		if msg.err == nil && msg.view.ID == m.id {
+			m.last.view = msg.view
+		}
 		if msg.err != nil {
 			return tea.Batch(widget.ErrorCmd(msg.err), m.Init())
 		}
 	case duplicatedMsg:
+		m.last.view, m.unsaved = msg.view, nil
 		m.id, m.view, m.edit, m.draft, m.pick = msg.view.ID, msg.view, nil, nil, nil
 		return func() tea.Msg { return widget.AssignViewMsg{View: msg.view} }
 	case todo.Event:

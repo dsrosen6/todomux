@@ -233,6 +233,16 @@ func (s *Search) Load(tasks, shown []todo.Task, cursor int, follow, open todo.Ta
 	return rows, max(0, min(cursor, len(rows)-1))
 }
 
+// Keep returns a fresh result's tasks with the one with the given ID put
+// back where it was, as it was, if they leave it out.
+func (s *Search) Keep(id todo.TaskID, tasks []todo.Task) []todo.Task {
+	i := s.Index(id)
+	if i < 0 || index(tasks, id) >= 0 {
+		return tasks
+	}
+	return slices.Insert(tasks, min(i, len(tasks)), s.all[i])
+}
+
 // hold holds t, the task under the cursor as it is now, if it no longer
 // matches and edited says that it was an edit that did it.
 func (s *Search) hold(t todo.Task, edited bool) {

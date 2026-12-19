@@ -23,17 +23,25 @@ type confirmation struct {
 var confirmStack = []keymap.Context{keymap.Confirm, keymap.Global}
 
 // ask opens a confirm: yes runs if the user answers yes. It replaces any
-// confirm already open.
+// confirm already open. Every question is about a change, so none is asked
+// while the server is out of reach.
 func (m *Model) ask(prompt string, yes tea.Cmd) {
+	if m.refuse(cantChange) {
+		return
+	}
 	m.confirm = &confirmation{prompt: prompt, yes: yes}
 }
 
 // answer handles an action while a confirm is open. Yes runs the confirmed
-// command; no and cancel close the confirm; quit still quits. Other
+// command, but while the server is out of reach the question stays open
+// instead; no and cancel close the confirm; quit still quits. Other
 // actions are ignored, leaving the question open.
 func (m *Model) answer(a keymap.Action) tea.Cmd {
 	switch a {
 	case keymap.ConfirmYes:
+		if m.refuse(cantChange) {
+			return nil
+		}
 		yes := m.confirm.yes
 		m.confirm = nil
 		return yes

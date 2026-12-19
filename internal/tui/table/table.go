@@ -19,6 +19,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/dsrosen6/todomux/internal/todo"
+	"github.com/dsrosen6/todomux/internal/tui/connection"
 	"github.com/dsrosen6/todomux/internal/tui/keymap"
 	"github.com/dsrosen6/todomux/internal/tui/optionpicker"
 	"github.com/dsrosen6/todomux/internal/tui/search"
@@ -52,6 +53,9 @@ type Model struct {
 	search search.Search
 	hidden int // tasks the view's filter hid
 	loaded bool
+	// last is the view as the service last gave it, with the task changes
+	// saved since: what a change lost with the connection goes back to.
+	last todo.ViewResult
 
 	// row and col are the cell cursor: indexes into tasks and columns.
 	row, col int
@@ -81,6 +85,9 @@ type Model struct {
 
 	// edit is the cell being typed into, if any.
 	edit *editor
+	// unsaved are cells that couldn't be saved because the connection was
+	// lost, to open again once nothing else is open.
+	unsaved []*editor
 	// menu is the open column menu, if any.
 	menu *menu
 	// picker is the open option picker, if any.
@@ -107,6 +114,8 @@ var (
 	_ widget.SideScroller  = (*Model)(nil)
 	_ widget.PopupScroller = (*Model)(nil)
 	_ search.Searcher      = (*Model)(nil)
+	_ widget.Reconfigurer  = (*Model)(nil)
+	_ widget.LostText      = savedMsg{}
 )
 
 // New returns a Table showing v. Its data loads in Init.
@@ -174,10 +183,33 @@ func (m *Model) query() tea.Cmd {
 }
 
 // savedMsg reports the end of a change to the service. focus, when set, is
-// the task the cursor should land on once the view reloads.
+// the task the cursor should land on once the view reloads. task is the
+// task as saved, and edit the cell that was saved, if one was typed.
 type savedMsg struct {
 	focus todo.TaskID
+	task  todo.Task
+	edit  *editor
 	err   error
+}
+
+// LostText implements [widget.LostText].
+func (s savedMsg) LostText() string {
+	if s.edit == nil || !connection.Lost(s.err) {
+		return ""
+	}
+	if d := s.edit.draft; d != nil {
+		return d.task.Title
+	}
+	return s.edit.field.Value()
+}
+
+// Reconfigure implements [widget.Reconfigurer]: the cells show dates and
+// the like as env now says.
+func (m *Model) Reconfigure(env widget.Env) {
+	m.env = env
+	if m.loaded {
+		m.load(m.last)
+	}
 }
 
 // Init implements [widget.Widget].
@@ -212,6 +244,7 @@ func (m *Model) Action(a keymap.Action, count int) (tea.Cmd, bool) {
 		m.scroll.free = false
 	}
 	m.leaveLinger()
+	m.reopen()
 	return cmd, ok
 }
 
@@ -430,7 +463,7 @@ func (m *Model) flip(c column, t todo.Task) tea.Cmd {
 // toggled is [Model.patch] for a toggle: the task lingers if the view's
 // filter drops it.
 func (m *Model) toggled(id todo.TaskID, p todo.TaskPatch) tea.Cmd {
-	cmd := m.patch(id, p)
+	cmd := m.patch(id, p, nil)
 	if i := m.index(id); i >= 0 {
 		cmd = tea.Batch(m.linger.Start(m.env.Ctx, m.tasks[i], m.env.DoneLinger), cmd)
 	}
@@ -438,15 +471,15 @@ func (m *Model) toggled(id todo.TaskID, p todo.TaskPatch) tea.Cmd {
 }
 
 // patch applies p to the task with the given ID: at once on screen, then
-// through the service.
-func (m *Model) patch(id todo.TaskID, p todo.TaskPatch) tea.Cmd {
+// through the service. e is the cell it was typed in, if it was.
+func (m *Model) patch(id todo.TaskID, p todo.TaskPatch, e *editor) tea.Cmd {
 	if i := m.index(id); i >= 0 {
 		m.tasks, m.row = m.search.Replace(m.tasks[i].Apply(p), m.tasks, m.row)
 	}
 	env := m.env
 	return func() tea.Msg {
-		_, err := env.Service.UpdateTask(env.Ctx, id, p, env.QueryOptions)
-		return savedMsg{err: err}
+		t, err := env.Service.UpdateTask(env.Ctx, id, p, env.QueryOptions)
+		return savedMsg{task: t, edit: e, err: err}
 	}
 }
 
@@ -529,7 +562,11 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 		return m.statusSaved(msg)
 	case widget.ResultMsg:
 		if msg.Result.View.ID == m.view.ID {
+			before := m.last.Tasks
+			m.last = msg.Result
 			m.load(msg.Result)
+			m.reopen()
+			return m.added(before)
 		}
 	case widget.LingerMsg:
 		if m.linger.Expired(msg) {
@@ -542,10 +579,15 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 	case savedMsg:
 		// Reload whatever happened: on failure, this undoes the change
 		// already shown, and nothing lingers.
+		if connection.Lost(msg.err) {
+			m.lost(msg)
+			return tea.Batch(widget.ErrorCmd(msg.err), m.query())
+		}
 		if msg.err != nil {
 			m.linger.Stop()
 			return tea.Batch(widget.ErrorCmd(msg.err), m.query())
 		}
+		m.saved(msg.task)
 		m.follow = msg.focus
 		return m.query()
 	case columnSavedMsg:
@@ -579,6 +621,10 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 // was on (or moves to those being followed); if one has gone, the cursor
 // keeps its place. See [search.Search.Load] for what a search does to
 // this.
+//
+// With a remote service, a task with a cell being typed into keeps its
+// row even if the view no longer has it: it may have gone during an outage
+// the user was typing through.
 func (m *Model) load(r todo.ViewResult) {
 	wantCol := m.columns[m.col].key()
 	editCol := key{}
@@ -593,7 +639,15 @@ func (m *Model) load(r todo.ViewResult) {
 	if id := m.linger.ID(); id != 0 {
 		at = m.search.Index(id)
 	}
-	tasks := m.linger.Keep(r.Tasks, at)
+	// Edits shown before they are saved change the rows, not the result.
+	tasks := m.linger.Keep(slices.Clone(r.Tasks), at)
+	if m.env.Remote {
+		for _, e := range append(slices.Clone(m.unsaved), m.edit) {
+			if e != nil && e.draft == nil && e.dirty() {
+				tasks = m.search.Keep(e.task, tasks)
+			}
+		}
+	}
 	m.view, m.collection, m.hidden, m.loaded = r.View, r.Collection, r.Hidden, true
 	m.all, m.columns = r.Columns, columnsOf(r, m.env.Dates)
 	var open todo.TaskID
@@ -723,6 +777,15 @@ type editor struct {
 	// task is the task being edited; draft is set instead for a new task.
 	task  todo.TaskID
 	draft *draft
+	// start is the text the field opened with. key is the column's, set
+	// when the cell is saved, to find it again if it must open once more.
+	start string
+	key   key
+}
+
+// dirty reports whether there is typed text to lose.
+func (e *editor) dirty() bool {
+	return e.field.Value() != e.start || e.draft != nil && e.draft.task.Title != ""
 }
 
 // draft is a new task being filled in. It is created when the user saves
@@ -733,6 +796,9 @@ type draft struct {
 	// after is set on the draft opened by creating the one before it: it
 	// stays just below the task the cursor follows.
 	after bool
+	// maybe is set when the task may have been created, the connection
+	// having been lost.
+	maybe bool
 }
 
 // newDraft returns the draft of a new task at row at, starting with the
@@ -771,7 +837,7 @@ func (m *Model) editCell() tea.Cmd {
 	case c.lines(t):
 		return widget.OpenTask(t.ID, c.custom.ID)
 	case c.typed():
-		m.edit = &editor{field: textfield.New(c.full(t)), col: m.col, task: t.ID}
+		m.edit = &editor{field: textfield.New(c.full(t)), col: m.col, task: t.ID, start: c.full(t)}
 	case c.picked():
 		m.picker = newPicker(c, m.col, t)
 	}
@@ -799,7 +865,11 @@ func (m *Model) editAction(a keymap.Action) (tea.Cmd, bool) {
 	case keymap.SaveEditNext:
 		return m.save(true), true
 	case keymap.CancelEdit:
+		id := m.edit.task
 		m.edit = nil // a draft is discarded with it
+		if m.env.Remote && id != 0 && !slices.ContainsFunc(m.last.Tasks, func(t todo.Task) bool { return t.ID == id }) {
+			return m.query(), true // only the field kept its row
+		}
 	case keymap.DeleteWord:
 		m.edit.field.DeleteWord()
 	default:
@@ -825,6 +895,7 @@ func (m *Model) save(next bool) tea.Cmd {
 		return nil
 	}
 	c := m.columns[e.col]
+	e.key = c.key()
 	p, err := m.cellPatch(c, t, e.field.Value())
 	if err != nil {
 		return widget.ErrorCmd(err)
@@ -837,7 +908,7 @@ func (m *Model) save(next bool) tea.Cmd {
 	if e.draft != nil {
 		e.draft.task = t.Apply(p)
 	} else if values.Changes(t, p) {
-		cmd = m.patch(t.ID, p)
+		cmd = m.patch(t.ID, p, e)
 		t = t.Apply(p)
 	}
 
@@ -847,14 +918,14 @@ func (m *Model) save(next bool) tea.Cmd {
 			// next cell skips it.
 			if c := m.columns[i]; c.typed() && !c.lines(t) {
 				m.col = i
-				m.edit = &editor{field: textfield.New(c.full(t)), col: i, task: e.task, draft: e.draft}
+				m.edit = &editor{field: textfield.New(c.full(t)), col: i, task: e.task, draft: e.draft, start: c.full(t)}
 				return cmd
 			}
 		}
 	}
 	m.edit = nil
 	if e.draft != nil {
-		cmd := m.create(e.draft)
+		cmd := m.create(e)
 		if cmd != nil {
 			m.col = titleIndex(m.columns)
 			m.edit = &editor{col: m.col, draft: m.newDraft(m.row+1, true)}
@@ -876,9 +947,10 @@ func (m *Model) cellPatch(c column, t todo.Task, s string) (todo.TaskPatch, erro
 	return values.Patch(c.custom.ID, v), nil
 }
 
-// create adds a drafted task. The cursor follows it to wherever the view
-// puts it.
-func (m *Model) create(d *draft) tea.Cmd {
+// create adds the task drafted in e. The cursor follows it to wherever
+// the view puts it.
+func (m *Model) create(e *editor) tea.Cmd {
+	d := e.draft
 	if d.task.Title == "" {
 		return nil
 	}
@@ -898,6 +970,6 @@ func (m *Model) create(d *draft) tea.Cmd {
 	env := m.env
 	return func() tea.Msg {
 		created, err := env.Service.CreateTask(env.Ctx, t, env.QueryOptions)
-		return savedMsg{focus: created.ID, err: err}
+		return savedMsg{focus: created.ID, task: created, edit: e, err: err}
 	}
 }

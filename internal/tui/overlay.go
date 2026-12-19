@@ -133,11 +133,22 @@ type openOverlay struct {
 type overlayMsg struct {
 	gen int
 	msg tea.Msg
+	// from is the overlay.
+	from overlay
 }
 
 // openOverlay opens o in front of everything, replacing any overlay
-// already open. leaf is the widget it acts on, or 0.
+// already open. leaf is the widget it acts on, or 0. While the server is
+// out of reach, one with nothing to show until it is read doesn't open.
 func (m *Model) openOverlay(o overlay, leaf layout.LeafID) tea.Cmd {
+	if readsAhead(o) && m.refuse(cantOpen) {
+		return nil
+	}
+	return m.showOverlay(o, leaf)
+}
+
+// showOverlay is openOverlay whatever the server.
+func (m *Model) showOverlay(o overlay, leaf layout.LeafID) tea.Cmd {
 	m.overlayGen++
 	m.overlay = &openOverlay{overlay: o, leaf: leaf, gen: m.overlayGen}
 	if a, ok := o.(assigner); ok {
@@ -153,8 +164,11 @@ func (m *Model) openOverlay(o overlay, leaf layout.LeafID) tea.Cmd {
 // openOver opens o over the open overlay, which comes back when o
 // closes.
 func (m *Model) openOver(o overlay) tea.Cmd {
+	if readsAhead(o) && m.refuse(cantOpen) {
+		return nil
+	}
 	under := m.overlay
-	cmd := m.openOverlay(o, under.leaf)
+	cmd := m.showOverlay(o, under.leaf)
 	m.overlay.under = under
 	return cmd
 }
@@ -183,13 +197,14 @@ func (m *Model) toOverlay(cmd tea.Cmd) tea.Cmd {
 	if m.overlay == nil {
 		return nil
 	}
-	gen := m.overlay.gen
-	return tag(cmd, func(msg tea.Msg) tea.Msg { return overlayMsg{gen: gen, msg: msg} })
+	gen, from := m.overlay.gen, m.overlay.overlay
+	return tag(cmd, func(msg tea.Msg) tea.Msg { return overlayMsg{gen: gen, msg: msg, from: from} })
 }
 
 // overlayMsg handles an overlay command's result: requests are carried out
 // here, and anything else goes back to the overlay. Results for an
-// overlay that has closed are dropped.
+// overlay that has closed are dropped, unless they hold text that couldn't
+// be saved.
 func (m *Model) overlayMsg(msg overlayMsg) tea.Cmd {
 	o := m.overlay
 	if saved, ok := msg.msg.(settingSavedMsg); ok {
@@ -201,13 +216,16 @@ func (m *Model) overlayMsg(msg overlayMsg) tea.Cmd {
 		return cmd
 	}
 	if o == nil || o.gen != msg.gen {
+		if lostText(msg.msg) != "" {
+			m.keepUnsaved(msg.from, msg.msg)
+		}
 		return nil
 	}
 	switch inner := msg.msg.(type) {
 	case nil:
 		return nil
 	case widget.ErrorMsg:
-		m.status = inner.Err.Error()
+		m.report(inner.Err)
 		return nil
 	case widget.ConfirmMsg:
 		m.ask(inner.Prompt, m.toOverlay(inner.Yes))
@@ -236,6 +254,9 @@ func (m *Model) overlayMsg(msg overlayMsg) tea.Cmd {
 		}
 		if _, ok := m.canvas.leaves[o.leaf]; !ok {
 			return nil // the widget has gone
+		}
+		if m.refuse(cantChange) {
+			return nil
 		}
 		// The overlay hears that it's done, and may close.
 		return tea.Batch(m.assign(o.leaf, inner.View), m.toOverlay(o.Update(inner)))

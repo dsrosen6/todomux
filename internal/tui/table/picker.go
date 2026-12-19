@@ -60,7 +60,7 @@ func (m *Model) savePick() tea.Cmd {
 	if !values.Changes(m.tasks[i], patch) {
 		return nil
 	}
-	return m.patch(p.task, patch)
+	return m.patch(p.task, patch, nil)
 }
 
 // optionAdded handles the end of adding an option from a picker.

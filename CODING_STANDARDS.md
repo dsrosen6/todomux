@@ -100,6 +100,20 @@ here updates the rule in the same commit, or doesn't break it.
   still while a laptop sleeps.
 - **The client sends its zone by IANA name**, found in `TZ` or the `/etc/localtime` link, since
   `time.Local` is only called "Local".
+- **The TUI knows a server only as `connection.Source`**, which the service it is given may
+  implement; a local one doesn't, and then nothing below happens. `connection.Guard` is the one
+  gate on changes: it refuses them all while there is no connection, and words what became of one
+  it was lost under. A new `todo.Service` method that changes something gets a guarded version there
+  (a test fails without it). An action that starts a change also joins `changes` in
+  `tui/offline.go`, so that nothing opens that couldn't be saved.
+- **Losing the connection never ends the app or blanks anything.** A command that fails with
+  `connection.Lost` keeps what is on screen, and the `Resync` after reconnecting reads it again;
+  so anything still loading must load on a `Resync`. `fatalMsg` is for other errors only.
+- **A change shown before it is saved keeps what the service last gave** (`last`, a canvas's
+  `saved`) and goes back to it when the save is lost: during an outage there is nothing to re-read.
+- **A save that closes a field carries the field with it**, and its result implements
+  `widget.LostText`: if the save is lost, the field opens again as it was, after whatever else is
+  open by then. An overlay closed meanwhile gets the result all the same and opens again.
 
 ## Built-in columns
 
@@ -244,7 +258,8 @@ here updates the rule in the same commit, or doesn't break it.
   wheel and that bar, the widget snapping to where it stops (a Table's column starts).
 - **Client settings are copied into `widget.Env` when widgets are built** (dates, number style,
   query options, a Table's `column_markers` and `table_dividers`, `done_linger`), so a Settings change rebuilds
-  every widget (`settings.go`). A new client setting joins that path, unless only the chrome draws
+  every widget (`settings.go`), or hands it the new `Env` in place (`widget.Reconfigurer`) while a
+  server can't be reached. A new client setting joins that path, unless only the chrome draws
   it (`scrollbar_size`, `scroll_indicator`): those live in the chrome, rebuilt by `reconfigure`
   without touching widgets.
 - **Text entry uses `internal/tui/textfield`**, not bubbles: no blinking cursor keeps goldens
@@ -351,6 +366,16 @@ Product rules Danny chose or approved. Change one only with his say-so.
 
 - **Nothing asks before quitting.** Everything saves as it happens: `q` and `ctrl+c` quit at once,
   and `esc` cancels or closes but never quits.
+- **While the server can't be reached, everything stays on screen and nothing can be changed.** The
+  footer's right end says `disconnected, retrying` for as long as it lasts; the rest of the
+  footer gives up the room and nothing else moves. Moving, searching, zooming and the Settings menu
+  work; an action that would change something, or open what has to be read first, says why it can't.
+  A field already open stays open and can be typed in, and saved once the server is back; a text
+  area with changes doesn't close until then, or `esc` would lose them. A server that refuses
+  todomux (its token or version) shows `✕` and the reason instead, and is not retried.
+- **A change whose fate is unknown "may not have been saved"**, and is never made again by itself.
+  A new task's draft stays open, saying to check first, and if the task turns out to have been
+  added, the draft moves below it and the footer says so.
 - **Destructive actions confirm instead of offering undo**, stating consequences with counts of
   what is actually lost: deleting or retyping a column, turning off its time of day, and deleting
   an option, status or category count the tasks of the whole collection, not only the view's, that

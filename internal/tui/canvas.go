@@ -10,6 +10,7 @@ import (
 
 	"github.com/dsrosen6/todomux/internal/todo"
 	"github.com/dsrosen6/todomux/internal/tui/checklist"
+	"github.com/dsrosen6/todomux/internal/tui/connection"
 	"github.com/dsrosen6/todomux/internal/tui/emptywidget"
 	"github.com/dsrosen6/todomux/internal/tui/layout"
 	"github.com/dsrosen6/todomux/internal/tui/number"
@@ -36,6 +37,9 @@ type canvas struct {
 	// layout read before the latest change is not applied over it (see
 	// [Model.refreshCanvas]).
 	edits int
+	// saved is the layout last saved or read, which a save that fails for
+	// want of the server goes back to.
+	saved layoutState
 }
 
 // leaf is one widget on the canvas: what is saved, and what is shown.
@@ -131,37 +135,45 @@ type canvasLoadedMsg struct {
 	list   []canvasRef
 }
 
-// fatalMsg ends the app with an error.
+// fatalMsg ends the app with an error. What fails for want of the server
+// doesn't: see [Model.canvasLoadFailed].
 type fatalMsg struct {
 	err error
 }
 
 // canvasSavedMsg reports that a canvas save finished.
 type canvasSavedMsg struct {
-	id  todo.CanvasID
+	canvasSave
 	err error
+}
+
+// canvasSave is a canvas to save, and its layout as shown then.
+type canvasSave struct {
+	canvas todo.Canvas
+	state  layoutState
 }
 
 // loadCanvas returns a command that loads the canvas target names,
 // creating Main when no canvas exists (see [createFirstCanvas]).
 func (m *Model) loadCanvas(target canvasTarget) tea.Cmd {
 	env := m.env
+	fail := func(err error) tea.Msg { return canvasLoadFailedMsg{target: target, err: err} }
 	return func() tea.Msg {
 		canvases, err := env.Service.ListCanvases(env.Ctx)
 		if err != nil {
-			return fatalMsg{fmt.Errorf("loading canvases: %w", err)}
+			return fail(fmt.Errorf("loading canvases: %w", err))
 		}
 		if len(canvases) == 0 {
 			c, err := createFirstCanvas(env)
 			if err != nil {
-				return fatalMsg{err}
+				return fail(err)
 			}
 			canvases = []todo.Canvas{c}
 		}
 		c := target.pick(canvases)
 		views, err := loadViews(env, c.Root)
 		if err != nil {
-			return fatalMsg{fmt.Errorf("loading canvas %s: %w", c.Name, err)}
+			return fail(fmt.Errorf("loading canvas %s: %w", c.Name, err))
 		}
 		return canvasLoadedMsg{canvas: c, views: views, list: refs(canvases)}
 	}
@@ -245,6 +257,7 @@ func viewIDs(n todo.Node) []todo.ViewID {
 // open.
 func (m *Model) open(msg canvasLoadedMsg) tea.Cmd {
 	m.keepSearches()
+	m.waiting = nil
 	c := &canvas{id: msg.canvas.ID, name: msg.canvas.Name, leaves: map[layout.LeafID]*leaf{}}
 	c.root = m.fromTodo(c, msg.canvas.Root, msg.views)
 	m.canvas = c
@@ -258,6 +271,7 @@ func (m *Model) open(msg canvasLoadedMsg) tea.Cmd {
 		}
 		cmds = append(cmds, m.toLeaf(id, c.leaves[id].widget.Init()))
 	}
+	c.saved = c.state()
 	return tea.Batch(cmds...)
 }
 
@@ -307,6 +321,9 @@ func (m *Model) viewWidget(v todo.View) widget.Widget {
 
 // assign shows v in the widget at id and saves the canvas.
 func (m *Model) assign(id layout.LeafID, v todo.View) tea.Cmd {
+	if m.refuse(cantChange) {
+		return nil
+	}
 	l := m.canvas.leaves[id]
 	m.show(l, v)
 	return tea.Batch(m.toLeaf(id, l.widget.Init()), m.saveCanvas())
@@ -317,41 +334,61 @@ func (m *Model) assign(id layout.LeafID, v todo.View) tea.Cmd {
 // save of each canvas is kept.
 func (m *Model) saveCanvas() tea.Cmd {
 	m.canvas.edits++
-	c := todo.Canvas{ID: m.canvas.id, Name: m.canvas.name, Root: m.canvas.toTodo(m.canvas.root)}
-	if !m.saving {
-		return m.startSave(c)
+	s := canvasSave{
+		canvas: todo.Canvas{ID: m.canvas.id, Name: m.canvas.name, Root: m.canvas.toTodo(m.canvas.root)},
+		state:  m.canvas.state(),
 	}
-	if i := slices.IndexFunc(m.queued, func(q todo.Canvas) bool { return q.ID == c.ID }); i >= 0 {
-		m.queued[i] = c
+	if !m.saving {
+		return m.startSave(s)
+	}
+	if i := slices.IndexFunc(m.queued, func(q canvasSave) bool { return q.canvas.ID == s.canvas.ID }); i >= 0 {
+		m.queued[i] = s
 	} else {
-		m.queued = append(m.queued, c)
+		m.queued = append(m.queued, s)
 	}
 	return nil
 }
 
-func (m *Model) startSave(c todo.Canvas) tea.Cmd {
+func (m *Model) startSave(s canvasSave) tea.Cmd {
 	m.saving = true
 	env := m.env
 	return func() tea.Msg {
-		_, err := env.Service.SaveCanvas(env.Ctx, c)
-		return canvasSavedMsg{id: c.ID, err: err}
+		_, err := env.Service.SaveCanvas(env.Ctx, s.canvas)
+		return canvasSavedMsg{canvasSave: s, err: err}
 	}
 }
 
 // saved handles the end of a canvas save: it starts the next waiting
-// save, or, once none is left, what was waiting for saves to finish.
+// save, or, once none is left, what was waiting for saves to finish. When
+// one fails for want of the server, the layout goes back to what was last
+// saved, and the saves waiting, which hold the same change, are dropped.
 func (m *Model) saved(msg canvasSavedMsg) tea.Cmd {
 	m.saving = false
-	gone := errors.Is(msg.err, todo.ErrNotFound) && (m.canvas == nil || m.canvas.id != msg.id)
-	if msg.err != nil && !gone { // a canvas deleted elsewhere is followed, not an error
+	open := m.canvas != nil && m.canvas.id == msg.canvas.ID
+	gone := errors.Is(msg.err, todo.ErrNotFound) && !open
+	var undone tea.Cmd
+	switch {
+	case connection.Lost(msg.err):
+		m.report(msg.err)
+		if open {
+			latest := msg.state
+			if i := slices.IndexFunc(m.queued, func(q canvasSave) bool { return q.canvas.ID == msg.canvas.ID }); i >= 0 {
+				latest = m.queued[i].state
+			}
+			undone = m.layoutLost(latest)
+		}
+		m.queued = nil
+	case msg.err != nil && !gone: // a canvas deleted elsewhere is followed, not an error
 		m.status = fmt.Sprintf("saving canvas: %v", msg.err)
+	case msg.err == nil && open:
+		m.canvas.saved = msg.state
 	}
 	if len(m.queued) > 0 {
-		c := m.queued[0]
+		s := m.queued[0]
 		m.queued = m.queued[1:]
-		return m.startSave(c)
+		return m.startSave(s)
 	}
-	cmds := m.afterSaves
+	cmds := append(m.afterSaves, undone)
 	m.afterSaves = nil
 	return tea.Batch(cmds...)
 }

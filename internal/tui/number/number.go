@@ -38,6 +38,9 @@ func New(env widget.Env, v todo.View) *Model {
 	return &Model{env: env, view: v}
 }
 
+// Reconfigure implements [widget.Reconfigurer].
+func (m *Model) Reconfigure(env widget.Env) { m.env = env }
+
 // Init implements [widget.Widget].
 func (m *Model) Init() tea.Cmd { return m.env.Query(m.view.ID) }
 

@@ -36,6 +36,9 @@ type Env struct {
 	// exits.
 	Ctx     context.Context
 	Service todo.Service
+	// Remote is set when the service is on another machine, so that the
+	// connection can be lost: see [LostText].
+	Remote bool
 	// Keymap is the active keymap, for empty-state and hint key names.
 	Keymap keymap.Keymap
 	// QueryOptions are sent with every service call that takes them.
@@ -152,6 +155,25 @@ type Dragger interface {
 // mouse is elsewhere, so it lets go.
 type Hoverer interface {
 	Hover(x, y int)
+}
+
+// A Reconfigurer is a widget that can take new settings as it is. The
+// canvas rebuilds widgets for a settings change, which reads their data
+// again; with the server out of reach it gives them the new settings so
+// instead, and they keep showing what they have.
+type Reconfigurer interface {
+	Reconfigure(env Env)
+}
+
+// LostText is a message reporting the end of a save that may carry typed
+// text which couldn't be saved because the connection was lost. A widget
+// or overlay getting one back opens the field again with the text as it
+// was typed, or, while something else is open in it, once that closes.
+// When the overlay that sent it has closed, the canvas gives it the
+// message all the same and opens it again.
+type LostText interface {
+	// LostText returns the text, or "" when none was lost.
+	LostText() string
 }
 
 // A HintLabeler is a widget that describes some of its hints in its own
@@ -357,6 +379,12 @@ func AddingHint(a keymap.Action, adding bool) string {
 		return "stop adding"
 	}
 	return ""
+}
+
+// AlreadyAdded says that the task a draft titled title was lost with the
+// connection did get created after all, while the draft is still open.
+func AlreadyAdded(title string) error {
+	return fmt.Errorf("%q was added after all: cancel to drop this copy", title)
 }
 
 // KeyFor returns the first key sequence that triggers action from stack in
