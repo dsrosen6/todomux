@@ -37,7 +37,7 @@ func TestConfigShow(t *testing.T) {
 					"date_format    iso  (default)\n" +
 					"time_format    24h  (default)\n" +
 					"dim_unfocused  false  (default)\n" +
-					"number_style   big  (default)\n" +
+					"number_style   solid  (default)\n" +
 					"scrollbar_size  thin  (default)\n" +
 					"scroll_indicator  both  (default)\n" +
 					"column_markers  true  (default)\n" +
@@ -53,7 +53,7 @@ func TestConfigShow(t *testing.T) {
 			file: `{"db": "/file/my.db", "week_start": "sunday", "keys": {"task.add": ["n"]}, "mouse": false, "number_style": "plain", "scroll_indicator": "position", "table_dividers": "grid", "done_linger": 5, "task_page_size": "side"}`,
 			env: map[string]string{
 				"TODOMUX_DB":             "/env/my.db",
-				"TODOMUX_NUMBER_STYLE":   "big",
+				"TODOMUX_NUMBER_STYLE":   "solid",
 				"TODOMUX_DATE_FORMAT":    "eu",
 				"TODOMUX_SCROLLBAR_SIZE": "large",
 				"TODOMUX_COLUMN_MARKERS": "false",
@@ -73,7 +73,7 @@ func TestConfigShow(t *testing.T) {
 					"date_format       eu                  (env TODOMUX_DATE_FORMAT)\n" +
 					"time_format       24h                 (default)\n" +
 					"dim_unfocused     false               (default)\n" +
-					"number_style      big                 (env TODOMUX_NUMBER_STYLE)\n" +
+					"number_style      solid               (env TODOMUX_NUMBER_STYLE)\n" +
 					"scrollbar_size    large               (env TODOMUX_SCROLLBAR_SIZE)\n" +
 					"scroll_indicator  position            (file)\n" +
 					"column_markers    false               (env TODOMUX_COLUMN_MARKERS)\n" +
@@ -99,7 +99,7 @@ func TestConfigShow(t *testing.T) {
 					"date_format       iso         (default)\n" +
 					"time_format       24h         (default)\n" +
 					"dim_unfocused     true        (file)\n" +
-					"number_style      big         (default)\n" +
+					"number_style      solid       (default)\n" +
 					"scrollbar_size    thin        (default)\n" +
 					"scroll_indicator  both        (default)\n" +
 					"column_markers    true        (default)\n" +
@@ -202,7 +202,7 @@ func TestSettingsList(t *testing.T) {
 		{Key: "date_format", Value: "iso", Values: []string{"iso", "us", "eu"}},
 		{Key: "time_format", Value: "24h", Values: []string{"24h", "12h"}},
 		{Key: "dim_unfocused", Value: "false", Values: []string{"true", "false"}},
-		{Key: "number_style", Value: "plain", Values: []string{"big", "plain"}},
+		{Key: "number_style", Value: "plain", Values: []string{"solid", "thin", "plain"}},
 		{Key: "scrollbar_size", Value: "thin", Values: []string{"thin", "large"}},
 		{Key: "scroll_indicator", Value: "both", Values: []string{"both", "scrollbar", "position"}},
 		{Key: "column_markers", Value: "true", Values: []string{"true", "false"}},
@@ -248,7 +248,7 @@ func TestSettingsSetWritesOneKey(t *testing.T) {
 	if cfg.Weekday() != time.Sunday {
 		t.Errorf("the new config's week starts on %s, want Sunday", cfg.Weekday())
 	}
-	if cfg.NumberStyle != "big" || !cfg.Mouse || cfg.Bindings.Name() != "standard" {
+	if cfg.NumberStyle != "solid" || !cfg.Mouse || cfg.Bindings.Name() != "standard" {
 		t.Errorf("other settings changed: %+v", cfg)
 	}
 	path := filepath.Join(h.home, ".config", "todomux", "config.json")
@@ -348,7 +348,7 @@ func TestSettingsSetDoneLinger(t *testing.T) {
 
 func TestSettingsSetRejectsOverriddenValue(t *testing.T) {
 	h := newHarness(t)
-	h.env["TODOMUX_NUMBER_STYLE"] = "big"
+	h.env["TODOMUX_NUMBER_STYLE"] = "solid"
 	s := settingsOf(t, h, `{"number_style": "plain"}`)
 	if _, err := s.Set("number_style", "plain"); err == nil || !strings.Contains(err.Error(), "set by TODOMUX_NUMBER_STYLE") {
 		t.Errorf("Set on an env-set value: error = %v, want one naming the variable", err)

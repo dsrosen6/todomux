@@ -374,7 +374,7 @@ func (m *Model) retargeted(msg retargetMsg) tea.Cmd {
 }
 
 // number is a Number view's settings: the aggregate, the column it
-// reduces (except for a count), and the title, prefix and suffix. Other
+// reduces (except for a count), the title, prefix and suffix, and the style. Other
 // view types have none.
 func (m *Model) number() []row {
 	if m.view.Type != todo.ViewNumber {
@@ -436,7 +436,32 @@ func (m *Model) number() []row {
 		// " h", "$120" its prefix "$".
 		text("Prefix", s.Prefix, func(n *todo.NumberSettings, t string) { n.Prefix = t }),
 		text("Suffix", s.Suffix, func(n *todo.NumberSettings, t string) { n.Suffix = t }),
+		m.numberStyle(),
 	)
+}
+
+// numberStyle is the row choosing how the number is drawn: the default,
+// naming the style the number_style setting makes that, or one of its own.
+func (m *Model) numberStyle() row {
+	styles := append([]todo.NumberStyle{""}, todo.NumberStyles...)
+	style := m.view.Number.Style
+	r := row{label: "Style", value: string(style), hints: []keymap.Action{keymap.ToggleItem}}
+	if style == "" {
+		r.value = "default " + widget.Faint.Render("("+string(cmp.Or(m.env.NumberStyle, todo.NumberSolid))+", from Settings)")
+	}
+	r.act = func(a keymap.Action) (tea.Cmd, bool) {
+		by := choiceStep(a)
+		if a == keymap.Select || a == keymap.ToggleItem {
+			by = 1
+		}
+		if by == 0 {
+			return nil, false
+		}
+		v := m.view
+		v.Number.Style = styles[stepIndex(slices.Index(styles, style), by, len(styles))]
+		return m.save(v), true
+	}
+	return r
 }
 
 // numberColumns returns the view's Number columns.

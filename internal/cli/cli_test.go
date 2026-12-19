@@ -464,13 +464,13 @@ func TestStrictConfigValidation(t *testing.T) {
 		{
 			name:    "bad number_style",
 			content: `{"number_style": "huge"}`,
-			want:    []string{"config file ", `key "number_style"`, `got "huge"`, "want one of big, plain"},
+			want:    []string{"config file ", `key "number_style"`, `got "huge"`, "want one of solid, thin, plain"},
 		},
 		{
 			name:    "bad number_style env value",
 			content: `{}`,
 			env:     map[string]string{"TODOMUX_NUMBER_STYLE": "Big"},
-			want:    []string{"environment variable TODOMUX_NUMBER_STYLE", `key "number_style"`, "want one of big, plain"},
+			want:    []string{"environment variable TODOMUX_NUMBER_STYLE", `key "number_style"`, "want one of solid, thin, plain"},
 		},
 		{
 			name:    "malformed JSON",
@@ -573,9 +573,9 @@ func TestNumberStyle(t *testing.T) {
 		env     string
 		want    string
 	}{
-		{"Default", `{}`, "", "big"},
+		{"Default", `{}`, "", "solid"},
 		{"File", `{"number_style": "plain"}`, "", "plain"},
-		{"EnvBeatsFile", `{"number_style": "plain"}`, "big", "big"},
+		{"EnvBeatsFile", `{"number_style": "plain"}`, "solid", "solid"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

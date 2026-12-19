@@ -46,11 +46,12 @@ type columnEntry struct {
 
 // numberDefinition is a view's [todo.NumberSettings].
 type numberDefinition struct {
-	Aggregate todo.Aggregate `json:"aggregate,omitempty"`
-	Column    todo.ColumnID  `json:"column,omitzero"`
-	Title     string         `json:"title,omitempty"`
-	Prefix    string         `json:"prefix,omitempty"`
-	Suffix    string         `json:"suffix,omitempty"`
+	Aggregate todo.Aggregate   `json:"aggregate,omitempty"`
+	Column    todo.ColumnID    `json:"column,omitzero"`
+	Title     string           `json:"title,omitempty"`
+	Prefix    string           `json:"prefix,omitempty"`
+	Suffix    string           `json:"suffix,omitempty"`
+	Style     todo.NumberStyle `json:"style,omitempty"`
 }
 
 // CreateView inserts v and returns it with its new ID. A name already

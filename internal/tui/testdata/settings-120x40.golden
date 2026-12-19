@@ -13,7 +13,7 @@
 │                           │ Date format              iso                                 │                           │
 │                           │ Time format              24h                                 │                           │
 │                           │ Dim unfocused widgets    false                               │                           │
-│                           │ Number style             big                                 │                           │
+│                           │ Number style             solid                               │                           │
 │                           │ Scrollbar size           thin                                │                           │
 │                           │ Scroll indicator         both                                │                           │
 │                           │ Column markers           true                                │                           │

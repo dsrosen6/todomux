@@ -29,7 +29,7 @@ type options struct {
 	canvas       string
 	canvasOpened func(name string) error
 	dates        datefmt.Format
-	numberStyle  widget.NumberStyle
+	numberStyle  todo.NumberStyle
 	mouse        bool
 	dimUnfocused bool
 	scrollbar    ScrollbarSize
@@ -77,9 +77,9 @@ func WithQueryOptions(q todo.QueryOptions) Option {
 	return func(o *options) { o.query = q }
 }
 
-// WithNumberStyle sets how Number widgets draw their number. The default
-// is big block digits.
-func WithNumberStyle(s widget.NumberStyle) Option {
+// WithNumberStyle sets how Number widgets draw their number when their
+// view doesn't say. The default is solid big digits.
+func WithNumberStyle(s todo.NumberStyle) Option {
 	return func(o *options) { o.numberStyle = s }
 }
 
@@ -334,7 +334,7 @@ func defaultOptions() options {
 	return options{
 		keymap:      keymap.Standard(),
 		query:       todo.QueryOptions{WeekStart: time.Monday},
-		numberStyle: widget.NumberBig,
+		numberStyle: todo.NumberSolid,
 		mouse:       true,
 		scrollbar:   ScrollbarThin,
 		indicator:   ScrollBoth,

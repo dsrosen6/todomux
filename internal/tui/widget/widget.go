@@ -49,8 +49,9 @@ type Env struct {
 	QueryOptions todo.QueryOptions
 	// Dates is how dates are shown and typed.
 	Dates datefmt.Format
-	// NumberStyle is how Number widgets draw their number.
-	NumberStyle NumberStyle
+	// NumberStyle is how Number widgets draw their number when their
+	// view doesn't say. Empty is [todo.NumberSolid].
+	NumberStyle todo.NumberStyle
 	// ColumnMarkers shows ‹N and N› at the ends of a Table's header,
 	// counting the columns scrolled out of view on each side.
 	ColumnMarkers bool
@@ -79,18 +80,6 @@ const (
 	DividersUnderline Dividers = "underline"
 	// DividersStripes draws the bars and shades every other row.
 	DividersStripes Dividers = "stripes"
-)
-
-// NumberStyle is how Number widgets draw their number. The zero value is
-// [NumberBig].
-type NumberStyle string
-
-const (
-	// NumberBig draws 3-row block digits when the widget has room, and
-	// plain bold text otherwise.
-	NumberBig NumberStyle = "big"
-	// NumberPlain always draws plain bold text.
-	NumberPlain NumberStyle = "plain"
 )
 
 // A Widget is the content of one widget on a canvas. Widgets are used

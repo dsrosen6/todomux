@@ -8,7 +8,6 @@ import (
 	"github.com/dsrosen6/todomux/internal/todo"
 	"github.com/dsrosen6/todomux/internal/tui"
 	"github.com/dsrosen6/todomux/internal/tui/tuitest"
-	"github.com/dsrosen6/todomux/internal/tui/widget"
 )
 
 // hours is a Work collection with an Est (Number) column, and the IDs a
@@ -68,12 +67,12 @@ func goldenNumber(t *testing.T, name string, settings todo.NumberSettings, root 
 
 var hoursLeft = todo.NumberSettings{Aggregate: todo.AggSum, Title: "Hours left", Suffix: " h"}
 
-func TestGoldenNumberBig(t *testing.T) {
-	goldenNumber(t, "number-big", hoursLeft, nil)
+func TestGoldenNumberSolid(t *testing.T) {
+	goldenNumber(t, "number-solid", hoursLeft, nil)
 }
 
 func TestGoldenNumberPlain(t *testing.T) {
-	goldenNumber(t, "number-plain", hoursLeft, nil, tui.WithNumberStyle(widget.NumberPlain))
+	goldenNumber(t, "number-plain", hoursLeft, nil, tui.WithNumberStyle(todo.NumberPlain))
 }
 
 func TestGoldenNumberPrefix(t *testing.T) {
@@ -108,7 +107,7 @@ func TestNumberAggregates(t *testing.T) {
 			test(t, func(t *testing.T) {
 				svc := localtest.New(t)
 				arrangeHours(t, svc, tt.settings, nil)
-				h := start(t, svc, 80, 24, tui.WithNumberStyle(widget.NumberPlain))
+				h := start(t, svc, 80, 24, tui.WithNumberStyle(todo.NumberPlain))
 				h.wantScreen(tt.want, "v view settings")
 			})
 		})
@@ -135,7 +134,7 @@ func TestNumberEmpty(t *testing.T) {
 				v := mustSaveView(t, svc, todo.View{Name: "Hours", Type: todo.ViewNumber, Collection: c.ID,
 					Number: todo.NumberSettings{Aggregate: tt.agg, Column: est.ID, Prefix: "<", Suffix: ">"}})
 				mustSaveCanvas(t, svc, todo.Canvas{Name: "Main", Root: todo.WidgetNode{ViewID: v.ID}})
-				h := start(t, svc, 80, 24, tui.WithNumberStyle(widget.NumberPlain))
+				h := start(t, svc, 80, 24, tui.WithNumberStyle(todo.NumberPlain))
 				h.wantScreen("<" + tt.want + ">")
 			})
 		})
@@ -150,7 +149,7 @@ func TestNumberBigEmpty(t *testing.T) {
 			Number: todo.NumberSettings{Aggregate: todo.AggAvg}})
 		mustSaveCanvas(t, svc, todo.Canvas{Name: "Main", Root: todo.WidgetNode{ViewID: v.ID}})
 		h := start(t, svc, 80, 24)
-		h.wantScreen("╺━╸")
+		h.wantScreen("██████")
 	})
 }
 
@@ -158,7 +157,7 @@ func TestNumberFollowsTasks(t *testing.T) {
 	test(t, func(t *testing.T) {
 		svc := localtest.New(t)
 		s := arrangeHours(t, svc, todo.NumberSettings{Aggregate: todo.AggSum}, nil)
-		h := start(t, svc, 80, 24, tui.WithNumberStyle(widget.NumberPlain))
+		h := start(t, svc, 80, 24, tui.WithNumberStyle(todo.NumberPlain))
 		h.wantScreen("7.5")
 		task := todo.Task{CollectionID: s.work.ID, Title: "Review", Values: map[todo.ColumnID]todo.Value{s.est.ID: todo.Number(2)}}
 		if _, err := svc.CreateTask(t.Context(), task, todo.QueryOptions{}); err != nil {
@@ -180,7 +179,7 @@ func TestViewSettingsNumber(t *testing.T) {
 	test(t, func(t *testing.T) {
 		svc := localtest.New(t)
 		s := arrangeHours(t, svc, todo.NumberSettings{}, nil)
-		h := start(t, svc, 80, 24, tui.WithNumberStyle(widget.NumberPlain))
+		h := start(t, svc, 80, 24, tui.WithNumberStyle(todo.NumberPlain))
 
 		// Name, Type, one source, the Filter's add row, "+ Add sort…", then
 		// Aggregate.
@@ -218,6 +217,43 @@ func TestViewSettingsNumber(t *testing.T) {
 		// Other view types have no Number settings.
 		h.press("v", "space")
 		h.noScreen("Aggregate")
+	})
+}
+
+func TestNumberStyleOfAView(t *testing.T) {
+	test(t, func(t *testing.T) {
+		svc := localtest.New(t)
+		s := arrangeHours(t, svc, todo.NumberSettings{Aggregate: todo.AggSum}, nil)
+		h := start(t, svc, 80, 24, tui.WithNumberStyle(todo.NumberPlain))
+		const solid, thin = "██████", "╶───╮"
+		h.wantScreen("7.5")
+
+		// Style is the last row before Duplicate view and Delete view.
+		h.press("v", "end", "up", "up")
+		h.wantScreen("Style       default (plain, from Settings)")
+		for _, tt := range []struct {
+			key   string
+			style todo.NumberStyle
+			row   string
+		}{
+			{"space", todo.NumberSolid, "Style       solid"},
+			{"right", todo.NumberThin, "Style       thin"},
+			{"enter", todo.NumberPlain, "Style       plain"},
+			{"right", "", "Style       default"},
+			{"left", todo.NumberPlain, "Style       plain"},
+			{"left", todo.NumberThin, "Style       thin"},
+		} {
+			h.press(tt.key)
+			if got := h.view(s.view.ID).Number.Style; got != tt.style {
+				t.Fatalf("after %s, the view's style = %q, want %q", tt.key, got, tt.style)
+			}
+			h.wantScreen(tt.row)
+		}
+
+		// The view's own style beats the setting.
+		h.press("esc")
+		h.wantScreen(thin)
+		h.noScreen("7.5", solid)
 	})
 }
 

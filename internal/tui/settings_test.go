@@ -33,7 +33,7 @@ func newFakeSettings() *fakeSettings {
 		{Key: "date_format", Label: "Date format", Value: "iso", Values: []string{"iso", "us", "eu"}},
 		{Key: "time_format", Label: "Time format", Value: "24h", Values: []string{"24h", "12h"}},
 		{Key: "dim_unfocused", Label: "Dim unfocused widgets", Value: "false", Values: []string{"true", "false"}},
-		{Key: "number_style", Label: "Number style", Value: "big", Values: []string{"big", "plain"}},
+		{Key: "number_style", Label: "Number style", Value: "solid", Values: []string{"solid", "plain"}},
 		{Key: "scrollbar_size", Label: "Scrollbar size", Value: "thin", Values: []string{"thin", "large"}},
 		{Key: "scroll_indicator", Label: "Scroll indicator", Value: "both", Values: []string{"both", "scrollbar", "position"}},
 		{Key: "column_markers", Label: "Column markers", Value: "true", Values: []string{"true", "false"}},
@@ -70,7 +70,7 @@ func (f *fakeSettings) Set(key, value string) ([]tui.Option, error) {
 	return []tui.Option{
 		tui.WithQueryOptions(todo.QueryOptions{WeekStart: week}),
 		tui.WithDateFormat(datefmt.Format{Order: datefmt.Order(f.value("date_format")), Clock: datefmt.Clock(f.value("time_format"))}),
-		tui.WithNumberStyle(widget.NumberStyle(f.value("number_style"))),
+		tui.WithNumberStyle(todo.NumberStyle(f.value("number_style"))),
 		tui.WithMouse(f.value("mouse") == "true"),
 		tui.WithDimUnfocused(f.value("dim_unfocused") == "true"),
 		tui.WithScrollbarSize(tui.ScrollbarSize(f.value("scrollbar_size"))),
@@ -227,7 +227,7 @@ func TestSettingsSaveFailureKeepsValue(t *testing.T) {
 		h := start(t, svc, 80, 24, tui.WithSettings(f))
 		h.openSettings(f, "number_style")
 		h.press("enter")
-		h.wantScreen("permission denied", "Number style             big")
+		h.wantScreen("permission denied", "Number style             solid")
 		h.press("esc")
 		h.noScreen("7.5 h") // still big digits
 	})

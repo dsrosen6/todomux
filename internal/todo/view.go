@@ -103,8 +103,28 @@ func (a Aggregate) NeedsColumn() bool {
 	return a != AggCount && a != ""
 }
 
+// NumberStyle is how a number is drawn.
+type NumberStyle string
+
+const (
+	// NumberSolid and NumberThin are big digits, in solid blocks or in
+	// thin, rounded lines, where there is room for them.
+	NumberSolid NumberStyle = "solid"
+	NumberThin  NumberStyle = "thin"
+	// NumberPlain is ordinary text.
+	NumberPlain NumberStyle = "plain"
+)
+
+// NumberStyles lists every style, in the order they are offered.
+var NumberStyles = []NumberStyle{NumberSolid, NumberThin, NumberPlain}
+
+// Valid reports whether s is a known style or empty.
+func (s NumberStyle) Valid() bool {
+	return s == "" || slices.Contains(NumberStyles, s)
+}
+
 // NumberSettings are what a Number view shows. The zero value counts the
-// view's tasks with no title, prefix or suffix.
+// view's tasks with no title, prefix or suffix, in the client's own style.
 type NumberSettings struct {
 	Aggregate Aggregate `json:"aggregate,omitzero"`
 	// Column is the Number column that Sum, Avg, Min and Max reduce. 0,
@@ -117,6 +137,9 @@ type NumberSettings struct {
 	// "14 h".
 	Prefix string `json:"prefix,omitzero"`
 	Suffix string `json:"suffix,omitzero"`
+	// Style is how the number is drawn. Empty leaves it to each client's
+	// own setting.
+	Style NumberStyle `json:"style,omitzero"`
 }
 
 // QueryOptions are how the client reads dates. They go with every call

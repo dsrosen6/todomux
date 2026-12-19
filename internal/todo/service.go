@@ -178,7 +178,7 @@ type Service interface {
 	// SaveView stores v as a whole: a new view when v.ID is 0, otherwise
 	// it replaces the view with that ID. The name is trimmed, must not be
 	// empty, and must be unique ignoring case. The type must be valid and
-	// the Number aggregate valid or empty. Filter conditions, sorts,
+	// the Number aggregate and style valid or empty. Filter conditions, sorts,
 	// column entries, the Number column and the check that refer to a
 	// column not in the view's collection are dropped (see
 	// [View.DropRefs]), so a view may change its collection; a check that

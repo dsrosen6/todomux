@@ -48,8 +48,8 @@ type Config struct {
 	DateFormat string `mapstructure:"date_format"`
 	// TimeFormat is how times of day are shown and typed: 24h or 12h.
 	TimeFormat string `mapstructure:"time_format"`
-	// NumberStyle is how Number widgets draw their number: big block
-	// digits or plain bold text.
+	// NumberStyle is how Number widgets draw their number when their
+	// view doesn't say: in solid or thin big digits, or as plain text.
 	NumberStyle string `mapstructure:"number_style"`
 	// Keymap names the keymap preset, e.g. "standard".
 	Keymap string `mapstructure:"keymap"`
@@ -176,7 +176,7 @@ var settings = []setting{
 	oneOf("date_format", "iso", "us", "eu").named("Date format"),
 	oneOf("time_format", "24h", "12h").named("Time format"),
 	boolean("dim_unfocused", false).named("Dim unfocused widgets"),
-	oneOf("number_style", "big", "plain").named("Number style"),
+	oneOf("number_style", "solid", "thin", "plain").named("Number style"),
 	oneOf("scrollbar_size", "thin", "large").named("Scrollbar size"),
 	oneOf("scroll_indicator", "both", "scrollbar", "position").named("Scroll indicator"),
 	boolean("column_markers", true).named("Column markers"),

@@ -523,8 +523,8 @@ Product rules Danny chose or approved. Change one only with his say-so.
   values, and a value forced from outside the file says what sets it ("set by TODOMUX_…").
 - **A row that picks one of several choices steps with `←`/`→` (and `h`/`l`)**, going round at
   the ends, as well as with its `enter`/`space`: every Settings value, and in View settings Show
-  as, a Checklist's Wrap (Up to N lines asks for N), a Number view's Aggregate and Column, and the
-  filter's AND/OR. A new such row takes `keymap.PrevChoice` and `NextChoice`.
+  as, a Checklist's Wrap (Up to N lines asks for N), a Number view's Aggregate, Column and Style,
+  and the filter's AND/OR. A new such row takes `keymap.PrevChoice` and `NextChoice`.
 - **Help aligns** each help column's descriptions in one column across its sections, and lays out
   in as many columns as fit side by side (up to 4) while that makes it shorter and it is taller
   than half the screen. `/` searches it as the command palette does: every word typed matches
@@ -743,5 +743,8 @@ Product rules Danny chose or approved. Change one only with his say-so.
   days after "fri". A time typed into a date-only column is rejected, not cut.
 - **Numbers show at most 2 decimals with trailing zeros trimmed and no thousands separators**;
   a Number view's prefix and suffix are kept exactly as typed.
+- **A Number view's Style is `default` (the machine's `number_style`), `solid`, `thin` or `plain`.**
+  Solid and thin digits come in two sizes, drawn from one font: the larger when it fits with the
+  view's title, else the smaller, else plain text.
 - **`todomux add` takes exactly one title argument**; `-c` is optional only when exactly one
   collection exists. No custom values from the CLI.

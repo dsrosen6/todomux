@@ -23,6 +23,9 @@ func (s *Service) SaveView(ctx context.Context, v todo.View) (todo.View, error) 
 	if !v.Number.Aggregate.Valid() {
 		return todo.View{}, fmt.Errorf("view aggregate %q: %w", v.Number.Aggregate, todo.ErrInvalid)
 	}
+	if !v.Number.Style.Valid() {
+		return todo.View{}, fmt.Errorf("view number style %q: %w", v.Number.Style, todo.ErrInvalid)
+	}
 	if v.Collection == 0 {
 		return todo.View{}, fmt.Errorf("view %q has no collection: %w", v.Name, todo.ErrInvalid)
 	}

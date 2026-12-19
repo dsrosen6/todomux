@@ -65,7 +65,7 @@ func clientOptions(cfg cli.Config) []tui.Option {
 			Order: datefmt.Order(cfg.DateFormat),
 			Clock: datefmt.Clock(cfg.TimeFormat),
 		}),
-		tui.WithNumberStyle(widget.NumberStyle(cfg.NumberStyle)),
+		tui.WithNumberStyle(todo.NumberStyle(cfg.NumberStyle)),
 		tui.WithQueryOptions(cfg.QueryOptions()),
 		tui.WithMouse(cfg.Mouse),
 		tui.WithDimUnfocused(cfg.DimUnfocused),

@@ -163,6 +163,7 @@ var fieldParity = map[string]parity{
 	"NumberSettings.Title":     tools("list_views").then(viewTools),
 	"NumberSettings.Prefix":    tools("list_views").then(viewTools),
 	"NumberSettings.Suffix":    tools("list_views").then(viewTools),
+	"NumberSettings.Style":     tools("list_views").then(viewTools),
 
 	"Check.Column":         tools("list_views", "complete_tasks").then(viewTools),
 	"Check.Status":         tools("list_views", "complete_tasks").then(viewTools),

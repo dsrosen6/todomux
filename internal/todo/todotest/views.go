@@ -137,6 +137,7 @@ func testViews(t *testing.T, newService func(t *testing.T) todo.Service) {
 			{"no collection", todo.View{Name: "X", Type: todo.ViewChecklist}, todo.ErrInvalid},
 			{"missing collection", todo.View{Name: "X", Type: todo.ViewChecklist, Collection: 999}, todo.ErrNotFound},
 			{"unknown aggregate", todo.View{Name: "X", Type: todo.ViewNumber, Collection: src, Number: todo.NumberSettings{Aggregate: "median"}}, todo.ErrInvalid},
+			{"unknown number style", todo.View{Name: "X", Type: todo.ViewNumber, Collection: src, Number: todo.NumberSettings{Style: "huge"}}, todo.ErrInvalid},
 			{"missing view", todo.View{ID: 999, Name: "X", Type: todo.ViewChecklist, Collection: src}, todo.ErrNotFound},
 		}
 		for _, tt := range tests {
@@ -175,7 +176,7 @@ func testViews(t *testing.T, newService func(t *testing.T) todo.Service) {
 		home := mustCreateCollection(t, svc, "Home")
 		est := mustAddColumn(t, svc, home.ID, "Est", todo.TypeNumber)
 		v := mustSaveView(t, svc, todo.View{Name: "Hours", Type: todo.ViewNumber, Collection: home.ID,
-			Number: todo.NumberSettings{Aggregate: todo.AggSum, Column: est.ID, Title: "Left", Prefix: "~", Suffix: " h"}})
+			Number: todo.NumberSettings{Aggregate: todo.AggSum, Column: est.ID, Title: "Left", Prefix: "~", Suffix: " h", Style: todo.NumberThin}})
 		got, err := svc.GetView(t.Context(), v.ID)
 		if err != nil {
 			t.Fatalf("GetView: %v", err)

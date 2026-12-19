@@ -49,7 +49,7 @@ func TestViewsAndCanvases(t *testing.T) {
 			Check: todo.Check{Column: w.status.ID, Category: w.status.Categories[1].ID}}))(t)
 		must(a.svc.SaveView(ctx, todo.View{Name: "Open", Type: todo.ViewChecklist, Collection: w.ID, Check: todo.DefaultCheck([]todo.Column{w.done})}))(t)
 		must(a.svc.SaveView(ctx, todo.View{Name: "Hours", Type: todo.ViewNumber, Collection: w.ID,
-			Number: todo.NumberSettings{Aggregate: todo.AggSum, Column: w.est.ID, Suffix: " h", Title: "Left"}}))(t)
+			Number: todo.NumberSettings{Aggregate: todo.AggSum, Column: w.est.ID, Suffix: " h", Title: "Left", Style: todo.NumberThin}}))(t)
 		must(a.svc.SaveCanvas(ctx, todo.Canvas{Name: "Desk", Root: todo.Split{Dir: todo.LeftRight, Ratio: 0.25,
 			A: todo.WidgetNode{ViewID: week.ID, TitleOverride: "Week"}, B: todo.WidgetNode{}}}))(t)
 		must(a.svc.SaveCanvas(ctx, todo.Canvas{Name: "Bare"}))(t)
@@ -65,7 +65,7 @@ func TestViewsAndCanvases(t *testing.T) {
 				"columns":        []string{"Created", "Due", "Est", "Status", "Tags"},
 				"hidden_columns": []string{"Client", "Done", "Meeting", "Size", "Updated", "Notes"}},
 			{"name": "Open", "type": "checklist", "collection": "Work", "done_when": object{"column": "Done"}},
-			{"name": "Hours", "type": "number", "collection": "Work", "number": object{"aggregate": "sum", "column": "Est", "title": "Left", "suffix": " h"}},
+			{"name": "Hours", "type": "number", "collection": "Work", "number": object{"aggregate": "sum", "column": "Est", "title": "Left", "suffix": " h", "style": "thin"}},
 		})
 		wantJSON(t, "canvases", a.ask("list_canvases", nil)["canvases"], []object{
 			{"name": "Desk", "layout": object{"split": "left-right", "ratio": 0.25,

@@ -230,6 +230,8 @@ type numberResult struct {
 	Title     string         `json:"title,omitzero"`
 	Prefix    string         `json:"prefix,omitzero"`
 	Suffix    string         `json:"suffix,omitzero"`
+	// Style is left out when the view leaves it to the user's settings.
+	Style todo.NumberStyle `json:"style,omitzero"`
 }
 
 func (s *server) listViews(ctx context.Context, _ noArgs) (any, error) {
@@ -255,7 +257,7 @@ func (s *server) listViews(ctx context.Context, _ noArgs) (any, error) {
 func (t table) viewResult(v todo.View) viewResult {
 	r := viewResult{Name: v.Name, Type: v.Type, Collection: t.Name, Filter: t.filterOf(v.Filter), Sort: t.sortsOf(v.Sorts)}
 	if v.Type == todo.ViewNumber {
-		r.Number = &numberResult{Aggregate: v.Number.Aggregate, Title: v.Number.Title, Prefix: v.Number.Prefix, Suffix: v.Number.Suffix}
+		r.Number = &numberResult{Aggregate: v.Number.Aggregate, Title: v.Number.Title, Prefix: v.Number.Prefix, Suffix: v.Number.Suffix, Style: v.Number.Style}
 		if r.Number.Aggregate == "" {
 			r.Number.Aggregate = todo.AggCount
 		}

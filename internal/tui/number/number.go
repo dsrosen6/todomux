@@ -1,12 +1,14 @@
 // Package number is the Number view type: one figure for a view's tasks,
 // computed by the service (a count, or the sum, average, minimum or
 // maximum of a Number column), with an optional title, prefix and suffix.
-// It is drawn in big block digits when the widget has room and the
-// number style allows, otherwise as plain bold text. Number widgets are
-// read-only.
+// It is drawn as the view's style says, or else the number_style setting:
+// in solid or thin big digits, in the larger of two sizes the widget has
+// room for, or as plain bold text, as it is when neither size fits.
+// Number widgets are read-only.
 package number
 
 import (
+	"cmp"
 	"math"
 	"strconv"
 	"strings"
@@ -110,13 +112,22 @@ func (m *Model) View(width, height int, _ bool) string {
 	s := m.view.Number
 	value := Format(m.result.Number)
 	var lines []string
-	big, ok := bigText(s.Prefix, value, s.Suffix)
-	if m.env.NumberStyle != widget.NumberPlain && ok && ansi.StringWidth(big[0]) <= width && len(big) <= height {
-		for _, l := range big {
-			lines = append(lines, widget.Bold.Render(center(l, width)))
+	style := cmp.Or(s.Style, m.env.NumberStyle, todo.NumberSolid)
+	if style != todo.NumberPlain {
+		room := height
+		if s.Title != "" {
+			room-- // a smaller number with its title beats a larger one without
 		}
-	} else {
-		lines = []string{widget.Bold.Render(center(s.Prefix+value+s.Suffix, width))}
+		lines = bigText(style, s.Prefix, value, s.Suffix, width, room)
+		if lines == nil {
+			lines = bigText(style, s.Prefix, value, s.Suffix, width, height)
+		}
+	}
+	if lines == nil {
+		lines = []string{s.Prefix + value + s.Suffix}
+	}
+	for i, l := range lines {
+		lines[i] = widget.Bold.Render(center(l, width))
 	}
 	if s.Title != "" {
 		title := widget.Faint.Render(center(s.Title, width))
@@ -152,45 +163,166 @@ func Format(n *float64) string {
 	return strconv.FormatFloat(v, 'f', -1, 64)
 }
 
-// glyphs is the block-digit font: every character Format produces, each
-// three rows tall.
-var glyphs = map[rune][3]string{
-	'0': {"┏━┓", "┃ ┃", "┗━┛"},
-	'1': {" ┓ ", " ┃ ", " ┻ "},
-	'2': {"┏━┓", "┏━┛", "┗━━"},
-	'3': {"┏━┓", " ━┫", "┗━┛"},
-	'4': {"╻ ╻", "┗━┫", "  ╹"},
-	'5': {"┏━━", "┗━┓", "┗━┛"},
-	'6': {"┏━━", "┣━┓", "┗━┛"},
-	'7': {"━━┓", "  ┃", "  ╹"},
-	'8': {"┏━┓", "┣━┫", "┗━┛"},
-	'9': {"┏━┓", "┗━┫", "┗━┛"},
-	'.': {" ", " ", "╸"},
-	'-': {"  ", "╺╸", "  "},
-	'–': {"   ", "╺━╸", "   "},
+// glyphs is the font: every character Format produces, as five rows of
+// pixels, # for a filled one. Every style and size is drawn from it.
+var glyphs = map[rune][5]string{
+	'0': {"###", "# #", "# #", "# #", "###"},
+	'1': {"## ", " # ", " # ", " # ", "###"},
+	'2': {"###", "  #", "###", "#  ", "###"},
+	'3': {"###", "  #", "###", "  #", "###"},
+	'4': {"# #", "# #", "###", "  #", "  #"},
+	'5': {"###", "#  ", "###", "  #", "###"},
+	'6': {"###", "#  ", "###", "# #", "###"},
+	'7': {"###", "  #", "  #", "  #", "  #"},
+	'8': {"###", "# #", "###", "# #", "###"},
+	'9': {"###", "# #", "###", "  #", "###"},
+	'.': {" ", " ", " ", " ", "#"},
+	'-': {"  ", "  ", "##", "  ", "  "},
+	'–': {"   ", "   ", "###", "   ", "   "},
 }
 
-// bigText draws value in block digits, with the prefix and suffix as
-// plain text on the middle row. ok is false when value has a character
+// A size is one way to draw glyphs, all the same height, gap cells apart.
+type size struct {
+	draw func([5]string) []string
+	gap  int
+}
+
+// sizes are each number style's sizes, largest first.
+var sizes = map[todo.NumberStyle][]size{
+	todo.NumberSolid: {{solidLarge, 2}, {solidSmall, 1}},
+	todo.NumberThin:  {{thinLarge, 2}, {thinSmall, 1}},
+}
+
+// bigText draws value in style's digits, with the prefix and suffix as
+// plain text on the middle row, in the largest size that fits width ×
+// height cells. It is nil when none does, or when value has a character
 // the font lacks.
-func bigText(prefix, value, suffix string) (rows [3]string, ok bool) {
-	var digits [3][]string
+func bigText(style todo.NumberStyle, prefix, value, suffix string, width, height int) []string {
+	for _, sz := range sizes[style] {
+		rows := sz.text(prefix, value, suffix)
+		if rows != nil && len(rows) <= height && ansi.StringWidth(rows[0]) <= width {
+			return rows
+		}
+	}
+	return nil
+}
+
+// text sets value between the prefix and suffix. It is nil when the font
+// lacks a character.
+func (sz size) text(prefix, value, suffix string) []string {
+	var rows []string
 	for _, r := range value {
 		g, ok := glyphs[r]
 		if !ok {
-			return rows, false
+			return nil
 		}
-		for i := range 3 {
-			digits[i] = append(digits[i], g[i])
+		drawn := sz.draw(g)
+		if rows == nil {
+			rows = drawn
+			continue
+		}
+		for y := range rows {
+			rows[y] += strings.Repeat(" ", sz.gap) + drawn[y]
 		}
 	}
-	pad := func(s string) string { return strings.Repeat(" ", ansi.StringWidth(s)) }
-	for i := range 3 {
-		before, after := pad(prefix), pad(suffix)
-		if i == 1 {
-			before, after = prefix, suffix
+	for y := range rows {
+		before, after := prefix, suffix
+		if y != len(rows)/2 {
+			before = strings.Repeat(" ", ansi.StringWidth(prefix))
+			after = strings.Repeat(" ", ansi.StringWidth(suffix))
 		}
-		rows[i] = before + strings.Join(digits[i], " ") + after
+		rows[y] = before + rows[y] + after
 	}
-	return rows, true
+	return rows
+}
+
+// filled reports whether g has a filled pixel at column x of row y.
+func filled(g [5]string, x, y int) bool {
+	return y >= 0 && y < len(g) && x >= 0 && x < len(g[y]) && g[y][x] == '#'
+}
+
+// solidLarge draws a glyph five rows tall, each pixel two cells wide.
+func solidLarge(g [5]string) []string {
+	rows := make([]string, len(g))
+	for y, row := range g {
+		rows[y] = strings.NewReplacer("#", "██", " ", "  ").Replace(row)
+	}
+	return rows
+}
+
+// solidSmall draws a glyph three rows tall, each pixel half a cell.
+func solidSmall(g [5]string) []string {
+	blocks := map[[2]bool]string{{true, true}: "█", {true, false}: "▀", {false, true}: "▄", {}: " "}
+	var rows []string
+	for y := 0; y < len(g); y += 2 {
+		row := ""
+		for x := range g[y] {
+			row += blocks[[2]bool{filled(g, x, y), filled(g, x, y+1)}]
+		}
+		rows = append(rows, row)
+	}
+	return rows
+}
+
+// thinLarge draws a glyph as lines, five rows tall and with a cell
+// between pixels.
+func thinLarge(g [5]string) []string {
+	rows := make([]string, len(g))
+	for y, row := range g {
+		for x := range row {
+			if x > 0 {
+				between := " "
+				if filled(g, x-1, y) && filled(g, x, y) {
+					between = "─"
+				}
+				rows[y] += between
+			}
+			rows[y] += line(g, x, y)
+		}
+	}
+	return rows
+}
+
+// thinSmall draws a glyph as lines, three rows tall: the rows between
+// are only what joins those above and below.
+func thinSmall(g [5]string) []string {
+	var rows []string
+	for y := 0; y < len(g); y += 2 {
+		row := ""
+		for x := range g[y] {
+			row += line(g, x, y)
+		}
+		rows = append(rows, row)
+	}
+	return rows
+}
+
+// lines are the line characters by which neighbours they join: left,
+// right, up and down.
+var lines = map[[4]bool]string{
+	{}:                          "•",
+	{true, false, false, false}: "╴",
+	{false, true, false, false}: "╶",
+	{false, false, true, false}: "╵",
+	{false, false, false, true}: "╷",
+	{true, true, false, false}:  "─",
+	{false, false, true, true}:  "│",
+	{false, true, false, true}:  "╭",
+	{true, false, false, true}:  "╮",
+	{false, true, true, false}:  "╰",
+	{true, false, true, false}:  "╯",
+	{false, true, true, true}:   "├",
+	{true, false, true, true}:   "┤",
+	{true, true, false, true}:   "┬",
+	{true, true, true, false}:   "┴",
+	{true, true, true, true}:    "┼",
+}
+
+// line is the character joining the pixel at column x of row y to its
+// filled neighbours, or a space for an empty one.
+func line(g [5]string, x, y int) string {
+	if !filled(g, x, y) {
+		return " "
+	}
+	return lines[[4]bool{filled(g, x-1, y), filled(g, x+1, y), filled(g, x, y-1), filled(g, x, y+1)}]
 }
