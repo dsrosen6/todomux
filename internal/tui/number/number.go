@@ -124,7 +124,7 @@ func (m *Model) View(width, height int, _ bool) string {
 		}
 	}
 	if lines == nil {
-		lines = []string{s.Prefix + value + s.Suffix}
+		lines = []string{Text(s, m.result.Number)}
 	}
 	for i, l := range lines {
 		lines[i] = widget.Bold.Render(center(l, width))
@@ -148,6 +148,12 @@ func center(s string, width int) string {
 		return widget.Fit(s, width)
 	}
 	return widget.Center(s, width)
+}
+
+// Text is a Number view's number n as plain text: between the prefix and
+// suffix of s, the view's settings.
+func Text(s todo.NumberSettings, n *float64) string {
+	return s.Prefix + Format(n) + s.Suffix
 }
 
 // Format shows a number with at most two decimal places and no trailing

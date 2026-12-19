@@ -13,7 +13,6 @@ import (
 	"github.com/dsrosen6/todomux/internal/daemon"
 	"github.com/dsrosen6/todomux/internal/todo"
 	"github.com/dsrosen6/todomux/internal/tui"
-	"github.com/dsrosen6/todomux/internal/tui/datefmt"
 	"github.com/dsrosen6/todomux/internal/tui/widget"
 )
 
@@ -25,6 +24,7 @@ func main() {
 		Stdin:     os.Stdin,
 		Stdout:    os.Stdout,
 		Stderr:    os.Stderr,
+		Terminal:  func() *cli.Terminal { return cli.TerminalOf(os.Stdout, os.Environ()) },
 		Host:      daemon.ThisMachine(),
 	}
 	code := cli.Execute(ctx, env, runTUI)
@@ -61,10 +61,7 @@ func runTUI(ctx context.Context, svc todo.Service, opts cli.TUIOptions) error {
 func clientOptions(cfg cli.Config) []tui.Option {
 	return []tui.Option{
 		tui.WithKeymap(cfg.Bindings),
-		tui.WithDateFormat(datefmt.Format{
-			Order: datefmt.Order(cfg.DateFormat),
-			Clock: datefmt.Clock(cfg.TimeFormat),
-		}),
+		tui.WithDateFormat(cfg.Dates()),
 		tui.WithNumberStyle(todo.NumberStyle(cfg.NumberStyle)),
 		tui.WithQueryOptions(cfg.QueryOptions()),
 		tui.WithMouse(cfg.Mouse),

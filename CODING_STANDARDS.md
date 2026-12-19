@@ -495,7 +495,16 @@ here updates the rule in the same commit, or doesn't break it.
   command.
 - **Commands are built by factories, call only `todo.Service`, and print through the command's
   writers**; errors print once to stderr and exit 1.
-- **`show` is reserved** for printing a view.
+- **`todomux show` only reads, and what it prints follows the app**: dates and numbers through the
+  app's own code (`values.Show`, `number.Text`), and colors from `widget/render.go`, all of them
+  chosen in `appLooks`. Whether stdout is a terminal, how wide and in what colors, comes from
+  `Environment.Terminal`, so tests pretend any.
+- **No text of the user's reaches stdout or stderr unclean**: `oneLine` (or `clean`) takes terminal
+  control sequences out, and `writeJSON` escapes them.
+- **`show --json` is a format of its own**, documented in the README, never the network format. From
+  0.1.0 on it only gains fields, except in a release marked as breaking.
+- **Completing a name never makes a database, prints an error or takes over 2 seconds**: it then
+  offers nothing.
 - **`todomux serve` never takes the token as a flag** (it would show in shell history and process
   lists), listens on this machine only (`127.0.0.1:8636`) unless `--listen` says otherwise
   (`serve install` recommends every private network), and takes its address before it opens the
@@ -521,8 +530,8 @@ Product rules Danny chose or approved. Change one only with his say-so.
   todomux (its token or version) shows `✕` and the reason instead, and is not retried.
 - **A server that can't be used at launch opens the Server connection dialog** over an empty screen
   with the reason, and the app never falls back to this machine's tasks by itself. Quitting there
-  leaves the config alone and exits 1 with the error. Without a terminal, and for `todomux add`, it
-  is an error at once. A bad `server` in the config file counts as one; any other config error,
+  leaves the config alone and exits 1 with the error. Without a terminal, and for commands such as
+  `todomux add`, it is an error at once. A bad `server` in the config file counts as one; any other config error,
   and a bad `TODOMUX_SERVER`, stops startup.
 - **A change whose fate is unknown "may not have been saved"**, and is never made again by itself.
   A new task's draft stays open, saying to check first, and if the task turns out to have been
@@ -777,5 +786,9 @@ Product rules Danny chose or approved. Change one only with his say-so.
 - **A Number view's Style is `default` (the machine's `number_style`), `solid`, `thin` or `plain`.**
   Solid and thin digits come in two sizes, drawn from one font: the larger when it fits with the
   view's title, else the smaller, else plain text.
+- **`todomux show` prints every task, each on one line**, with no limit, pager or heading, and a
+  view's saved widths and wraps don't count. In a terminal the widest columns are cut with `…`, never
+  a number or a date (but for one wider than 20 cells), and once Title is down to 20 cells and the
+  others to 10, the last columns are left out with a note. Piped, nothing is cut or left out.
 - **`todomux add` takes exactly one title argument**; `-c` is optional only when exactly one
   collection exists. No custom values from the CLI.

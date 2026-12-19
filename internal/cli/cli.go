@@ -29,6 +29,9 @@ type Environment struct {
 	Stdin     io.Reader
 	Stdout    io.Writer
 	Stderr    io.Writer
+	// Terminal describes the terminal that Stdout is, or is nil (as its
+	// result may be) when Stdout isn't one, but a pipe or a file.
+	Terminal func() *Terminal
 	// Host is the machine, for the commands that install a service. They
 	// refuse to work without one, so that no test reaches the real one
 	// by forgetting it.
@@ -91,7 +94,7 @@ func NewRootCmd(env Environment, runTUI TUIRunner) *cobra.Command {
 	root.PersistentFlags().String("config", "", "config file (default $XDG_CONFIG_HOME/todomux/config.json)")
 	root.PersistentFlags().String("db", "", "local database file to use, even if a server is configured (default $XDG_DATA_HOME/todomux/todomux.db)")
 
-	root.AddCommand(newAddCmd(env), newConfigCmd(env), newServeCmd(env), newMCPCmd(env))
+	root.AddCommand(newAddCmd(env), newShowCmd(env), newConfigCmd(env), newServeCmd(env), newMCPCmd(env))
 
 	// Cobra falls back to os.Args when args are nil.
 	args := env.Args
@@ -157,18 +160,24 @@ func runApp(cmd *cobra.Command, env Environment, runTUI TUIRunner) (err error) {
 // withService loads the configuration and calls fn with it and the service
 // it chooses: the server's if one is set, and otherwise one over the local
 // database. It never falls back from one to the other.
-func withService(cmd *cobra.Command, env Environment, fn func(todo.Service, *loaded) error) (err error) {
+func withService(cmd *cobra.Command, env Environment, fn func(todo.Service, *loaded) error) error {
 	l, err := load(env, cmd)
 	if err != nil {
 		return err
 	}
+	return l.withService(cmd.Context(), fn)
+}
+
+// withService is the function of the same name once the configuration is
+// loaded.
+func (l *loaded) withService(ctx context.Context, fn func(todo.Service, *loaded) error) (err error) {
 	conns := &Connections{l: l}
 	defer func() {
 		if cerr := conns.close(); err == nil {
 			err = cerr
 		}
 	}()
-	if err := conns.start(cmd.Context()); err != nil {
+	if err := conns.start(ctx); err != nil {
 		return err
 	}
 	return fn(conns.service(), l)
@@ -186,7 +195,7 @@ func findCanvas(ctx context.Context, svc todo.Service, name string) (todo.Canvas
 		if strings.EqualFold(c.Name, strings.TrimSpace(name)) {
 			return c, nil
 		}
-		names[i] = c.Name
+		names[i] = oneLine(c.Name)
 	}
 	if len(names) == 0 {
 		return todo.Canvas{}, fmt.Errorf("no canvas named %q: there are no canvases yet (run todomux to create one)", name)

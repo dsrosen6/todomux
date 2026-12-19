@@ -34,6 +34,7 @@ todomux                       # open the app
 todomux --canvas Work         # open it on the canvas named Work
 todomux add "Buy milk"        # add a task without opening it
 todomux add -c Work "Invoice" # the same, when there are several collections
+todomux show "Due this week"  # print a view without opening it
 ```
 
 In the app, `?` lists every key, `:` finds any command, view or collection by name, and `,` opens
@@ -59,6 +60,76 @@ restart.
 
 A setting can also come from an environment variable: `TODOMUX_WEEK_START` for `week_start`, and so
 on.
+
+### Printing a view
+
+```sh
+todomux show                  # list the views, by collection
+todomux show "Due this week"  # print what a view shows now
+todomux show -c Work          # print every task of a collection
+```
+
+A checklist is printed as `[x] Title` lines, a table as aligned columns, and a number view as its
+number. Names are matched in full, ignoring case. In a terminal, long values are cut short and the
+last columns left out where they don't fit. Piped or redirected, every column is printed, without
+color. `NO_COLOR` turns color off in a terminal too. A title or text of several lines is cut to its
+first.
+
+Your shell can complete the names of views and collections: `todomux completion --help` says how to
+set that up.
+
+### In scripts
+
+`--json` prints any of the three as JSON, with every value in full:
+
+```sh
+todomux show "Due this week" --json | jq -r '.tasks[] | select(.done | not) | .title'
+```
+
+```json
+{
+  "view": "Today",
+  "type": "checklist",
+  "collection": "Work",
+  "tasks": [
+    {
+      "id": 42,
+      "title": "Invoice",
+      "done": false,
+      "columns": {"Done": false, "Status": "Doing", "Due": "2026-12-22", "Hours": 2.5, "Tags": ["money"], "Client": null},
+      "body": "",
+      "created": "2026-12-18T09:30:00-05:00",
+      "updated": "2026-12-19T14:05:00-05:00"
+    }
+  ]
+}
+```
+
+- `type` is `checklist`, `table` or `number`. `view` and `type` are left out with `-c`.
+- `title`, `body`, `created` and `updated` have these names whatever the collection calls them.
+- `done` is left out when the view has no Done when, for a number view, and with `-c`.
+- `columns` has all the collection's other columns by name, those the view hides included. A value is
+  text, a number, `true` or `false` for a checkbox, the label of an option or status, a list of
+  labels for a Multi-select, or `null` when it is empty. A date is `2026-12-22`, or
+  `2026-12-22T14:30` with a time of day, which is in no time zone.
+- A number view also has `number`, unrounded and without its prefix and suffix, or `null` when there
+  is no value. Its `tasks` are those it counted.
+
+`todomux show --json` lists the views:
+
+```json
+{
+  "collections": [
+    {"name": "Work", "views": [{"name": "Today", "type": "checklist"}]}
+  ]
+}
+```
+
+A view with no tasks prints `No tasks` to standard error and nothing to standard output, or with
+`--json` an empty `tasks`. The command then succeeds; it fails for a name that doesn't exist.
+
+The format may still change with any version until todomux 0.1.0. After that it only gains fields,
+unless a release is marked as breaking.
 
 ## Using it with Claude
 
@@ -204,7 +275,7 @@ Let only yourself read the file then, with `chmod 600`:
 }
 ```
 
-`todomux` and `todomux add` now use the server. Whoever has the code can read and change all your
+`todomux` and its commands, such as `todomux add`, now use the server. Whoever has the code can read and change all your
 tasks, so copy it the way you would a password. `todomux config show` says which server it is for,
 without showing it.
 
@@ -247,7 +318,7 @@ that, then choose **Server connection** to connect again, with a new code if it 
 
 If the server can't be used when todomux starts, it says why and asks: try again, change the address,
 connect with another code, or use the tasks on this machine, which removes the code. It never shows
-this machine's tasks without being told to. `todomux add` fails with the reason.
+this machine's tasks without being told to. `todomux add` and `todomux show` fail with the reason.
 
 ### Starting from tasks you already have
 

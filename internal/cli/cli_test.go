@@ -41,6 +41,8 @@ type harness struct {
 	// that need them.
 	stdin io.Reader
 	host  *daemon.Host
+	// terminal is the one stdout is, or nil for a pipe.
+	terminal *cli.Terminal
 }
 
 func newHarness(t *testing.T) *harness {
@@ -61,6 +63,8 @@ func (h *harness) run(args ...string) result {
 		Stdout: &stdout,
 		Stderr: &stderr,
 		Host:   h.host,
+
+		Terminal: func() *cli.Terminal { return h.terminal },
 	}
 	runTUI := func(_ context.Context, _ todo.Service, opts cli.TUIOptions) error {
 		h.tuiRan, h.tuiOpts = true, opts
@@ -654,5 +658,5 @@ func TestCompletion(t *testing.T) {
 }
 
 func TestUnknownCommand(t *testing.T) {
-	wantFailure(t, newHarness(t).run("show"), `unknown command "show"`)
+	wantFailure(t, newHarness(t).run("frobnicate"), `unknown command "frobnicate"`)
 }

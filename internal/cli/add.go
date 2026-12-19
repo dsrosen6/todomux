@@ -38,6 +38,7 @@ matched ignoring case.`,
 		},
 	}
 	cmd.Flags().StringVarP(&collection, "collection", "c", "", "collection to add the task to")
+	completeCollections(cmd, env)
 	return cmd
 }
 
@@ -54,6 +55,16 @@ func pickCollection(cs []todo.Collection, name string) (todo.Collection, error) 
 		}
 		return todo.Collection{}, fmt.Errorf("several collections exist, choose one with -c: %s", names(cs))
 	}
+	return findCollection(cs, name)
+}
+
+// findCollection returns the collection named name, ignoring case. An
+// unknown name is an error listing the collections there are.
+func findCollection(cs []todo.Collection, name string) (todo.Collection, error) {
+	if len(cs) == 0 {
+		return todo.Collection{}, errNoCollections
+	}
+	name = strings.TrimSpace(name)
 	for _, c := range cs {
 		if strings.EqualFold(c.Name, name) {
 			return c, nil
@@ -65,7 +76,7 @@ func pickCollection(cs []todo.Collection, name string) (todo.Collection, error) 
 func names(cs []todo.Collection) string {
 	ns := make([]string, len(cs))
 	for i, c := range cs {
-		ns[i] = c.Name
+		ns[i] = oneLine(c.Name)
 	}
 	return strings.Join(ns, ", ")
 }

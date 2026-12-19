@@ -18,6 +18,7 @@ import (
 	"github.com/spf13/viper"
 
 	"github.com/dsrosen6/todomux/internal/todo"
+	"github.com/dsrosen6/todomux/internal/tui/datefmt"
 	"github.com/dsrosen6/todomux/internal/tui/keymap"
 	"github.com/dsrosen6/todomux/internal/wire"
 )
@@ -119,6 +120,11 @@ func (c Config) Weekday() time.Weekday {
 // reads dates: its week start and this machine's time zone.
 func (c Config) QueryOptions() todo.QueryOptions {
 	return todo.QueryOptions{WeekStart: c.Weekday(), Zone: time.Local}
+}
+
+// Dates is how DateFormat and TimeFormat show and read dates.
+func (c Config) Dates() datefmt.Format {
+	return datefmt.Format{Order: datefmt.Order(c.DateFormat), Clock: datefmt.Clock(c.TimeFormat)}
 }
 
 // Paths are the files todomux reads and writes.
