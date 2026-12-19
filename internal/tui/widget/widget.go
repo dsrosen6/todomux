@@ -95,7 +95,7 @@ type Widget interface {
 	// Contexts returns the keymap contexts the widget adds to the stack,
 	// most specific first, without the Canvas and Global contexts the
 	// canvas adds below them. A widget with a text field open puts a
-	// text context (keymap.Editing) first, or after a context whose keys
+	// text context (such as keymap.Editing) first, or after a context whose keys
 	// aren't text for now (an option picker's toggle).
 	Contexts() []keymap.Context
 
@@ -215,22 +215,43 @@ func Confirm(prompt string, yes tea.Cmd) tea.Cmd {
 	return func() tea.Msg { return ConfirmMsg{Prompt: prompt, Yes: yes} }
 }
 
-// DeleteMsg asks the canvas to move a thing to the Trash: every delete in
+// DeleteMsg asks the canvas to move Things to the Trash: every delete in
 // the app goes through it, so that the footer can say what was deleted and
-// Undo can bring it back. It is carried out even if what asked has closed.
+// one Undo can bring all of it back. It is carried out even if what asked has
+// closed.
 type DeleteMsg struct {
-	Ref todo.TrashRef
-	// Name is the thing's name, or a task's title.
-	Name string
+	Things []Thing
 	// Done makes the message that tells what asked how it went. The canvas
 	// reports neither a success nor a failure to it otherwise.
 	Done func(error) tea.Msg
 }
 
+// A Thing is something to delete.
+type Thing struct {
+	Ref todo.TrashRef
+	// Name is the thing's name, or a task's title.
+	Name string
+}
+
 // Delete returns a command asking the canvas to delete the thing ref names,
 // called name. See [DeleteMsg].
 func Delete(ref todo.TrashRef, name string, done func(error) tea.Msg) tea.Cmd {
-	return func() tea.Msg { return DeleteMsg{Ref: ref, Name: name, Done: done} }
+	return DeleteAll([]Thing{{Ref: ref, Name: name}}, done)
+}
+
+// DeleteTasks returns a command deleting tasks as one. See [DeleteMsg].
+func DeleteTasks(tasks []todo.Task, done func(error) tea.Msg) tea.Cmd {
+	things := make([]Thing, len(tasks))
+	for i, t := range tasks {
+		things[i] = Thing{Ref: todo.InTrash(t.ID), Name: t.Title}
+	}
+	return DeleteAll(things, done)
+}
+
+// DeleteAll returns a command asking the canvas to delete all of things as
+// one. See [DeleteMsg].
+func DeleteAll(things []Thing, done func(error) tea.Msg) tea.Cmd {
+	return func() tea.Msg { return DeleteMsg{Things: things, Done: done} }
 }
 
 // TrashMsg asks the canvas to open the Trash over the overlay that sent
@@ -269,17 +290,76 @@ type BrowseMsg struct {
 
 // OpenTaskMsg asks the canvas to open the task page of Task over the
 // canvas. Edit, when not 0, is a column whose field opens for editing at
-// once (a Text value of several lines the Table can't edit in its cell).
+// once (a Text value of several lines the Table can't edit in its cell), as
+// At says.
 type OpenTaskMsg struct {
 	Task todo.TaskID
 	Edit todo.ColumnID
+	At   EditAt
 }
 
 // OpenTask returns a command asking the canvas to open the task page of
-// task id, editing column edit at once unless it is 0. See
-// [OpenTaskMsg].
-func OpenTask(id todo.TaskID, edit todo.ColumnID) tea.Cmd {
-	return func() tea.Msg { return OpenTaskMsg{Task: id, Edit: edit} }
+// task id. See [OpenTaskMsg].
+func OpenTask(id todo.TaskID) tea.Cmd {
+	return func() tea.Msg { return OpenTaskMsg{Task: id} }
+}
+
+// EditAt is how a text field opens on the value it edits.
+type EditAt int
+
+const (
+	// AtEnd has the text cursor after the text.
+	AtEnd EditAt = iota
+	// AtStart has it before the text.
+	AtStart
+	// Cleared has no text.
+	Cleared
+)
+
+// EditAtOf is how the field that a opens, one of the actions that edit what
+// the cursor is on, opens.
+func EditAtOf(a keymap.Action) EditAt {
+	switch a {
+	case keymap.EditAtStart:
+		return AtStart
+	case keymap.ClearEdit:
+		return Cleared
+	}
+	return AtEnd
+}
+
+// LeaveNamed is the action to carry out for a in a field whose text can't be
+// blank: leaving one saves it, or when it is blank cancels, which keeps what
+// there was.
+func LeaveNamed(a keymap.Action, text string) keymap.Action {
+	switch {
+	case a != keymap.LeaveEdit:
+		return a
+	case strings.TrimSpace(text) == "":
+		return keymap.CancelEdit
+	}
+	return keymap.SaveEdit
+}
+
+// Jump moves a cursor, on row cursor of n, for the actions that go half a
+// page (shown is how many rows show) or to the row a count names, reporting
+// whether a is one of them. Every list takes these beside its own movements.
+func Jump(a keymap.Action, count, cursor, n, shown int) (int, bool) {
+	half := max(1, count) * max(1, shown/2)
+	switch a {
+	case keymap.HalfPageUp:
+		cursor -= half
+	case keymap.HalfPageDown:
+		cursor += half
+	case keymap.CursorRow:
+		cursor = n - 1
+		if count > 0 {
+			cursor = count - 1
+		}
+	default:
+		return cursor, false
+	}
+	return max(0, min(cursor, n-1)), true
 }
 
 // CopyMsg asks the canvas to put Text on the system clipboard, through
@@ -381,9 +461,9 @@ func Nothing(addKey string, width, height int) string {
 }
 
 // AddingHint is how a view that adds task after task describes a hint
-// while a new task is being typed: saving opens the next one, and
-// cancelling stops adding. It returns "" for any other hint, or when not
-// adding.
+// while a new task is being typed: saving opens the next one, unless it
+// leaves the field too, and cancelling stops adding. It returns "" for any
+// other hint, or when not adding.
 func AddingHint(a keymap.Action, adding bool) string {
 	if !adding {
 		return ""
@@ -391,6 +471,8 @@ func AddingHint(a keymap.Action, adding bool) string {
 	switch a {
 	case keymap.SaveEdit:
 		return "save & next"
+	case keymap.LeaveEdit:
+		return "save & stop"
 	case keymap.CancelEdit:
 		return "stop adding"
 	}

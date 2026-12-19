@@ -238,7 +238,9 @@ func (d *connectDialog) Action(a keymap.Action, count int) (tea.Cmd, bool) {
 			return choices[d.cursor].do(d), true
 		}
 	default:
-		return nil, false
+		i, ok := widget.Jump(a, count, d.cursor, len(choices), len(choices))
+		d.cursor = i
+		return nil, ok
 	}
 	return nil, true
 }

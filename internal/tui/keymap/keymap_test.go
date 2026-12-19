@@ -251,12 +251,24 @@ func TestEffective(t *testing.T) {
 }
 
 func TestPreset(t *testing.T) {
-	k, err := Preset("standard")
-	if err != nil || k.Name() != "standard" {
-		t.Fatalf("Preset(standard) = %q, %v", k.Name(), err)
+	for _, name := range []string{"standard", "vim"} {
+		k, err := Preset(name)
+		if err != nil || k.Name() != name || k.LikeVim() != (name == "vim") {
+			t.Errorf("Preset(%s) = %q like vim %v, %v", name, k.Name(), k.LikeVim(), err)
+		}
 	}
-	if _, err := Preset("vim"); err == nil || !strings.Contains(err.Error(), "standard") {
-		t.Fatalf("Preset(vim) error = %v, want one listing the presets", err)
+	if _, err := Preset("emacs"); err == nil || !strings.Contains(err.Error(), "standard, vim") {
+		t.Errorf("Preset(emacs) error = %v, want one listing the presets", err)
+	}
+}
+
+func TestLabel(t *testing.T) {
+	for want, keys := range map[string][]string{
+		"dd": {"d", "d"}, "gT": {"g", "T"}, "ctrl+w |": {"ctrl+w", "|"}, "z": {"z"}, "g up x": {"g", "up", "x"},
+	} {
+		if got := Label(keys); got != want {
+			t.Errorf("Label(%q) = %q, want %q", keys, got, want)
+		}
 	}
 }
 

@@ -1,0 +1,40 @@
+╭─ Groceries ──────────────────────────────────────────────────────────────────────────────────────────────── 3 tasks ─╮
+│  Title                │ Done │ Store                 │ Qty │ Urgent                                                  │
+│ ──────────────────────┼──────┼───────────────────────┼─────┼──────────────────────────────────────────────────────── │
+│  Milk                 ▌ [ ]  │ Aldi                  │   2 │ [ ]                                                     │
+╭─ Help ───────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ / search                                                                                                             │
+│ Table                                 Rows                                     Canvas · ctrl+w, then                 │
+│   o           add task                  G, end          bottom                   h            focus left             │
+│   dd, delete  delete task               ctrl+b, pgup    page up                  l            focus right            │
+│   i           edit at the start         ctrl+f, pgdown  page down                k            focus up               │
+│   cc          clear and edit            ctrl+u          half a page up           j            focus down             │
+│   enter       open task                 ctrl+d          half a page down         shift+left   resize left            │
+│   yy          copy to clipboard                                                  shift+right  resize right           │
+│   shift+drag  select (iTerm2: opt)    Every view                                 shift+up     resize up              │
+│   left, h     left                      v               view settings            shift+down   resize down            │
+│   right, l    right                     C               collection settings      <            narrower               │
+│   0           first column                                                       >            wider                  │
+│   $           last column             Canvas                                     -            shorter                │
+│   a, e        edit cell                 shift+left, H   focus left               +            taller                 │
+│   space       toggle checkbox           shift+right, L  focus right              c, q, x      close widget           │
+│   m           column menu               shift+up, K     focus up                 o            zoom widget            │
+│   <           narrow column             shift+down, J   focus down               T            new canvas             │
+│   >           widen column              z               zoom widget              t            canvas picker          │
+│   =           automatic width           ], gt           next canvas              r            rename canvas          │
+│   /           search                    [, gT           previous canvas          S            server connection      │
+│   n           next match                M               collections                                                  │
+│   N           previous match            ,               settings               Everywhere                            │
+│                                         :               command palette          q, ctrl+c    quit                   │
+│ Rows                                                                             esc          cancel                 │
+│   up, k       up                      Canvas · ctrl+w, then                      ?            help                   │
+│   down, j     down                      v, |            split right              tab          focus next widget      │
+│   gg, home    top                       s               split below              shift+tab    focus previous widget  │
+│                                                                                  u            undo delete            │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+ ◆ Main                                                                                  / search · esc cancel · ? help

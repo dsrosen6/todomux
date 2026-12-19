@@ -44,8 +44,7 @@ func (m *Model) reopen() {
 	}
 	e := m.unsaved[0]
 	m.unsaved = m.unsaved[1:]
-	if m.search.Active() && (e.draft != nil || m.index(e.task) < 0) {
-		m.search.Clear()
+	if (e.draft != nil || m.index(e.task) < 0) && m.search.Reveal() {
 		m.narrow()
 	}
 	e.col = m.columnIndex(e.key)

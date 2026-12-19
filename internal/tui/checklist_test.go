@@ -74,7 +74,11 @@ func (h *harness) wantTasks(v todo.View, want ...string) {
 func (h *harness) wantCursor(title string) {
 	h.t.Helper()
 	h.clipboard = ""
-	h.press("o", "y", "esc")
+	if h.vim {
+		h.press("enter", "y", "y", "esc")
+	} else {
+		h.press("o", "y", "esc")
+	}
 	if h.clipboard != title {
 		h.t.Errorf("the cursor is on %q, want %q:\n%s", h.clipboard, title, h.screen())
 	}

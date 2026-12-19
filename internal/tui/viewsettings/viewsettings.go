@@ -677,7 +677,7 @@ func (m *Model) action(a keymap.Action, count int) (tea.Cmd, bool) {
 		return m.editAction(a)
 	}
 	if m.pick != nil {
-		return m.pickAction(a)
+		return m.pickAction(a, count)
 	}
 	if !m.loaded {
 		return nil, false
@@ -703,7 +703,9 @@ func (m *Model) action(a keymap.Action, count int) (tea.Cmd, bool) {
 	case keymap.CursorBottom, keymap.CursorPageDown:
 		m.moveTo(len(rows)-1, len(rows))
 	default:
-		return nil, false
+		i, ok := widget.Jump(a, count, m.cursor, len(rows), m.viewport.Scroll().Shown)
+		m.cursor = i
+		return nil, ok
 	}
 	return nil, true
 }
@@ -717,6 +719,13 @@ func (m *Model) editAction(a keymap.Action) (tea.Cmd, bool) {
 	switch a {
 	case keymap.SaveEdit, keymap.SaveEditNext:
 		return m.edit.done(m.edit.field.Value()), true
+	case keymap.LeaveEdit:
+		text := m.edit.field.Value()
+		cmd := m.edit.done(text)
+		if cmd == nil && strings.TrimSpace(text) == "" {
+			m.edit = nil // it can't be blank: leaving keeps what there was
+		}
+		return cmd, true
 	case keymap.CancelEdit:
 		m.edit = nil
 	case keymap.DeleteWord:

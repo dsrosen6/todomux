@@ -20,25 +20,33 @@ const (
 // switching, the manager and Settings single keys, and puts the rest
 // behind the prefix.
 const (
-	SplitRight   Action = "canvas.split-right"
-	SplitBelow   Action = "canvas.split-below"
-	FocusLeft    Action = "widget.focus-left"
-	FocusRight   Action = "widget.focus-right"
-	FocusUp      Action = "widget.focus-up"
-	FocusDown    Action = "widget.focus-down"
-	ResizeLeft   Action = "widget.resize-left"
-	ResizeRight  Action = "widget.resize-right"
-	ResizeUp     Action = "widget.resize-up"
-	ResizeDown   Action = "widget.resize-down"
-	CloseWidget  Action = "widget.close"
-	Zoom         Action = "widget.zoom"
-	NewCanvas    Action = "canvas.new"
-	NextCanvas   Action = "canvas.next"
-	PrevCanvas   Action = "canvas.prev"
-	CanvasPicker Action = "canvas.picker"
-	RenameCanvas Action = "canvas.rename"
-	Manager      Action = "manager.open"
-	Settings     Action = "settings.open"
+	SplitRight  Action = "canvas.split-right"
+	SplitBelow  Action = "canvas.split-below"
+	FocusLeft   Action = "widget.focus-left"
+	FocusRight  Action = "widget.focus-right"
+	FocusUp     Action = "widget.focus-up"
+	FocusDown   Action = "widget.focus-down"
+	ResizeLeft  Action = "widget.resize-left"
+	ResizeRight Action = "widget.resize-right"
+	ResizeUp    Action = "widget.resize-up"
+	ResizeDown  Action = "widget.resize-down"
+	// NarrowWidget, WidenWidget, ShortenWidget and HeightenWidget change the
+	// focused widget's own size, whichever of its sides can move, where the
+	// Resize actions move a divider in their direction. The standard keymap
+	// leaves them unbound.
+	NarrowWidget   Action = "widget.narrower"
+	WidenWidget    Action = "widget.wider"
+	ShortenWidget  Action = "widget.shorter"
+	HeightenWidget Action = "widget.taller"
+	CloseWidget    Action = "widget.close"
+	Zoom           Action = "widget.zoom"
+	NewCanvas      Action = "canvas.new"
+	NextCanvas     Action = "canvas.next"
+	PrevCanvas     Action = "canvas.prev"
+	CanvasPicker   Action = "canvas.picker"
+	RenameCanvas   Action = "canvas.rename"
+	Manager        Action = "manager.open"
+	Settings       Action = "settings.open"
 	// Server opens the Server connection dialog, to connect to a server or
 	// change that.
 	Server Action = "server.open"
@@ -68,7 +76,13 @@ const (
 	CursorBottom   Action = "cursor.bottom"
 	CursorPageUp   Action = "cursor.page-up"
 	CursorPageDown Action = "cursor.page-down"
-	Select         Action = "list.select"
+	// HalfPageUp and HalfPageDown move half the rows shown, and CursorRow
+	// to the row whose number is the count, or to the last without one. The
+	// standard keymap leaves them unbound.
+	HalfPageUp   Action = "cursor.half-page-up"
+	HalfPageDown Action = "cursor.half-page-down"
+	CursorRow    Action = "cursor.row"
+	Select       Action = "list.select"
 )
 
 // Task actions in Checklist and Table views.
@@ -77,6 +91,12 @@ const (
 	DeleteTask  Action = "task.delete"
 	ToggleCheck Action = "task.toggle-check"
 	EditTask    Action = "task.edit"
+	// EditAtStart edits as EditTask, EditCell and EditField do, with the
+	// text cursor at the start of the text rather than its end, and
+	// ClearEdit with the text cleared. What isn't typed, such as a checkbox,
+	// they toggle or pick likewise. The standard keymap leaves them unbound.
+	EditAtStart Action = "edit.start"
+	ClearEdit   Action = "edit.clear"
 	// OpenTask opens the task page of the task under the cursor.
 	OpenTask Action = "task.open"
 	// Copy puts what the cursor is on on the system clipboard: a
@@ -98,11 +118,14 @@ const (
 
 // Table actions.
 const (
-	CellLeft   Action = "cell.left"
-	CellRight  Action = "cell.right"
-	EditCell   Action = "cell.edit"
-	ToggleCell Action = "cell.toggle"
-	ColumnMenu Action = "column.menu"
+	CellLeft  Action = "cell.left"
+	CellRight Action = "cell.right"
+	// FirstColumn and LastColumn are unbound in the standard keymap.
+	FirstColumn Action = "cell.first"
+	LastColumn  Action = "cell.last"
+	EditCell    Action = "cell.edit"
+	ToggleCell  Action = "cell.toggle"
+	ColumnMenu  Action = "column.menu"
 	// ColumnNarrow and ColumnWiden change the cursor's column's width by
 	// one cell; ColumnAutoWidth makes it automatic again.
 	ColumnNarrow    Action = "column.narrow"
@@ -149,7 +172,14 @@ const (
 	ConfirmNo  Action = "confirm.no"
 	// FilterItems searches what is listed, narrowing it to what matches as
 	// it is typed: help's bindings, or a Checklist's or Table's tasks.
+	// In a keymap that is [Keymap.LikeVim], searching tasks highlights what
+	// matches instead.
 	FilterItems Action = "item.filter"
+	// NextMatch and PrevMatch go to the next and previous task the search
+	// matches. The standard keymap, whose search leaves only those, leaves
+	// them unbound.
+	NextMatch Action = "search.next"
+	PrevMatch Action = "search.previous"
 	// RestoreItem restores what is under the cursor in the Trash, and
 	// EmptyTrash deletes everything in it for good.
 	RestoreItem Action = "item.restore"
@@ -163,8 +193,12 @@ const (
 const (
 	SaveEdit     Action = "edit.save"
 	SaveEditNext Action = "edit.save-next"
-	CancelEdit   Action = "edit.cancel"
-	DeleteWord   Action = "edit.delete-word"
+	// LeaveEdit saves as SaveEdit does and always leaves the field: no next
+	// task's opens, and text that can't be saved for being blank is dropped.
+	// The standard keymap, where esc cancels, leaves it unbound.
+	LeaveEdit  Action = "edit.leave"
+	CancelEdit Action = "edit.cancel"
+	DeleteWord Action = "edit.delete-word"
 )
 
 // actions lists every action in help order, with its description.
@@ -189,6 +223,10 @@ var actions = []struct {
 	{ResizeRight, "resize right"},
 	{ResizeUp, "resize up"},
 	{ResizeDown, "resize down"},
+	{NarrowWidget, "narrower"},
+	{WidenWidget, "wider"},
+	{ShortenWidget, "shorter"},
+	{HeightenWidget, "taller"},
 	{CloseWidget, "close widget"},
 	{Zoom, "zoom widget"},
 	{NewCanvas, "new canvas"},
@@ -212,12 +250,17 @@ var actions = []struct {
 	{CursorBottom, "bottom"},
 	{CursorPageUp, "page up"},
 	{CursorPageDown, "page down"},
+	{HalfPageUp, "half a page up"},
+	{HalfPageDown, "half a page down"},
+	{CursorRow, "go to row"},
 	{Select, "select"},
 
 	{AddTask, "add task"},
 	{DeleteTask, "delete task"},
 	{ToggleCheck, "toggle done"},
 	{EditTask, "edit title"},
+	{EditAtStart, "edit at the start"},
+	{ClearEdit, "clear and edit"},
 	{OpenTask, "open task"},
 	{Copy, "copy to clipboard"},
 	{EditField, "edit field"},
@@ -225,6 +268,8 @@ var actions = []struct {
 
 	{CellLeft, "left"},
 	{CellRight, "right"},
+	{FirstColumn, "first column"},
+	{LastColumn, "last column"},
 	{EditCell, "edit cell"},
 	{ToggleCell, "toggle checkbox"},
 	{ColumnMenu, "column menu"},
@@ -247,6 +292,8 @@ var actions = []struct {
 	{AddItem, "add"},
 	{ToggleItem, "toggle"},
 	{FilterItems, "search"},
+	{NextMatch, "next match"},
+	{PrevMatch, "previous match"},
 	{MoveItemUp, "move up"},
 	{MoveItemDown, "move down"},
 	{CycleSetting, "change value"},
@@ -258,14 +305,24 @@ var actions = []struct {
 
 	{SaveEdit, "save"},
 	{SaveEditNext, "save and next"},
+	{LeaveEdit, "save and stop"},
 	{CancelEdit, "cancel edit"},
 	{DeleteWord, "delete word"},
 }
 
 // unboundByDefault are the actions the standard keymap leaves for users
-// (and later keymaps) to bind, each with the context a binding of it
+// and other keymaps to bind, each with the contexts a user's binding of it
 // goes in.
-var unboundByDefault = map[Action]Context{ColumnResize: Table, Trash: Canvas, Assistant: Canvas}
+var unboundByDefault = map[Action][]Context{
+	ColumnResize: {Table}, Trash: {Canvas}, Assistant: {Canvas},
+
+	HalfPageUp: {List}, HalfPageDown: {List}, CursorRow: {List},
+	EditAtStart: {Checklist, Table, TaskPage}, ClearEdit: {Checklist, Table, TaskPage},
+	FirstColumn: {Table}, LastColumn: {Table},
+	NextMatch: {Checklist, Table}, PrevMatch: {Checklist, Table},
+	LeaveEdit:    {Editing},
+	NarrowWidget: {Canvas}, WidenWidget: {Canvas}, ShortenWidget: {Canvas}, HeightenWidget: {Canvas},
+}
 
 // Actions returns every defined action, in help order.
 func Actions() []Action {

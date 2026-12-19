@@ -390,17 +390,18 @@ func (m *Model) cellLine(r row, i, k int, lines []string, marks [][]bool, checke
 	if under {
 		style, mark = widget.CursorCellText(style), widget.CursorCellText(mark)
 	}
+	match := m.search.Match(style, under)
 	blank := style.Strikethrough(false) // only text is struck through
 	// Style each part on its own: a style inside another breaks.
 	if k == len(lines)-1 && c.marked(r.task) && width > widget.BodyMarkWidth {
 		rest := max(0, width-ansi.StringWidth(text)-widget.BodyMarkWidth)
-		return search.Paint(text, 0, lit, style) + mark.Render(widget.BodyMark) + blank.Render(strings.Repeat(" ", rest))
+		return search.Paint(text, 0, lit, style, match) + mark.Render(widget.BodyMark) + blank.Render(strings.Repeat(" ", rest))
 	}
 	pad := blank.Render(strings.Repeat(" ", max(0, width-ansi.StringWidth(text))))
 	if c.rightAligned() {
-		return pad + search.Paint(text, 0, lit, style)
+		return pad + search.Paint(text, 0, lit, style, match)
 	}
-	return search.Paint(text, 0, lit, style) + pad
+	return search.Paint(text, 0, lit, style, match) + pad
 }
 
 // cells lays out one line: lead in the margin, then the pinned columns

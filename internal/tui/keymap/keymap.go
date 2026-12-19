@@ -14,6 +14,7 @@ import (
 	"maps"
 	"slices"
 	"strings"
+	"unicode/utf8"
 )
 
 // ErrUnknownAction is returned when an override names an action that
@@ -31,6 +32,23 @@ type Binding struct {
 // "ctrl+w |".
 func (b Binding) Sequence() string { return strings.Join(b.Keys, " ") }
 
+// Label returns the binding's keys as shown to the user: see [Label].
+func (b Binding) Label() string { return Label(b.Keys) }
+
+// Label writes a sequence of keys as shown to the user: characters typed one
+// after the other go together, as in "dd", and any other key stands apart,
+// as in "ctrl+w |".
+func Label(keys []string) string {
+	var b strings.Builder
+	for i, k := range keys {
+		if i > 0 && (utf8.RuneCountInString(k) > 1 || utf8.RuneCountInString(keys[i-1]) > 1) {
+			b.WriteByte(' ')
+		}
+		b.WriteString(k)
+	}
+	return b.String()
+}
+
 // A Keymap is a complete, named set of bindings. Its zero value has no
 // bindings. Build one with [New]; the result is always consistent: every
 // binding names a defined action and context, and no two bindings in one
@@ -38,6 +56,7 @@ func (b Binding) Sequence() string { return strings.Join(b.Keys, " ") }
 type Keymap struct {
 	name     string
 	bindings []Binding
+	likeVim  bool
 	// index maps a context to its bound sequences ("ctrl+w |") and
 	// prefixes to the sequences they start.
 	exact  map[Context]map[string]Action
@@ -124,6 +143,13 @@ func (k *Keymap) add(b Binding) error {
 // Name returns the keymap's name, e.g. "standard".
 func (k Keymap) Name() string { return k.name }
 
+// LikeVim reports whether what isn't a key behaves as in Vim too: a search
+// of tasks highlights what matches and leaves every task in place, the
+// command palette knows Vim's commands, and a count goes with top and bottom
+// (to that row), deleting tasks and resizing widgets. Everything of the kind
+// follows from this, and nothing from a keymap's name.
+func (k Keymap) LikeVim() bool { return k.likeVim }
+
 // Bindings returns a copy of every binding, in definition order.
 func (k Keymap) Bindings() []Binding {
 	out := make([]Binding, len(k.bindings))
@@ -136,9 +162,9 @@ func (k Keymap) Bindings() []Binding {
 
 // WithOverrides returns a copy of k in which each named action is bound to
 // the given key sequences instead of its preset keys, in every context the
-// preset bound it in (or for an action the standard keymap leaves
-// unbound, such as [ColumnResize], in its own context), except that printable keys are never bound in a text
-// context, where they are text. Overrides are keyed by action name, as in the `keys`
+// preset bound it in (or for an action it leaves unbound, such as
+// [ColumnResize], in the action's own contexts), except that printable keys
+// are never bound in a text context, where they are text. Overrides are keyed by action name, as in the `keys`
 // config; each sequence is written with spaces between keys ("ctrl+w |"). An
 // empty list unbinds the action.
 //
@@ -174,7 +200,7 @@ func (k Keymap) WithGoodOverrides(overrides map[string][]string) (out Keymap, ba
 		wanted[name] = bindings
 	}
 
-	out = Keymap{name: k.name, exact: map[Context]map[string]Action{}, prefix: map[Context]map[string]bool{}}
+	out = Keymap{name: k.name, likeVim: k.likeVim, exact: map[Context]map[string]Action{}, prefix: map[Context]map[string]bool{}}
 	for _, b := range k.Bindings() {
 		if _, ok := overrides[string(b.Action)]; !ok {
 			_ = out.add(b) // k has no conflicts
@@ -206,8 +232,8 @@ func (k Keymap) override(action Action, seqs []string) ([]Binding, error) {
 			ctxs = append(ctxs, b.Context)
 		}
 	}
-	if c, ok := unboundByDefault[action]; ok && len(ctxs) == 0 {
-		ctxs = []Context{c}
+	if len(ctxs) == 0 {
+		ctxs = unboundByDefault[action]
 	}
 	if len(ctxs) == 0 {
 		return nil, fmt.Errorf("not available in keymap %s", k.name)
@@ -233,7 +259,9 @@ func (k *Keymap) addAll(bindings []Binding) error {
 	was := k.bindings
 	for _, b := range bindings {
 		if err := k.add(b); err != nil {
+			likeVim := k.likeVim
 			*k, _ = New(k.name, was)
+			k.likeVim = likeVim
 			return err
 		}
 	}
@@ -298,12 +326,12 @@ func (k Keymap) reachable(stack []Context, b Binding) bool {
 }
 
 // KeysFor returns the key sequences that trigger action from stack, as
-// written for display ("ctrl+w |"), in definition order.
+// written for display ("ctrl+w |", "dd"), in definition order.
 func (k Keymap) KeysFor(action Action, stack []Context) []string {
 	var out []string
 	for _, b := range k.Effective(stack) {
 		if b.Action == action {
-			out = append(out, b.Sequence())
+			out = append(out, b.Label())
 		}
 	}
 	return out
@@ -327,8 +355,8 @@ func (k Keymap) ActionsIn(stack []Context) []Action {
 				}
 			}
 		}
-		for a, ac := range unboundByDefault {
-			if ac == c {
+		for a, cs := range unboundByDefault {
+			if slices.Contains(cs, c) {
 				in[a] = true
 			}
 		}

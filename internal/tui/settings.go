@@ -234,7 +234,7 @@ func (s *settingsMenu) Action(a keymap.Action, count int) (tea.Cmd, bool) {
 func (s *settingsMenu) Scroll() widget.Scroll { return s.viewport.Scroll() }
 func (s *settingsMenu) ScrollTo(first int)    { s.viewport.ScrollTo(first) }
 
-func (s *settingsMenu) action(a keymap.Action, _ int) (tea.Cmd, bool) {
+func (s *settingsMenu) action(a keymap.Action, count int) (tea.Cmd, bool) {
 	last := len(s.list) - 1
 	switch a {
 	case keymap.CursorUp:
@@ -250,7 +250,9 @@ func (s *settingsMenu) action(a keymap.Action, _ int) (tea.Cmd, bool) {
 	case keymap.PrevChoice:
 		return s.step(-1), true
 	default:
-		return nil, false
+		i, ok := widget.Jump(a, count, s.cursor, len(s.list), s.viewport.Scroll().Shown)
+		s.cursor = i
+		return nil, ok
 	}
 	return nil, true
 }

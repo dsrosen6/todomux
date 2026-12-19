@@ -158,6 +158,7 @@ func TestSettingsList(t *testing.T) {
 	s := settingsOf(t, h, `{"number_style": "plain"}`)
 	want := []cli.SettingInfo{
 		{Key: "week_start", Value: "sunday", Values: []string{"monday", "sunday"}, SetBy: "TODOMUX_WEEK_START"},
+		{Key: "keymap", Value: "standard", Values: []string{"standard", "vim"}},
 		{Key: "mouse", Value: "true", Values: []string{"true", "false"}},
 		{Key: "date_format", Value: "iso", Values: []string{"iso", "us", "eu"}},
 		{Key: "time_format", Value: "24h", Values: []string{"24h", "12h"}},
@@ -175,7 +176,7 @@ func TestSettingsList(t *testing.T) {
 	if !slices.EqualFunc(got, want, func(a, b cli.SettingInfo) bool {
 		return a.Key == b.Key && a.Value == b.Value && a.SetBy == b.SetBy && slices.Equal(a.Values, b.Values)
 	}) {
-		t.Errorf("List() =\n%+v\nwant (keymap hidden while there is one preset)\n%+v", got, want)
+		t.Errorf("List() =\n%+v\nwant\n%+v", got, want)
 	}
 }
 
@@ -321,7 +322,7 @@ func TestSettingsSetRejectsOverriddenValue(t *testing.T) {
 func TestSettingsSetRejectsOtherKeysAndValues(t *testing.T) {
 	h := newHarness(t)
 	s := settingsOf(t, h, "")
-	for _, kv := range [][2]string{{"db", "/x.db"}, {"token", "x"}, {"keys", "{}"}, {"keymap", "standard"}, {"week_start", "friday"}, {"colour", "red"}} {
+	for _, kv := range [][2]string{{"db", "/x.db"}, {"token", "x"}, {"keys", "{}"}, {"keymap", "emacs"}, {"week_start", "friday"}, {"colour", "red"}} {
 		if _, err := s.Set(kv[0], kv[1]); err == nil {
 			t.Errorf("Set(%q, %q) succeeded", kv[0], kv[1])
 		}

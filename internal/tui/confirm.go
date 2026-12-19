@@ -17,6 +17,8 @@ type confirmation struct {
 	// yes runs when the answer is yes. A widget's confirm is already
 	// tagged with its leaf.
 	yes tea.Cmd
+	// again, if set, is the action that asked: asking again is a yes.
+	again keymap.Action
 }
 
 // confirmStack is the keymap context stack while a confirm is open.
@@ -33,10 +35,13 @@ func (m *Model) ask(prompt string, yes tea.Cmd) {
 }
 
 // answer handles an action while a confirm is open. Yes runs the confirmed
-// command, but while the server is out of reach the question stays open
+// command, as does the action that asked if it counts as one, but while the server is out of reach the question stays open
 // instead; no and cancel close the confirm; quit still quits. Other
 // actions are ignored, leaving the question open.
 func (m *Model) answer(a keymap.Action) tea.Cmd {
+	if a == m.confirm.again {
+		a = keymap.ConfirmYes
+	}
 	switch a {
 	case keymap.ConfirmYes:
 		if m.refuse(cantChange) {

@@ -332,7 +332,7 @@ func (m *Model) leafMsg(msg leafMsg) tea.Cmd {
 		m.ask(inner.Prompt, m.toLeaf(msg.leaf, inner.Yes))
 		return nil
 	case widget.OpenTaskMsg:
-		return m.openOverlay(taskpage.New(m.env, inner.Task, inner.Edit), msg.leaf)
+		return m.openOverlay(taskpage.New(m.env, inner.Task, inner.Edit, inner.At), msg.leaf)
 	case widget.CopyMsg:
 		return m.copy(inner)
 	}
@@ -458,6 +458,9 @@ func (m *Model) action(a keymap.Action, count int) tea.Cmd {
 	switch {
 	case m.confirm != nil:
 		return m.answer(a)
+	}
+	a, count = m.counted(a, count)
+	switch {
 	case m.help != nil:
 		return m.helpAction(a, count)
 	case m.refuseAction(a, m.stack()):
@@ -512,9 +515,27 @@ func (m *Model) action(a keymap.Action, count int) tea.Cmd {
 		return m.openPalette()
 	}
 	if m.canvas != nil {
-		return m.canvasAction(a)
+		return m.canvasAction(a, count)
 	}
 	return nil
+}
+
+// counted is an action and its count as the keymap has counts work: where
+// it is [keymap.Keymap.LikeVim], top and bottom with a count go to that row,
+// and elsewhere deleting a task and resizing a widget take none.
+func (m *Model) counted(a keymap.Action, count int) (keymap.Action, int) {
+	vim := m.env.Keymap.LikeVim()
+	switch a {
+	case keymap.CursorTop, keymap.CursorBottom:
+		if vim && count > 0 {
+			return keymap.CursorRow, count
+		}
+	case keymap.DeleteTask, keymap.ResizeLeft, keymap.ResizeRight, keymap.ResizeUp, keymap.ResizeDown:
+		if !vim {
+			return a, 0
+		}
+	}
+	return a, count
 }
 
 // View implements [tea.Model].
@@ -712,7 +733,7 @@ func (m *Model) pendingHints(pending []string, stack []keymap.Context) []hint {
 		if j := slices.Index(pendingFirst, b.Action); j >= 0 {
 			rank = j
 		}
-		nexts = append(nexts, next{rank, hint{strings.Join(b.Keys[len(pending):], " "), b.Action.Description()}})
+		nexts = append(nexts, next{rank, hint{keymap.Label(b.Keys[len(pending):]), b.Action.Description()}})
 	}
 	slices.SortStableFunc(nexts, func(a, b next) int { return a.rank - b.rank })
 	hints := make([]hint, len(nexts))

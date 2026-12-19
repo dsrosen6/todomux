@@ -52,12 +52,13 @@ import (
 )
 
 // Keymap stacks, without Global: browsing the page, typing in a text
-// field, choosing from a list (a type, or a collection), and editing a
+// field, naming something new, choosing from a list (a type, or a collection), and editing a
 // column's options, which borrows View settings' list keys as the
 // Table's column menu does.
 var (
 	contexts        = []keymap.Context{keymap.CollectionForm, keymap.List}
 	editingContexts = []keymap.Context{keymap.Editing, keymap.CollectionForm, keymap.List}
+	askingContexts  = []keymap.Context{keymap.Prompt, keymap.CollectionForm, keymap.List}
 	areaContexts    = []keymap.Context{keymap.EditingLines, keymap.CollectionForm, keymap.List}
 	optionContexts  = []keymap.Context{keymap.ViewForm, keymap.List}
 )
@@ -249,6 +250,11 @@ type target struct {
 	option *int
 }
 
+// named reports whether the field names something new.
+func (t target) named() bool {
+	return t.kind == addItem || t.option != nil && *t.option < 0
+}
+
 // editor is an open text field. done is called with the text when it is
 // saved.
 type editor struct {
@@ -391,6 +397,8 @@ func (m *Model) Contexts() []keymap.Context {
 	switch {
 	case m.status != nil:
 		return m.status.Contexts()
+	case m.edit != nil && m.edit.on.named():
+		return askingContexts
 	case m.edit != nil:
 		return editingContexts
 	case m.area != nil:
@@ -470,7 +478,7 @@ func (m *Model) action(a keymap.Action, count int) (tea.Cmd, bool) {
 	case m.choose != nil:
 		return m.chooseAction(a, count)
 	case m.doneWhen != nil:
-		cmd, open, ok := m.doneWhen.Action(a)
+		cmd, open, ok := m.doneWhen.Action(a, count)
 		if !open {
 			m.doneWhen = nil
 		}
@@ -567,7 +575,7 @@ func move(a keymap.Action, count, cursor, n int) (int, bool) {
 	case keymap.CursorBottom, keymap.CursorPageDown:
 		cursor = n - 1
 	default:
-		return cursor, false
+		return widget.Jump(a, count, cursor, n, n)
 	}
 	return max(0, min(cursor, n-1)), true
 }
@@ -577,6 +585,13 @@ func (m *Model) editAction(a keymap.Action) (tea.Cmd, bool) {
 	switch a {
 	case keymap.SaveEdit, keymap.SaveEditNext:
 		return m.edit.done(m.edit.field.Value()), true
+	case keymap.LeaveEdit:
+		text := m.edit.field.Value()
+		cmd := m.edit.done(text)
+		if cmd == nil && strings.TrimSpace(text) == "" {
+			m.edit = nil // it can't be blank: leaving keeps what there was
+		}
+		return cmd, true
 	case keymap.CancelEdit:
 		m.edit = nil
 	case keymap.DeleteWord:

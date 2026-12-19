@@ -221,6 +221,7 @@ func (m *Model) askRenameCanvas() tea.Cmd {
 func newRenamePrompt(name string) *namePrompt {
 	return &namePrompt{
 		title:   "Rename canvas",
+		renames: true,
 		field:   textfield.New(name),
 		request: func(name string) tea.Msg { return renameCanvasMsg{name: name} },
 	}
@@ -255,7 +256,7 @@ func (m *Model) deleteCanvas(id todo.CanvasID) tea.Cmd {
 		return nil // it is being deleted already
 	}
 	ref := m.canvases[index]
-	d := &deletion{ref: todo.InTrash(id), name: ref.name, running: true}
+	d := &deletion{things: []widget.Thing{{Ref: todo.InTrash(id), Name: ref.name}}, running: true}
 	m.remembers(d)
 	m.setCanvases(slices.Delete(slices.Clone(m.canvases), index, index+1))
 	var was *canvas
@@ -306,7 +307,7 @@ func (m *Model) deleted(msg canvasDeletedMsg) tea.Cmd {
 	var undo tea.Cmd
 	if msg.deletion != nil {
 		msg.deletion.fresh = msg.fresh
-		undo = m.deleteDone(deletedMsg{deletion: msg.deletion, err: msg.err})
+		undo = m.deleteDone(deletedMsg{deletion: msg.deletion, things: msg.deletion.things, err: msg.err})
 	}
 	if connection.Lost(msg.err) {
 		m.report(msg.err)

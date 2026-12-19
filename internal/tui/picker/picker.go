@@ -28,9 +28,9 @@ type Picker struct {
 	viewport widget.Viewport
 }
 
-// Action handles an action, reporting whether the picker is still open
-// and whether it handled it.
-func (p *Picker) Action(a keymap.Action) (cmd tea.Cmd, open, ok bool) {
+// Action handles an action, with the count typed before it, reporting
+// whether the picker is still open and whether it handled it.
+func (p *Picker) Action(a keymap.Action, count int) (cmd tea.Cmd, open, ok bool) {
 	switch a {
 	case keymap.CursorUp:
 		p.Cursor = max(0, p.Cursor-1)
@@ -45,7 +45,11 @@ func (p *Picker) Action(a keymap.Action) (cmd tea.Cmd, open, ok bool) {
 	case keymap.Cancel:
 		return nil, false, true
 	default:
-		return nil, true, false
+		i, ok := widget.Jump(a, count, p.Cursor, len(p.Choices), p.viewport.Scroll().Shown)
+		if !ok {
+			return nil, true, false
+		}
+		p.Cursor = i
 	}
 	p.viewport.Follow()
 	return nil, true, true

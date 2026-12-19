@@ -169,6 +169,7 @@ var columnTypes = []todo.ColumnType{
 var (
 	menuContexts    = []keymap.Context{keymap.Picker, keymap.List}
 	namingContexts  = []keymap.Context{keymap.Editing, keymap.Picker, keymap.List}
+	askingContexts  = []keymap.Context{keymap.Prompt, keymap.Picker, keymap.List}
 	optionsContexts = []keymap.Context{keymap.ViewForm, keymap.List}
 )
 
@@ -183,6 +184,9 @@ func (mu *menu) contexts() []keymap.Context {
 	case statuses:
 		return mu.status.Contexts()
 	case naming:
+		if mu.purpose == newColumn || mu.purpose == newOption {
+			return askingContexts
+		}
 		return namingContexts
 	case options:
 		return optionsContexts
@@ -233,6 +237,22 @@ func (mu *menu) move(from, step int) {
 	}
 }
 
+// settle puts the cursor on entry i, or if that is disabled on the nearest
+// enabled one the way the cursor was going, else back the other way.
+func (mu *menu) settle(i int) {
+	step := 1
+	if i < mu.cursor {
+		step = -1
+	}
+	was := mu.cursor
+	mu.cursor = -1
+	mu.move(i-step, step)
+	if mu.cursor < 0 {
+		mu.cursor = was
+		mu.move(i, -step)
+	}
+}
+
 // size is the number of entries in the current list.
 func (mu *menu) size() int {
 	switch mu.stage {
@@ -258,10 +278,10 @@ type columnSavedMsg struct {
 }
 
 // menuAction handles an action while the column menu is open.
-func (m *Model) menuAction(a keymap.Action) (tea.Cmd, bool) {
+func (m *Model) menuAction(a keymap.Action, count int) (tea.Cmd, bool) {
 	mu := m.menu
 	if mu.stage == statuses {
-		if cmd, ok := mu.status.Action(a, 0); ok {
+		if cmd, ok := mu.status.Action(a, count); ok {
 			return cmd, true
 		}
 		if a == keymap.Cancel {
@@ -271,7 +291,7 @@ func (m *Model) menuAction(a keymap.Action) (tea.Cmd, bool) {
 		return nil, false
 	}
 	if mu.naming() {
-		switch a {
+		switch a = widget.LeaveNamed(a, mu.field.Value()); a {
 		case keymap.SaveEdit, keymap.SaveEditNext:
 			return m.submitName(), true
 		case keymap.CancelEdit:
@@ -309,7 +329,11 @@ func (m *Model) menuAction(a keymap.Action) (tea.Cmd, bool) {
 	case keymap.Cancel:
 		m.menu = nil
 	default:
-		return nil, false
+		i, ok := widget.Jump(a, count, mu.cursor, mu.size(), mu.size())
+		if ok {
+			mu.settle(i)
+		}
+		return nil, ok
 	}
 	return nil, true
 }

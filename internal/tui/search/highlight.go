@@ -19,7 +19,7 @@ const ellipsis = '…'
 // When matched letters are in the part cut off, the … is marked for
 // them. It returns nil when nothing is to be highlighted.
 func (s *Search) Marks(value string, lines []string) [][]bool {
-	if !s.Narrows() {
+	if !s.searches() {
 		return nil
 	}
 	matched := s.query.marks(value)
@@ -56,11 +56,21 @@ func (s *Search) Marks(value string, lines []string) [][]bool {
 	return out
 }
 
+// Match is how the letters of text in style that the search matched are
+// drawn, at being set where the cursor is: in place, the match there stands
+// out from the others.
+func (s *Search) Match(style lipgloss.Style, at bool) lipgloss.Style {
+	if at && s.inPlace {
+		return widget.CurrentMatch(style)
+	}
+	return widget.Match(style)
+}
+
 // Paint renders line in style, with the runes marked (see
-// [Search.Marks]) in the accent colour. marks starts lead runes into the
+// [Search.Marks]) in match. marks starts lead runes into the
 // line, past any padding before the text. A character made of several
 // runes is never split: it is highlighted whole.
-func Paint(line string, lead int, marks []bool, style lipgloss.Style) string {
+func Paint(line string, lead int, marks []bool, style, match lipgloss.Style) string {
 	if !slices.Contains(marks, true) {
 		return style.Render(line)
 	}
@@ -73,7 +83,7 @@ func Paint(line string, lead int, marks []bool, style lipgloss.Style) string {
 		}
 		st := style
 		if on {
-			st = widget.Match(style)
+			st = match
 		}
 		b.WriteString(st.Render(run.String()))
 		run.Reset()

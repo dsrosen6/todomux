@@ -155,3 +155,31 @@ func TestNeighbor(t *testing.T) {
 		}
 	}
 }
+
+func TestGrow(t *testing.T) {
+	tests := []struct {
+		name         string
+		id           layout.LeafID
+		dir          todo.Dir
+		step         float64
+		outer, inner float64
+		ok           bool
+	}{
+		{"the left leaf wider", 1, todo.LeftRight, 0.05, 0.55, 0.5, true},
+		{"the left leaf narrower", 1, todo.LeftRight, -0.05, 0.45, 0.5, true},
+		{"a leaf on the right wider", 3, todo.LeftRight, 0.05, 0.45, 0.5, true},
+		{"the upper leaf taller", 2, todo.TopBottom, 0.05, 0.5, 0.55, true},
+		{"the lower leaf taller", 3, todo.TopBottom, 0.05, 0.5, 0.45, true},
+		{"no top-bottom split above the left leaf", 1, todo.TopBottom, 0.05, 0.5, 0.5, false},
+		{"as far as it goes", 1, todo.LeftRight, 4, layout.MaxRatio, 0.5, true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, ok := layout.Grow(threeLeaves, tt.id, tt.dir, tt.step)
+			s := got.(layout.Split)
+			if inner := s.B.(layout.Split).Ratio; ok != tt.ok || s.Ratio != tt.outer || inner != tt.inner {
+				t.Errorf("Grow = ratios %v, %v, ok %v; want %v, %v, %v", s.Ratio, inner, ok, tt.outer, tt.inner, tt.ok)
+			}
+		})
+	}
+}

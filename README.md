@@ -74,6 +74,47 @@ Two things do stop todomux from starting: a bad `db`, `server` or `token`, as it
 wrong tasks, and a file that isn't valid JSON. (With a bad `server`, the app asks what to do instead.)
 An open app keeps the settings it had.
 
+### Vim keys
+
+If you have Vim habits, press `,` and set **Keymap** to `vim`, or put `"keymap": "vim"` in the config
+file. It is the standard keymap with the changes below, and your own `keys` still go on top.
+
+On tasks:
+
+| Key | Does |
+|---|---|
+| `gg`, `G`, `5G` | top, bottom, row 5 |
+| `ctrl+d` / `ctrl+u`, `ctrl+f` / `ctrl+b` | half a page, a page, down / up |
+| `0` / `$` | first / last column of a table |
+| `i` / `a` | edit, with the text cursor at the start / end |
+| `cc` | clear and edit |
+| `o` | add a task |
+| `enter` | open the task page |
+| `dd`, `yy`, `u` | delete, copy, undo a delete |
+
+Counts work: `5j` goes down five, and `3dd` deletes three tasks, which one `u` brings back. Lists in
+menus and dialogs have the same movement keys, and `dd` to delete.
+
+On widgets and canvases:
+
+| Key | Does |
+|---|---|
+| `ctrl+w` `h`/`j`/`k`/`l`, or `H`/`J`/`K`/`L` | move the focus |
+| `ctrl+w` `v` / `s` | split side by side / stacked |
+| `ctrl+w` `c` or `q` | close the widget |
+| `ctrl+w` `o`, or `z` | zoom |
+| `ctrl+w` `<` / `>`, `-` / `+` | narrower / wider, shorter / taller, by more with a count: `5` `ctrl+w` `>` |
+| `gt` / `gT`, or `]` / `[` | next / previous canvas |
+| `ctrl+w` `t` / `T` | canvas picker / new canvas |
+
+- **Typing**: `esc` saves what you typed in a title, a cell or another field with a value, and
+  `ctrl+c` discards it. Search, the command palette and dialogs still cancel on `esc`.
+- **Search**: `/` keeps every task on screen, highlights the matches and goes to the first. After
+  `enter`, `n` and `N` go to the next and the previous one, and `esc` clears the highlights.
+- **Commands**: after `:`, `q` closes the widget, or quits todomux from a canvas's last one, and `qa`
+  always quits. `sp` and `vs` split, a number goes to that row, `noh` clears the search and `h` opens
+  help. `w` only says that everything is already saved.
+
 ### Printing a view
 
 ```sh

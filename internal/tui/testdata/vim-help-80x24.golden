@@ -1,0 +1,24 @@
+╭─ Help ────────────────────────────────────────────────────────── 1–20 of 41 ─╮
+│ / search                                                                     │
+│ Table                                   Canvas                               ┃
+│   o               add task                z            zoom widget           ┃
+│   dd, delete      delete task             ], gt        next canvas           ┃
+│   i               edit at the start       [, gT        previous canvas       ┃
+│   cc              clear and edit          M            collections           ┃
+│   enter           open task               ,            settings              ┃
+│   yy              copy to clipboard       :            command palette       ┃
+│   shift+drag      select (iTerm2: opt)                                       ┃
+│   left, h         left                  Canvas · ctrl+w, then                ┃
+│   right, l        right                   v, |         split right           │
+│   0               first column            s            split below           │
+│   $               last column             h            focus left            │
+│   a, e            edit cell               l            focus right           │
+│   space           toggle checkbox         k            focus up              │
+│   m               column menu             j            focus down            │
+│   <               narrow column           shift+left   resize left           │
+│   >               widen column            shift+right  resize right          │
+│   =               automatic width         shift+up     resize up             │
+│   /               search                  shift+down   resize down           │
+│   n               next match              <            narrower              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+ ◆ Main                                          / search · esc cancel · ? help

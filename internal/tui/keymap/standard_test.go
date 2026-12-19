@@ -8,53 +8,90 @@ import (
 	"time"
 )
 
-func TestStandardBindingsNameDefinedActions(t *testing.T) {
-	for _, b := range Standard().Bindings() {
-		if !b.Action.Valid() {
-			t.Errorf("%s %q: undefined action %q", b.Context, b.Sequence(), b.Action)
+// presets returns every built-in keymap: what holds for one holds for all.
+func presets(t *testing.T) []Keymap {
+	t.Helper()
+	var out []Keymap
+	for _, name := range Presets() {
+		k, err := Preset(name)
+		if err != nil {
+			t.Fatal(err)
 		}
+		out = append(out, k)
 	}
+	return out
 }
 
-func TestStandardBindsEveryAction(t *testing.T) {
-	bound := map[Action]bool{}
-	for _, b := range Standard().Bindings() {
-		bound[b.Action] = true
-	}
-	for _, a := range Actions() {
-		switch _, unbound := unboundByDefault[a]; {
-		case !bound[a] && !unbound:
-			t.Errorf("action %s has no standard binding", a)
-		case bound[a] && unbound:
-			t.Errorf("action %s is bound, but listed as unbound by default", a)
-		}
-	}
-}
-
-func TestStandardHasNoConflicts(t *testing.T) {
-	seen := map[Context]map[string]Action{}
-	for _, b := range Standard().Bindings() {
-		if seen[b.Context] == nil {
-			seen[b.Context] = map[string]Action{}
-		}
-		for seq, other := range seen[b.Context] {
-			s := b.Sequence()
-			if seq == s || strings.HasPrefix(s, seq+" ") || strings.HasPrefix(seq, s+" ") {
-				t.Errorf("%s: %q (%s) conflicts with %q (%s)", b.Context, s, b.Action, seq, other)
+func TestPresetBindingsNameDefinedActions(t *testing.T) {
+	for _, k := range presets(t) {
+		for _, b := range k.Bindings() {
+			if !b.Action.Valid() {
+				t.Errorf("%s: %s %q: undefined action %q", k.Name(), b.Context, b.Sequence(), b.Action)
 			}
 		}
-		seen[b.Context][b.Sequence()] = b.Action
-	}
-	if _, err := New("standard", Standard().Bindings()); err != nil {
-		t.Errorf("rebuilding standard: %v", err)
 	}
 }
 
-func TestStandardWorksInLegacyTerminals(t *testing.T) {
-	for _, b := range Standard().Bindings() {
-		for _, k := range b.Keys {
-			if reason := legacyProblem(k); reason != "" {
-				t.Errorf("%s %s %q: %s", b.Context, b.Action, b.Sequence(), reason)
+func TestPresetsBindEveryAction(t *testing.T) {
+	for _, k := range presets(t) {
+		bound := map[Action]bool{}
+		for _, b := range k.Bindings() {
+			bound[b.Action] = true
+		}
+		for _, a := range Actions() {
+			switch _, unbound := unboundByDefault[a]; {
+			case !bound[a] && !unbound:
+				t.Errorf("%s: action %s has no binding", k.Name(), a)
+			case bound[a] && unbound && k.Name() == "standard":
+				t.Errorf("action %s is bound, but listed as unbound by default", a)
+			}
+		}
+	}
+}
+
+func TestPresetsHaveNoConflicts(t *testing.T) {
+	for _, k := range presets(t) {
+		seen := map[Context]map[string]Action{}
+		for _, b := range k.Bindings() {
+			if seen[b.Context] == nil {
+				seen[b.Context] = map[string]Action{}
+			}
+			for seq, other := range seen[b.Context] {
+				s := b.Sequence()
+				if seq == s || strings.HasPrefix(s, seq+" ") || strings.HasPrefix(seq, s+" ") {
+					t.Errorf("%s: %s: %q (%s) conflicts with %q (%s)", k.Name(), b.Context, s, b.Action, seq, other)
+				}
+			}
+			seen[b.Context][b.Sequence()] = b.Action
+		}
+		if _, err := New(k.Name(), k.Bindings()); err != nil {
+			t.Errorf("rebuilding %s: %v", k.Name(), err)
+		}
+	}
+}
+
+func TestPresetsWorkInLegacyTerminals(t *testing.T) {
+	for _, k := range presets(t) {
+		for _, b := range k.Bindings() {
+			for _, key := range b.Keys {
+				if reason := legacyProblem(key); reason != "" {
+					t.Errorf("%s: %s %s %q: %s", k.Name(), b.Context, b.Action, b.Sequence(), reason)
+				}
+			}
+		}
+	}
+}
+
+// TestPresetsLeaveMultiplexerKeys pins the keys that terminal multiplexers
+// own: no keymap may bind one, alone or in a sequence.
+func TestPresetsLeaveMultiplexerKeys(t *testing.T) {
+	owned := []string{"ctrl+h", "ctrl+j", "ctrl+k", "ctrl+l", "alt+left", "alt+down", "alt+up", "alt+right"}
+	for _, k := range presets(t) {
+		for _, b := range k.Bindings() {
+			for _, key := range b.Keys {
+				if slices.Contains(owned, key) {
+					t.Errorf("%s: %s %s binds %q", k.Name(), b.Context, b.Action, b.Sequence())
+				}
 			}
 		}
 	}
@@ -251,21 +288,23 @@ func TestSingleCanvasKeys(t *testing.T) {
 		"checklist": checklistStack, "table": tableStack, "number": numberStack,
 		"empty widget": emptyStack, "empty canvas": {Canvas, Global},
 	}
-	k := Standard()
-	for name, stack := range stacks {
-		for key, want := range keys {
-			r := NewResolver(k)
-			if got := r.Feed(key, stack, time.Time{}); got.Outcome != Resolved || got.Action != want {
-				t.Errorf("%s: %q = %+v, want %s", name, key, got, want)
-			}
-			for _, text := range []Context{Editing, EditingLines, CommandPalette, Searching} {
+	for _, k := range presets(t) {
+		for name, stack := range stacks {
+			for key, want := range keys {
 				r := NewResolver(k)
-				if got := r.Feed(key, append([]Context{text}, stack...), time.Time{}); got.Outcome != Unbound {
-					t.Errorf("%s, %s: %q = %+v, want text", name, text, key, got)
+				if got := r.Feed(key, stack, time.Time{}); got.Outcome != Resolved || got.Action != want {
+					t.Errorf("%s: %s: %q = %+v, want %s", k.Name(), name, key, got, want)
+				}
+				for _, text := range []Context{Editing, Prompt, EditingLines, CommandPalette, Searching} {
+					r := NewResolver(k)
+					if got := r.Feed(key, append([]Context{text}, stack...), time.Time{}); got.Outcome != Unbound {
+						t.Errorf("%s: %s, %s: %q = %+v, want text", k.Name(), name, text, key, got)
+					}
 				}
 			}
 		}
 	}
+	k := Standard()
 	for _, a := range []Action{PrevCanvas, NextCanvas, Manager, Zoom, Settings, Palette, FocusLeft, FocusDown, FocusUp, FocusRight} {
 		for _, seq := range k.KeysFor(a, checklistStack) {
 			if strings.HasPrefix(seq, Prefix+" ") {

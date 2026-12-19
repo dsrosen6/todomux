@@ -64,10 +64,14 @@ func (r *Resolver) Keymap() Keymap { return r.keymap }
 // key starts afresh.
 //
 // Digits typed outside a text context, and not bound in the stack, build a
-// count ("5j"); 0 only continues a count. The count is returned with the
-// action it precedes.
+// count ("5j"). 0 only continues one, and then does so even if it is bound:
+// 10j is ten down where 0 alone goes to the first column. The count is
+// returned with the action it precedes.
 func (r *Resolver) Feed(key string, stack []Context, now time.Time) Result {
 	r.Expire(now)
+	if key == "0" && r.count > 0 && len(r.keys) == 0 && !slices.ContainsFunc(stack, Context.IsText) {
+		return r.digit(key)
+	}
 	seq := append(slices.Clip(r.keys), key)
 	m := r.keymap.lookup(stack, seq)
 	switch {
@@ -85,13 +89,18 @@ func (r *Resolver) Feed(key string, stack []Context, now time.Time) Result {
 	case len(r.keys) > 0:
 		r.Reset()
 		return Result{Outcome: Discarded}
-	case !m.text && isDigit(key) && (key != "0" || r.count > 0):
-		r.count = min(r.count*10+int(key[0]-'0'), maxCount)
-		return Result{Outcome: Pending}
+	case !m.text && isDigit(key) && key != "0":
+		return r.digit(key)
 	default:
 		r.Reset()
 		return Result{Outcome: Unbound}
 	}
+}
+
+// digit adds key, a digit, to the count.
+func (r *Resolver) digit(key string) Result {
+	r.count = min(r.count*10+int(key[0]-'0'), maxCount)
+	return Result{Outcome: Pending}
 }
 
 // Pending returns the pending count and keys for the status line, e.g.

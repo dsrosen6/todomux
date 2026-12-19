@@ -57,7 +57,7 @@ Where deleted tasks, collections, views, canvases and custom columns are for 30 
 _Avoid_: Bin, archive, deleted items
 
 **Undo**:
-Restoring the last thing deleted in this app window, then the one before, with `u`. It undoes deletions only, never edits, and never what another window, machine or assistant deleted: that is restored from the Trash.
+Restoring the last thing deleted in this app window, then the one before, with `u`. Tasks deleted together come back together. It undoes deletions only, never edits, and never what another window, machine or assistant deleted: that is restored from the Trash.
 _Avoid_: Revert, rollback
 
 **Relation**:
@@ -75,7 +75,7 @@ A View's list of conditions, each testing one column with an operator, joined by
 _Avoid_: Query, criteria, rule
 
 **Search**:
-A quick look through a Checklist's, a Table's or the collection browser's tasks, typed after `/`: only the tasks in which every typed word matches some shown column's text (checkboxes have none) stay, in the view's order, until `esc` clears it. Each widget has its own, never saved, unlike a Filter, which decides what a view always shows.
+A quick look through a Checklist's, a Table's or the collection browser's tasks, typed after `/`: only the tasks in which every typed word matches some shown column's text (checkboxes have none) stay, in the view's order, until `esc` clears it. In the vim Keymap every task stays instead, the matches are highlighted, and the cursor goes from one to the next. Each widget has its own, never saved, unlike a Filter, which decides what a view always shows.
 _Avoid_: Filter (for this), find, quick filter
 
 **Relative date**:
@@ -191,11 +191,11 @@ A key, or sequence of keys, assigned to an action in a given context.
 _Avoid_: Shortcut, hotkey, mapping
 
 **Prefix**:
-The key that starts a sequence for a rarer layout change, `ctrl+w` in the standard keymap: split, resize, close a widget, make or rename a canvas, the canvas picker. It waits for its next key indefinitely. What is done all the time (moving the focus, zoom, switching canvases, the manager, Settings, the command palette) takes a single key instead.
+The key that starts a sequence for a rarer layout change, `ctrl+w` in both keymaps: split, resize, close a widget, make or rename a canvas, the canvas picker. It waits for its next key indefinitely. What is done all the time (moving the focus, zoom, switching canvases, the manager, Settings, the command palette) takes a single key instead.
 _Avoid_: Leader, chord
 
 **Command palette**:
-A search over everything that can be reached by name, opened with `:` from any widget: the focused widget's actions (each with its key, if it has one), each canvas to switch to, each collection's settings and collection browser, and each view to show in the focused widget in place of its view. Typing narrows the list, matching every word typed in any order, ignoring case, each word's letters in order but not necessarily together ("wrk" finds "Work"), best matches first.
+A search over everything that can be reached by name, opened with `:` from any widget: the focused widget's actions (each with its key, if it has one), each canvas to switch to, each collection's settings and collection browser, and each view to show in the focused widget in place of its view. Typing narrows the list, matching every word typed in any order, ignoring case, each word's letters in order but not necessarily together ("wrk" finds "Work"), best matches first. In the vim Keymap a few of Vim's own commands, such as `:q`, work there too when typed in full.
 _Avoid_: Command bar, launcher, quick open, command mode
 
 **Setting**:
@@ -207,5 +207,5 @@ A line of the config file, or an environment variable, that todomux can't use an
 _Avoid_: Config error, invalid line, warning (for the problem)
 
 **Keymap**:
-A complete, named set of bindings the user selects as a whole, such as the standard keymap or a future vim keymap.
+A complete, named set of bindings the user selects as a whole, with a Setting: **standard**, the default, or **vim**, which is the standard one with Vim's normal-mode keys, and Vim's ways of searching and of leaving a text field. The user's own bindings go on top of either.
 _Avoid_: Key scheme, key profile, layout

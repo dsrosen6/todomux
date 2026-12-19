@@ -8,7 +8,9 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/dsrosen6/todomux/internal/todo"
+	"github.com/dsrosen6/todomux/internal/tui/keymap"
 	"github.com/dsrosen6/todomux/internal/tui/search"
+	"github.com/dsrosen6/todomux/internal/tui/widget"
 )
 
 func TestQueryMatches(t *testing.T) {
@@ -65,7 +67,7 @@ func TestQueryMatches(t *testing.T) {
 // marked returns the lines with the runes a search for query highlights
 // in brackets.
 func marked(query, value string, lines ...string) string {
-	s := search.New(func(t todo.Task) []string { return []string{t.Title} })
+	s := search.New(keymap.Standard(), func(t todo.Task) []string { return []string{t.Title} })
 	s.Paste(query)
 	marks := s.Marks(value, lines)
 	var out []string
@@ -120,14 +122,14 @@ func TestPaintKeepsCharactersWhole(t *testing.T) {
 		for i := range n {
 			marks := make([]bool, n)
 			marks[i] = true
-			got := search.Paint(line, 0, marks, lipgloss.NewStyle())
+			got := search.Paint(line, 0, marks, lipgloss.NewStyle(), widget.Match(lipgloss.NewStyle()))
 			if ansi.Strip(got) != line || ansi.StringWidth(got) != ansi.StringWidth(line) {
 				t.Errorf("Paint(%q) with rune %d marked = %q", line, i, got)
 			}
 		}
 	}
 	marks := []bool{false, false, false, true} // the e, not its accent
-	if got := search.Paint("cafe\u0301", 0, marks, lipgloss.NewStyle()); !strings.Contains(got, "e\u0301") {
+	if got := search.Paint("cafe\u0301", 0, marks, lipgloss.NewStyle(), widget.Match(lipgloss.NewStyle())); !strings.Contains(got, "e\u0301") {
 		t.Errorf("Paint split an accent from its letter: %q", got)
 	}
 }

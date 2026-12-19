@@ -21,10 +21,10 @@ import (
 // another window, machine or assistant deleted is restored from the Trash
 // overlay (trash.go).
 
-// A deletion is one thing deleted here, for Undo to restore.
+// A deletion is what one key deleted here, for Undo to restore: one thing,
+// or several tasks.
 type deletion struct {
-	ref  todo.TrashRef
-	name string
+	things []widget.Thing
 	// running is set until the delete has finished.
 	running bool
 	// wasOpen is set for a canvas that was the open one, which undoing the
@@ -34,6 +34,14 @@ type deletion struct {
 	// none. Undoing the delete takes it away again if nothing was done
 	// with it.
 	fresh todo.CanvasID
+}
+
+// what names what was deleted: "Milk" in quotes, or "3 tasks".
+func (d *deletion) what() string {
+	if len(d.things) == 1 {
+		return shortName(d.things[0].Name)
+	}
+	return widget.Tasks(len(d.things))
 }
 
 // undoLimit is how many deletions are remembered.
@@ -47,25 +55,45 @@ func (m *Model) remembers(d *deletion) {
 	}
 }
 
-// deletedMsg reports the end of a delete.
+// deletedMsg reports the end of a delete. things are those that were
+// deleted, even if then one couldn't be.
 type deletedMsg struct {
 	deletion *deletion
+	things   []widget.Thing
 	err      error
 }
 
 // delete carries out a widget's or overlay's request to move something to
 // the Trash. wrap sends the request's own result back to what asked.
 func (m *Model) delete(msg widget.DeleteMsg, wrap func(tea.Cmd) tea.Cmd) tea.Cmd {
-	d := &deletion{ref: msg.Ref, name: msg.Name, running: true}
+	d := &deletion{things: msg.Things, running: true}
 	m.remembers(d)
 	env := m.env
 	return func() tea.Msg {
-		err := deleteRef(env, d.ref)
+		things, err := deleteThings(env, msg.Things)
 		return tea.BatchMsg{
-			func() tea.Msg { return deletedMsg{deletion: d, err: err} },
+			func() tea.Msg { return deletedMsg{deletion: d, things: things, err: err} },
 			wrap(func() tea.Msg { return msg.Done(err) }),
 		}
 	}
+}
+
+// deleteThings moves things to the Trash, up to one that can't be, and
+// returns those it moved. One of several that someone else deleted
+// meanwhile is gone as asked.
+func deleteThings(env widget.Env, things []widget.Thing) ([]widget.Thing, error) {
+	var deleted []widget.Thing
+	for _, t := range things {
+		err := deleteRef(env, t.Ref)
+		if len(things) > 1 && errors.Is(err, todo.ErrNotFound) {
+			continue
+		}
+		if err != nil {
+			return deleted, err
+		}
+		deleted = append(deleted, t)
+	}
+	return deleted, nil
 }
 
 // deleteRef moves what ref names to the Trash.
@@ -91,13 +119,18 @@ func deleteRef(env widget.Env, ref todo.TrashRef) error {
 // pressed meanwhile is carried out now, unless there is nothing to undo.
 func (m *Model) deleteDone(msg deletedMsg) tea.Cmd {
 	d := msg.deletion
-	d.running = false
-	if msg.err != nil {
+	d.running, d.things = false, msg.things
+	if len(d.things) == 0 {
 		m.deletions = slices.DeleteFunc(m.deletions, func(o *deletion) bool { return o == d })
+	}
+	if msg.err != nil {
 		m.undos = 0
 		return nil
 	}
-	s := "Deleted " + shortName(d.name)
+	if len(d.things) == 0 {
+		return m.undoWaiting() // others had deleted them all
+	}
+	s := "Deleted " + d.what()
 	if key := m.env.KeyFor(keymap.Undo, []keymap.Context{keymap.Global}); key != "" {
 		s += " · " + key + " to undo"
 	}
@@ -117,8 +150,13 @@ func shortName(name string) string {
 // restoredMsg reports the end of undoing a delete.
 type restoredMsg struct {
 	deletion *deletion
-	entry    todo.TrashEntry
-	err      error
+	// entry is the one thing that was restored, or the last of several, and
+	// count how many were.
+	entry todo.TrashEntry
+	count int
+	// left are those not restored because the connection was lost.
+	left []widget.Thing
+	err  error
 	// was is the open canvas, if it was closed for this.
 	was *canvas
 }
@@ -145,20 +183,47 @@ func (m *Model) undo() tea.Cmd {
 	env := m.env
 	if d.fresh == 0 || m.canvas.id != d.fresh {
 		return func() tea.Msg {
-			entry, err := env.Service.Restore(env.Ctx, d.ref)
-			return restoredMsg{deletion: d, entry: entry, err: err}
+			return restoreThings(env, d)
 		}
 	}
 	was := m.canvas
 	m.keepSearches()
 	m.canvas, m.drag = nil, nil
 	return m.whenSaved(func() tea.Msg {
-		entry, err := env.Service.Restore(env.Ctx, d.ref)
-		if err == nil {
-			entry.Name = replaceFresh(env, d, entry)
+		msg := restoreThings(env, d)
+		if msg.err == nil {
+			msg.entry.Name = replaceFresh(env, d, msg.entry)
 		}
-		return restoredMsg{deletion: d, entry: entry, err: err, was: was}
+		msg.was = was
+		return msg
 	})
+}
+
+// restoreThings restores what d deleted. Of several, it restores all it
+// can, and reports the first that failed; that some have left the Trash
+// matters only if all have.
+func restoreThings(env widget.Env, d *deletion) restoredMsg {
+	msg := restoredMsg{deletion: d}
+	var gone error
+	for i, t := range d.things {
+		entry, err := env.Service.Restore(env.Ctx, t.Ref)
+		switch {
+		case err == nil:
+			msg.entry = entry
+			msg.count++
+		case errors.Is(err, todo.ErrNotFound):
+			gone = err
+		case connection.Lost(err):
+			msg.left, msg.err = d.things[i:], err
+			return msg
+		case msg.err == nil:
+			msg.err = err
+		}
+	}
+	if msg.err == nil && msg.count == 0 {
+		msg.err = gone
+	}
+	return msg
 }
 
 // replaceFresh takes away the canvas that was created when d, the last
@@ -175,14 +240,15 @@ func replaceFresh(env widget.Env, d *deletion, restored todo.TrashEntry) string 
 		return restored.Name
 	}
 	_ = env.Service.DeleteForGood(env.Ctx, todo.InTrash(d.fresh)) // else it is only listed in the Trash
-	if restored.Name == d.name {
+	name := d.things[0].Name
+	if restored.Name == name {
 		return restored.Name
 	}
-	c, err := env.Service.GetCanvas(env.Ctx, todo.CanvasID(d.ref.ID))
+	c, err := env.Service.GetCanvas(env.Ctx, todo.CanvasID(d.things[0].Ref.ID))
 	if err != nil {
 		return restored.Name
 	}
-	c.Name = d.name
+	c.Name = name
 	if c, err = env.Service.SaveCanvas(env.Ctx, c); err != nil {
 		return restored.Name
 	}
@@ -197,16 +263,21 @@ func (m *Model) restored(msg restoredMsg) tea.Cmd {
 	m.undoing = false
 	d := msg.deletion
 	switch {
+	case msg.err == nil && len(d.things) > 1:
+		m.good("Restored " + widget.Tasks(msg.count))
 	case msg.err == nil:
-		m.good(restoredStatus(d.name, msg.entry.Name))
+		m.good(restoredStatus(d.things[0].Name, msg.entry.Name))
+	case errors.Is(msg.err, todo.ErrNotFound) && len(d.things) > 1:
+		m.status = d.what() + " aren't in the Trash anymore"
 	case errors.Is(msg.err, todo.ErrNotFound):
-		m.status = notInTrash(d.name, msg.err).Error()
+		m.status = notInTrash(d.things[0].Name, msg.err).Error()
 	case connection.Lost(msg.err):
 		m.report(msg.err)
+		d.things = msg.left
 		m.deletions = append(m.deletions, d) // to try again
 		m.undos = 0
 	default:
-		m.status = fmt.Sprintf("restoring %s: %v", shortName(d.name), msg.err)
+		m.status = fmt.Sprintf("restoring %s: %v", d.what(), msg.err)
 	}
 	if msg.err != nil {
 		if m.canvas == nil && msg.was != nil {
@@ -215,7 +286,7 @@ func (m *Model) restored(msg restoredMsg) tea.Cmd {
 		return m.undoWaiting()
 	}
 	var open tea.Cmd
-	switch id := todo.CanvasID(d.ref.ID); {
+	switch id := todo.CanvasID(d.things[0].Ref.ID); {
 	case m.canvas == nil:
 		open = m.loadCanvas(canvasTarget{id: id})
 	case d.wasOpen:
@@ -248,6 +319,10 @@ func (m *Model) undoWaiting() tea.Cmd {
 // Undo doesn't come to them.
 func (m *Model) forget(refs []todo.TrashRef) {
 	m.deletions = slices.DeleteFunc(m.deletions, func(d *deletion) bool {
-		return !d.running && slices.Contains(refs, d.ref)
+		if d.running {
+			return false
+		}
+		d.things = slices.DeleteFunc(slices.Clone(d.things), func(t widget.Thing) bool { return slices.Contains(refs, t.Ref) })
+		return len(d.things) == 0
 	})
 }

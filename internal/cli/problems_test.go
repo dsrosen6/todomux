@@ -64,7 +64,7 @@ func TestBadLinesAreIgnored(t *testing.T) {
 				`week_start: "Monday" isn't valid (monday or sunday), using monday`,
 				"done_linger: 1.5 isn't valid (a whole number of seconds from 0 to 60), using 2",
 				`mouse: "maybe" isn't valid (true or false), using true`,
-				`keymap: "emacs" isn't valid (standard), using standard`,
+				`keymap: "emacs" isn't valid (standard or vim), using standard`,
 				"date_format: 1 isn't valid (iso, us or eu), using iso",
 				`time_format: {"a":["b"]} isn't valid (24h or 12h), using 24h`,
 			}, nil,

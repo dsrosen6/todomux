@@ -86,14 +86,37 @@ func Resize(root Node, id LeafID, side Side, step float64) (Node, bool) {
 	if !forward {
 		step = -step
 	}
+	return moveDivider(root, p, dir, func(bool) float64 { return step })
+}
+
+// Grow makes the leaf id larger along dir by step (a share of the area of the
+// nearest split above it that divides that way), or smaller when step is
+// negative, whichever side of the split's divider it is on.
+func Grow(root Node, id LeafID, dir todo.Dir, step float64) (Node, bool) {
+	p, ok := pathTo(root, id)
+	if !ok {
+		return root, false
+	}
+	return moveDivider(root, p, dir, func(inA bool) float64 {
+		if inA {
+			return step
+		}
+		return -step
+	})
+}
+
+// moveDivider moves the divider of the nearest split above p that divides
+// along dir by what step returns, given whether p is in the split's A.
+func moveDivider(root Node, p Path, dir todo.Dir, step func(inA bool) float64) (Node, bool) {
 	for len(p) > 0 {
+		inA := p[len(p)-1] == 'a'
 		p = p[:len(p)-1]
 		s := at(root, p).(Split)
 		if s.Dir != dir {
 			continue
 		}
 		// Round away float noise so saved ratios stay tidy.
-		ratio := ClampRatio(math.Round((s.Ratio+step)*100) / 100)
+		ratio := ClampRatio(math.Round((s.Ratio+step(inA))*100) / 100)
 		if ratio == s.Ratio {
 			return root, false
 		}

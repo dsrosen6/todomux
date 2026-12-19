@@ -3,6 +3,11 @@
 // the tasks loaded it leaves, where the cursor goes as it narrows, and how
 // the search line and the matches are drawn.
 //
+// With a keymap that is [keymap.Keymap.LikeVim] it works in place instead,
+// as Vim's does: every task stays, the cursor goes to the first match while
+// the search is typed and back if that is cancelled, and [Search.Next] goes
+// on to the others.
+//
 // It runs on the rows the widget already has, matching their text as
 // displayed. It is the one narrow exception to the service computing what
 // a view shows (docs/adr/0001-service-computes-view-results.md): it is
@@ -12,8 +17,10 @@
 package search
 
 import (
+	"errors"
 	"fmt"
 	"slices"
+	"strings"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -37,10 +44,20 @@ type Search struct {
 	// texts returns what a search of a task reads: the text of each
 	// column the widget shows, whole.
 	texts func(todo.Task) []string
+	// inPlace leaves every task in place, rather than only those that match.
+	inPlace bool
 
 	field  textfield.Field
 	typing bool
 	query  Query
+
+	// In place, before is the search that typing a new one puts aside, and
+	// origin where the cursor was then: cancelling goes back to both. moving
+	// is where the cursor goes the next time the widget calls Narrow, and
+	// moved where it went the last time.
+	before        textfield.Field
+	origin        place
+	moving, moved Move
 
 	all []todo.Task
 	// matched is how many of all match, as last narrowed.
@@ -57,15 +74,53 @@ type Search struct {
 	top int
 }
 
+// A place is a row: the task on it, and its index for when that has gone.
+type place struct {
+	task todo.TaskID
+	row  int
+}
+
+// Move is where a search in place moved the cursor.
+type Move int
+
+const (
+	// Stayed leaves it where it was.
+	Stayed Move = iota
+	// Began leaves it too, as a search begins: where it is now is where
+	// Returned goes back to.
+	Began
+	// ToMatch goes to a task that matches.
+	ToMatch
+	// ToNext goes to the match after the one the cursor is on.
+	ToNext
+	// Returned goes back to where the search began.
+	Returned
+)
+
 // New returns a Search with nothing typed, over tasks whose searchable
-// text is what texts returns.
-func New(texts func(todo.Task) []string) Search { return Search{texts: texts} }
+// text is what texts returns, behaving as keys has it.
+func New(keys keymap.Keymap, texts func(todo.Task) []string) Search {
+	return Search{texts: texts, inPlace: keys.LikeVim()}
+}
+
+// Follow makes the search behave as keys has it, and reports whether that
+// changed; the widget then calls [Search.Narrow]. What was typed stays.
+func (s *Search) Follow(keys keymap.Keymap) bool {
+	if s.inPlace == keys.LikeVim() {
+		return false
+	}
+	s.inPlace = !s.inPlace
+	s.held, s.moving = 0, Stayed
+	return true
+}
 
 // State is what is typed into a search, which a widget built in place of
 // another takes over. Its zero value is no search.
 type State struct {
 	field  textfield.Field
 	typing bool
+	before textfield.Field
+	origin place
 }
 
 // Kept returns s with typing ended, as enter ends it.
@@ -83,11 +138,13 @@ type Searcher interface {
 }
 
 // State returns what is typed.
-func (s *Search) State() State { return State{field: s.field, typing: s.typing} }
+func (s *Search) State() State {
+	return State{field: s.field, typing: s.typing, before: s.before, origin: s.origin}
+}
 
 // Restore sets what is typed, before any tasks are loaded.
 func (s *Search) Restore(st State) {
-	s.field, s.typing = st.field, st.typing
+	s.field, s.typing, s.before, s.origin = st.field, st.typing, st.before, st.origin
 	s.query = NewQuery(s.field.Value())
 }
 
@@ -95,11 +152,23 @@ func (s *Search) Restore(st State) {
 func (s *Search) Typing() bool { return s.typing }
 
 // Active reports whether there is a search, so its line shows.
-func (s *Search) Active() bool { return s.typing || s.Narrows() }
+func (s *Search) Active() bool { return s.typing || s.searches() }
 
-// Narrows reports whether the search has any words, so only tasks that
-// match show.
-func (s *Search) Narrows() bool { return !s.query.Empty() }
+// searches reports whether the search has any words.
+func (s *Search) searches() bool { return !s.query.Empty() }
+
+// Narrows reports whether only tasks that match show.
+func (s *Search) Narrows() bool { return s.searches() && !s.inPlace }
+
+// Reveal clears a search that may hide tasks, and reports whether it did;
+// the widget then calls [Search.Narrow].
+func (s *Search) Reveal() bool {
+	if s.inPlace || !s.Active() {
+		return false
+	}
+	s.Clear()
+	return true
+}
 
 // All returns every task loaded, shown or not.
 func (s *Search) All() []todo.Task { return s.all }
@@ -114,20 +183,33 @@ func index(tasks []todo.Task, id todo.TaskID) int {
 
 // Action carries out an action on the search: `/` opens it, or reopens
 // it with its text; while it is typed into, saving keeps it and cancelling
-// clears it, both ending the typing; and once kept, cancel clears it. It
-// reports whether it did; the widget then calls [Search.Narrow].
+// clears it, both ending the typing; and once kept, cancel clears it. In
+// place, `/` opens an empty one: saving that goes on with the search before
+// it, and cancelling goes back to it. It reports whether it did; the widget
+// then calls [Search.Narrow].
 func (s *Search) Action(a keymap.Action) bool {
 	switch {
 	case s.typing && (a == keymap.SaveEdit || a == keymap.SaveEditNext):
 		s.typing = false
-		if !s.Narrows() {
+		switch {
+		case s.searches():
+		case s.inPlace && s.before.Value() != "":
+			s.Restore(State{field: s.before, origin: s.origin})
+			s.moving = ToNext
+		default:
 			s.Clear()
 		}
 	case s.typing && a == keymap.DeleteWord:
 		s.field.DeleteWord()
 		s.typed()
+	case s.inPlace && s.typing && a == keymap.CancelEdit:
+		s.Restore(State{field: s.before, origin: s.origin})
+		s.moving = Returned
 	case s.typing && a == keymap.CancelEdit, s.Active() && a == keymap.Cancel:
 		s.Clear()
+	case s.inPlace && !s.typing && a == keymap.FilterItems:
+		s.Restore(State{typing: true, before: s.field})
+		s.moving = Began
 	case !s.typing && a == keymap.FilterItems:
 		s.field = textfield.New(s.field.Value())
 		s.typing = true
@@ -160,6 +242,9 @@ func (s *Search) typed() {
 	q := NewQuery(s.field.Value())
 	if !slices.EqualFunc(q.words, s.query.words, func(a, b word) bool { return slices.Equal(a.runes, b.runes) }) {
 		s.query, s.held = q, 0
+		if s.inPlace {
+			s.moving = ToMatch
+		}
 	}
 }
 
@@ -169,7 +254,7 @@ func (s *Search) matches(t todo.Task) bool { return s.query.Matches(s.texts(t)) 
 // rows returns the tasks to show, in the view's order, counting those
 // that match.
 func (s *Search) rows() []todo.Task {
-	if !s.Narrows() {
+	if !s.searches() {
 		s.matched = len(s.all)
 		return s.all
 	}
@@ -180,7 +265,7 @@ func (s *Search) rows() []todo.Task {
 		if ok {
 			s.matched++
 		}
-		if ok || (s.held != 0 && t.ID == s.held) {
+		if ok || s.inPlace || (s.held != 0 && t.ID == s.held) {
 			rows = append(rows, t)
 		}
 	}
@@ -198,15 +283,87 @@ func (s *Search) on(shown []todo.Task, cursor int) (todo.Task, bool) {
 
 // Narrow returns the rows and cursor after the search changed: the
 // cursor stays on its task while that shows, and otherwise goes to the
-// first row.
+// first row. In place, it goes to the first match from where the search
+// began, round the end, or back to there: see [Search.Moved].
 func (s *Search) Narrow(shown []todo.Task, cursor int) ([]todo.Task, int) {
 	s.on(shown, cursor)
 	rows := s.rows()
+	if s.moved, s.moving = s.moving, Stayed; s.moved != Stayed {
+		return rows, s.move(rows, cursor)
+	}
 	if cursor < len(rows) && rows[cursor].ID == s.last {
 		return rows, cursor // even among several tasks still being created, with no ID
 	}
 	return rows, max(0, index(rows, s.last))
 }
+
+// move makes the move in s.moved and returns the cursor's row among rows.
+func (s *Search) move(rows []todo.Task, cursor int) int {
+	if s.moved == Began {
+		s.origin = place{task: s.last, row: cursor}
+		return cursor
+	}
+	from := max(0, min(s.origin.row, len(rows)-1))
+	if i := index(rows, s.origin.task); s.origin.task != 0 && i >= 0 {
+		from = i
+	}
+	switch s.moved {
+	case ToMatch:
+		if from < len(rows) && s.searches() && s.matches(rows[from]) {
+			return from
+		}
+		if i, ok := s.Next(rows, from, 1); ok {
+			return i
+		}
+		s.moved = Returned
+	case ToNext:
+		i, _ := s.Next(rows, from, 1)
+		return i
+	}
+	return from
+}
+
+// Moved is where the last [Search.Narrow] moved the cursor, for a widget
+// whose cursor is on a column too.
+func (s *Search) Moved() Move { return s.moved }
+
+// Next returns the row of the steps-th task after the cursor that matches,
+// or before it when steps is negative, going on round the ends. It reports
+// false, with the cursor, when no task does or nothing is searched for.
+func (s *Search) Next(shown []todo.Task, cursor, steps int) (int, bool) {
+	if !s.searches() {
+		return cursor, false
+	}
+	var matching []int
+	for i, t := range shown {
+		if s.matches(t) {
+			matching = append(matching, i)
+		}
+	}
+	n := len(matching)
+	if n == 0 {
+		return cursor, false
+	}
+	at, on := slices.BinarySearch(matching, cursor)
+	if steps > 0 && !on {
+		at-- // the next is the first step
+	}
+	return matching[((at+steps)%n+n)%n], true
+}
+
+// NoMatch says why [Search.Next] found nothing. searchKey opens a search.
+func (s *Search) NoMatch(searchKey string) error {
+	switch {
+	case s.searches():
+		return errors.New(strings.ToLower(NoMatches[:1]) + NoMatches[1:])
+	case searchKey == "":
+		return errors.New("there is no search to go on with")
+	}
+	return fmt.Errorf("there is no search to go on with: %s starts one", searchKey)
+}
+
+// Finds reports whether a word of the search matches in text.
+func (s *Search) Finds(text string) bool { return s.query.marks(text) != nil }
 
 // Load takes a fresh result's tasks. The cursor goes to the task follow,
 // if it is set and shows, or else stays on its task; if that has gone, it
@@ -269,8 +426,8 @@ func (s *Search) Replace(t todo.Task, shown []todo.Task, cursor int) ([]todo.Tas
 }
 
 // Insert adds t, a task on its way to the service, at row at, with the
-// cursor on it. Adding a task clears the search first, so the rows are all
-// the tasks.
+// cursor on it. Adding a task clears a search that hides any first (see
+// [Search.Reveal]), so the rows are all the tasks.
 func (s *Search) Insert(at int, t todo.Task) ([]todo.Task, int) {
 	at = max(0, min(at, len(s.all)))
 	s.all = slices.Insert(s.all, at, t)
@@ -303,7 +460,8 @@ func (s *Search) Leave(shown []todo.Task, cursor int) ([]todo.Task, int) {
 }
 
 // Count is the task count in the widget's border: "14 tasks", or "2 of 14
-// tasks" while the search narrows them. Like kept, a task only lingering
+// tasks" while the search narrows them, or "2 matches in 14 tasks" in place.
+// Like kept, a task only lingering
 // after its toggle (0 for none), a task held for its edit isn't counted as
 // matching.
 func (s *Search) Count(kept todo.TaskID) string {
@@ -318,7 +476,12 @@ func (s *Search) Count(kept todo.TaskID) string {
 	if total == 1 {
 		noun = "task"
 	}
-	if s.Narrows() {
+	switch {
+	case s.searches() && s.inPlace && n == 1:
+		return fmt.Sprintf("1 match in %d %s", total, noun)
+	case s.searches() && s.inPlace:
+		return fmt.Sprintf("%d matches in %d %s", n, total, noun)
+	case s.searches():
 		return fmt.Sprintf("%d of %d %s", n, total, noun)
 	}
 	return fmt.Sprintf("%d %s", total, noun)
@@ -326,13 +489,17 @@ func (s *Search) Count(kept todo.TaskID) string {
 
 // Hints returns a widget's hints on its rows with the search's added
 // right after adding a task: searching, and clearing the search when
-// there is one. With no tasks at all there is nothing to search.
+// there is one. In place, going on to the next match takes searching's place
+// then. With no tasks at all there is nothing to search.
 func (s *Search) Hints(hints []keymap.Action) []keymap.Action {
 	if len(s.all) == 0 && !s.Active() {
 		return hints
 	}
 	add := []keymap.Action{keymap.FilterItems}
-	if s.Active() {
+	switch {
+	case s.Active() && s.inPlace:
+		add = []keymap.Action{keymap.NextMatch, keymap.Cancel}
+	case s.Active():
 		add = append(add, keymap.Cancel)
 	}
 	return slices.Insert(slices.Clone(hints), slices.Index(hints, keymap.AddTask)+1, add...)
@@ -347,10 +514,14 @@ func (s *Search) TypingHints() []keymap.Action {
 // only while the widget's rows or its search have the keys.
 func (s *Search) HintLabel(a keymap.Action) string {
 	switch {
-	case s.typing && a == keymap.SaveEdit && s.Narrows():
+	case s.typing && a == keymap.SaveEdit && s.searches():
 		return "keep search"
 	case s.typing && a == keymap.SaveEdit:
 		return "close search"
+	case s.inPlace && s.typing && a == keymap.CancelEdit:
+		return "cancel search"
+	case s.inPlace && !s.typing && a == keymap.NextMatch:
+		return "next"
 	case s.typing && a == keymap.CancelEdit, s.Active() && a == keymap.Cancel:
 		return "clear search"
 	}

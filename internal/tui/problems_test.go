@@ -209,3 +209,17 @@ func TestConfigProblemsRebound(t *testing.T) {
 		h.noScreen(problemsTitle)
 	})
 }
+
+// The window works the same with the vim keymap.
+func TestVimConfigProblems(t *testing.T) {
+	test(t, func(t *testing.T) {
+		k := keymap.Vim()
+		f := withProblems(badStyle)
+		f.keymap = &k
+		h := startTrips(t, f, withVim())
+		h.wantFooter("r remove this line · esc close · ? help")
+		h.press("r")
+		h.wantFooter("Removed 1 line from config.json")
+		h.noScreen(problemsTitle)
+	})
+}

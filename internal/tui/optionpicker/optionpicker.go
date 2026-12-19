@@ -44,7 +44,7 @@ const newOption = "+ New option…"
 var (
 	contexts       = []keymap.Context{keymap.Picker, keymap.OptionFilter}
 	typedContexts  = []keymap.Context{keymap.OptionFilter}
-	namingContexts = []keymap.Context{keymap.Editing, keymap.Picker, keymap.List}
+	namingContexts = []keymap.Context{keymap.Prompt, keymap.Picker, keymap.List}
 )
 
 // Picker is an open option picker.

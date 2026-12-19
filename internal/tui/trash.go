@@ -176,7 +176,9 @@ func (t *trash) action(a keymap.Action, count int) (tea.Cmd, bool) {
 			return widget.Confirm(emptyTrashPrompt(t.entries), t.empty()), true
 		}
 	default:
-		return nil, false
+		i, ok := widget.Jump(a, count, t.cursor, last+1, t.viewport.Scroll().Shown)
+		t.cursor = i
+		return nil, ok
 	}
 	return nil, true
 }

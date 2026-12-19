@@ -159,6 +159,7 @@ func (m *Model) refuseAction(a keymap.Action, stack []keymap.Context) bool {
 // changing are the actions that always make or begin a change.
 var changing = []keymap.Action{
 	keymap.AddTask, keymap.DeleteTask, keymap.ToggleCheck, keymap.EditTask, keymap.EditField,
+	keymap.EditAtStart, keymap.ClearEdit,
 	keymap.EditCell, keymap.ToggleCell, keymap.ColumnMenu,
 	keymap.ColumnNarrow, keymap.ColumnWiden, keymap.ColumnNarrowMore, keymap.ColumnWidenMore,
 	keymap.ColumnAutoWidth, keymap.ColumnResize, keymap.ColumnPin, keymap.ColumnWrap,
@@ -166,6 +167,7 @@ var changing = []keymap.Action{
 	keymap.RenameItem, keymap.DeleteItem, keymap.AddItem, keymap.MoveItemUp, keymap.MoveItemDown,
 	keymap.SplitRight, keymap.SplitBelow, keymap.CloseWidget,
 	keymap.ResizeLeft, keymap.ResizeRight, keymap.ResizeUp, keymap.ResizeDown,
+	keymap.NarrowWidget, keymap.WidenWidget, keymap.ShortenWidget, keymap.HeightenWidget,
 	keymap.NewCanvas, keymap.RenameCanvas,
 	keymap.Undo, keymap.RestoreItem, keymap.EmptyTrash,
 }
@@ -198,8 +200,8 @@ func changes(a keymap.Action, stack []keymap.Context) string {
 		if slices.Contains(forms, stack[0]) {
 			return cantChange
 		}
-	case keymap.SaveEdit, keymap.SaveEditNext:
-		if stack[0] == keymap.Editing || stack[0] == keymap.EditingLines {
+	case keymap.SaveEdit, keymap.SaveEditNext, keymap.LeaveEdit:
+		if slices.Contains([]keymap.Context{keymap.Editing, keymap.Prompt, keymap.EditingLines}, stack[0]) {
 			return cantSave
 		}
 	}

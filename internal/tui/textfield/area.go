@@ -28,6 +28,18 @@ func NewArea(s string) Area {
 	return Area{text: r, pos: len(r)}
 }
 
+// OpenArea returns an area on s, which opens as at says.
+func OpenArea(s string, at widget.EditAt) Area {
+	a := NewArea(s)
+	switch at {
+	case widget.AtStart:
+		a.pos = 0
+	case widget.Cleared:
+		a = NewArea("")
+	}
+	return a
+}
+
 // lineBreaks turns "\r\n" and "\r" into "\n".
 func lineBreaks(s string) string {
 	return strings.NewReplacer("\r\n", "\n", "\r", "\n").Replace(s)

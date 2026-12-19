@@ -44,7 +44,7 @@ func (p *canvasPicker) Action(a keymap.Action, count int) (tea.Cmd, bool) {
 func (p *canvasPicker) Scroll() widget.Scroll { return p.viewport.Scroll() }
 func (p *canvasPicker) ScrollTo(first int)    { p.viewport.ScrollTo(first) }
 
-func (p *canvasPicker) action(a keymap.Action, _ int) (tea.Cmd, bool) {
+func (p *canvasPicker) action(a keymap.Action, count int) (tea.Cmd, bool) {
 	canvases, _ := p.list()
 	last := len(canvases) - 1
 	p.cursor = max(0, min(p.cursor, last))
@@ -70,7 +70,9 @@ func (p *canvasPicker) action(a keymap.Action, _ int) (tea.Cmd, bool) {
 		c := canvases[p.cursor]
 		return func() tea.Msg { return deleteCanvasMsg{id: c.id} }, true
 	default:
-		return nil, false
+		i, ok := widget.Jump(a, count, p.cursor, len(canvases), p.viewport.Scroll().Shown)
+		p.cursor = i
+		return nil, ok
 	}
 	return nil, true
 }
@@ -111,13 +113,22 @@ type namePrompt struct {
 	// request is the message asking the root to use the trimmed,
 	// non-empty name.
 	request func(name string) tea.Msg
+	// renames is set when there is a name already, which makes it a field
+	// like others that hold a value.
+	renames bool
 }
 
-func (p *namePrompt) Init() tea.Cmd              { return nil }
-func (p *namePrompt) Contexts() []keymap.Context { return []keymap.Context{keymap.Editing} }
+func (p *namePrompt) Init() tea.Cmd { return nil }
+
+func (p *namePrompt) Contexts() []keymap.Context {
+	if p.renames {
+		return []keymap.Context{keymap.Editing}
+	}
+	return []keymap.Context{keymap.Prompt}
+}
 
 func (p *namePrompt) Action(a keymap.Action, _ int) (tea.Cmd, bool) {
-	switch a {
+	switch a = widget.LeaveNamed(a, p.field.Value()); a {
 	case keymap.SaveEdit, keymap.SaveEditNext:
 		name := strings.TrimSpace(p.field.Value())
 		if name == "" {

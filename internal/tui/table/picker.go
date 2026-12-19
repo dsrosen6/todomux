@@ -34,9 +34,9 @@ func newPicker(c column, col int, t todo.Task) *picker {
 }
 
 // pickerAction handles an action while the picker is open.
-func (m *Model) pickerAction(a keymap.Action) (tea.Cmd, bool) {
+func (m *Model) pickerAction(a keymap.Action, count int) (tea.Cmd, bool) {
 	m.picker.viewport.Follow()
-	cmd, outcome := m.picker.Action(m.env, a, 1)
+	cmd, outcome := m.picker.Action(m.env, a, count)
 	switch outcome {
 	case optionpicker.Unhandled:
 		return nil, false

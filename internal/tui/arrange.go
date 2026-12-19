@@ -22,7 +22,7 @@ type closeWidgetMsg struct {
 
 // canvasAction carries out an action on the open canvas's layout and
 // focus. Actions it doesn't know do nothing.
-func (m *Model) canvasAction(a keymap.Action) tea.Cmd {
+func (m *Model) canvasAction(a keymap.Action, count int) tea.Cmd {
 	switch a {
 	case keymap.SplitRight:
 		return m.split(todo.LeftRight)
@@ -41,13 +41,21 @@ func (m *Model) canvasAction(a keymap.Action) tea.Cmd {
 	case keymap.FocusDown:
 		m.focusSide(layout.Down)
 	case keymap.ResizeLeft:
-		return m.resize(layout.Left)
+		return m.resize(layout.Left, count)
 	case keymap.ResizeRight:
-		return m.resize(layout.Right)
+		return m.resize(layout.Right, count)
 	case keymap.ResizeUp:
-		return m.resize(layout.Up)
+		return m.resize(layout.Up, count)
 	case keymap.ResizeDown:
-		return m.resize(layout.Down)
+		return m.resize(layout.Down, count)
+	case keymap.NarrowWidget:
+		return m.grow(todo.LeftRight, -1, count)
+	case keymap.WidenWidget:
+		return m.grow(todo.LeftRight, 1, count)
+	case keymap.ShortenWidget:
+		return m.grow(todo.TopBottom, -1, count)
+	case keymap.HeightenWidget:
+		return m.grow(todo.TopBottom, 1, count)
 	case keymap.Zoom:
 		if m.canvas.focus != 0 {
 			m.canvas.zoomed = !m.canvas.zoomed
@@ -76,7 +84,8 @@ func (m *Model) split(dir todo.Dir) tea.Cmd {
 	return tea.Batch(m.toLeaf(id, l.widget.Init()), m.saveCanvas())
 }
 
-// askClose asks before closing the focused widget.
+// askClose asks before closing the focused widget. Pressing its keys again
+// is a yes.
 func (m *Model) askClose() {
 	id, w := m.focused()
 	if w == nil {
@@ -87,6 +96,24 @@ func (m *Model) askClose() {
 		prompt = fmt.Sprintf("Close widget %q (the view is kept)?", l.title().Name)
 	}
 	m.ask(prompt, func() tea.Msg { return closeWidgetMsg{leaf: id} })
+	if m.confirm != nil {
+		m.confirm.again = keymap.CloseWidget
+	}
+}
+
+// closeOrQuit closes the focused widget, asking first unless force is set,
+// or quits if the canvas has no other, as Vim does with its windows.
+func (m *Model) closeOrQuit(force bool) tea.Cmd {
+	id, w := m.focused()
+	switch {
+	case w == nil || len(m.canvas.leaves) == 1:
+		return tea.Quit
+	case !force:
+		m.askClose()
+	case !m.refuse(cantChange):
+		return m.closeWidget(id)
+	}
+	return nil
 }
 
 // closeWidget removes the widget at id from the canvas, keeping its view,
@@ -149,15 +176,24 @@ func (m *Model) focusSide(side layout.Side) {
 }
 
 // resize moves the divider of the nearest split around the focused widget
-// that divides along side, and saves the canvas. It does nothing while
-// zoomed, where no divider shows.
-func (m *Model) resize(side layout.Side) tea.Cmd {
+// that divides along side, by count steps.
+func (m *Model) resize(side layout.Side, count int) tea.Cmd {
 	c := m.canvas
-	if c.focus == 0 || c.zoomed {
-		return nil
-	}
-	root, ok := layout.Resize(c.root, c.focus, side, resizeStep)
-	if !ok {
+	return m.resized(layout.Resize(c.root, c.focus, side, resizeStep*float64(max(1, count))))
+}
+
+// grow makes the focused widget count steps larger along dir (by 1), or
+// smaller (by -1).
+func (m *Model) grow(dir todo.Dir, by, count int) tea.Cmd {
+	c := m.canvas
+	return m.resized(layout.Grow(c.root, c.focus, dir, resizeStep*float64(by*max(1, count))))
+}
+
+// resized takes root as the layout, if ok, and saves the canvas. It does
+// nothing while zoomed, where no divider shows.
+func (m *Model) resized(root layout.Node, ok bool) tea.Cmd {
+	c := m.canvas
+	if !ok || c.zoomed {
 		return nil
 	}
 	c.root = root

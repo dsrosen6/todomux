@@ -152,7 +152,7 @@ func (m *Model) Init() tea.Cmd {
 // Contexts implements [widget.Widget].
 func (m *Model) Contexts() []keymap.Context {
 	if m.step == naming {
-		return []keymap.Context{keymap.Editing, keymap.List}
+		return []keymap.Context{keymap.Prompt, keymap.List}
 	}
 	return []keymap.Context{keymap.List}
 }
@@ -202,7 +202,9 @@ func (m *Model) action(a keymap.Action, count int) (tea.Cmd, bool) {
 	case keymap.Cancel:
 		return nil, m.back()
 	default:
-		return nil, false
+		i, ok := widget.Jump(a, count, m.cursor, n, m.viewport.Scroll().Shown)
+		m.cursor = i
+		return nil, ok
 	}
 	return nil, true
 }

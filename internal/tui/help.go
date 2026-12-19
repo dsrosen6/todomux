@@ -45,7 +45,7 @@ type help struct {
 // search is typed into, every key but those editing binds is text.
 var (
 	helpStack       = []keymap.Context{keymap.HelpPage, keymap.List, keymap.Global}
-	helpTypingStack = []keymap.Context{keymap.Editing}
+	helpTypingStack = []keymap.Context{keymap.Prompt}
 )
 
 // stack is help's keymap context stack.
@@ -208,6 +208,7 @@ type helpEntry struct {
 // contextTitles name contexts as help headings.
 var contextTitles = map[keymap.Context]string{
 	keymap.Editing:        "Editing",
+	keymap.Prompt:         "Editing",
 	keymap.EditingLines:   "Editing lines of text",
 	keymap.CommandPalette: "Command palette",
 	keymap.Searching:      "Search",
@@ -260,9 +261,9 @@ func helpSections(k keymap.Keymap, stack []keymap.Context) []helpSection {
 		plain, prefixed := helpSection{title: title}, helpSection{title: title, prefix: prefix}
 		for _, b := range bindings {
 			if prefix != "" && len(b.Keys) > 1 && b.Keys[0] == prefix {
-				prefixed.add(strings.Join(b.Keys[1:], " "), b.Action)
+				prefixed.add(keymap.Label(b.Keys[1:]), b.Action)
 			} else {
-				plain.add(b.Sequence(), b.Action)
+				plain.add(b.Label(), b.Action)
 			}
 		}
 		plain.noteSelecting()
@@ -371,7 +372,11 @@ func scrollRows(rows *widget.Viewport, a keymap.Action, count int) bool {
 	case keymap.CursorBottom:
 		first = s.Total
 	default:
-		return false
+		to, ok := widget.Jump(a, count, first, s.Total, s.Shown)
+		if !ok {
+			return false
+		}
+		first = to
 	}
 	rows.ScrollTo(first)
 	return true

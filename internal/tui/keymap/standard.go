@@ -6,22 +6,31 @@ import (
 	"sync"
 )
 
-// Prefix is the standard keymap's prefix key for canvas actions.
+// Prefix is the prefix key for canvas actions, in every keymap.
 const Prefix = "ctrl+w"
 
-// standardBindings is the standard keymap as data. Each entry binds one
-// action in one context to one or more key sequences.
-var standardBindings = []struct {
+// An entry binds one action in one context to one or more key sequences. The
+// built-in keymaps are lists of them.
+type entry struct {
 	context Context
 	action  Action
 	keys    []string
-}{
+}
+
+// standardBindings is the standard keymap as data.
+var standardBindings = []entry{
 	// Text editing. Unbound keys go to the text field.
 	{Editing, SaveEdit, []string{"enter"}},
 	{Editing, SaveEditNext, []string{"tab"}},
 	{Editing, CancelEdit, []string{"esc"}},
 	{Editing, DeleteWord, []string{"ctrl+w"}},
 	{Editing, Quit, []string{"ctrl+c"}},
+
+	{Prompt, SaveEdit, []string{"enter"}},
+	{Prompt, SaveEditNext, []string{"tab"}},
+	{Prompt, CancelEdit, []string{"esc"}},
+	{Prompt, DeleteWord, []string{"ctrl+w"}},
+	{Prompt, Quit, []string{"ctrl+c"}},
 
 	// Text of several lines: enter breaks the line, and esc saves too.
 	{EditingLines, SaveEdit, []string{"ctrl+s", "esc"}},
@@ -191,31 +200,35 @@ var standardBindings = []struct {
 	{Global, Cancel, []string{"esc"}},
 }
 
-var standard = sync.OnceValue(func() Keymap {
+var standard = sync.OnceValue(func() Keymap { return build("standard", standardBindings) })
+
+// build returns the built-in keymap of entries.
+func build(name string, entries []entry) Keymap {
 	var bindings []Binding
-	for _, e := range standardBindings {
+	for _, e := range entries {
 		for _, seq := range e.keys {
 			bindings = append(bindings, Binding{Context: e.context, Keys: strings.Fields(seq), Action: e.action})
 		}
 	}
-	k, err := New("standard", bindings)
+	k, err := New(name, bindings)
 	if err != nil {
-		panic(err) // a bug in standardBindings; the tests catch it
+		panic(err) // a bug in the entries; the tests catch it
 	}
 	return k
-})
+}
 
 // Standard returns the standard keymap.
 func Standard() Keymap { return standard() }
 
-// Presets lists the names of the built-in keymaps.
-func Presets() []string { return []string{"standard"} }
+// Presets lists the names of the built-in keymaps, the default first.
+func Presets() []string { return []string{Standard().Name(), Vim().Name()} }
 
 // Preset returns the built-in keymap with the given name.
 func Preset(name string) (Keymap, error) {
-	switch name {
-	case "standard":
-		return Standard(), nil
+	for _, k := range []Keymap{Standard(), Vim()} {
+		if k.Name() == name {
+			return k, nil
+		}
 	}
 	return Keymap{}, fmt.Errorf("unknown keymap %q (want one of: %s)", name, strings.Join(Presets(), ", "))
 }

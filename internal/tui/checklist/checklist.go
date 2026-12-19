@@ -112,7 +112,7 @@ var (
 
 // New returns a Checklist showing v. Its data loads in Init.
 func New(env widget.Env, v todo.View) *Model {
-	return &Model{env: env, view: v, search: search.New(func(t todo.Task) []string { return []string{t.Title} })}
+	return &Model{env: env, view: v, search: search.New(env.Keymap, func(t todo.Task) []string { return []string{t.Title} })}
 }
 
 // SearchState implements [search.Searcher].
@@ -122,7 +122,12 @@ func (m *Model) SearchState() search.State { return m.search.State() }
 func (m *Model) RestoreSearch(s search.State) { m.search.Restore(s) }
 
 // Reconfigure implements [widget.Reconfigurer].
-func (m *Model) Reconfigure(env widget.Env) { m.env = env }
+func (m *Model) Reconfigure(env widget.Env) {
+	m.env = env
+	if m.search.Follow(env.Keymap) {
+		m.narrow()
+	}
+}
 
 // savedMsg reports the end of a change to the service. focus, when set, is
 // the task the cursor should land on once the view reloads. task is the
@@ -229,9 +234,17 @@ func (m *Model) action(a keymap.Action, count int) (tea.Cmd, bool) {
 		m.moveTo(m.cursor - steps*max(1, m.page))
 	case keymap.CursorPageDown:
 		m.moveTo(m.cursor + steps*max(1, m.page))
+	case keymap.NextMatch, keymap.PrevMatch:
+		if a == keymap.PrevMatch {
+			steps = -steps
+		}
+		i, ok := m.search.Next(m.tasks, m.cursor, steps)
+		if !ok {
+			return widget.ErrorCmd(m.search.NoMatch(m.env.KeyFor(keymap.FilterItems, widget.Stack(m)))), true
+		}
+		m.cursor = i
 	case keymap.AddTask:
-		if m.search.Active() {
-			m.search.Clear()
+		if m.search.Reveal() {
 			m.narrow()
 		}
 		at := 0
@@ -239,28 +252,26 @@ func (m *Model) action(a keymap.Action, count int) (tea.Cmd, bool) {
 			at = m.cursor + 1
 		}
 		m.edit = &editor{at: at}
-	case keymap.EditTask:
+	case keymap.EditTask, keymap.EditAtStart, keymap.ClearEdit:
 		if t, ok := m.current(); ok && t.ID != 0 {
-			m.edit = &editor{field: textfield.New(t.Title), task: t.ID, start: t.Title}
+			m.edit = &editor{field: textfield.Open(t.Title, widget.EditAtOf(a)), task: t.ID, start: t.Title}
 		}
 	case keymap.ToggleCheck:
 		return m.toggle(), true
 	case keymap.OpenTask:
 		if t, ok := m.current(); ok && t.ID != 0 {
-			return widget.OpenTask(t.ID, 0), true
+			return widget.OpenTask(t.ID), true
 		}
 	case keymap.Copy:
 		if t, ok := m.current(); ok && t.ID != 0 {
 			return widget.Copy(t.Title, m.collection.Title().Name), true
 		}
 	case keymap.DeleteTask:
-		t, ok := m.current()
-		if !ok || t.ID == 0 {
-			return nil, true
-		}
-		return m.delete(t), true
+		return m.delete(steps), true
 	default:
-		return nil, false
+		i, ok := widget.Jump(a, count, m.cursor, len(m.tasks), m.page)
+		m.cursor = i
+		return nil, ok
 	}
 	return nil, true
 }
@@ -282,7 +293,9 @@ func (m *Model) current() (todo.Task, bool) {
 func (m *Model) editAction(a keymap.Action) (tea.Cmd, bool) {
 	switch a {
 	case keymap.SaveEdit, keymap.SaveEditNext:
-		return m.save(), true
+		return m.save(false), true
+	case keymap.LeaveEdit:
+		return m.save(true), true
 	case keymap.CancelEdit:
 		id := m.edit.task
 		m.edit = nil
@@ -301,8 +314,9 @@ func (m *Model) editAction(a keymap.Action) (tea.Cmd, bool) {
 // one's draft below it, so the user can add task after task; saving an
 // empty draft discards it and stops adding. An existing task can't be
 // given an empty title, so the field stays open; an unchanged title just
-// closes it.
-func (m *Model) save() tea.Cmd {
+// closes it. With leave, the field always closes: no draft opens, and an
+// empty title leaves the one there was.
+func (m *Model) save(leave bool) tea.Cmd {
 	e := m.edit
 	title := strings.TrimSpace(e.field.Value())
 	if e.task == 0 {
@@ -311,7 +325,9 @@ func (m *Model) save() tea.Cmd {
 			return nil
 		}
 		cmd := m.create(title, e)
-		m.edit = &editor{at: m.cursor + 1, after: true}
+		if !leave {
+			m.edit = &editor{at: m.cursor + 1, after: true}
+		}
 		return cmd
 	}
 	i := m.index(e.task)
@@ -319,11 +335,11 @@ func (m *Model) save() tea.Cmd {
 	case i < 0:
 		m.edit = nil // the task has gone
 		return nil
-	case title == "":
+	case title == "" && !leave:
 		return nil
 	}
 	m.edit = nil
-	if title == m.tasks[i].Title {
+	if title == "" || title == m.tasks[i].Title {
 		return nil
 	}
 	t := m.tasks[i]
@@ -390,14 +406,26 @@ func (m *Model) toggle() tea.Cmd {
 	})
 }
 
-// delete moves task t to the Trash. Its row goes at once, and comes back
-// if the delete fails.
-func (m *Model) delete(t todo.Task) tea.Cmd {
-	if m.linger.ID() == t.ID {
-		m.linger.Stop()
+// delete moves n tasks from the cursor down to the Trash, as one. Their
+// rows go at once, and come back if the delete fails. A task still being
+// created stays.
+func (m *Model) delete(n int) tea.Cmd {
+	var tasks []todo.Task
+	for i := m.cursor; i >= 0 && i < min(m.cursor+n, len(m.tasks)); i++ {
+		if t := m.tasks[i]; t.ID != 0 {
+			tasks = append(tasks, t)
+		}
 	}
-	m.tasks, m.cursor = m.search.Remove(t.ID, m.tasks, m.cursor)
-	return widget.Delete(todo.InTrash(t.ID), t.Title, func(err error) tea.Msg { return savedMsg{err: err} })
+	if len(tasks) == 0 {
+		return nil
+	}
+	for _, t := range tasks {
+		if m.linger.ID() == t.ID {
+			m.linger.Stop()
+		}
+		m.tasks, m.cursor = m.search.Remove(t.ID, m.tasks, m.cursor)
+	}
+	return widget.DeleteTasks(tasks, func(err error) tea.Msg { return savedMsg{err: err} })
 }
 
 // index returns the position of the task with the given ID, or -1.
@@ -431,8 +459,7 @@ func (m *Model) reopen() {
 	}
 	e := m.unsaved[0]
 	m.unsaved = m.unsaved[1:]
-	if m.search.Active() && (e.task == 0 || m.index(e.task) < 0) {
-		m.search.Clear()
+	if (e.task == 0 || m.index(e.task) < 0) && m.search.Reveal() {
 		m.narrow()
 	}
 	m.edit = e
@@ -502,7 +529,7 @@ func (m *Model) Click(x, y int) tea.Cmd {
 		return cmd
 	}
 	if t := m.tasks[i]; x >= m.titleStart() && t.ID != 0 && m.clicks.Double(t.ID) {
-		return widget.OpenTask(t.ID, 0)
+		return widget.OpenTask(t.ID)
 	}
 	m.leaveLinger()
 	return nil
@@ -624,6 +651,8 @@ func (m *Model) HintLabel(a keymap.Action) string {
 // Hints implements [widget.Widget].
 func (m *Model) Hints() []keymap.Action {
 	switch {
+	case m.adding():
+		return []keymap.Action{keymap.SaveEdit, keymap.LeaveEdit, keymap.CancelEdit}
 	case m.edit != nil:
 		return []keymap.Action{keymap.SaveEdit, keymap.CancelEdit}
 	case m.search.Typing():
@@ -763,7 +792,7 @@ func (m *Model) line(r row, k int, title string, lit []bool, mark, cursor, focus
 	case box != "":
 		line += boxStyle.Render(strings.TrimSuffix(box, " ")) + " "
 	}
-	line += search.Paint(title, 0, lit, titleStyle)
+	line += search.Paint(title, 0, lit, titleStyle, m.search.Match(titleStyle, cursor && focused))
 	if mark {
 		line += widget.Faint.Render(widget.BodyMark)
 	}

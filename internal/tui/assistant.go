@@ -92,8 +92,16 @@ func (d *assistantDialog) Action(a keymap.Action, count int) (tea.Cmd, bool) {
 		}
 		p := d.setup.Parts[d.cursor]
 		return widget.Copy(p.Copy, p.What), true
+	case keymap.HalfPageUp, keymap.HalfPageDown:
+		first, _ := widget.Jump(a, count, s.First, s.Total, s.Shown)
+		d.viewport.ScrollTo(first)
+		return nil, true
 	default:
-		return nil, false
+		i, ok := widget.Jump(a, count, d.cursor, last+1, s.Shown)
+		if !ok {
+			return nil, false
+		}
+		to = i
 	}
 	d.cursor = min(max(to, 0), last)
 	d.viewport.Follow()

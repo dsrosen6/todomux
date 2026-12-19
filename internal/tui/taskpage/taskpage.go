@@ -62,9 +62,10 @@ var _ widget.HintLabeler = (*Model)(nil)
 type Model struct {
 	env widget.Env
 	id  todo.TaskID
-	// first is a column whose field opens for editing once the page has
-	// loaded, or 0.
-	first todo.ColumnID
+	// first is a column whose field opens for editing, as firstAt says,
+	// once the page has loaded, or 0.
+	first   todo.ColumnID
+	firstAt widget.EditAt
 
 	task       todo.Task
 	collection todo.Collection
@@ -120,9 +121,10 @@ func (m *Model) typed() *typed {
 }
 
 // New returns the page of the task with the given ID, editing column
-// edit's field at once unless edit is 0. It loads in Init.
-func New(env widget.Env, id todo.TaskID, edit todo.ColumnID) *Model {
-	return &Model{env: env, id: id, first: edit}
+// edit's field at once, opened as at says, unless edit is 0. It loads in
+// Init.
+func New(env widget.Env, id todo.TaskID, edit todo.ColumnID, at widget.EditAt) *Model {
+	return &Model{env: env, id: id, first: edit, firstAt: at}
 }
 
 // loadedMsg carries what the page shows, as the service has it now.
@@ -342,39 +344,43 @@ func (m *Model) action(a keymap.Action, count int) (tea.Cmd, bool) {
 		m.cursor = 0
 	case keymap.CursorBottom, keymap.CursorPageDown:
 		m.cursor = n - 1
-	case keymap.EditField:
-		return m.edit(m.selected()), true
+	case keymap.EditField, keymap.EditAtStart, keymap.ClearEdit:
+		return m.edit(m.selected(), widget.EditAtOf(a)), true
 	case keymap.ToggleCell:
 		if c := m.selected(); c.Type == todo.TypeCheckbox && !todo.IsBuiltIn(c.ID) {
-			return m.edit(c), true
+			return m.edit(c, widget.AtEnd), true
 		}
 	case keymap.Copy:
 		c := m.selected()
 		return widget.Copy(values.Show(c, m.value(c), m.env.Dates), c.Name), true
 	default:
-		return nil, false
+		i, ok := widget.Jump(a, count, m.cursor, n, n)
+		m.cursor = i
+		return nil, ok
 	}
 	return nil, true
 }
 
 // edit starts editing column c's field: a text area for Text and the
 // body, a text field for Title, Number and Date, a toggle for Checkbox,
-// and a picker for Select, Multi-select and Status. Created and Updated
-// aren't fields, but can't be edited either.
-func (m *Model) edit(c todo.Column) tea.Cmd {
+// and a picker for Select, Multi-select and Status. What is typed opens as
+// at says. Created and Updated aren't fields, but can't be edited either.
+func (m *Model) edit(c todo.Column, at widget.EditAt) tea.Cmd {
 	v := m.value(c)
 	switch {
 	case todo.IsStamp(c.ID):
 		return widget.ErrorCmd(fmt.Errorf("%s can't be edited: todomux keeps it as the task changes", c.Name))
 	case c.ID == todo.TitleColumnID:
-		f := textfield.New(m.task.Title)
-		m.field, m.start = &f, f.Value()
+		f := textfield.Open(m.task.Title, at)
+		m.field, m.start = &f, m.task.Title
 	case c.Type == todo.TypeText:
-		a := textfield.NewArea(values.Show(c, v, m.env.Dates))
-		m.area, m.start = &a, a.Value()
+		text := values.Show(c, v, m.env.Dates)
+		a := textfield.OpenArea(text, at)
+		m.area, m.start = &a, textfield.NewArea(text).Value()
 	case values.Typed(c.Type):
-		f := textfield.New(values.Show(c, v, m.env.Dates))
-		m.field, m.start = &f, f.Value()
+		text := values.Show(c, v, m.env.Dates)
+		f := textfield.Open(text, at)
+		m.field, m.start = &f, text
 	case c.Type == todo.TypeCheckbox:
 		checked, _ := v.(todo.Checkbox)
 		return m.patch(todo.CheckPatch(c.ID, !bool(checked)), nil)
@@ -389,8 +395,11 @@ func (m *Model) edit(c todo.Column) tea.Cmd {
 
 // fieldAction handles an action while a text field is open.
 func (m *Model) fieldAction(a keymap.Action) (tea.Cmd, bool) {
+	if m.selected().ID == todo.TitleColumnID {
+		a = widget.LeaveNamed(a, m.field.Value())
+	}
 	switch a {
-	case keymap.SaveEdit, keymap.SaveEditNext:
+	case keymap.SaveEdit, keymap.SaveEditNext, keymap.LeaveEdit:
 		return m.saveField(), true
 	case keymap.CancelEdit:
 		m.field = nil
@@ -567,7 +576,7 @@ func (m *Model) show(msg loadedMsg) tea.Cmd {
 		at = m.first
 		m.cursor = max(0, slices.IndexFunc(m.fields(), func(c todo.Column) bool { return c.ID == at }))
 		if m.selected().ID == at {
-			return m.edit(m.selected())
+			return m.edit(m.selected(), m.firstAt)
 		}
 	case first:
 	case i >= 0:

@@ -30,6 +30,9 @@ type harness struct {
 	quit    bool
 	// clipboard is what the app last put on the system clipboard.
 	clipboard string
+	// vim is set while the app has the vim keymap, for helpers that press
+	// keys it has others for.
+	vim bool
 }
 
 // clipboardMsg is the type of the message [tea.SetClipboard] sends,

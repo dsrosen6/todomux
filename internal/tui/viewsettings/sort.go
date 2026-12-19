@@ -119,8 +119,8 @@ func (m *Model) openSortPicker(at, row int) tea.Cmd {
 }
 
 // pickAction handles an action while a picker is open.
-func (m *Model) pickAction(a keymap.Action) (tea.Cmd, bool) {
-	cmd, open, ok := m.pick.Action(a)
+func (m *Model) pickAction(a keymap.Action, count int) (tea.Cmd, bool) {
+	cmd, open, ok := m.pick.Action(a, count)
 	if !open {
 		m.pick = nil
 	}

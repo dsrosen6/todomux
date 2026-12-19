@@ -316,16 +316,20 @@ here updates the rule in the same commit, or doesn't break it.
 ## TUI structure
 
 - **A view type is a `widget.Widget`** wired in `Model.viewWidget`. `Contexts()` leaves out Canvas
-  and Global and puts a text context first while a text field is open (`keymap.Editing`, or
-  `keymap.EditingLines` for several lines, or `keymap.Searching` for a search); keys it leaves
-  unbound go to `Text`. An option picker's is `keymap.OptionFilter`, with `keymap.Picker` in front
+  and Global and puts a text context first while a text field is open; keys it leaves unbound go to
+  `Text`. `keymap.Editing` is for one line that holds something's value, which a keymap may save on
+  `esc` (`LeaveEdit`: blank text is dropped and no next field opens); `keymap.Prompt` for one that
+  asks for something, such as the name of a new column, which only `enter` takes;
+  `keymap.EditingLines` for several lines; and `keymap.Searching` for a search. An option picker's is `keymap.OptionFilter`, with `keymap.Picker` in front
   of it while nothing is typed: that is how `space` (or what `item.toggle` is remapped to, a
   letter included) toggles only then.
 - **Searching a widget's tasks is `internal/tui/search`**, shared by the Checklist and the Table (and
   so the browser). `search.Search` holds every task loaded; the widget's own `tasks` are only the
   rows shown, so its cursor can't act on a hidden task. Anything that changes the tasks or the
   search (a load, an edit shown before it is saved, a linger ending) goes through it and takes back
-  the rows and cursor. It draws the search line above the body, so a searchable widget offsets
+  the rows and cursor. Whether it narrows the rows or searches in place is its own business
+  (`Follow`); after `Narrow`, `Moved` says whether the search moved the cursor, for a Table to pick
+  the cell. It draws the search line above the body, so a searchable widget offsets
   clicks and hovering by `Top` and its `Scroll` with `Search.Scroll`. A widget rebuilt for the same
   view, or with its canvas, gets its search back through `search.Searcher`. Filters never go there
   ([ADR 0001](docs/adr/0001-service-computes-view-results.md)).
@@ -337,7 +341,8 @@ here updates the rule in the same commit, or doesn't break it.
   wrapped to route back, and only plain messages and `tea.BatchMsg` survive.
 - **Everything the app deletes goes through `widget.Delete`**, never straight to the service, so that
   the root can say so and undo it (`undo.go`). What is deleted leaves its list at once, so that a key
-  pressed again is for the next thing, and comes back if the delete fails.
+  pressed again is for the next thing, and comes back if the delete fails. Tasks deleted by one key
+  (`3dd`) go in one `widget.DeleteTasks`, which one `u` undoes.
 - **A command that blocks must return when its ctx is cancelled**, or the synctest bubble in TUI
   tests deadlocks.
 - **A widget with something to drag implements `widget.Dragger`**: after a left click in its body
@@ -438,9 +443,18 @@ here updates the rule in the same commit, or doesn't break it.
   the Kitty keyboard protocol and inside tmux. `standard_test.go` enforces both; users may still
   remap to such keys.
 - **Every action has a standard binding, unless it is listed in `unboundByDefault`**
-  (`keymap/actions.go`) with the context a `keys` override binds it in: optional modes, such as
-  the Table's resize mode, and what is rarely opened, such as the Trash and connecting an assistant, left for users and later
-  keymaps (vim) to bind.
+  (`keymap/actions.go`) with the contexts a `keys` override binds it in: optional modes, such as
+  the Table's resize mode, what is rarely opened, such as the Trash and connecting an assistant, and
+  what only the vim keymap has a key for, such as half pages.
+- **The vim keymap is the standard one with changes** (`vimChanges` in `keymap/vim.go`): an entry
+  there replaces the action's standard keys in that context. So a new feature needs no work for it,
+  unless its key is taken or it deletes something: in vim a single `d` never deletes, anywhere. Tests
+  of bindings run over every preset (`keymap.Presets`).
+- **What differs between keymaps beyond keys follows `Keymap.LikeVim`**, never a comparison of the
+  keymap's name: how search works, the palette's Vim commands, and which actions take a count
+  (`Model.counted`). It is read when it is needed, or followed in `Reconfigure`, as the setting changes
+  while the app runs, even in the middle of a search.
+- **A digit goes on with a count before it is a key**, so `0` can be bound and `10j` still works.
 - **What is done all the time takes one key; rare layout changes go behind `ctrl+w`.** Focus moves
   (`shift`+arrows, `H`/`J`/`K`/`L`), zoom (`z`), canvas switching (`[`/`]`), the manager (`M`),
   Settings (`,`) and the command palette (`:`) are single keys in the Canvas context, so they reach
@@ -452,15 +466,17 @@ here updates the rule in the same commit, or doesn't break it.
   page's and the browser's `z` for their size).
 - **The command palette offers every action of the focused widget's stack** (`Keymap.ActionsIn`,
   minus `paletteSkips` in `internal/tui/palette.go`), so a new action shows there with no work;
-  one that means nothing once the palette has closed (list movement, cancelling) joins
-  `paletteSkips`. An entry runs on the root after the palette closes, exactly as its key would
+  one that means nothing once the palette has closed (list movement, cancelling), or is another
+  way of doing what is listed already (the vim keymap's ways into a field and of sizing a widget),
+  joins `paletteSkips`. An entry runs on the root after the palette closes, exactly as its key would
   (`Model.action`); a new kind of entry is a loop in `palette.entries` with a run function. Its
   search field is the `CommandPalette` text context, which binds its own list keys, so typed
   letters stay text.
 - **`h`/`l` act as `left`/`right` wherever a list or table binds them** (a Table's cells, resize
   mode), as `j`/`k` do up and down; `H`/`L` stay focus moves, and a text field types them.
 - **No binding may be a prefix of another in the same context** (`g` and `gg`), so nothing
-  resolves on a timeout. The `ctrl+w` prefix waits indefinitely; other sequences time out after
+  resolves on a timeout. Keys on screen are written as they are pressed, through `keymap.Label`: `dd`
+  for letters, `ctrl+w v` with a named key. The `ctrl+w` prefix waits indefinitely; other sequences time out after
   1s. Printable keys are never actions in a text context.
 
 ## Tests and goldens
@@ -539,8 +555,8 @@ here updates the rule in the same commit, or doesn't break it.
 
 Product rules Danny chose or approved. Change one only with his say-so.
 
-- **Nothing asks before quitting.** Everything saves as it happens: `q` and `ctrl+c` quit at once,
-  and `esc` cancels or closes but never quits.
+- **Nothing asks before quitting.** Everything saves as it happens: `q` and `ctrl+c` quit at once
+  (but for `ctrl+c` in a field in the vim keymap, below), and `esc` cancels or closes but never quits.
 - **While the server can't be reached, everything stays on screen and nothing can be changed.** The
   footer's right end says `disconnected, retrying` for as long as it lasts; the rest of the
   footer gives up the room and nothing else moves. Moving, searching, zooming and the Settings menu
@@ -570,7 +586,7 @@ Product rules Danny chose or approved. Change one only with his say-so.
   canvas opens it again.
 - **The Trash is one overlay**, opened from the palette and the manager's last row: everything
   deleted, newest first, with its kind, its collection and the days left. `enter` restores, `d`
-  deletes for good and `E` empties it; both of those ask, with counts. What was deleted from a
+  (`dd` in vim) deletes for good and `E` empties it; both of those ask, with counts. What was deleted from a
   collection earlier shows only while the collection isn't there itself.
 - **What can't be restored confirms**, stating consequences with counts of what is actually lost:
   retyping a column, turning off its time of day, and deleting an option, status or category count
@@ -695,6 +711,27 @@ Product rules Danny chose or approved. Change one only with his say-so.
   a ticked one lingers as without a search. Each widget has its own search, which survives focus
   moves, canvas switches, Settings and View settings changes, and ends when cleared, when the widget
   shows another view, or on restart.
+- **In the vim keymap `/` searches in place**: every task stays, the matches are highlighted by the
+  same rule, and the count reads "2 matches in 14 tasks". While typing, the cursor goes to the first
+  match from its row on, round the end, and `esc` takes it back (to the search before, too). `/`
+  opens empty, and `enter` on an empty one goes on with the search before it. Then `n` and `N` go
+  from match to match, in a Table to the task's first matching cell, with a count too; `esc` or `:noh`
+  clears the search and leaves the cursor. The match under the cursor has its own look
+  (`widget.CurrentMatch`). Adding a task keeps the search. Pickers, help and the palette still
+  narrow.
+- **In the vim keymap `esc` saves a one-line field that holds a value, and `ctrl+c` drops what was
+  typed**: a title, a cell, a name, a filter's value. A blank name or title leaves the one there was,
+  an empty new task isn't added, and text that isn't valid keeps the field open with its error. Fields
+  that ask for something new (`keymap.Prompt`) cancel on both. Elsewhere `ctrl+c` still quits.
+- **Vim commands typed in full in the palette come first there** (`vimCommand` in `palette.go`), in
+  the vim keymap only: `q`, `wq`, `x`, `qa`, `wqa`, `xa`, `w`, `sp`, `vs`, a row's number, `noh` and
+  `h`. Anything else searches. As in Vim, `q`, `wq` and `x` close the focused widget and quit only
+  from a canvas's last one, and `qa`, `wqa` and `xa` always quit. Closing a widget asks, unless the
+  command ends in `!`.
+- **`ctrl+w q` in the vim keymap never quits**: a second one, or `ctrl+w c`, while it asks about closing
+  the widget, is a yes, and in any other window it does nothing.
+- **`ctrl+w <`, `>`, `-` and `+` in the vim keymap size the focused widget itself**, whichever of its
+  sides can move; `ctrl+w shift`+arrows move a divider in their direction, as in the standard one.
 - **Typing in an option picker filters its options** (Select, Multi-select and Status values, in a
   Table's and the browser's cells and on the task page: one `optionpicker.Picker`, which each
   draws from its `FilterLine` and `Lines`), with no `/` first: letters are text and the arrow keys,

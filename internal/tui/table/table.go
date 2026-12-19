@@ -51,8 +51,11 @@ type Model struct {
 	// them.
 	tasks  []todo.Task
 	search search.Search
-	hidden int // tasks the view's filter hid
-	loaded bool
+	// searchCol is the column the cursor was on as the search began, to go
+	// back to with its row.
+	searchCol key
+	hidden    int // tasks the view's filter hid
+	loaded    bool
 	// last is the view as the service last gave it, with the task changes
 	// saved since: what a change lost with the connection goes back to.
 	last todo.ViewResult
@@ -121,7 +124,7 @@ var (
 // New returns a Table showing v. Its data loads in Init.
 func New(env widget.Env, v todo.View) *Model {
 	m := &Model{env: env, view: v, columns: columnsOf(todo.ViewResult{}, env.Dates), hover: -1}
-	m.search = search.New(m.texts)
+	m.search = search.New(env.Keymap, m.texts)
 	return m
 }
 
@@ -210,6 +213,9 @@ func (m *Model) Reconfigure(env widget.Env) {
 	if m.loaded {
 		m.load(m.last)
 	}
+	if m.search.Follow(env.Keymap) {
+		m.narrow()
+	}
 }
 
 // Init implements [widget.Widget].
@@ -268,11 +274,39 @@ func (m *Model) dropLinger() {
 }
 
 // narrow shows the rows the search leaves after a change to it, with the
-// cursor's row in view.
+// cursor's row in view. A search in place that moves the cursor to a match
+// moves it to the first cell that matches, and back with its row.
 func (m *Model) narrow() {
 	m.tasks, m.row = m.search.Narrow(m.tasks, m.row)
+	switch m.search.Moved() {
+	case search.Began:
+		m.searchCol = m.columns[m.col].key()
+	case search.ToMatch, search.ToNext:
+		m.toMatch()
+	case search.Returned:
+		m.scroll.free = false
+		if i := m.columnIndex(m.searchCol); i >= 0 {
+			m.col = i
+		}
+	}
 	m.viewport.Follow()
 	m.leaveLinger()
+}
+
+// toMatch puts the cursor on the first cell of its row that the search
+// matches.
+func (m *Model) toMatch() {
+	m.scroll.free = false
+	t, ok := m.current()
+	if !ok {
+		return
+	}
+	for i, c := range m.columns {
+		if !c.toggled() && m.search.Finds(c.full(t)) {
+			m.col = i
+			return
+		}
+	}
 }
 
 // Scroll implements [widget.Scroller].
@@ -332,9 +366,9 @@ func (m *Model) scrollTo(first int) {
 func (m *Model) action(a keymap.Action, count int) (tea.Cmd, bool) {
 	switch {
 	case m.menu != nil:
-		return m.menuAction(a)
+		return m.menuAction(a, count)
 	case m.picker != nil:
-		return m.pickerAction(a)
+		return m.pickerAction(a, count)
 	case m.edit != nil:
 		return m.editAction(a)
 	case !m.mode && m.search.Action(a):
@@ -369,13 +403,27 @@ func (m *Model) action(a keymap.Action, count int) (tea.Cmd, bool) {
 		m.col = max(0, m.col-steps)
 	case keymap.CellRight:
 		m.col = min(len(m.columns)-1, m.col+steps)
-	case keymap.EditCell:
-		return m.editCell(), true
+	case keymap.FirstColumn:
+		m.col = 0
+	case keymap.LastColumn:
+		m.col = len(m.columns) - 1
+	case keymap.NextMatch, keymap.PrevMatch:
+		if a == keymap.PrevMatch {
+			steps = -steps
+		}
+		i, ok := m.search.Next(m.tasks, m.row, steps)
+		if !ok {
+			return widget.ErrorCmd(m.search.NoMatch(m.env.KeyFor(keymap.FilterItems, widget.Stack(m)))), true
+		}
+		m.row = i
+		m.toMatch()
+	case keymap.EditCell, keymap.EditAtStart, keymap.ClearEdit:
+		return m.editCell(widget.EditAtOf(a)), true
 	case keymap.ToggleCell:
 		return m.toggle(), true
 	case keymap.OpenTask:
 		if t, ok := m.current(); ok {
-			return widget.OpenTask(t.ID, 0), true
+			return widget.OpenTask(t.ID), true
 		}
 	case keymap.Copy:
 		if t, ok := m.current(); ok {
@@ -383,17 +431,12 @@ func (m *Model) action(a keymap.Action, count int) (tea.Cmd, bool) {
 			return widget.Copy(c.full(t), c.name()), true
 		}
 	case keymap.AddTask:
-		if m.search.Active() {
-			m.search.Clear()
+		if m.search.Reveal() {
 			m.narrow()
 		}
 		m.add()
 	case keymap.DeleteTask:
-		t, ok := m.current()
-		if !ok {
-			return nil, true
-		}
-		return m.delete(t), true
+		return m.delete(steps), true
 	case keymap.ColumnMenu:
 		m.menu = newMenu(m.columns[m.col])
 		m.menu.fixed = m.fixed
@@ -407,7 +450,9 @@ func (m *Model) action(a keymap.Action, count int) (tea.Cmd, bool) {
 	case keymap.ColumnResize:
 		m.mode = true
 	default:
-		return nil, false
+		i, ok := widget.Jump(a, count, m.row, len(m.tasks), m.page)
+		m.row = i
+		return nil, ok
 	}
 	return nil, true
 }
@@ -483,14 +528,20 @@ func (m *Model) patch(id todo.TaskID, p todo.TaskPatch, e *editor) tea.Cmd {
 	}
 }
 
-// delete moves task t to the Trash. Its row goes at once, and comes back
-// if the delete fails.
-func (m *Model) delete(t todo.Task) tea.Cmd {
-	if m.linger.ID() == t.ID {
-		m.linger.Stop()
+// delete moves n tasks from the cursor down to the Trash, as one. Their
+// rows go at once, and come back if the delete fails.
+func (m *Model) delete(n int) tea.Cmd {
+	if _, ok := m.current(); !ok {
+		return nil
 	}
-	m.tasks, m.row = m.search.Remove(t.ID, m.tasks, m.row)
-	return widget.Delete(todo.InTrash(t.ID), t.Title, func(err error) tea.Msg { return savedMsg{err: err} })
+	tasks := slices.Clone(m.tasks[m.row:min(m.row+n, len(m.tasks))])
+	for _, t := range tasks {
+		if m.linger.ID() == t.ID {
+			m.linger.Stop()
+		}
+		m.tasks, m.row = m.search.Remove(t.ID, m.tasks, m.row)
+	}
+	return widget.DeleteTasks(tasks, func(err error) tea.Msg { return savedMsg{err: err} })
 }
 
 // Text implements [widget.Widget].
@@ -547,7 +598,7 @@ func (m *Model) Click(x, y int) tea.Cmd {
 	case c.kind != titleColumn:
 		m.clicks = widget.Clicks{}
 	case m.clicks.Double(t.ID):
-		return widget.OpenTask(t.ID, 0)
+		return widget.OpenTask(t.ID)
 	}
 	return nil
 }
@@ -756,6 +807,9 @@ func (m *Model) Hints() []keymap.Action {
 	case m.picker != nil:
 		return m.picker.Hints()
 	case m.edit != nil:
+		if m.edit.draft != nil {
+			return []keymap.Action{keymap.SaveEdit, keymap.SaveEditNext, keymap.LeaveEdit, keymap.CancelEdit}
+		}
 		return []keymap.Action{keymap.SaveEdit, keymap.SaveEditNext, keymap.CancelEdit}
 	case m.mode:
 		return []keymap.Action{keymap.ColumnNarrow, keymap.ColumnWiden, keymap.CellRight, keymap.ColumnAutoWidth, keymap.ColumnResizeDone}
@@ -821,11 +875,11 @@ func (m *Model) add() {
 }
 
 // editCell starts editing the cell under the cursor: typing for Title,
-// Text, Number and Date cells, toggling for checkboxes, and an option
+// Text, Number and Date cells, in a field that opens as at says, toggling for checkboxes, and an option
 // picker for Select and Multi-select cells. A Text value of several
 // lines opens the task page to edit it there, keeping its lines. Created
 // and Updated cells can't be edited.
-func (m *Model) editCell() tea.Cmd {
+func (m *Model) editCell(at widget.EditAt) tea.Cmd {
 	t, ok := m.current()
 	if !ok {
 		return nil
@@ -837,9 +891,9 @@ func (m *Model) editCell() tea.Cmd {
 	case c.toggled():
 		return m.flip(c, t)
 	case c.lines(t):
-		return widget.OpenTask(t.ID, c.custom.ID)
+		return func() tea.Msg { return widget.OpenTaskMsg{Task: t.ID, Edit: c.custom.ID, At: at} }
 	case c.typed():
-		m.edit = &editor{field: textfield.New(c.full(t)), col: m.col, task: t.ID, start: c.full(t)}
+		m.edit = &editor{field: textfield.Open(c.full(t), at), col: m.col, task: t.ID, start: c.full(t)}
 	case c.picked():
 		m.picker = newPicker(c, m.col, t)
 	}
@@ -863,9 +917,11 @@ func (m *Model) editing() (todo.Task, bool) {
 func (m *Model) editAction(a keymap.Action) (tea.Cmd, bool) {
 	switch a {
 	case keymap.SaveEdit:
-		return m.save(false), true
+		return m.save(closeEdit), true
 	case keymap.SaveEditNext:
-		return m.save(true), true
+		return m.save(nextCell), true
+	case keymap.LeaveEdit:
+		return m.save(leaveEdit), true
 	case keymap.CancelEdit:
 		id := m.edit.task
 		m.edit = nil // a draft is discarded with it
@@ -880,16 +936,28 @@ func (m *Model) editAction(a keymap.Action) (tea.Cmd, bool) {
 	return nil, true
 }
 
-// save stores the cell being edited. With next, it moves on to the next
-// cell to the right that takes typing and edits that; otherwise, or when
-// there is none, editing ends. A draft is created when editing ends, and
+// after is what follows saving a cell.
+type after int
+
+const (
+	// closeEdit ends editing, or opens the next task's draft after one.
+	closeEdit after = iota
+	// nextCell edits the next cell to the right that takes typing; when
+	// there is none it is closeEdit.
+	nextCell
+	// leaveEdit ends editing, a draft's too. An empty title leaves the one
+	// there was.
+	leaveEdit
+)
+
+// save stores the cell being edited and goes on as then says. A draft is created when editing ends, and
 // the next task's draft opens below it, so the user can add task after
 // task; a draft with an empty title is discarded instead, which stops
 // adding.
 //
 // A value that doesn't parse, or an empty title for an existing task,
 // leaves the field open.
-func (m *Model) save(next bool) tea.Cmd {
+func (m *Model) save(then after) tea.Cmd {
 	e := m.edit
 	t, ok := m.editing()
 	if !ok {
@@ -903,6 +971,9 @@ func (m *Model) save(next bool) tea.Cmd {
 		return widget.ErrorCmd(err)
 	}
 	if e.draft == nil && p.Title != nil && *p.Title == "" {
+		if then == leaveEdit {
+			m.edit = nil
+		}
 		return nil
 	}
 
@@ -914,7 +985,7 @@ func (m *Model) save(next bool) tea.Cmd {
 		t = t.Apply(p)
 	}
 
-	if next {
+	if then == nextCell {
 		for i := e.col + 1; i < len(m.columns); i++ {
 			// A value of several lines is edited on the task page: the
 			// next cell skips it.
@@ -928,7 +999,7 @@ func (m *Model) save(next bool) tea.Cmd {
 	m.edit = nil
 	if e.draft != nil {
 		cmd := m.create(e)
-		if cmd != nil {
+		if cmd != nil && then != leaveEdit {
 			m.col = titleIndex(m.columns)
 			m.edit = &editor{col: m.col, draft: m.newDraft(m.row+1, true)}
 		}

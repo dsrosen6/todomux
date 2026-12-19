@@ -64,6 +64,13 @@ func Match(style lipgloss.Style) lipgloss.Style {
 	return style.Foreground(ColorAccent)
 }
 
+// CurrentMatch is style for letters a search matched where the cursor is,
+// when the search leaves what doesn't match in place and they must stand out
+// from the other matches: dark on the accent colour.
+func CurrentMatch(style lipgloss.Style) lipgloss.Style {
+	return style.Foreground(ColorSelection).Background(ColorAccent)
+}
+
 // The look of the cell under a Table's cursor, inside a highlighted row,
 // is here alone: [CursorCellText] for its text and [CursorCell] for the
 // cell behind it.

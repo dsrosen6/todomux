@@ -29,6 +29,18 @@ func New(s string) Field {
 	return Field{text: r, pos: len(r)}
 }
 
+// Open returns a field on s, which opens as at says.
+func Open(s string, at widget.EditAt) Field {
+	f := New(s)
+	switch at {
+	case widget.AtStart:
+		f.pos = 0
+	case widget.Cleared:
+		f = Field{}
+	}
+	return f
+}
+
 // Value returns the text.
 func (f Field) Value() string { return string(f.text) }
 

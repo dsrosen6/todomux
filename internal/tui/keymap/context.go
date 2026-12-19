@@ -6,16 +6,22 @@ package keymap
 //
 //	[Checklist, List, Widget, Canvas, Global]
 //
-// and while editing a title in it, [Editing] goes in front. Later keymaps
-// (vim) add their modes as more contexts; the engine needs no change.
+// and while editing a title in it, [Editing] goes in front. A keymap with
+// modes adds them as more contexts; the engine needs no change.
 type Context string
 
-// Contexts used by the standard keymap.
+// The contexts.
 const (
-	// Editing is a text field. It is a text context: keys it doesn't bind
-	// go to the text field rather than to the contexts below it, so
-	// printable keys are text and ctrl+w deletes a word.
+	// Editing is a text field holding the value of something, such as a
+	// title or a Table cell, or a new task's. It is a text context: keys it
+	// doesn't bind go to the text field rather than to the contexts below
+	// it, so printable keys are text and ctrl+w deletes a word.
 	Editing Context = "editing"
+	// Prompt is a text field that asks for something: the name of a new
+	// column or canvas, or what to find in help. It is a text context too.
+	// Leaving one never keeps what was typed, so it is apart from Editing,
+	// where a keymap may save.
+	Prompt Context = "prompt"
 	// EditingLines is a text field of several lines, where enter breaks
 	// the line. It is a text context too.
 	EditingLines Context = "editing-lines"
@@ -87,13 +93,13 @@ const (
 )
 
 var contexts = []Context{
-	Editing, EditingLines, CommandPalette, Searching, OptionFilter, ServerForm, AssistantSetup, ConfigProblems, Confirm, SettingsMenu, ManagerList, CanvasList, TrashList, ViewForm, CollectionForm, Picker, TaskPage, Browser, HelpPage,
+	Editing, Prompt, EditingLines, CommandPalette, Searching, OptionFilter, ServerForm, AssistantSetup, ConfigProblems, Confirm, SettingsMenu, ManagerList, CanvasList, TrashList, ViewForm, CollectionForm, Picker, TaskPage, Browser, HelpPage,
 	Checklist, Table, Number, ColumnResizing, List, Widget, Canvas, Global,
 }
 
 // IsText reports whether keys c doesn't bind belong to a text field.
 func (c Context) IsText() bool {
-	return c == Editing || c == EditingLines || c == CommandPalette || c == Searching || c == OptionFilter || c == ServerForm
+	return c == Editing || c == Prompt || c == EditingLines || c == CommandPalette || c == Searching || c == OptionFilter || c == ServerForm
 }
 
 // isPrefix reports whether sequences started in c never time out.

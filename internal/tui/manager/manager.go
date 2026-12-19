@@ -23,11 +23,12 @@ import (
 	"github.com/dsrosen6/todomux/internal/tui/widget"
 )
 
-// Keymap stacks, without Global: browsing the list, and typing in a text
-// field.
+// Keymap stacks, without Global: browsing the list, renaming, and
+// naming a new collection.
 var (
 	contexts        = []keymap.Context{keymap.ManagerList, keymap.List}
 	editingContexts = []keymap.Context{keymap.Editing, keymap.ManagerList, keymap.List}
+	askingContexts  = []keymap.Context{keymap.Prompt, keymap.ManagerList, keymap.List}
 )
 
 // Model is the manager overlay.
@@ -148,10 +149,13 @@ func (m *Model) Init() tea.Cmd {
 
 // Contexts returns the overlay's keymap contexts.
 func (m *Model) Contexts() []keymap.Context {
-	if m.edit != nil {
-		return editingContexts
+	switch {
+	case m.edit == nil:
+		return contexts
+	case m.edit.on == (item{kind: newCollectionItem}).id():
+		return askingContexts
 	}
-	return contexts
+	return editingContexts
 }
 
 // Title is the overlay's title.
@@ -207,7 +211,9 @@ func (m *Model) action(a keymap.Action, count int) (tea.Cmd, bool) {
 	case keymap.DeleteItem:
 		return m.askDelete(it), true
 	default:
-		return nil, false
+		i, ok := widget.Jump(a, count, m.cursor, n, m.viewport.Scroll().Shown)
+		m.cursor = i
+		return nil, ok
 	}
 	return nil, true
 }
@@ -251,7 +257,7 @@ func (m *Model) startRename(it item) bool {
 
 // editAction handles an action while a text field is open.
 func (m *Model) editAction(a keymap.Action) (tea.Cmd, bool) {
-	switch a {
+	switch a = widget.LeaveNamed(a, m.edit.field.Value()); a {
 	case keymap.SaveEdit, keymap.SaveEditNext:
 		name := strings.TrimSpace(m.edit.field.Value())
 		if name == "" {

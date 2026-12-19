@@ -31,6 +31,7 @@ import (
 var (
 	browseContexts = []keymap.Context{keymap.ViewForm, keymap.List}
 	namingContexts = []keymap.Context{keymap.Editing, keymap.ViewForm, keymap.List}
+	askingContexts = []keymap.Context{keymap.Prompt, keymap.ViewForm, keymap.List}
 	choiceContexts = []keymap.Context{keymap.Picker, keymap.List}
 )
 
@@ -129,6 +130,8 @@ type followed struct {
 // Contexts returns the editor's keymap contexts.
 func (e *Editor) Contexts() []keymap.Context {
 	switch {
+	case e.name != nil && e.name.adding:
+		return askingContexts
 	case e.name != nil:
 		return namingContexts
 	case e.choice != nil:
@@ -232,13 +235,13 @@ func move(a keymap.Action, count, cursor, n int) (int, bool) {
 	case keymap.CursorBottom, keymap.CursorPageDown:
 		cursor = n - 1
 	default:
-		return cursor, false
+		return widget.Jump(a, count, cursor, n, n)
 	}
 	return max(0, min(cursor, n-1)), true
 }
 
 func (e *Editor) namingAction(a keymap.Action) (tea.Cmd, bool) {
-	switch a {
+	switch a = widget.LeaveNamed(a, e.name.field.Value()); a {
 	case keymap.SaveEdit, keymap.SaveEditNext:
 		return e.submit(), true
 	case keymap.CancelEdit:

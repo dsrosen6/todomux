@@ -230,6 +230,7 @@ var fieldParity = map[string]parity{
 // settingParity has the settings of the Settings menu, by key.
 var settingParity = map[string]parity{
 	"week_start":       tools("list_settings", "edit_settings"),
+	"keymap":           tools("list_settings", "edit_settings"),
 	"mouse":            tools("list_settings", "edit_settings"),
 	"date_format":      tools("list_settings", "edit_settings"),
 	"time_format":      tools("list_settings", "edit_settings"),

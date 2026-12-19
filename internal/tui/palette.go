@@ -1,8 +1,10 @@
 package tui
 
 import (
+	"fmt"
 	"math"
 	"slices"
+	"strconv"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -14,6 +16,7 @@ import (
 	"github.com/dsrosen6/todomux/internal/tui/collsettings"
 	"github.com/dsrosen6/todomux/internal/tui/keymap"
 	"github.com/dsrosen6/todomux/internal/tui/layout"
+	"github.com/dsrosen6/todomux/internal/tui/search"
 	"github.com/dsrosen6/todomux/internal/tui/textfield"
 	"github.com/dsrosen6/todomux/internal/tui/widget"
 )
@@ -71,13 +74,20 @@ type paletteLoadedMsg struct {
 }
 
 // paletteSkips are actions the palette doesn't offer: moving through a
-// list and cancelling mean nothing once it has closed, and opening it
-// again from itself is pointless.
+// list and cancelling mean nothing once it has closed, opening it
+// again from itself is pointless, and some are other ways of doing what is
+// listed already.
 var paletteSkips = map[keymap.Action]bool{
 	keymap.Cancel: true, keymap.Palette: true, keymap.Select: true,
 	keymap.CursorUp: true, keymap.CursorDown: true, keymap.CursorTop: true, keymap.CursorBottom: true,
 	keymap.CursorPageUp: true, keymap.CursorPageDown: true,
 	keymap.CellLeft: true, keymap.CellRight: true,
+	keymap.HalfPageUp: true, keymap.HalfPageDown: true, keymap.CursorRow: true,
+	keymap.FirstColumn: true, keymap.LastColumn: true,
+	keymap.NextMatch: true, keymap.PrevMatch: true,
+	// Ways of doing what is listed already: editing and resizing.
+	keymap.EditAtStart: true, keymap.ClearEdit: true,
+	keymap.NarrowWidget: true, keymap.WidenWidget: true, keymap.ShortenWidget: true, keymap.HeightenWidget: true,
 }
 
 // openPalette opens the command palette over the focused widget, or the
@@ -162,8 +172,19 @@ func (m *Model) showView(leaf layout.LeafID, v todo.View) tea.Cmd {
 // ignoring case, in any order: a word matches when its letters appear in
 // the label in order, not necessarily together ("wrk" finds "Work").
 // Better matches come first (see [fuzzyScore]); ties keep the entries'
-// order.
+// order. A Vim command typed in full comes before them all, where the
+// keymap has those (see [vimCommand]).
 func (p *palette) matches() []paletteEntry {
+	if p.env.Keymap.LikeVim() {
+		if e, ok := vimCommand(strings.TrimSpace(p.field.Value())); ok {
+			return append([]paletteEntry{e}, p.search()...)
+		}
+	}
+	return p.search()
+}
+
+// search returns the entries that match what is typed.
+func (p *palette) search() []paletteEntry {
 	words := strings.Fields(strings.ToLower(p.field.Value()))
 	type scored struct {
 		e     paletteEntry
@@ -191,6 +212,62 @@ func (p *palette) matches() []paletteEntry {
 		out[i] = f.e
 	}
 	return out
+}
+
+// vimCommand returns the entry for the Vim command that typed is exactly,
+// if it is one.
+func vimCommand(typed string) (paletteEntry, bool) {
+	does := func(a keymap.Action) func(*Model, layout.LeafID) tea.Cmd {
+		return func(m *Model, _ layout.LeafID) tea.Cmd { return m.action(a, 0) }
+	}
+	e := paletteEntry{detail: ":" + typed}
+	switch typed {
+	case "q", "wq", "x", "q!", "wq!", "x!":
+		e.label = "Close widget, or quit if it's the last"
+		e.run = func(m *Model, _ layout.LeafID) tea.Cmd { return m.closeOrQuit(strings.HasSuffix(typed, "!")) }
+	case "qa", "wqa", "xa", "qa!", "wqa!", "xa!":
+		e.label, e.run = "Quit", does(keymap.Quit)
+	case "w":
+		e.label = "Everything is already saved"
+		e.run = func(m *Model, _ layout.LeafID) tea.Cmd {
+			m.good("Everything is already saved")
+			return nil
+		}
+	case "sp":
+		e.label, e.run = "Split below", does(keymap.SplitBelow)
+	case "vs":
+		e.label, e.run = "Split right", does(keymap.SplitRight)
+	case "h":
+		e.label, e.run = "Help", does(keymap.Help)
+	case "noh":
+		e.label = "Clear search"
+		e.run = func(m *Model, _ layout.LeafID) tea.Cmd {
+			if _, w := m.focused(); w != nil {
+				if _, ok := w.(search.Searcher); ok {
+					return m.action(keymap.Cancel, 0)
+				}
+			}
+			return nil
+		}
+	default:
+		if typed == "" || strings.Trim(typed, "0123456789") != "" {
+			return e, false
+		}
+		n, err := strconv.Atoi(typed)
+		if err != nil {
+			n = math.MaxInt32 // past any last row
+		}
+		n = max(1, n)
+		e.label = fmt.Sprintf("Go to row %d", n)
+		e.run = func(m *Model, _ layout.LeafID) tea.Cmd {
+			if !slices.Contains(m.stack(), keymap.List) {
+				m.status = "there are no rows here to go to"
+				return nil
+			}
+			return m.action(keymap.CursorRow, n)
+		}
+	}
+	return e, true
 }
 
 // Weights of [fuzzyScore]: a letter that follows the previous one
