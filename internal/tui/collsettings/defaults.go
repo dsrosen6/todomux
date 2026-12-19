@@ -11,6 +11,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/dsrosen6/todomux/internal/todo"
+	"github.com/dsrosen6/todomux/internal/tui/datefmt"
 	"github.com/dsrosen6/todomux/internal/tui/keymap"
 	"github.com/dsrosen6/todomux/internal/tui/textfield"
 	"github.com/dsrosen6/todomux/internal/tui/widget"
@@ -243,7 +244,7 @@ func (m *Model) parseDefault(c todo.Column, text string) (todo.Default, error) {
 		if err != nil {
 			return todo.Default{}, err
 		}
-		if d.HasTime && relativeWithTime(s) {
+		if d.HasTime && datefmt.RelativeWithTime(s) {
 			return todo.Default{}, fmt.Errorf("a default that follows the day has no time of day: type a day like today, or a fixed date and time like %s", m.env.Dates.Example(true))
 		}
 		if d.HasTime && !c.HasTime {
@@ -252,22 +253,6 @@ func (m *Model) parseDefault(c todo.Column, text string) (todo.Default, error) {
 		return todo.Default{Value: d}, nil
 	}
 	return todo.Default{}, fmt.Errorf("%s defaults can't be typed", c.Type)
-}
-
-// relativeWithTime reports whether s, a date with a time, starts with
-// words that follow the day, as in "fri 2pm" or "today at 9:30 am".
-func relativeWithTime(s string) bool {
-	words := strings.Fields(s)
-	for n := 1; n <= 2 && n < len(words); n++ {
-		rest := words[:len(words)-n]
-		if len(rest) > 1 && strings.EqualFold(rest[len(rest)-1], "at") {
-			rest = rest[:len(rest)-1]
-		}
-		if _, ok := todo.RelativeDay(strings.Join(rest, " ")); ok {
-			return true
-		}
-	}
-	return false
 }
 
 // line is the cursor's line in chooseView: a Status's category headings

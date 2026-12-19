@@ -262,6 +262,9 @@ func TestTools(t *testing.T) {
 		"add_tasks": {false, false}, "restore_from_trash": {false, false},
 		"edit_tasks": {false, true}, "complete_tasks": {false, true}, "delete_tasks": {false, true},
 		"delete_for_good": {false, true}, "empty_trash": {false, true},
+		"create_collection": {false, false}, "add_columns": {false, false},
+		"edit_collection": {false, true}, "edit_columns": {false, true}, "edit_options": {false, true}, "change_column_type": {false, true},
+		"delete_collections": {false, true}, "delete_columns": {false, true}, "delete_options": {false, true},
 	}
 	var names []string
 	for _, tool := range tools {

@@ -133,6 +133,23 @@ func (f Format) ParseAt(s string, now time.Time, weekStart time.Weekday) (todo.D
 	return todo.Date{}, fmt.Errorf("%q isn't a date like %s, tomorrow, fri or dec 20", s, f.Example(false))
 }
 
+// RelativeWithTime reports whether s, a date with a time, starts with
+// words that follow the day, as in "fri 2pm" or "today at 9:30 am". A
+// [todo.Default] can't be one: what follows the day has no time of day.
+func RelativeWithTime(s string) bool {
+	words := strings.Fields(s)
+	for n := 1; n <= 2 && n < len(words); n++ {
+		rest := words[:len(words)-n]
+		if len(rest) > 1 && strings.EqualFold(rest[len(rest)-1], "at") {
+			rest = rest[:len(rest)-1]
+		}
+		if _, ok := todo.RelativeDay(strings.Join(rest, " ")); ok {
+			return true
+		}
+	}
+	return false
+}
+
 func (f Format) parseDate(s string) (time.Time, bool) {
 	layouts := []string{"2006-01-02"}
 	switch f.Order {

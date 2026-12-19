@@ -5,6 +5,7 @@ import (
 	"encoding/json/jsontext"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/google/jsonschema-go/jsonschema"
 
@@ -52,6 +53,8 @@ type batch struct {
 	// notTried are those after the server was lost.
 	notTried []any
 	note     string
+	// also comes last in the reply.
+	also fields
 }
 
 type failure struct {
@@ -81,7 +84,12 @@ func (b *batch) MarshalJSONTo(enc *jsontext.Encoder) error {
 	if b.note != "" {
 		fs = append(fs, field{"note", b.note})
 	}
-	return fs.MarshalJSONTo(enc)
+	return append(fs, b.also...).MarshalJSONTo(enc)
+}
+
+// warn adds text to what the reply notes.
+func (b *batch) warn(text string) {
+	b.note = strings.TrimSpace(b.note + " " + text)
 }
 
 // each does do for every item, in order, and reports on each. item is how
@@ -110,7 +118,7 @@ func each[T any](ctx context.Context, verb string, items []T, item func(T) any, 
 		case errors.Is(err, todo.ErrMaybeSaved) || ctx.Err() != nil:
 			b.unsure = append(b.unsure, item(it))
 			rest(i + 1)
-			b.note = fmt.Sprintf("The reply was lost (%v). What is under may_have_been_saved was either saved or not: look (find_tasks, read_task or list_trash) before doing it again.", err)
+			b.note = fmt.Sprintf("The reply was lost (%v). What is under may_have_been_saved was either saved or not: look (list_collections, find_tasks, read_task or list_trash) before doing it again.", err)
 		case errors.Is(err, todo.ErrUnreachable) || errors.Is(err, todo.ErrRefused):
 			rest(i)
 			b.note = fmt.Sprintf("%v. What is under not_tried was not saved.", err)

@@ -38,7 +38,7 @@ func (s *server) addTrashTools() {
 // What a tool that works in two steps says of it (see [confirmations]).
 const (
 	twoStepNote = "Takes two calls: the first, without code, changes nothing and gives what would be lost and a code; tell the user, and if they agree, call again with the same arguments and that code."
-	twoStepNext = "Nothing has been deleted yet. Tell the user what would be lost. If they agree, call %s again with the same arguments and this code, which works once."
+	twoStepNext = "Nothing has been deleted or changed yet. Tell the user what would be lost. If they agree, call %s again with the same arguments and this code, which works once."
 )
 
 // refineItems limits the schema of a tool that takes trashItems.

@@ -190,6 +190,34 @@ func (s *server) decode(c todo.Column, v any) (todo.Value, error) {
 	return out, nil
 }
 
+// A given is a value that may be left out, which isn't the same as null.
+type given struct {
+	set   bool
+	value any
+}
+
+// UnmarshalJSON is called for null too.
+func (g *given) UnmarshalJSON(b []byte) error {
+	g.set = true
+	return json.Unmarshal(b, &g.value)
+}
+
+// defaultValue reads v, given as what column c starts as in new tasks: a
+// value as [server.decode] takes it, except that a day in words that
+// follow today, such as "tomorrow", stays those words.
+func (s *server) defaultValue(c todo.Column, v any) (todo.Default, error) {
+	if text, ok := v.(string); ok && c.Type == todo.TypeDate {
+		if day, ok := todo.RelativeDay(text); ok {
+			return todo.Default{Day: day}, nil
+		}
+		if datefmt.RelativeWithTime(text) {
+			return todo.Default{}, fmt.Errorf(`column %q: a default counted from the day a task is added has no time of day: give a day such as "today", or a fixed date and time`, c.Name)
+		}
+	}
+	value, err := s.decode(c, v)
+	return todo.Default{Value: value}, err
+}
+
 // number reads a number, which some assistants put in quotes.
 func number(v any) (float64, bool) {
 	switch v := v.(type) {

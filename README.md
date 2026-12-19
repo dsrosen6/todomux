@@ -78,11 +78,15 @@ An assistant can:
 - see your collections, views and canvases, read a view as you see it, and find tasks by any column
   or by words in them
 - add, edit, complete and delete tasks, several at a time
+- make a collection from a description, such as "a reading list with a status and a rating"
+- rename and delete collections and columns, add columns, change their types, options and statuses,
+  and set what new tasks start with
 - list the Trash and restore from it
 
-It can't change collections, columns, views, canvases or settings yet. What it deletes goes to the
-Trash, where you can restore it for 30 days. To delete something for good, it first has to be told
-what would go, and how much.
+It can't change views, canvases or settings yet. What it deletes goes to the Trash, where you can
+restore it for 30 days. What can't be restored takes it two steps: deleting something for good,
+changing a column's type, deleting an option or status, or turning off a column's time of day. First
+it is only told what would go, and how much.
 
 The assistant sees the tasks it reads, so the company behind it does too. Most ask you before they
 use a tool that changes something, unless you turn that off.

@@ -14,3 +14,5 @@
 - `Service.EmptyTrash` isn't used: emptying through an assistant deletes one by one what its code described, so what came to the Trash since stays.
 - Nothing is retried. If the server goes away during a call, the reply says which changes were made, which one may have been, and which weren't tried.
 - The codes are kept in memory, so an assistant that restarts has to ask again.
+- A column is saved whole, so an edit of one option reads it just before and saves all of it. An option that another client adds in that moment is lost. The reply says so when it can tell, and calls of one assistant wait for each other. A version to check against would close the gap, but changes the server's API for a window of milliseconds that the app has too, for as long as its option list is open.
+- A new collection's Done checkbox is left out when a status column is asked for, by the tool: the service makes it as ever, and the tool deletes it for good while it is still empty.

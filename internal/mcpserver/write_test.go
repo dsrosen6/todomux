@@ -204,7 +204,7 @@ func TestTrash(t *testing.T) {
 
 		loss := a.ask("delete_for_good", object{"items": []object{trash("column", w.due.ID)}})
 		wantJSON(t, "would delete", loss["would_delete_for_good"], object{"column": 1})
-		if loss["column_values_in_tasks"] == nil || loss["code"] == "" || !strings.Contains(loss["next"].(string), "Nothing has been deleted yet") {
+		if loss["column_values_in_tasks"] == nil || loss["code"] == "" || !strings.Contains(loss["next"].(string), "Nothing has been deleted or changed yet") {
 			t.Errorf("delete_for_good, first step = %v", loss)
 		}
 		if n := len(must(a.svc.ListTrash(ctx))(t)); n != 2 {

@@ -1,0 +1,371 @@
+package mcpserver
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"reflect"
+	"slices"
+	"strings"
+
+	"github.com/google/jsonschema-go/jsonschema"
+
+	"github.com/dsrosen6/todomux/internal/todo"
+)
+
+func (s *server) addColumnTools() {
+	addTool(s, tool{
+		name: "add_columns", title: "Add columns", effect: adds,
+		description: `Adds columns to a collection that exists, after its others; tasks already there start with them empty. ` +
+			`Example: {"collection":"Work","columns":[{"name":"Due","type":"date","default":"today"},{"name":"Tags","type":"multi_select","options":["Home","Errand"]}]}. ` + severalNote,
+		refine: func(sc *jsonschema.Schema) { several(sc.Properties["columns"]) },
+	}, s.addColumns)
+	addTool(s, tool{
+		name: "edit_columns", title: "Edit columns", effect: replaces,
+		description: `Renames columns, and sets or clears what they start as in new tasks (their default). Only what is named changes, and no task does. ` +
+			`Example: {"collection":"Work","columns":[{"column":"Due","name":"Deadline","default":"tomorrow"},{"column":"Size","default":null}]}. ` +
+			`For options and statuses use edit_options, for the type or time of day change_column_type, and for the built-in columns edit_collection. ` + severalNote,
+		refine: func(sc *jsonschema.Schema) { several(sc.Properties["columns"]) },
+	}, s.editColumns)
+	addTool(s, tool{
+		name: "edit_options", title: "Edit options and statuses", effect: replaces,
+		description: `Adds, renames and moves the options of one select or multi_select column, or the statuses and categories of one status column. Name only those that change: the others stay, and nothing is deleted (delete_options does that). Tasks and views follow a rename. ` +
+			`The changes are made in order, and saved together or not at all. Example: {"collection":"Work","column":"Status","changes":[{"action":"add","option":"Blocked","to_category":"In progress"},` +
+			`{"action":"rename","option":"Doing","new_name":"Working"},{"action":"move","option":"Blocked","before":"Working"},{"action":"add","category":"Paused","before":"Complete"}]}.`,
+		refine: func(sc *jsonschema.Schema) {
+			changes := several(sc.Properties["changes"])
+			changes.Items.Properties["action"].Enum = []any{actAdd, actRename, actMove}
+		},
+	}, s.editOptions)
+	addTool(s, tool{
+		name: "change_column_type", title: "Change a column's type", effect: replaces,
+		description: `Changes the type of a column, or turns a date column's time of day on or off. Values are never converted: a new type deletes the column's value from every task and its default, and takes it out of views' filters and sorts, for good. ` +
+			`Turning the time of day off cuts it from every date; give "type":"date","has_time":false for that. ` + twoStepNote + ` Where nothing can be lost (a time of day turned on, or off with no date that has one), the first call does it.`,
+	}, s.changeColumnType)
+	addTool(s, tool{
+		name: "delete_columns", title: "Delete columns", effect: replaces,
+		description: "Moves columns of a collection to the Trash, each with its value in every task, from where restore_from_trash brings them back for 30 days. The reply says how many tasks had a value, and which views used it. The built-in columns can't be deleted. " + severalNote,
+		refine:      func(sc *jsonschema.Schema) { several(sc.Properties["columns"]) },
+	}, s.deleteColumns)
+	addTool(s, tool{
+		name: "delete_options", title: "Delete options and statuses", effect: replaces,
+		description: "Deletes options of a select or multi_select column, or statuses and categories of a status column, for good: tasks lose them, and so do views' filters. A category goes with its statuses: to keep those, first move them to another with edit_options. " + twoStepNote,
+	}, s.deleteOptions)
+}
+
+// columnKind is a type of column with its settings, in the form
+// list_collections gives them.
+type columnKind struct {
+	Type       todo.ColumnType  `json:"type" jsonschema:"what it holds: text, number, checkbox, date, select (one of its options), multi_select (several of them) or status (how far along a task is)"`
+	HasTime    *bool            `json:"has_time,omitzero" jsonschema:"for a date column: whether its dates can have a time of day; false if left out"`
+	Options    []string         `json:"options,omitzero" jsonschema:"for a select or multi_select column: its options, in order"`
+	Categories []categoryResult `json:"categories,omitzero" jsonschema:"for a status column: its statuses in their categories, in order; left out, it gets Not started (To do), In progress (Doing) and Complete (Done, Cancelled)"`
+}
+
+// column returns a column of kind k with the given name.
+func (k columnKind) column(name string) (todo.Column, error) {
+	c := todo.Column{Name: name, Type: k.Type, HasTime: k.HasTime != nil && *k.HasTime}
+	switch {
+	case c.HasTime && k.Type != todo.TypeDate:
+		return c, fmt.Errorf("column %q: only a date column has a time of day: leave out has_time", name)
+	case len(k.Options) > 0 && k.Type == todo.TypeStatus:
+		return c, fmt.Errorf("column %q: a status column's statuses go in categories, such as %s", name, `[{"name":"Not started","statuses":["To do"]},{"name":"Complete","statuses":["Done"]}]`)
+	case len(k.Options) > 0 && k.Type != todo.TypeSelect && k.Type != todo.TypeMultiSelect:
+		return c, fmt.Errorf("column %q: only a select or multi_select column has options", name)
+	case len(k.Categories) > 0 && k.Type != todo.TypeStatus:
+		return c, fmt.Errorf("column %q: only a status column has categories", name)
+	}
+	for _, l := range k.Options {
+		c.Options = append(c.Options, todo.Option{Label: l})
+	}
+	for _, g := range k.Categories {
+		cat := todo.Category{Name: g.Name}
+		for _, l := range g.Statuses {
+			cat.Statuses = append(cat.Statuses, todo.Option{Label: l})
+		}
+		c.Categories = append(c.Categories, cat)
+	}
+	return c, nil
+}
+
+type columnArg struct {
+	Name string `json:"name" jsonschema:"its name, which no other column of the collection has"`
+	columnKind
+	Default given `json:"default,omitzero" jsonschema:"what it starts as in new tasks: a value as add_tasks takes it. In a date column, words such as today, tomorrow or next monday are counted from the day each task is added"`
+}
+
+// newColumn reads a, a column to add to c, and reports what is wrong with
+// it that can be told before it is added.
+func (s *server) newColumn(c todo.Collection, a columnArg) (todo.Column, error) {
+	col, err := a.column(a.Name)
+	if err != nil {
+		return col, err
+	}
+	for _, b := range c.BuiltIns() {
+		if strings.EqualFold(b.Name, strings.TrimSpace(a.Name)) {
+			return col, fmt.Errorf("column %q is built in: every collection has it, so leave it out or choose another name", b.Name)
+		}
+	}
+	if a.Default.set {
+		_, err = s.defaultValue(numbered(col), a.Default.value)
+	}
+	return col, err
+}
+
+// numbered returns c, a column not yet added, with IDs for its options, so
+// that values can be read for it.
+func numbered(c todo.Column) todo.Column {
+	if c.Type == todo.TypeStatus && len(c.Categories) == 0 {
+		c.Categories = todo.DefaultCategories()
+	}
+	var id todo.OptionID
+	number := func(opts []todo.Option) []todo.Option {
+		opts = slices.Clone(opts)
+		for i := range opts {
+			id++
+			opts[i].ID = id
+		}
+		return opts
+	}
+	c.Options = number(c.Options)
+	c.Categories = slices.Clone(c.Categories)
+	for i, k := range c.Categories {
+		c.Categories[i].Statuses = number(k.Statuses)
+	}
+	return c
+}
+
+// addColumn adds a to c, with its default.
+func (s *server) addColumn(ctx context.Context, c todo.Collection, a columnArg) (columnResult, error) {
+	col, err := s.newColumn(c, a)
+	if err != nil {
+		return columnResult{}, err
+	}
+	col.CollectionID = c.ID
+	if col, err = s.svc.AddColumn(ctx, col); err != nil {
+		return columnResult{}, err
+	}
+	if a.Default.set {
+		d, err := s.defaultValue(col, a.Default.value)
+		if err == nil {
+			c, err = s.svc.SetDefault(ctx, col.ID, d)
+		}
+		if err != nil {
+			return columnResult{}, fmt.Errorf("column %q was added, but setting its default failed: %w", col.Name, err)
+		}
+	}
+	return table{Collection: c}.columnResult(col), nil
+}
+
+type addColumnsArgs struct {
+	Collection string      `json:"collection" jsonschema:"the collection's name, as list_collections gives it"`
+	Columns    []columnArg `json:"columns" jsonschema:"the new columns, in order"`
+}
+
+func (s *server) addColumns(ctx context.Context, in addColumnsArgs) (any, error) {
+	c, err := s.collection(ctx, in.Collection)
+	if err != nil {
+		return nil, err
+	}
+	t, err := s.table(ctx, c)
+	if err != nil {
+		return nil, err
+	}
+	b, err := each(ctx, "added", in.Columns, func(a columnArg) any { return a.Name }, func(a columnArg) (any, error) { return s.addColumn(ctx, c, a) })
+	if err != nil {
+		return nil, err
+	}
+	addsStatus := slices.ContainsFunc(b.done, func(r any) bool { return r.(columnResult).Type == todo.TypeStatus })
+	if done := t.doneWhen(todo.DefaultCheck(t.custom)); addsStatus && done != nil && strings.EqualFold(done.Column, todo.DoneColumn) {
+		b.warn(fmt.Sprintf("%s still has its checkbox %q as well as the new status, and both say whether a task is done. If the user wants only the status, delete_columns takes the checkbox away.", c.Name, done.Column))
+	}
+	return b, nil
+}
+
+type columnEdit struct {
+	Column  string `json:"column" jsonschema:"the column's name now"`
+	Name    string `json:"name,omitzero" jsonschema:"a new name for it"`
+	Default given  `json:"default,omitzero" jsonschema:"what it starts as in new tasks, as add_columns takes it; null for nothing"`
+}
+
+type editColumnsArgs struct {
+	Collection string       `json:"collection" jsonschema:"the collection's name, as list_collections gives it"`
+	Columns    []columnEdit `json:"columns"`
+}
+
+func (s *server) editColumns(ctx context.Context, in editColumnsArgs) (any, error) {
+	c, err := s.collection(ctx, in.Collection)
+	if err != nil {
+		return nil, err
+	}
+	s.columns.Lock()
+	defer s.columns.Unlock()
+	ts := s.tables()
+	return each(ctx, "edited", in.Columns, func(e columnEdit) any { return e.Column }, func(e columnEdit) (any, error) {
+		if e.Name == "" && !e.Default.set {
+			return nil, errors.New("nothing to change was given: name a name or a default")
+		}
+		t, err := ts.fresh(ctx, c.ID)
+		if err != nil {
+			return nil, err
+		}
+		col, err := t.customColumn(e.Column)
+		if err != nil {
+			return nil, err
+		}
+		var d todo.Default
+		if e.Default.set {
+			if d, err = s.defaultValue(col, e.Default.value); err != nil {
+				return nil, err
+			}
+		}
+		var r savedColumn
+		if e.Name != "" {
+			renamed := col
+			renamed.Name = e.Name
+			if r, err = s.saveColumn(ctx, t, col, renamed); err != nil {
+				return nil, err
+			}
+			col = r.column
+		}
+		if e.Default.set {
+			if t.Collection, err = s.svc.SetDefault(ctx, col.ID, d); err != nil {
+				if e.Name != "" {
+					err = fmt.Errorf("it was renamed to %q, but setting its default failed: %w", col.Name, err)
+				}
+				return nil, err
+			}
+		}
+		r.columnResult = t.columnResult(col)
+		return r, nil
+	})
+}
+
+// customColumn returns t's custom column called name: only those can be
+// changed beyond their name.
+func (t table) customColumn(name string) (todo.Column, error) {
+	c, err := t.column(name)
+	if err == nil && !todo.IsCustom(c.ID) {
+		err = fmt.Errorf("column %q is built in: it can't be deleted or have its type changed. edit_collection renames it, with built_in_columns, and sets the body's default, with default_body", c.Name)
+	}
+	return c, err
+}
+
+// A savedColumn is a column just changed, as a reply gives it.
+type savedColumn struct {
+	columnResult
+	// Warning says that another client's change may have been undone.
+	Warning string `json:"warning,omitzero"`
+
+	column todo.Column
+}
+
+// saveColumn saves c in place of old, as which it was read from t just
+// before. s.columns must be held.
+//
+// The service takes a column whole, so an option that another client added
+// since old was read goes again, as if c deleted it. That is a moment, and
+// it shows when c adds one itself: the service numbers new options on from
+// the last one there is. One it renamed or moved can't be told.
+func (s *server) saveColumn(ctx context.Context, t table, old, c todo.Column) (savedColumn, error) {
+	saved, err := s.svc.UpdateColumn(ctx, c)
+	if err != nil {
+		if errors.Is(err, todo.ErrInvalid) || errors.Is(err, todo.ErrNotFound) {
+			now, readErr := s.svc.ListColumns(ctx, t.ID)
+			if i := slices.IndexFunc(now, func(n todo.Column) bool { return n.ID == old.ID }); readErr == nil && (i < 0 || !reflect.DeepEqual(now[i], old)) {
+				err = fmt.Errorf("column %q was changed or deleted from somewhere else at the same moment, so nothing was changed (%w). Look at it with list_collections, and try again if it is still needed", old.Name, err)
+			}
+		}
+		return savedColumn{}, err
+	}
+	r := savedColumn{columnResult: t.columnResult(saved), column: saved}
+	if skips(optionIDs(old), optionIDs(saved)) || skips(categoryIDs(old), categoryIDs(saved)) {
+		r.Warning = "This column was changed from somewhere else at the same moment, and an option, status or category added there is gone again. Tell the user, and add it back if they know which."
+	}
+	return r, nil
+}
+
+func optionIDs(c todo.Column) []int64 {
+	var out []int64
+	for _, o := range slices.Concat(c.Options, c.Statuses()) {
+		out = append(out, int64(o.ID))
+	}
+	return out
+}
+
+func categoryIDs(c todo.Column) []int64 {
+	var out []int64
+	for _, k := range c.Categories {
+		out = append(out, int64(k.ID))
+	}
+	return out
+}
+
+// skips reports whether the IDs in now that aren't in old leave out any
+// that would have come next after old's.
+func skips(old, now []int64) bool {
+	last := slices.Max(append(old, 0))
+	added := slices.DeleteFunc(slices.Clone(now), func(id int64) bool { return slices.Contains(old, id) })
+	return len(added) > 0 && slices.Max(added) > last+int64(len(added))
+}
+
+type deleteColumnsArgs struct {
+	Collection string   `json:"collection" jsonschema:"the collection's name, as list_collections gives it"`
+	Columns    []string `json:"columns" jsonschema:"the columns' names"`
+}
+
+func (s *server) deleteColumns(ctx context.Context, in deleteColumnsArgs) (any, error) {
+	c, err := s.collection(ctx, in.Collection)
+	if err != nil {
+		return nil, err
+	}
+	s.columns.Lock()
+	defer s.columns.Unlock()
+	ts := s.tables()
+	return each(ctx, "moved_to_trash", in.Columns, func(name string) any { return name }, func(name string) (any, error) {
+		t, err := ts.fresh(ctx, c.ID)
+		if err != nil {
+			return nil, err
+		}
+		col, err := t.customColumn(name)
+		if err != nil {
+			return nil, err
+		}
+		usedBy, err := s.viewsThat(ctx, t, refersTo(col))
+		if err != nil {
+			return nil, err
+		}
+		if err := s.svc.DeleteColumn(ctx, col.ID); err != nil {
+			return nil, err
+		}
+		r := s.deleted(ctx, todo.InTrash(col.ID), col.Name)
+		r.UsedBy = usedBy
+		return r, nil
+	})
+}
+
+// viewsThat returns the names of t's views that lose something, as loses
+// says.
+func (s *server) viewsThat(ctx context.Context, t table, loses func(todo.View) bool) ([]string, error) {
+	views, err := s.svc.ListViews(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var names []string
+	for _, v := range views {
+		if v.Collection == t.ID && loses(v) {
+			names = append(names, v.Name)
+		}
+	}
+	return names, nil
+}
+
+// refersTo reports whether a view has a filter, sort, number or Done when
+// by c. Its place in the view is no loss.
+func refersTo(c todo.Column) func(todo.View) bool {
+	return func(v todo.View) bool {
+		v.Columns, v.Pin = nil, 0
+		_, n := v.DropRefs(func(id todo.ColumnID) bool { return id == c.ID })
+		return n > 0
+	}
+}

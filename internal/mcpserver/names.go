@@ -108,6 +108,12 @@ func (ts *tables) of(ctx context.Context, id todo.CollectionID) (table, error) {
 	return t, err
 }
 
+// fresh is [tables.of] as the collection is now, not as it was read.
+func (ts *tables) fresh(ctx context.Context, id todo.CollectionID) (table, error) {
+	delete(ts.byID, id)
+	return ts.of(ctx, id)
+}
+
 // columns are all of t's columns, by the collection's names for them: Title,
 // the custom ones, then the other built-in ones.
 func (t table) columns() []todo.Column {

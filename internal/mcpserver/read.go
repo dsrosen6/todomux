@@ -16,7 +16,7 @@ import (
 func (s *server) addReadTools() {
 	addTool(s, tool{
 		name: "list_collections", title: "List collections", effect: reads,
-		description: "Lists the user's collections of tasks, with each one's columns: their names, types, options or statuses, and what they start as in a new task. " +
+		description: "Lists the user's collections of tasks, with each one's columns: their names, types, options or statuses, and what they start as in a new task, all in the form create_collection and add_columns take. " +
 			"Call it first: the other tools take these names. It also says what day it is for the user.",
 	}, s.listCollections)
 	addTool(s, tool{
@@ -116,6 +116,7 @@ type collectionResult struct {
 	DoneWhen    *doneResult `json:"done_when,omitzero"`
 }
 
+// A columnResult is a column in the form [columnArg] takes.
 type columnResult struct {
 	Name    string          `json:"name"`
 	Type    todo.ColumnType `json:"type"`
@@ -128,9 +129,10 @@ type columnResult struct {
 	Default any `json:"default,omitzero"`
 }
 
+// A categoryResult is a category both as tools give and as they take it.
 type categoryResult struct {
-	Name     string   `json:"name"`
-	Statuses []string `json:"statuses"`
+	Name     string   `json:"name" jsonschema:"the category's name"`
+	Statuses []string `json:"statuses" jsonschema:"its statuses, in order"`
 }
 
 // A doneResult is what marks a task done, as complete_tasks takes it.
@@ -175,21 +177,27 @@ func (t table) describe() collectionResult {
 		DoneWhen: t.doneWhen(todo.DefaultCheck(t.custom)),
 	}
 	for _, c := range t.custom {
-		cr := columnResult{Name: c.Name, Type: c.Type, HasTime: c.HasTime}
-		if len(c.Options) > 0 {
-			cr.Options = labelsOf(c.Options)
-		}
-		for _, k := range c.Categories {
-			cr.Categories = append(cr.Categories, categoryResult{k.Name, labelsOf(k.Statuses)})
-		}
-		if d := t.Defaults[c.ID]; d.Day != "" {
-			cr.Default = d.Day
-		} else if !d.IsZero() {
-			cr.Default = encode(c, d.Value)
-		}
-		r.Columns = append(r.Columns, cr)
+		r.Columns = append(r.Columns, t.columnResult(c))
 	}
 	return r
+}
+
+// columnResult returns c, one of t's custom columns, as add_columns takes
+// it.
+func (t table) columnResult(c todo.Column) columnResult {
+	cr := columnResult{Name: c.Name, Type: c.Type, HasTime: c.HasTime}
+	if len(c.Options) > 0 {
+		cr.Options = labelsOf(c.Options)
+	}
+	for _, k := range c.Categories {
+		cr.Categories = append(cr.Categories, categoryResult{k.Name, labelsOf(k.Statuses)})
+	}
+	if d := t.Defaults[c.ID]; d.Day != "" {
+		cr.Default = d.Day
+	} else if !d.IsZero() {
+		cr.Default = encode(c, d.Value)
+	}
+	return cr
 }
 
 // doneWhen returns c, a check of t's tasks, by names. It is nil for none.

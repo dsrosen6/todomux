@@ -46,10 +46,9 @@ func (p parity) then(issue int) parity {
 // The issues that bring what is "not yet" here: the later phases of the
 // MCP server.
 const (
-	collectionTools = 38
-	viewTools       = 39
-	canvasTools     = 40
-	settingTools    = 41
+	viewTools    = 39
+	canvasTools  = 40
+	settingTools = 41
 )
 
 // Reasons for what an assistant never gets.
@@ -60,18 +59,18 @@ const (
 
 // methodParity has the methods of [todo.Service].
 var methodParity = map[string]parity{
-	"CreateCollection": later(collectionTools),
+	"CreateCollection": tools("create_collection"),
 	"ListCollections":  tools("list_collections"),
-	"RenameCollection": later(collectionTools),
-	"RenameBuiltIn":    later(collectionTools),
-	"DeleteCollection": later(collectionTools),
-	"SetDefault":       later(collectionTools),
-	"SetBodyDefault":   later(collectionTools),
+	"RenameCollection": tools("edit_collection"),
+	"RenameBuiltIn":    tools("edit_collection", "create_collection"),
+	"DeleteCollection": tools("delete_collections"),
+	"SetDefault":       tools("edit_columns", "add_columns", "create_collection"),
+	"SetBodyDefault":   tools("edit_collection", "create_collection"),
 	"ListColumns":      tools("list_collections"),
-	"AddColumn":        later(collectionTools),
-	"UpdateColumn":     later(collectionTools),
-	"DeleteColumn":     later(collectionTools),
-	"ChangeColumnType": later(collectionTools),
+	"AddColumn":        tools("add_columns", "create_collection"),
+	"UpdateColumn":     tools("edit_columns", "edit_options", "delete_options", "change_column_type"),
+	"DeleteColumn":     tools("delete_columns"),
+	"ChangeColumnType": tools("change_column_type"),
 
 	"CreateTask":      tools("add_tasks"),
 	"UpdateTask":      tools("edit_tasks", "complete_tasks"),
@@ -104,29 +103,29 @@ var methodParity = map[string]parity{
 // fieldParity has the exported fields of the structs of package todo.
 var fieldParity = map[string]parity{
 	"Collection.ID":          out(byName),
-	"Collection.Name":        tools("list_collections").then(collectionTools),
-	"Collection.TitleName":   tools("list_collections").then(collectionTools),
-	"Collection.CreatedName": tools("list_collections").then(collectionTools),
-	"Collection.UpdatedName": tools("list_collections").then(collectionTools),
-	"Collection.BodyName":    tools("list_collections").then(collectionTools),
+	"Collection.Name":        tools("list_collections", "create_collection", "edit_collection"),
+	"Collection.TitleName":   tools("list_collections", "edit_collection"),
+	"Collection.CreatedName": tools("list_collections", "edit_collection"),
+	"Collection.UpdatedName": tools("list_collections", "edit_collection"),
+	"Collection.BodyName":    tools("list_collections", "edit_collection"),
 	"Collection.TaskCount":   tools("list_collections"),
-	"Collection.Defaults":    tools("list_collections", "add_tasks").then(collectionTools),
-	"Collection.BodyDefault": tools("list_collections", "add_tasks").then(collectionTools),
+	"Collection.Defaults":    tools("list_collections", "add_tasks", "edit_columns"),
+	"Collection.BodyDefault": tools("list_collections", "add_tasks", "edit_collection"),
 
 	"Column.ID":           out(byName),
 	"Column.CollectionID": out("list_collections gives columns with their collection"),
-	"Column.Name":         tools("list_collections").then(collectionTools),
-	"Column.Type":         tools("list_collections").then(collectionTools),
-	"Column.HasTime":      tools("list_collections").then(collectionTools),
-	"Column.Options":      tools("list_collections").then(collectionTools),
-	"Column.Categories":   tools("list_collections").then(collectionTools),
+	"Column.Name":         tools("list_collections", "add_columns", "edit_columns"),
+	"Column.Type":         tools("list_collections", "add_columns", "change_column_type"),
+	"Column.HasTime":      tools("list_collections", "add_columns", "change_column_type"),
+	"Column.Options":      tools("list_collections", "add_columns", "edit_options", "delete_options"),
+	"Column.Categories":   tools("list_collections", "add_columns", "edit_options", "delete_options"),
 	"Option.ID":           out(byName),
-	"Option.Label":        tools("list_collections").then(collectionTools),
+	"Option.Label":        tools("list_collections", "add_columns", "edit_options"),
 	"Category.ID":         out(byName),
-	"Category.Name":       tools("list_collections").then(collectionTools),
-	"Category.Statuses":   tools("list_collections").then(collectionTools),
-	"Default.Value":       tools("list_collections").then(collectionTools),
-	"Default.Day":         tools("list_collections").then(collectionTools),
+	"Category.Name":       tools("list_collections", "add_columns", "edit_options"),
+	"Category.Statuses":   tools("list_collections", "add_columns", "edit_options", "delete_options"),
+	"Default.Value":       tools("list_collections", "add_columns", "edit_columns"),
+	"Default.Day":         tools("list_collections", "add_columns", "edit_columns"),
 
 	"Task.ID":           tools("read_view", "find_tasks", "read_task"),
 	"Task.CollectionID": tools("read_task"),

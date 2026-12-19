@@ -210,6 +210,13 @@ here updates the rule in the same commit, or doesn't break it.
   tried.
 - **What can't be undone takes two calls** (`confirmations`): the first gives the counts and a
   code, and what is passed to `ask` must hold everything the description depends on.
+- **An edit names only what changes, and never deletes**: what is left out stays, and deleting is a
+  tool of its own, so that an assistant's app can ask about it apart. The service takes a column
+  whole, so it is read, changed and saved under `server.columns`, through `saveColumn`, which tells
+  what it can of another client's change in between. A code is for what is lost, counted as the
+  app's own question counts it.
+- **What a list tool gives can be sent back** to the tool that makes such a thing: a column from
+  `list_collections` to `add_columns`.
 - **A list gives 50 at a time** (`paged`) with the total, and both the reply and the tool's
   description tell the assistant to fetch the rest itself when it needs them. Long text is left
   out of lists and said to be.
