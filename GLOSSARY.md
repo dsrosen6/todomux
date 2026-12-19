@@ -125,7 +125,7 @@ _Avoid_: Workspace, dashboard, screen, layout
 ## Server mode
 
 **Server**:
-A todomux started with `todomux serve`, answering todomux on one person's other machines from its database over a private network. The collections, views and canvases are the server's; settings are each machine's own.
+A todomux started with `todomux serve`, answering todomux on one person's other machines from its database over a private network. The collections, views and canvases are the server's; settings are each machine's own. A machine uses either a server or its own local database at a time, never both.
 _Avoid_: Backend, host, daemon, API (for the program)
 
 **Client**:

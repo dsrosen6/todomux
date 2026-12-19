@@ -1,20 +1,23 @@
 // Package cli is todomux's command line and its composition root: it loads
-// the configuration, opens the store, builds the service and hands it to
-// the TUI or a subcommand. It is the only package that imports cobra and
+// the configuration, connects to the server or opens the store, builds the
+// service and hands it to the TUI or a subcommand. It is the only package that imports cobra and
 // viper.
 package cli
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"strings"
 
 	"github.com/spf13/cobra"
 
+	"github.com/dsrosen6/todomux/internal/httpclient"
 	"github.com/dsrosen6/todomux/internal/local"
 	"github.com/dsrosen6/todomux/internal/sqlite"
 	"github.com/dsrosen6/todomux/internal/todo"
+	"github.com/dsrosen6/todomux/internal/wire"
 )
 
 // version is set at build time with
@@ -93,7 +96,8 @@ func NewRootCmd(env Environment, runTUI TUIRunner) *cobra.Command {
 	}
 	root.Flags().String("canvas", "", "open the canvas with this name (default: the last one used)")
 	root.PersistentFlags().String("config", "", "config file (default $XDG_CONFIG_HOME/todomux/config.json)")
-	root.PersistentFlags().String("db", "", "database file (default $XDG_DATA_HOME/todomux/todomux.db)")
+	root.PersistentFlags().String("db", "", "local database file to use, even if a server is configured (default $XDG_DATA_HOME/todomux/todomux.db)")
+	root.PersistentFlags().String("server", "", "todomux server to use instead of a local database, such as http://nas:8636")
 
 	root.AddCommand(newAddCmd(env), newConfigCmd(env), newServeCmd(env))
 
@@ -108,18 +112,44 @@ func NewRootCmd(env Environment, runTUI TUIRunner) *cobra.Command {
 	return root
 }
 
-// withService loads the configuration, opens the database and calls fn with
-// a service over it and the configuration, closing the database afterwards.
+// withService loads the configuration and calls fn with it and the service
+// it chooses: the server's if one is set, and otherwise one over the local
+// database. It never falls back from one to the other.
 func withService(cmd *cobra.Command, env Environment, fn func(todo.Service, *loaded) error) error {
 	l, err := load(env, cmd)
 	if err != nil {
 		return err
 	}
-	return withLoaded(cmd, l, func(svc todo.Service) error { return fn(svc, l) })
+	with := withDatabase
+	if l.cfg.Server != "" {
+		with = withServer
+	}
+	return with(cmd, l, func(svc todo.Service) error { return fn(svc, l) })
 }
 
-// withLoaded is withService for a configuration already loaded.
-func withLoaded(cmd *cobra.Command, l *loaded, fn func(todo.Service) error) (err error) {
+// withServer connects to the server and calls fn with it.
+func withServer(cmd *cobra.Command, l *loaded, fn func(todo.Service) error) error {
+	if l.cfg.Token == "" {
+		return fmt.Errorf(`the todomux server at %s needs its token: set "token" in %s, or %s`,
+			l.cfg.Server, l.paths.Config, envName("token"))
+	}
+	c, err := httpclient.Connect(cmd.Context(), l.cfg.Server, httpclient.Options{
+		Token:   string(l.cfg.Token),
+		Version: version,
+	})
+	if errors.Is(err, wire.ErrUnauthorized) {
+		return fmt.Errorf("%w from %s: use the same one as the server", err, describe(l.origins["token"], l.paths.Config))
+	}
+	if err != nil {
+		return err
+	}
+	defer c.Close()
+	return fn(c)
+}
+
+// withDatabase opens the local database and calls fn with a service over
+// it, closing the database afterwards.
+func withDatabase(cmd *cobra.Command, l *loaded, fn func(todo.Service) error) (err error) {
 	store, err := sqlite.Open(cmd.Context(), l.cfg.DB)
 	if err != nil {
 		return err

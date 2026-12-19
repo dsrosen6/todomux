@@ -15,6 +15,7 @@ import (
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
 
+	"github.com/dsrosen6/todomux/internal/httpclient"
 	"github.com/dsrosen6/todomux/internal/todo"
 	"github.com/dsrosen6/todomux/internal/tui/keymap"
 )
@@ -28,10 +29,15 @@ const keyDelimiter = "::"
 // Config is the effective configuration after merging, highest first:
 // flags, TODOMUX_ environment variables, the config file, defaults.
 type Config struct {
-	// DB is the database file. It is the only setting the service owns.
+	// DB is the local database file. It is the only setting the service
+	// owns, and is unused while there is a Server, except by `todomux
+	// serve`.
 	DB string `mapstructure:"db"`
-	// Token is what clients of `todomux serve` must send to be answered.
-	// Empty when none is set.
+	// Server is the URL of the todomux server to use instead of DB, such
+	// as "http://nas:8636". Empty for the local database.
+	Server string `mapstructure:"server"`
+	// Token is the server's token: what `todomux serve` wants from its
+	// clients, and what a client of Server sends. Empty when none is set.
 	Token Secret `mapstructure:"token"`
 	// WeekStart is the first day of the week for relative dates such as
 	// "this week": monday or sunday. See [Config.Weekday].
@@ -132,6 +138,9 @@ type setting struct {
 	// want describes the allowed values, for error messages.
 	want  string
 	valid func(v any) bool
+	// problem says what is wrong with a value that isn't valid, in place
+	// of printing it and want.
+	problem func(v any) string
 	// values are the allowed values, in the order the Settings menu
 	// cycles through them; nil for a setting the menu can't cycle.
 	values []string
@@ -146,6 +155,7 @@ type setting struct {
 // settings lists every key, in the order `config show` prints them.
 var settings = []setting{
 	{key: "db", label: "Database", flag: "db", want: "a file path", valid: isNonEmptyString},
+	{key: "server", label: "Server", def: "", flag: "server", valid: func(v any) bool { return serverProblem(v) == "" }, problem: serverProblem},
 	{key: "token", label: "Server token", def: "", secret: true, want: "a string of printable ASCII characters with no spaces", valid: isToken},
 	oneOf("week_start", "monday", "sunday").named("Week starts on"),
 	oneOf("keymap", keymap.Presets()...).named("Keymap"),
@@ -258,6 +268,22 @@ func asBool(v any) (bool, bool) {
 func isNonEmptyString(v any) bool {
 	s, ok := v.(string)
 	return ok && s != ""
+}
+
+// serverProblem says what is wrong with a server's URL, if anything. An
+// empty one is no server.
+func serverProblem(v any) string {
+	s, ok := v.(string)
+	if !ok {
+		return "want a URL in quotes, such as \"http://nas:8636\""
+	}
+	if s == "" {
+		return ""
+	}
+	if _, err := httpclient.ParseURL(s); err != nil {
+		return err.Error()
+	}
+	return ""
 }
 
 // isToken reports whether v can go in an HTTP header as a bearer token. An
@@ -413,9 +439,24 @@ func load(env Environment, cmd *cobra.Command) (*loaded, error) {
 			if s.secret {
 				return nil, fmt.Errorf("%s: key %q: want %s", describe(origins[s.key], paths.Config), s.key, s.want)
 			}
+			if s.problem != nil {
+				return nil, fmt.Errorf("%s: key %q: %s", describe(origins[s.key], paths.Config), s.key, s.problem(val))
+			}
 			return nil, fmt.Errorf("%s: key %q: got %#v, want %s",
 				describe(origins[s.key], paths.Config), s.key, val, s.want)
 		}
+	}
+
+	// A launch has one source of tasks. Either flag chooses it, over
+	// whatever is configured.
+	switch server, db := origins["server"], origins["db"]; {
+	case server.kind == fromFlag && db.kind == fromFlag:
+		return nil, errors.New("--server and --db can't go together: use the server or a local database")
+	case server.kind == fromFlag && v.Get("server") == "":
+		return nil, errors.New("--server needs a URL, such as http://nas:8636 (use --db for a local database)")
+	case db.kind == fromFlag && v.Get("server") != "":
+		v.Set("server", "")
+		origins["server"] = db
 	}
 
 	cfg, err := decode(v, paths.Config)

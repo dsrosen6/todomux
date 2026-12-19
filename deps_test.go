@@ -13,8 +13,8 @@ import (
 const module = "github.com/dsrosen6/todomux"
 
 // TestDependencyRule checks the package boundaries: todo depends on no other
-// todomux package, tui only on todo, wire only on todo, httpserver only on
-// todo and wire, and only cli imports cobra or viper.
+// todomux package, tui only on todo, wire only on todo, httpserver and
+// httpclient only on todo and wire, and only cli imports cobra or viper.
 func TestDependencyRule(t *testing.T) {
 	imports := packageImports(t)
 	if len(imports) == 0 {
@@ -32,6 +32,8 @@ func TestDependencyRule(t *testing.T) {
 				t.Errorf("%s imports %s; wire may depend only on todo", pkg, dep)
 			case isUnder(pkg, "internal/httpserver") && isInternal && !isUnder(internal, "internal/todo") && !isUnder(internal, "internal/wire") && !isUnder(internal, "internal/httpserver"):
 				t.Errorf("%s imports %s; httpserver may depend only on todo and wire", pkg, dep)
+			case isUnder(pkg, "internal/httpclient") && isInternal && !isUnder(internal, "internal/todo") && !isUnder(internal, "internal/wire"):
+				t.Errorf("%s imports %s; httpclient may depend only on todo and wire", pkg, dep)
 			case (isUnder(dep, "github.com/spf13/cobra") || isUnder(dep, "github.com/spf13/viper")) && pkg != "internal/cli":
 				t.Errorf("%s imports %s; only internal/cli may", pkg, dep)
 			}

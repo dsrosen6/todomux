@@ -1,6 +1,6 @@
 // Package todotest is the contract suite for [todo.Service]
 // implementations, in the style of testing/fstest.TestFS. Every
-// implementation (the local service now, an HTTP client later) runs it to
+// implementation (the local service, the HTTP client) runs it to
 // prove it behaves the same through the interface.
 package todotest
 

@@ -19,14 +19,13 @@ here updates the rule in the same commit, or doesn't break it.
   `*cobra.Command`.
 - **Package boundaries are fixed** and `deps_test.go` enforces them: `internal/todo` imports no
   other todomux package, `internal/tui` imports only `todo` (never `local` or `sqlite`),
-  `internal/wire` imports only `todo`, `internal/httpserver` only `todo` and `wire` (the CLI hands
-  it the `local` service), and only `internal/cli` imports cobra or viper. `internal/tui/keymap`
+  `internal/wire` imports only `todo`, `internal/httpserver` and `internal/httpclient` only `todo`
+  and `wire` (the CLI hands the server the `local` service), and only `internal/cli` imports cobra or viper. `internal/tui/keymap`
   and `internal/tui/layout` stay stdlib-only.
 - **An interface belongs to its consumer.** `local.Store` is defined in `local`; `sqlite` imports
   `local` only because `InTx`'s signature names it. Don't move it into a package of its own.
 - **Later seams stay open, not built:** Postgres is a second `local.Store` adapter with its own
-  goose migration set; the client side of server mode is an `httpclient` package implementing
-  `todo.Service` over `internal/wire`. Don't add code for either until it is the task.
+  goose migration set. Don't add code for it until it is the task.
 - **No version tags until Danny says so**; the first is 0.1.0, and `--version` reports `dev` until
   then.
 - **Before a commit, `go vet ./...` and `go test -race ./...` pass.** There is no CI to catch it.
@@ -49,8 +48,8 @@ here updates the rule in the same commit, or doesn't break it.
   how Created and Updated read, is that instant in the call's `todo.QueryOptions.Zone` (the clock's
   own zone when nil), through `local.nowFor`. Never use `s.now()` for anything a client sees as a
   date. Only `DayChanged` follows the clock's own zone: a client in another works it out itself.
-- **Client settings stay with the client.** `db` is the only service setting (`token` is the
-  server's and its clients' alike); `week_start`
+- **Client settings stay with the client.** `db` is the only service setting (`server`
+  is a client's, and `token` the server's and its clients' alike); `week_start`
   and the client's time zone travel in `todo.QueryOptions` with every call that reads dates
   (queries, and creating, updating and reading a task), so server mode needs no settings API.
 - **A cascade is one `InTx` and leaves no dangling reference.** Deleting or retyping a column goes
@@ -81,6 +80,26 @@ here updates the rule in the same commit, or doesn't break it.
   is `secret` in `settings`, and a `Secret` in `Config`.
 - **A request runs to its end once read**, whether or not its client is still there, and stopping
   the server waits for it; event streams end at once.
+
+## Connecting to a server
+
+- **A launch has one source of tasks, the server or the local database, and never falls back from
+  one to the other.** `--server` or `--db` (not both) chooses it over whatever is configured; with
+  neither, a `server` set anywhere beats `db`. Every command that touches tasks gets its service
+  from `withService`, which is where that is decided. With a server, no database file is opened or
+  made. `todomux serve` is the exception: it always serves the local database, and refuses
+  `--server`.
+- **`internal/httpclient` never sends a write twice**, and neither may anything above it: a lost
+  reply may mean the change was made. Its errors say which it is: `todo.ErrUnreachable` alone
+  means nothing was changed, `ErrMaybeSaved` with it means nobody knows, and `ErrRefused` (the
+  token, or the API version) that trying again won't help.
+- **The token goes only to the configured host**: no redirects, no proxy from the environment.
+- **A dropped event stream reconnects by itself** (after 1s, doubling to 30s), checks the API
+  version again and then sends a `Resync`. `Client.Connection` says whether it is up. Anything
+  that waits for a time there compares clocks each second (`elapsed`), because Go's timers stand
+  still while a laptop sleeps.
+- **The client sends its zone by IANA name**, found in `TZ` or the `/etc/localtime` link, since
+  `time.Local` is only called "Local".
 
 ## Built-in columns
 
@@ -321,7 +340,7 @@ here updates the rule in the same commit, or doesn't break it.
   command.
 - **Commands are built by factories, call only `todo.Service`, and print through the command's
   writers**; errors print once to stderr and exit 1.
-- **`server`/`--server` and `show` are reserved** for connecting to a server and printing a view.
+- **`show` is reserved** for printing a view.
 - **`todomux serve` never takes the token as a flag** (it would show in shell history and process
   lists), listens on this machine only (`127.0.0.1:8636`) unless `--listen` says otherwise, and
   takes its address before it opens the database.

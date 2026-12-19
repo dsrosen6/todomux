@@ -5,6 +5,9 @@ import "context"
 // Service is everything a client (the TUI, the CLI, the server) can do
 // with todomux data. Implementations are safe for concurrent use, and their
 // errors wrap [ErrNotFound], [ErrInvalid] or [ErrConflict] where one applies.
+// Those of a service on another machine may instead wrap [ErrUnreachable]
+// (with [ErrMaybeSaved] if a change may have been made) or [ErrRefused]. It
+// never makes a call twice.
 type Service interface {
 	// CreateCollection creates a collection with no tasks. The name is
 	// trimmed, must not be empty, and must be unique ignoring case. Its
@@ -241,7 +244,8 @@ type Service interface {
 	// after it returns, by any client. Each subscriber has its own buffer:
 	// one that falls behind never blocks writers, and instead receives a
 	// single [Resync] in place of the events it missed. The channel is
-	// closed once ctx is cancelled.
+	// closed once ctx is cancelled. A service that loses touch with its
+	// server sends a Resync once it is back, for whatever it missed.
 	//
 	// [DayChanged] comes at midnight in the client's zone. A service in
 	// the client's own process has that zone on its clock; a client of a

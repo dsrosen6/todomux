@@ -115,6 +115,9 @@ func (s setting) show(v any) string {
 		return strconv.Itoa(n)
 	}
 	if str, ok := v.(string); ok {
+		if str == "" {
+			return "not set"
+		}
 		return str
 	}
 	b, err := json.Marshal(v)

@@ -13,4 +13,5 @@
 - `internal/wire` is the one definition of the format, used by both sides. Field names are the json tags on `todo`'s types; values, layouts and dates have explicit forms there. A test fails when a field has no tag or doesn't survive the trip.
 - The API has a version number of its own, in `wire.APIVersion`. It goes up when an older client and a newer server (or the reverse) couldn't work together, and they then refuse each other. How the token is sent and what `GET /api/version` answers never change, or they couldn't find that out.
 - Errors travel as a code and a message. Each `todo` sentinel has its own code and status, so `errors.Is` works on the client; anything unexpected is a bare 500, with the cause only in the server's log.
+- A client never repeats a request by itself, since a lost reply may mean the change was made. It tells the user when it can't know. Only the event stream reconnects, and a `Resync` then covers what it missed.
 - The server reads each client's dates with the zone and week start in its request, never its own.

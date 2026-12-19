@@ -18,12 +18,15 @@ func newConfigCmd(env Environment) *cobra.Command {
 		Short: "Print the config, database and state file paths",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			_, paths, err := loadConfig(env, cmd)
+			cfg, paths, err := loadConfig(env, cmd)
 			if err != nil {
 				return err
 			}
 			_, err = fmt.Fprintf(cmd.OutOrStdout(), "config:   %s\ndatabase: %s\nstate:    %s\n",
 				paths.Config, paths.DB, paths.State)
+			if err == nil && cfg.Server != "" {
+				_, err = fmt.Fprintf(cmd.OutOrStdout(), "server:   %s (used instead of the database)\n", cfg.Server)
+			}
 			return err
 		},
 	})
@@ -32,7 +35,9 @@ func newConfigCmd(env Environment) *cobra.Command {
 		Short: "Print each setting's effective value and where it comes from",
 		Long: `Print each setting's effective value and where it comes from: the
 default, the config file, an environment variable or a flag. Flags beat
-environment variables, which beat the file, which beats the defaults.`,
+environment variables, which beat the file, which beats the defaults.
+
+A server is used instead of the local database, unless --db is given.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			l, err := load(env, cmd)
@@ -41,7 +46,11 @@ environment variables, which beat the file, which beats the defaults.`,
 			}
 			tw := tabwriter.NewWriter(cmd.OutOrStdout(), 0, 0, 2, ' ', 0)
 			for _, s := range settings {
-				fmt.Fprintf(tw, "%s\t%s\t(%s)\n", s.key, s.show(l.v.Get(s.key)), l.origins[s.key])
+				from := l.origins[s.key].String()
+				if s.key == "db" && l.cfg.Server != "" {
+					from += "; not used, as server is set"
+				}
+				fmt.Fprintf(tw, "%s\t%s\t(%s)\n", s.key, s.show(l.v.Get(s.key)), from)
 			}
 			return tw.Flush()
 		},

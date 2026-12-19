@@ -33,11 +33,17 @@ read and change everything.
 The server listens only on this machine until --listen gives an address
 others can reach. It speaks plain HTTP: the token and your tasks travel
 unencrypted, so use it only over Tailscale, WireGuard or a network you
-trust, and never on the internet.`,
+trust, and never on the internet.
+
+It always serves the local database, whatever "server" is set to. On your
+other machines, set "server" to this one's URL and "token" to its token.`,
 		Example: `  todomux serve
   todomux serve --listen 100.101.102.103:8636`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
+			if cmd.Flags().Changed("server") {
+				return errors.New("todomux serve serves a local database, so it takes no --server: choose the database with --db")
+			}
 			l, err := load(env, cmd)
 			if err != nil {
 				return err
@@ -52,7 +58,7 @@ trust, and never on the internet.`,
 				return err
 			}
 			defer ln.Close() // for an early return; serving closes it too
-			return withLoaded(cmd, l, func(svc todo.Service) error {
+			return withDatabase(cmd, l, func(svc todo.Service) error {
 				h, err := httpserver.New(svc, httpserver.Options{
 					Token:   string(l.cfg.Token),
 					Version: version,

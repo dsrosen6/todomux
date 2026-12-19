@@ -28,6 +28,7 @@ func TestConfigShow(t *testing.T) {
 			want: func(home string) string {
 				return "" +
 					"db             " + home + "/.local/share/todomux/todomux.db  (default)\n" +
+					"server         not set  (default)\n" +
 					"token          not set  (default)\n" +
 					"week_start     monday  (default)\n" +
 					"keymap         standard  (default)\n" +
@@ -63,6 +64,7 @@ func TestConfigShow(t *testing.T) {
 			want: func(string) string {
 				return "" +
 					"db                /flag/my.db         (flag --db)\n" +
+					"server            not set             (default)\n" +
 					"token             not set             (default)\n" +
 					"week_start        sunday              (file)\n" +
 					"keymap            standard            (default)\n" +
@@ -88,6 +90,7 @@ func TestConfigShow(t *testing.T) {
 			want: func(string) string {
 				return "" +
 					"db                /env/my.db  (env TODOMUX_DB)\n" +
+					"server            not set     (default)\n" +
 					"token             not set     (default)\n" +
 					"week_start        monday      (default)\n" +
 					"keymap            standard    (default)\n" +
