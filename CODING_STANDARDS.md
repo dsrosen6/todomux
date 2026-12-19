@@ -20,7 +20,8 @@ here updates the rule in the same commit, or doesn't break it.
 - **Package boundaries are fixed** and `deps_test.go` enforces them: `internal/todo` imports no
   other todomux package, `internal/tui` imports only `todo` (never `local` or `sqlite`),
   `internal/wire` imports only `todo`, `internal/httpserver` and `internal/httpclient` only `todo`
-  and `wire` (the CLI hands the server the `local` service), and only `internal/cli` imports cobra or viper. `internal/tui/keymap`
+  and `wire` (the CLI hands the server the `local` service), `internal/daemon` no todomux package,
+  and only `internal/cli` imports cobra or viper. `internal/tui/keymap`
   and `internal/tui/layout` stay stdlib-only.
 - **An interface belongs to its consumer.** `local.Store` is defined in `local`; `sqlite` imports
   `local` only because `InTx`'s signature names it. Don't move it into a package of its own.
@@ -76,10 +77,36 @@ here updates the rule in the same commit, or doesn't break it.
   request field or method included: the server refuses request members it doesn't know. The version
   route and how the token is sent never change.
 - **Every route needs the token**, the version's and unknown ones included, and nothing prints it:
-  not the log, an error, `config show` or the Settings menu. A config value that must not be shown
-  is `secret` in `settings`, and a `Secret` in `Config`.
+  not the log, an error, `config show` or the Settings menu. The one exception is the end of a
+  successful `todomux serve install`, whose purpose is to set up the other machines: it prints the
+  token in the settings to paste there, and only when the address is one they can reach. A config
+  value that must not be shown is `secret` in `settings`, and a `Secret` in `Config`.
+- **A config file with a secret in it is its owner's alone** (0600), from before the secret is in
+  it: `setConfigKey` sees to that for whichever key is written.
 - **A request runs to its end once read**, whether or not its client is still there, and stopping
   the server waits for it; event streams end at once.
+
+## Running as a service
+
+- **`internal/daemon` knows the operating system's service manager** (systemd's user services so
+  far), and the CLI uses it through its own `serviceManager` interface, which another system's
+  goes behind too.
+- **Everything asked of the machine goes through `daemon.Host`**: systemctl, loginctl, journalctl,
+  the address list, the terminal and the running binary. Only `main.go` makes the real one, and the
+  service commands refuse to work without one, so no test can reach the real service manager.
+- **The service must use the config and database that todomux run the same way uses**, though its
+  environment isn't the shell's: what came from a flag or a variable goes into the unit as an
+  argument, a `db` in the file stays the file's to change, and `service.plan` reads the result back
+  as the service will, refusing if it differs. The token never goes in the unit, its arguments or
+  its environment.
+- **The unit is `Type=notify`**, so systemd calls the service up only once it listens
+  (`daemon.Ready`): that the installed service is the one answering follows from it. It retries
+  for ever, every 5 seconds, since a VPN's address can come up long after boot.
+- **"Older than the installed binary" compares the files**, `/proc/<pid>/exe` with the unit's
+  binary, because every build's version is `dev`.
+- **Install changes nothing until everything it can check is right**, replaces a unit todomux didn't
+  write only when told to, and says the service starts at boot only when lingering is on.
+  Uninstall leaves the database, the config file and lingering as they are.
 
 ## Connecting to a server
 

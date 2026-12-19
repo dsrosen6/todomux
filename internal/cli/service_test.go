@@ -1,0 +1,716 @@
+package cli_test
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"net/netip"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/dsrosen6/todomux/internal/cli"
+	"github.com/dsrosen6/todomux/internal/daemon"
+	"github.com/dsrosen6/todomux/internal/wire"
+)
+
+// machine is a pretend Linux machine. Its systemd has only todomux's unit,
+// in the harness's home, and starting that runs the `todomux serve` in it
+// for real, with the environment a service would have.
+type machine struct {
+	*harness
+	t *testing.T
+	// calls are the commands run that could change something.
+	calls []string
+
+	linger    bool
+	lingerErr error
+	// startErr is why starting fails, and slow how long the server takes
+	// to come up after systemd says it has.
+	startErr error
+	slow     time.Duration
+	log      string
+	// instead, if set, starts another server in place of todomux serve.
+	instead func() (stop func())
+	busErr  error
+
+	enabled bool
+	pid     int
+	stop    func()
+	running string // the file the service runs
+}
+
+func newMachine(t *testing.T) *machine {
+	m := &machine{harness: newHarness(t), t: t, linger: true, log: "a line of its log\n"}
+	m.harness.host = &daemon.Host{
+		OS: "linux", UID: 1000, User: "me",
+		Invoked:    m.binary(),
+		Executable: m.binary(),
+		TempDirs:   []string{filepath.Join(m.home, "tmp")},
+		Run:        m.command,
+		Addrs: func() ([]daemon.Addr, error) {
+			var out []daemon.Addr
+			for _, a := range [][2]string{
+				{"lo", "127.0.0.1"}, {"eth0", "192.168.1.5"}, {"eth0", "fe80::1"}, {"eth1", "203.0.113.9"},
+				{"docker0", "172.17.0.1"}, {"tailscale0", "100.101.102.103"}, {"wg0", "10.9.0.1"},
+			} {
+				out = append(out, daemon.Addr{Interface: a[0], IP: netip.MustParseAddr(a[1])})
+			}
+			return out, nil
+		},
+		ExePath: func(int) string { return m.running },
+	}
+	m.build("build 1")
+	return m
+}
+
+func (m *machine) binary() string { return filepath.Join(m.home, "bin", "todomux") }
+func (m *machine) unit() string {
+	return filepath.Join(m.home, ".config", "systemd", "user", "todomux.service")
+}
+func (m *machine) configFile() string {
+	return filepath.Join(m.home, ".config", "todomux", "config.json")
+}
+
+// build installs a todomux binary.
+func (m *machine) build(content string) {
+	m.t.Helper()
+	m.writeConfig(m.binary(), content)
+	if err := os.Chmod(m.binary(), 0o755); err != nil {
+		m.t.Fatal(err)
+	}
+}
+
+// types gives the machine a terminal where the lines are typed.
+func (m *machine) types(lines ...string) {
+	m.harness.host.Terminal = true
+	m.stdin = strings.NewReader(strings.Join(append(lines, ""), "\n"))
+}
+
+func (m *machine) halt() {
+	if m.stop != nil {
+		m.stop()
+	}
+	m.stop, m.pid = nil, 0
+}
+
+func (m *machine) command(_ context.Context, c daemon.Command) ([]byte, error) {
+	line := strings.Join(append([]string{c.Name}, c.Args...), " ")
+	_, err := os.Stat(m.unit())
+	loaded := err == nil
+	switch {
+	case c.Name == "systemctl" && m.busErr != nil:
+		return nil, m.busErr
+	case line == "systemctl --user show --property=Version":
+		return []byte("Version=259\n"), nil
+	case line == "systemctl --user show --property=UnitPath --value":
+		return fmt.Appendf(nil, "/run/user/1000/systemd/transient %s /etc/systemd/user\n", filepath.Dir(m.unit())), nil
+	case strings.HasPrefix(line, "systemctl --user show todomux.service "):
+		active, state, path := "inactive", "", ""
+		if m.pid != 0 {
+			active = "active"
+		}
+		if loaded {
+			path = m.unit()
+		}
+		if m.enabled {
+			state = "enabled"
+		}
+		return fmt.Appendf(nil, "ActiveState=%s\nSubState=x\nMainPID=%d\nUnitFileState=%s\nFragmentPath=%s\n", active, m.pid, state, path), nil
+	case line == "loginctl show-user 1000 --property=Linger --value":
+		if m.linger {
+			return []byte("yes\n"), nil
+		}
+		return []byte("no\n"), nil
+	case c.Name == "journalctl":
+		return []byte(m.log), nil
+	}
+
+	m.calls = append(m.calls, line)
+	switch line {
+	case "systemctl --user daemon-reload", "systemctl --user reset-failed todomux.service":
+		return nil, nil
+	case "systemctl --user enable todomux.service":
+		m.enabled = true
+		return nil, nil
+	case "systemctl --user disable --now todomux.service":
+		m.halt()
+		m.enabled = false
+		return nil, nil
+	case "loginctl enable-linger", "loginctl --no-ask-password enable-linger":
+		m.linger = m.lingerErr == nil
+		return nil, m.lingerErr
+	case "systemctl --user restart todomux.service":
+		m.halt()
+		if m.startErr != nil {
+			return nil, m.startErr
+		}
+		m.start()
+		return nil, nil
+	}
+	m.t.Errorf("unexpected command: %s", line)
+	return nil, errors.New("no such command")
+}
+
+func (m *machine) start() {
+	unit := readFile(m.t, m.unit())
+	env := map[string]string{"HOME": m.home}
+	var args []string
+	for line := range strings.Lines(unit) {
+		k, v, _ := strings.Cut(strings.TrimSpace(line), "=")
+		switch k {
+		case "ExecStart":
+			args = strings.Fields(v)
+		case "Environment":
+			k, v, _ := strings.Cut(v, "=")
+			env[k] = v
+		}
+	}
+	m.pid = 100 + len(m.calls)
+	m.running = filepath.Join(m.home, fmt.Sprintf("running-%d", m.pid))
+	if err := os.Link(args[0], m.running); err != nil {
+		m.t.Error(err)
+	}
+	if m.instead != nil {
+		m.stop = m.instead()
+		return
+	}
+	service := &harness{t: m.t, home: m.home, env: env}
+	if m.slow == 0 {
+		s := service.serve(args[2:]...)
+		m.stop = func() { s.stop() }
+		return
+	}
+	started := make(chan serving, 1)
+	time.AfterFunc(m.slow, func() { started <- service.serve(args[2:]...) })
+	m.stop = func() { (<-started).stop() }
+}
+
+// token is the token in the config file, which must be private.
+func (m *machine) token() string {
+	m.t.Helper()
+	info, err := os.Stat(m.configFile())
+	if err != nil {
+		m.t.Fatal(err)
+	}
+	if p := info.Mode().Perm(); p != 0o600 {
+		m.t.Errorf("the config file's permissions = %v, want 0600", p)
+	}
+	var c struct{ Token string }
+	if err := json.Unmarshal([]byte(readFile(m.t, m.configFile())), &c); err != nil {
+		m.t.Fatal(err)
+	}
+	return c.Token
+}
+
+// answersAt fails the test unless the service answers on port with token.
+func (m *machine) answersAt(port, token string) {
+	m.t.Helper()
+	s := serving{t: m.t, url: "http://127.0.0.1:" + port}
+	if status, body := s.do("GET", wire.VersionPath, "", token); status != http.StatusOK {
+		m.t.Errorf("the service answers %d %s", status, body)
+	}
+}
+
+func freePort(t *testing.T) string {
+	t.Helper()
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	_, port, _ := net.SplitHostPort(ln.Addr().String())
+	return port
+}
+
+func wantIn(t *testing.T, got string, wants ...string) {
+	t.Helper()
+	for _, w := range wants {
+		if !strings.Contains(got, w) {
+			t.Errorf("got %q\nwant %q in it", got, w)
+		}
+	}
+}
+
+func TestInstallAsks(t *testing.T) {
+	m, port := newMachine(t), freePort(t)
+	m.types("9", "nas", "0.0.0.0:"+port)
+	r := m.run("serve", "install")
+	wantSuccess(t, r)
+	token := m.token()
+	if len(token) < 26 {
+		t.Errorf("token %q is short", token)
+	}
+	want := `Where should the server listen? Its traffic isn't encrypted, so choose
+Tailscale, WireGuard or a network you trust.
+
+  1   127.0.0.1:8636         this machine only
+  2   100.101.102.103:8636   Tailscale
+  3   192.168.1.5:8636       the network on eth0
+  4   10.9.0.1:8636          the network on wg0
+
+A number, or another host:port [1]: Choose from 1 to 4.
+A number, or another host:port [1]: "nas": want host:port, such as 127.0.0.1:8636.
+A number, or another host:port [1]: 
+Service:  ` + m.unit() + `
+Database: ` + m.defaultDB() + `
+Token:    created, in ` + m.configFile() + `
+
+The server is running, and starts by itself with this machine.
+
+On your other machines, put this in ~/.config/todomux/config.json, or add its
+two settings to the file already there:
+
+  {
+    "server": "http://100.101.102.103:` + port + `",
+    "token": "` + token + `"
+  }
+
+Whoever has the token can read and change all your tasks.
+`
+	if r.stdout != want {
+		t.Errorf("stdout =\n%s\nwant\n%s", r.stdout, want)
+	}
+	m.answersAt(port, token)
+	if strings.Contains(readFile(t, m.unit()), token) {
+		t.Error("the token is in the unit file")
+	}
+	if slices.ContainsFunc(m.calls, func(c string) bool { return strings.Contains(c, "linger") }) {
+		t.Errorf("lingering was on already, but: %v", m.calls)
+	}
+}
+
+func TestInstallAgain(t *testing.T) {
+	m, port, other := newMachine(t), freePort(t), freePort(t)
+	r := m.run("serve", "install", "--listen", "127.0.0.1:"+port)
+	wantSuccess(t, r)
+	token := m.token()
+	wantIn(t, r.stdout, "only this machine can reach")
+	if strings.Contains(r.stdout, token) {
+		t.Error("the token is printed with no other machine to use it on")
+	}
+
+	// With nobody to ask, the address stays.
+	pid := m.pid
+	r = m.run("serve", "install")
+	wantSuccess(t, r)
+	wantIn(t, r.stdout, "Token:    kept, in "+m.configFile())
+	if m.token() != token || m.pid == pid {
+		t.Errorf("token %q, was %q; process %d, was %d: want the token kept and the service restarted", m.token(), token, m.pid, pid)
+	}
+	m.answersAt(port, token)
+
+	// It is also the default answer.
+	m.types("")
+	r = m.run("serve", "install")
+	wantSuccess(t, r)
+	wantIn(t, r.stdout, "127.0.0.1:"+port+"         ", "this machine only, as now", "[1]")
+	m.answersAt(port, token)
+
+	m.types()
+	wantSuccess(t, m.run("serve", "install", "--listen", "127.0.0.1:"+other, "--db", filepath.Join(m.home, "new.db")))
+	m.answersAt(other, token)
+	wantIn(t, readFile(t, m.unit()), "--db "+filepath.Join(m.home, "new.db"))
+}
+
+// TestInstallServesTheSameTasks shows that the service gets what todomux
+// here takes from its environment and flags.
+func TestInstallServesTheSameTasks(t *testing.T) {
+	t.Chdir(t.TempDir())
+	here, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	tests := []struct {
+		name  string
+		setup func(m *machine)
+		args  []string
+		want  func(m *machine) string
+	}{
+		{"defaults", func(*machine) {}, nil, (*machine).defaultDB},
+		{"db in the file", func(m *machine) { m.writeConfig(m.configFile(), `{"db": "`+m.home+`/file.db"}`) }, nil,
+			func(m *machine) string { return m.home + "/file.db" }},
+		{"TODOMUX_DB", func(m *machine) { m.env["TODOMUX_DB"] = "env.db" }, nil, func(*machine) string { return here + "/env.db" }},
+		{"--db", func(m *machine) { m.env["TODOMUX_DB"] = "env.db" }, []string{"--db", "flag.db"}, func(*machine) string { return here + "/flag.db" }},
+		{"XDG_DATA_HOME", func(m *machine) { m.env["XDG_DATA_HOME"] = m.home + "/data" }, nil,
+			func(m *machine) string { return m.home + "/data/todomux/todomux.db" }},
+		{"--config", func(m *machine) { m.writeConfig("my.json", `{"db": "`+m.home+`/my.db"}`) }, []string{"--config", "my.json"},
+			func(m *machine) string { return m.home + "/my.db" }},
+		{"XDG_CONFIG_HOME", func(m *machine) {
+			m.env["XDG_CONFIG_HOME"] = m.home + "/conf"
+			m.writeConfig(m.home+"/conf/todomux/config.json", `{"db": "`+m.home+`/conf.db"}`)
+		}, nil, func(m *machine) string { return m.home + "/conf.db" }},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			m := newMachine(t)
+			tt.setup(m)
+			r := m.run(append([]string{"serve", "install", "--listen", "127.0.0.1:" + freePort(t)}, tt.args...)...)
+			wantSuccess(t, r)
+			db := tt.want(m)
+			wantIn(t, r.stdout, "Database: "+db+"\n")
+			if _, err := os.Stat(db); err != nil {
+				t.Errorf("the service didn't open it: %v", err)
+			}
+			r = m.run("serve", "status")
+			wantSuccess(t, r)
+			wantIn(t, r.stdout, "Database:   "+db+"\n", "Answering:  yes\n")
+		})
+	}
+}
+
+func TestInstallTokens(t *testing.T) {
+	t.Run("from the environment", func(t *testing.T) {
+		m, port := newMachine(t), freePort(t)
+		m.env["TODOMUX_TOKEN"] = token
+		r := m.run("serve", "install", "--listen", "127.0.0.1:"+port)
+		wantSuccess(t, r)
+		wantIn(t, r.stdout, "Token:    saved from TODOMUX_TOKEN to "+m.configFile())
+		if got := m.token(); got != token {
+			t.Errorf("token in the file = %q, want %q", got, token)
+		}
+		m.answersAt(port, token)
+	})
+	t.Run("two different ones", func(t *testing.T) {
+		m := newMachine(t)
+		m.writeConfig(m.configFile(), `{"token": "another"}`)
+		m.env["TODOMUX_TOKEN"] = token
+		r := m.run("serve", "install", "--listen", "127.0.0.1:"+freePort(t))
+		wantFailure(t, r, "TODOMUX_TOKEN differs from the token in "+m.configFile())
+		if strings.Contains(r.stderr, token) || strings.Contains(r.stderr, "another") {
+			t.Errorf("stderr has a token: %s", r.stderr)
+		}
+		m.wantUntouched()
+	})
+	t.Run("in a file others can read", func(t *testing.T) {
+		m := newMachine(t)
+		m.writeConfig(m.configFile(), `{"token": "`+token+`"}`)
+		wantSuccess(t, m.run("serve", "install", "--listen", "127.0.0.1:"+freePort(t)))
+		if got := m.token(); got != token { // checks the permissions too
+			t.Errorf("token = %q, want it kept", got)
+		}
+	})
+}
+
+// wantUntouched fails the test if anything was installed or started.
+func (m *machine) wantUntouched() {
+	m.t.Helper()
+	if _, err := os.Stat(m.unit()); err == nil {
+		m.t.Error("a unit was written")
+	}
+	if len(m.calls) > 0 {
+		m.t.Errorf("commands were run: %v", m.calls)
+	}
+}
+
+func TestInstallRefusals(t *testing.T) {
+	tests := []struct {
+		name  string
+		setup func(m *machine)
+		args  []string
+		want  string
+	}{
+		{"nobody to ask", func(*machine) {}, nil, "there is no terminal to ask questions on: give --listen"},
+		{"no answer", func(m *machine) { m.harness.host.Terminal, m.stdin = true, strings.NewReader("") }, nil, "no answer, so nothing was changed"},
+		{"--server", func(*machine) {}, []string{"--server", "http://nas:8636"}, "takes no --server"},
+		{"no port", func(*machine) {}, []string{"--listen", "nas"}, `--listen "nas": want host:port`},
+		{"any port", func(*machine) {}, []string{"--listen", "127.0.0.1:0"}, "want a port from 1 to 65535"},
+		{"not our address", func(*machine) {}, []string{"--listen", "203.0.113.77:8636"}, "doesn't have the address 203.0.113.77:8636"},
+		{"relative db in the file", func(m *machine) { m.writeConfig(m.configFile(), `{"db": "my.db"}`) }, []string{"--listen", "127.0.0.1:8637"}, "make it an absolute path"},
+		{"bad config", func(m *machine) { m.writeConfig(m.configFile(), `{"dbb": ""}`) }, []string{"--listen", "127.0.0.1:8637"}, `unknown key "dbb"`},
+		{"temporary binary", func(m *machine) { m.harness.host.TempDirs = []string{m.home} }, []string{"--listen", "127.0.0.1:8637"}, "a temporary file"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			m := newMachine(t)
+			tt.setup(m)
+			wantFailure(t, m.run(append([]string{"serve", "install"}, tt.args...)...), tt.want)
+			m.wantUntouched()
+			if b, err := os.ReadFile(m.configFile()); err == nil && strings.Contains(string(b), "token") {
+				t.Errorf("a token was made: %s", b)
+			}
+		})
+	}
+}
+
+func TestInstallAddressTaken(t *testing.T) {
+	t.Run("by todomux serve", func(t *testing.T) {
+		m := newMachine(t)
+		other := newHarness(t)
+		other.env["TODOMUX_TOKEN"] = token
+		addr := strings.TrimPrefix(other.serve("--listen", "127.0.0.1:0").url, "http://")
+		wantFailure(t, m.run("serve", "install", "--listen", addr), "a todomux serve that isn't the service is already running on "+addr)
+		m.wantUntouched()
+	})
+	t.Run("by another program", func(t *testing.T) {
+		m := newMachine(t)
+		ln, err := net.Listen("tcp", "127.0.0.1:0")
+		if err != nil {
+			t.Fatal(err)
+		}
+		go http.Serve(ln, http.NotFoundHandler())
+		defer ln.Close()
+		wantFailure(t, m.run("serve", "install", "--listen", ln.Addr().String()), "another program is already using "+ln.Addr().String())
+		m.wantUntouched()
+	})
+}
+
+func TestInstallOverForeignUnit(t *testing.T) {
+	const theirs = "[Service]\nExecStart=/bin/true\n"
+	listen := "127.0.0.1:" + freePort(t)
+	m := newMachine(t)
+	m.writeConfig(m.unit(), theirs)
+
+	wantFailure(t, m.run("serve", "install"), "give --listen with the address to listen on, such as 127.0.0.1:8636, and --force to replace "+m.unit())
+	m.types("n")
+	wantFailure(t, m.run("serve", "install", "--listen", listen), "nothing was changed")
+	for _, sub := range []string{"status", "restart", "uninstall"} {
+		wantFailure(t, m.run("serve", sub), "todomux didn't write the service at "+m.unit())
+	}
+	if got := readFile(t, m.unit()); got != theirs || len(m.calls) > 0 {
+		t.Errorf("unit = %q after %v, want it left alone", got, m.calls)
+	}
+
+	m.types("y")
+	wantSuccess(t, m.run("serve", "install", "--listen", listen))
+	m.writeConfig(m.unit(), theirs)
+	m.harness.host.Terminal = false
+	m.halt()
+	wantSuccess(t, m.run("serve", "install", "--listen", listen, "--force"))
+}
+
+func TestInstallWithoutLingering(t *testing.T) {
+	m := newMachine(t)
+	m.linger, m.lingerErr = false, errors.New("access denied")
+	r := m.run("serve", "install", "--listen", "127.0.0.1:"+freePort(t))
+	if r.code != 0 {
+		t.Fatalf("exit %d: %s", r.code, r.stderr)
+	}
+	wantIn(t, r.stderr, "It will NOT start at boot", "\n  sudo loginctl enable-linger me\n", "access denied")
+	if strings.Contains(r.stdout, "starts by itself") {
+		t.Errorf("stdout claims it starts at boot: %s", r.stdout)
+	}
+	if !slices.Contains(m.calls, "loginctl --no-ask-password enable-linger") {
+		t.Errorf("calls = %v, want one that can't wait for a password", m.calls)
+	}
+	wantIn(t, m.run("serve", "status").stdout, "doesn't start until you log in")
+
+	m.lingerErr = nil
+	r = m.run("serve", "install")
+	wantSuccess(t, r)
+	wantIn(t, r.stdout, "starts by itself with this machine")
+	wantIn(t, m.run("serve", "status").stdout, "At boot:    starts by itself")
+}
+
+func TestInstallDoesNotStart(t *testing.T) {
+	m := newMachine(t)
+	m.startErr = errors.New("job failed")
+	m.log = "cannot open the database\nMain process exited\n"
+	r := m.run("serve", "install", "--listen", "127.0.0.1:"+freePort(t))
+	if r.code != 1 {
+		t.Errorf("exit %d, want 1", r.code)
+	}
+	wantIn(t, r.stderr, "  cannot open the database\n  Main process exited\n", "the service didn't start; it is installed and keeps trying", "journalctl --user -u todomux")
+	if strings.Contains(r.stdout, "is running") || strings.Contains(r.stdout+r.stderr, m.token()) {
+		t.Errorf("output claims too much: %s%s", r.stdout, r.stderr)
+	}
+}
+
+func TestInstallWaitsForAnswer(t *testing.T) {
+	m, port := newMachine(t), freePort(t)
+	m.slow = 500 * time.Millisecond
+	wantSuccess(t, m.run("serve", "install", "--listen", "127.0.0.1:"+port))
+	m.answersAt(port, m.token())
+	wantSuccess(t, m.run("serve", "restart"))
+	m.answersAt(port, m.token())
+}
+
+func TestInstallInterrupted(t *testing.T) {
+	m := newMachine(t)
+	m.harness.host.Terminal = true
+	typing, w := io.Pipe() // nobody types
+	defer w.Close()
+	ctx, cancel := context.WithTimeout(t.Context(), 200*time.Millisecond)
+	defer cancel()
+	var stderr strings.Builder
+	code := cli.Execute(ctx, cli.Environment{
+		Args:      []string{"serve", "install"},
+		LookupEnv: func(k string) (string, bool) { v, ok := m.env[k]; return v, ok },
+		Stdin:     typing, Stdout: io.Discard, Stderr: &stderr,
+		Host: m.harness.host,
+	}, nil)
+	if code != 1 || !strings.Contains(stderr.String(), "interrupted, so nothing was changed") {
+		t.Errorf("exit %d, %q", code, stderr.String())
+	}
+	m.wantUntouched()
+}
+
+func TestServiceStatusAndRestart(t *testing.T) {
+	m, port := newMachine(t), freePort(t)
+	for _, sub := range []string{"status", "restart", "uninstall"} {
+		wantFailure(t, m.run("serve", sub), "there is no todomux service: todomux serve install sets one up")
+	}
+	wantSuccess(t, m.run("serve", "install", "--listen", "127.0.0.1:"+port))
+
+	status := func(wants ...string) {
+		t.Helper()
+		r := m.run("serve", "status")
+		if r.code != 0 {
+			t.Errorf("status exits %d: %s", r.code, r.stderr)
+		}
+		wantIn(t, r.stdout, wants...)
+		if strings.Contains(r.stdout+r.stderr, m.token()) {
+			t.Error("status prints the token")
+		}
+	}
+	status("Installed:  yes, "+m.unit(), fmt.Sprintf("Running:    yes, process %d\n", m.pid), "Address:    127.0.0.1:"+port,
+		"Answering:  yes\n", "Version:    same as the installed "+m.binary())
+
+	// A new binary takes the old one's place, as go install does it.
+	if err := os.Remove(m.binary()); err != nil {
+		t.Fatal(err)
+	}
+	status(m.binary() + " is gone: run todomux serve install again")
+	wantFailure(t, m.run("serve", "restart"), "the service's todomux is gone")
+	m.build("build 2")
+	status("Version:    older than the installed " + m.binary() + ": run todomux serve restart")
+	r := m.run("serve", "restart")
+	wantSuccess(t, r)
+	wantIn(t, r.stdout, "The server answers at http://127.0.0.1:"+port)
+	status("Version:    same as the installed")
+
+	// A changed token is the old server's until it restarts.
+	m.writeConfig(m.configFile(), `{"token": "new-token"}`)
+	if err := os.Chmod(m.configFile(), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	status("refused the token")
+	wantSuccess(t, m.run("serve", "restart"))
+	status("Answering:  yes\n")
+
+	// A config the server can't start with doesn't cost the running one.
+	m.writeConfig(m.configFile(), `{"tokn": ""}`)
+	pid := m.pid
+	wantFailure(t, m.run("serve", "restart"), `unknown key "tokn"`)
+	m.writeConfig(m.configFile(), `{}`)
+	wantFailure(t, m.run("serve", "restart"), "has no token any more")
+	if m.pid != pid {
+		t.Error("the service was restarted")
+	}
+	m.writeConfig(m.configFile(), `{"token": "new-token"}`)
+	m.halt()
+	r = m.run("serve", "status")
+	wantIn(t, r.stdout, "Running:    no, inactive")
+	wantIn(t, r.stderr, "a line of its log")
+}
+
+// TestServiceOfAnotherVersion shows what the commands say when the service
+// runs a todomux too new for this one.
+func TestServiceOfAnotherVersion(t *testing.T) {
+	m, port := newMachine(t), freePort(t)
+	wantSuccess(t, m.run("serve", "install", "--listen", "127.0.0.1:"+port))
+	m.instead = func() func() {
+		ln, err := net.Listen("tcp", "127.0.0.1:"+port)
+		if err != nil {
+			t.Fatal(err)
+		}
+		srv := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			fmt.Fprintf(w, `{"api": %d, "app": "9.0"}`, wire.APIVersion+1)
+		})}
+		go srv.Serve(ln)
+		return func() { srv.Close() }
+	}
+	t.Cleanup(m.halt)
+	r := m.run("serve", "restart")
+	if r.code != 1 || strings.Contains(r.stderr, "keeps trying") {
+		t.Errorf("restart exits %d: %s", r.code, r.stderr)
+	}
+	wantIn(t, r.stderr, "\nupdate this todomux: the todomux server at http://127.0.0.1:"+port)
+	r = m.run("serve", "status")
+	wantSuccess(t, r)
+	wantIn(t, r.stdout, "Answering:  yes, but not to this todomux (update this todomux: the todomux server at ", "run todomux serve restart")
+}
+
+func TestUninstall(t *testing.T) {
+	m := newMachine(t)
+	wantSuccess(t, m.run("serve", "install", "--listen", "127.0.0.1:"+freePort(t)))
+	before := m.token()
+	r := m.run("serve", "uninstall")
+	wantSuccess(t, r)
+	wantIn(t, r.stdout, "Your tasks are still in "+m.defaultDB(), "the token in "+m.configFile(), "Lingering, which starts your services at boot, is still on")
+	if _, err := os.Stat(m.unit()); err == nil || m.enabled || m.pid != 0 {
+		t.Errorf("unit: %v, enabled: %v, process: %d; want it gone", err, m.enabled, m.pid)
+	}
+	if _, err := os.Stat(m.defaultDB()); err != nil {
+		t.Errorf("the database: %v", err)
+	}
+	if m.token() != before || !m.linger {
+		t.Error("the token or lingering changed")
+	}
+
+	// Neither a damaged config nor a damaged unit is in its way.
+	m.linger = false
+	wantSuccess(t, m.run("serve", "install", "--listen", "127.0.0.1:"+freePort(t)))
+	m.linger = false
+	m.writeConfig(m.unit(), "# Written by todomux serve install\nExecStart=%h/todomux\n")
+	m.writeConfig(m.configFile(), `{`)
+	r = m.run("serve", "uninstall")
+	wantSuccess(t, r)
+	if strings.Contains(r.stdout, "Lingering") {
+		t.Errorf("lingering is off, but: %s", r.stdout)
+	}
+}
+
+func TestServiceUnsupported(t *testing.T) {
+	tests := []struct {
+		name  string
+		setup func(m *machine)
+		want  string
+	}{
+		{"no host", func(m *machine) { m.harness.host = nil }, "run todomux serve yourself instead"},
+		{"macOS", func(m *machine) { m.harness.host.OS = "darwin" }, "only systemd, on Linux; run todomux serve yourself instead"},
+		{"root", func(m *machine) { m.harness.host.UID = 0 }, "run this as yourself, without sudo"},
+		{"no systemctl", func(m *machine) { m.busErr = exec.ErrNotFound }, "this machine doesn't run systemd; run todomux serve yourself instead"},
+		{"another init", func(m *machine) {
+			m.busErr = errors.New("System has not been booted with systemd as init system (PID 1). Can't operate.")
+		}, "this machine doesn't run systemd; run"},
+		{"no session", func(m *machine) { m.busErr = errors.New("Failed to connect to bus: No medium found") }, "log in as me directly): Failed to connect to bus: No medium found; run todomux serve yourself"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			for _, sub := range []string{"install", "status", "restart", "uninstall"} {
+				m := newMachine(t)
+				tt.setup(m)
+				wantFailure(t, m.run("serve", sub), tt.want)
+				m.wantUntouched()
+			}
+		})
+	}
+}
+
+// TestServeFlagsStayItsOwn shows that the subcommands refuse the flags that
+// would mean nothing to them, rather than ignore them.
+func TestServeFlagsStayItsOwn(t *testing.T) {
+	m := newMachine(t)
+	for _, tt := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"status", "--listen", "127.0.0.1:1"}, "unknown flag: --listen"},
+		{[]string{"status", "--db", "x.db"}, "takes no --db"},
+		{[]string{"restart", "--config", "x.json"}, "takes no --config"},
+		{[]string{"uninstall", "--server", "http://nas:8636"}, "takes no --server"},
+		{[]string{"instal"}, `unknown command "instal"`},
+	} {
+		wantFailure(t, m.run(append([]string{"serve"}, tt.args...)...), tt.want)
+	}
+	m.wantUntouched()
+}

@@ -3,6 +3,7 @@ package cli_test
 import (
 	"bytes"
 	"context"
+	"io"
 	"maps"
 	"os"
 	"path/filepath"
@@ -12,6 +13,7 @@ import (
 	"time"
 
 	"github.com/dsrosen6/todomux/internal/cli"
+	"github.com/dsrosen6/todomux/internal/daemon"
 	"github.com/dsrosen6/todomux/internal/local"
 	"github.com/dsrosen6/todomux/internal/sqlite"
 	"github.com/dsrosen6/todomux/internal/todo"
@@ -35,6 +37,10 @@ type harness struct {
 	tuiOpts cli.TUIOptions
 	// inTUI, if set, runs as the TUI.
 	inTUI func(cli.TUIOptions)
+	// stdin is what is typed, and host the machine, for the commands
+	// that need them.
+	stdin io.Reader
+	host  *daemon.Host
 }
 
 func newHarness(t *testing.T) *harness {
@@ -51,8 +57,10 @@ func (h *harness) run(args ...string) result {
 			v, ok := h.env[k]
 			return v, ok
 		},
+		Stdin:  h.stdin,
 		Stdout: &stdout,
 		Stderr: &stderr,
+		Host:   h.host,
 	}
 	runTUI := func(_ context.Context, _ todo.Service, opts cli.TUIOptions) error {
 		h.tuiRan, h.tuiOpts = true, opts

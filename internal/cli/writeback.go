@@ -8,6 +8,8 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 )
 
 // setConfigKey sets one top-level key in the JSON config file at path,
@@ -38,11 +40,35 @@ func setConfigKey(path, key string, value any) error {
 	if err != nil {
 		return fmt.Errorf("config file %s: %w", path, err)
 	}
-	if err := writeFileAtomic(path, out); err != nil {
+	if err := writeFileAtomic(path, out, hasSecret(entries)); err != nil {
 		return fmt.Errorf("config file %s: %w", path, err)
 	}
 	return nil
 }
+
+// hasSecret reports whether a config file's entries include a [Secret]
+// that is set.
+func hasSecret(entries []jsonEntry) bool {
+	return slices.ContainsFunc(entries, func(e jsonEntry) bool {
+		s, ok := lookupSetting(strings.ToLower(e.key)) // as viper reads keys
+		return ok && s.secret && string(e.value) != `""`
+	})
+}
+
+// makePrivate leaves the config file at path to its owner alone.
+func makePrivate(path string) error {
+	info, err := os.Stat(path)
+	if err == nil && info.Mode().Perm()&^ownerOnly != 0 {
+		err = os.Chmod(path, info.Mode().Perm()&ownerOnly)
+	}
+	if err != nil {
+		return fmt.Errorf("config file %s: %w", path, err)
+	}
+	return nil
+}
+
+// ownerOnly are the permissions a file holding a secret may have.
+const ownerOnly fs.FileMode = 0o600
 
 // jsonEntry is one member of a JSON object, its value kept as written.
 type jsonEntry struct {
@@ -119,8 +145,10 @@ func writeObject(entries []jsonEntry) ([]byte, error) {
 // writeFileAtomic replaces the file at path with data: it writes a
 // temporary file beside it and renames it into place, so readers see the
 // old file or the new one, never part of one. Missing directories are
-// created. An existing file keeps its permissions.
-func writeFileAtomic(path string, data []byte) error {
+// created. An existing file keeps its permissions, less everyone else's if
+// the new one is private. The temporary file is its owner's alone until it
+// is complete, so a private file is never readable by others.
+func writeFileAtomic(path string, data []byte, private bool) error {
 	dir := filepath.Dir(path)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
@@ -128,6 +156,9 @@ func writeFileAtomic(path string, data []byte) error {
 	perm := fs.FileMode(0o644)
 	if info, err := os.Stat(path); err == nil {
 		perm = info.Mode().Perm()
+	}
+	if private {
+		perm &= ownerOnly
 	}
 	f, err := os.CreateTemp(dir, "."+filepath.Base(path)+"-*")
 	if err != nil {

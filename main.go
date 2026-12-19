@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/dsrosen6/todomux/internal/cli"
+	"github.com/dsrosen6/todomux/internal/daemon"
 	"github.com/dsrosen6/todomux/internal/todo"
 	"github.com/dsrosen6/todomux/internal/tui"
 	"github.com/dsrosen6/todomux/internal/tui/datefmt"
@@ -21,8 +22,10 @@ func main() {
 	env := cli.Environment{
 		Args:      os.Args[1:],
 		LookupEnv: os.LookupEnv,
+		Stdin:     os.Stdin,
 		Stdout:    os.Stdout,
 		Stderr:    os.Stderr,
+		Host:      daemon.ThisMachine(),
 	}
 	code := cli.Execute(ctx, env, runTUI)
 	stop()

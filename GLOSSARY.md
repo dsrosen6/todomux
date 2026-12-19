@@ -133,8 +133,12 @@ Whatever uses the collections: the app or a command such as `todomux add`, on th
 _Avoid_: Frontend, user, remote
 
 **Token**:
-The one secret string a server and its clients share. Every request carries it, and whoever has it can read and change everything. todomux never shows it.
+The one secret string a server and its clients share. Every request carries it, and whoever has it can read and change everything. todomux never shows it, except once `todomux serve install` has set the server up, for copying to the other machines.
 _Avoid_: Password, API key, credentials
+
+**Service**:
+A server that the operating system keeps running, set up with `todomux serve install`: it starts with the machine and again after a crash, under its user's own account.
+_Avoid_: Daemon, unit, agent, background process
 
 ## Input
 

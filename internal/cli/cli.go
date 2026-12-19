@@ -13,6 +13,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/dsrosen6/todomux/internal/daemon"
 	"github.com/dsrosen6/todomux/internal/httpclient"
 	"github.com/dsrosen6/todomux/internal/local"
 	"github.com/dsrosen6/todomux/internal/sqlite"
@@ -29,8 +30,13 @@ var version = "dev"
 type Environment struct {
 	Args      []string
 	LookupEnv func(key string) (string, bool)
+	Stdin     io.Reader
 	Stdout    io.Writer
 	Stderr    io.Writer
+	// Host is the machine, for the commands that install a service. They
+	// refuse to work without one, so that no test reaches the real one
+	// by forgetting it.
+	Host *daemon.Host
 }
 
 // A TUIRunner runs the interactive app over svc until the user quits.

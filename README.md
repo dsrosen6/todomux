@@ -70,6 +70,34 @@ todomux speaks plain HTTP, and whoever has the server's token can read and chang
 
 ### On the server
 
+On Linux with systemd, one command sets the server up and keeps it running:
+
+```sh
+todomux serve install
+```
+
+It asks which address to listen on, makes a token if there is none, starts the server as a service,
+checks that it answers, and prints the settings for your clients. Run it as yourself, without
+`sudo`: the service uses your own config file and database, so todomux on the server machine shows
+the same tasks as the clients, with no extra settings.
+
+The service starts with the machine, before anyone logs in, and again after a crash. If that needs a
+permission install can't get, it prints the command to run.
+
+```sh
+todomux serve status     # is it running and answering, where, and is it up to date
+todomux serve restart    # after updating todomux or editing the config file
+todomux serve uninstall  # stop and remove it, keeping your tasks and the token
+```
+
+To change the address, run `todomux serve install` again: the token stays the same. In a script,
+answer its question with `--listen 100.101.102.103:8636`. The server's log is in
+`journalctl --user -u todomux`.
+
+#### By hand
+
+To try the server out, or on a system without systemd, such as macOS, start it yourself:
+
 1. Make a token, a long random string:
 
    ```sh
@@ -95,17 +123,18 @@ todomux speaks plain HTTP, and whoever has the server's token can read and chang
 
    Without `--listen`, only the server machine itself can reach it, on `127.0.0.1:8636`.
 
-It runs until you press `ctrl+c`. You can use todomux on the server machine as usual meanwhile,
-with no extra settings: changes made there reach the clients too.
+It runs until you press `ctrl+c`. You can use todomux on the server machine as usual meanwhile:
+changes made there reach the clients too.
 
 ### On each client
 
-Put the server's URL and the same token in the config file:
+Put the server's URL and its token in the config file. `todomux serve install` prints both, ready to
+paste:
 
 ```json
 {
   "server": "http://100.101.102.103:8636",
-  "token": "the string you made"
+  "token": "the server's token"
 }
 ```
 
@@ -113,11 +142,12 @@ Put the server's URL and the same token in the config file:
 its file with `--db`. To try a server without changing the config file:
 
 ```sh
-TODOMUX_TOKEN="the string you made" todomux --server http://100.101.102.103:8636
+TODOMUX_TOKEN="the server's token" todomux --server http://100.101.102.103:8636
 ```
 
 Keep todomux at the same version everywhere. When a client and the server are too far apart to work
-together, the client says which of the two to update.
+together, the client says which of the two to update. An installed service goes on running the old
+version until you run `todomux serve restart`.
 
 ### When the connection drops
 
@@ -135,9 +165,10 @@ that, then start it again.
 ### Starting from tasks you already have
 
 The server starts from its own database, so to bring along the tasks on one of your machines, copy
-that machine's database to the server before the first `todomux serve`:
+that machine's database to the server before the first `todomux serve install` or `todomux serve`:
 
-1. Close todomux on both machines.
+1. Close todomux on both machines. If the service is installed already, stop it on the server with
+   `systemctl --user stop todomux`.
 2. Copy the database file (`todomux config path` on each machine says where it is) to the server's
    place for it. For example, from the machine with the tasks:
 
@@ -148,6 +179,8 @@ that machine's database to the server before the first `todomux serve`:
 
    This replaces any database already there. If there is a `todomux.db-wal` file beside either
    database, todomux is still running, or didn't close properly: open and quit it once first.
+3. Set the server up, or if the service was installed already, start it with
+   `todomux serve restart`.
 
 Only one machine's tasks can be brought along. Databases aren't merged: those on your other machines
 stay as they are, unused while `server` is set.
@@ -162,5 +195,7 @@ its `sqlite3` command, which is safe at any time:
 sqlite3 ~/.local/share/todomux/todomux.db ".backup 'todomux-backup.db'"
 ```
 
-To restore a backup, stop todomux and the server, delete any `todomux.db-wal` and `todomux.db-shm`
-beside the database, and put the backup in its place.
+To restore a backup, close todomux and stop the server (`systemctl --user stop todomux` if it is
+installed as a service). Delete any `todomux.db-wal` and `todomux.db-shm` beside the database, and
+put the backup in its place. Then start the server again, with `todomux serve restart` for the
+service.

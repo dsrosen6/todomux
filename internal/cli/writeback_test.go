@@ -44,6 +44,41 @@ func TestSetConfigKeyTouchesOnlyThatKey(t *testing.T) {
 	wantOnlyFile(t, path)
 }
 
+// TestSetConfigKeyHidesToken shows that a file with a token in it becomes
+// its owner's alone, whichever key is written.
+func TestSetConfigKeyHidesToken(t *testing.T) {
+	for _, tt := range []struct {
+		name, before, key string
+		want              os.FileMode
+	}{
+		{"token added", `{"mouse": true}`, "token", 0o600},
+		{"file made", "", "token", 0o600},
+		{"token there already", `{"token": "abc"}`, "keymap", 0o600},
+		{"token under another case", `{"Token": "abc"}`, "keymap", 0o600},
+		{"empty token", `{"token": ""}`, "keymap", 0o644},
+		{"no token", `{}`, "keymap", 0o644},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "config.json")
+			if tt.before != "" {
+				if err := os.WriteFile(path, []byte(tt.before), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := setConfigKey(path, tt.key, "standard"); err != nil {
+				t.Fatal(err)
+			}
+			info, err := os.Stat(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := info.Mode().Perm(); got != tt.want {
+				t.Errorf("permissions = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
 func TestSetConfigKeyCreatesMissingFile(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "todomux", "config.json") // the directory is missing too
 	if err := setConfigKey(path, "dim_unfocused", true); err != nil {

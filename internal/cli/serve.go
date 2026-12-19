@@ -10,6 +10,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/dsrosen6/todomux/internal/daemon"
 	"github.com/dsrosen6/todomux/internal/httpserver"
 	"github.com/dsrosen6/todomux/internal/todo"
 	"github.com/dsrosen6/todomux/internal/wire"
@@ -18,6 +19,8 @@ import (
 // defaultListen is where the server listens unless --listen says otherwise:
 // this machine only. The port spells "todo" on a phone's keys.
 const defaultListen = "127.0.0.1:8636"
+
+var errNoServerFlag = errors.New("todomux serve serves a local database, so it takes no --server: choose the database with --db")
 
 func newServeCmd(env Environment) *cobra.Command {
 	var listen string
@@ -36,13 +39,16 @@ unencrypted, so use it only over Tailscale, WireGuard or a network you
 trust, and never on the internet.
 
 It always serves the local database, whatever "server" is set to. On your
-other machines, set "server" to this one's URL and "token" to its token.`,
+other machines, set "server" to this one's URL and "token" to its token.
+
+On Linux, todomux serve install makes a token, starts the server and keeps it
+running as a service, without a login.`,
 		Example: `  todomux serve
   todomux serve --listen 100.101.102.103:8636`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if cmd.Flags().Changed("server") {
-				return errors.New("todomux serve serves a local database, so it takes no --server: choose the database with --db")
+				return errNoServerFlag
 			}
 			l, err := load(env, cmd)
 			if err != nil {
@@ -59,10 +65,11 @@ other machines, set "server" to this one's URL and "token" to its token.`,
 			}
 			defer ln.Close() // for an early return; serving closes it too
 			return withDatabase(cmd, l, func(svc todo.Service) error {
+				log := slog.New(slog.NewTextHandler(cmd.ErrOrStderr(), nil))
 				h, err := httpserver.New(svc, httpserver.Options{
 					Token:   string(l.cfg.Token),
 					Version: version,
-					Log:     slog.New(slog.NewTextHandler(cmd.ErrOrStderr(), nil)),
+					Log:     log,
 				})
 				if err != nil {
 					return err
@@ -71,11 +78,15 @@ other machines, set "server" to this one's URL and "token" to its token.`,
 					version, l.cfg.DB, ln.Addr(), wire.APIVersion); err != nil {
 					return err
 				}
+				if err := daemon.Ready(env.LookupEnv); err != nil {
+					log.Warn("telling systemd that the server is ready", "err", err)
+				}
 				return h.Serve(cmd.Context(), ln)
 			})
 		},
 	}
 	cmd.Flags().StringVar(&listen, "listen", defaultListen, "address to listen on, as host:port")
+	cmd.AddCommand(newInstallCmd(env), newStatusCmd(env), newRestartCmd(env), newUninstallCmd(env))
 	return cmd
 }
 
