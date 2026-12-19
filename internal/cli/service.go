@@ -8,8 +8,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"net"
-	"net/netip"
 	"os"
 	"path/filepath"
 	"slices"
@@ -23,7 +23,9 @@ import (
 
 	"github.com/dsrosen6/todomux/internal/daemon"
 	"github.com/dsrosen6/todomux/internal/httpclient"
+	"github.com/dsrosen6/todomux/internal/httpserver"
 	"github.com/dsrosen6/todomux/internal/todo"
+	"github.com/dsrosen6/todomux/internal/wire"
 )
 
 const (
@@ -114,20 +116,19 @@ func newInstallCmd(env Environment) *cobra.Command {
 		Long: `Set todomux serve up as a systemd service of your own user, which starts
 with the machine and again after a crash.
 
-It asks for the address to listen on, makes a token if there is none, starts
-the service, checks that it answers, and prints the settings for your other
-machines, the token included. It serves the same config file and database as
-todomux run the same way, --config, --db and environment variables included.
+It asks where other machines can reach the server, makes a token if there is
+none, starts the service, checks that it answers, and prints the connection
+code for your other machines, which is a secret. It serves the same config
+file and database as todomux run the same way, --config, --db and environment
+variables included.
 
 Run it again to change the address or the database, or after moving todomux:
-it keeps the token, and the address unless you give another.`,
+it keeps the token, and the address unless you give another, so your other
+machines stay connected.`,
 		Example: `  todomux serve install
-  todomux serve install --listen 100.101.102.103:8636`,
+  todomux serve install --listen ` + privateListen,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			if cmd.Flags().Changed("server") {
-				return errNoServerFlag
-			}
 			s, err := newService(cmd, env)
 			if err != nil {
 				return err
@@ -135,7 +136,7 @@ it keeps the token, and the address unless you give another.`,
 			return s.install(cmd.Context(), listen, force)
 		},
 	}
-	cmd.Flags().StringVar(&listen, "listen", "", "address to listen on, as host:port, instead of asking")
+	cmd.Flags().StringVar(&listen, "listen", "", listenUsage+", instead of asking")
 	cmd.Flags().BoolVar(&force, "force", false, "replace a todomux.service that todomux didn't write, without asking")
 	return cmd
 }
@@ -147,7 +148,7 @@ func newServiceCmd(env Environment, use, short, long string, run func(*service, 
 		Long:  long,
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			for _, f := range []string{"config", "db", "server"} {
+			for _, f := range []string{"config", "db"} {
 				if cmd.Flags().Changed(f) {
 					return fmt.Errorf("todomux serve %s takes no --%s: it is about the installed service, which has its own (todomux serve install changes them)", use, f)
 				}
@@ -202,6 +203,9 @@ func (s *service) install(ctx context.Context, listen string, force bool) error 
 			return fmt.Errorf("--listen %w", err)
 		}
 	}
+	if _, err := httpserver.LoadCertificate(l.paths.Certificate); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
 	var current string // the address it already has
 	if old.Installed {
 		if _, addr, err := s.config(old); err == nil {
@@ -211,7 +215,7 @@ func (s *service) install(ctx context.Context, listen string, force bool) error 
 	if !s.host.Terminal || s.in == nil {
 		var missing []string
 		if listen == "" && current == "" {
-			missing = append(missing, "--listen with the address to listen on, such as "+defaultListen)
+			missing = append(missing, "--listen with the address to listen on, such as "+privateListen)
 		}
 		if old.Foreign != "" && !force {
 			missing = append(missing, "--force to replace "+old.Foreign+", which todomux didn't write")
@@ -249,7 +253,7 @@ func (s *service) install(ctx context.Context, listen string, force bool) error 
 		return err
 	}
 	token := cmp.Or(saved, l.cfg.Token)
-	if err := s.checkFree(ctx, listen, old, current, string(token)); err != nil {
+	if err := s.checkFree(ctx, listen, old, current, l.paths.Certificate, string(token)); err != nil {
 		return err
 	}
 
@@ -268,6 +272,9 @@ func (s *service) install(ctx context.Context, listen string, force bool) error 
 	if err != nil {
 		return err
 	}
+	if _, err := httpserver.EnsureCertificate(l.paths.Certificate); err != nil {
+		return err
+	}
 	if err := s.Install(ctx, spec); err != nil {
 		return err
 	}
@@ -278,8 +285,7 @@ func (s *service) install(ctx context.Context, listen string, force bool) error 
 	if err != nil && noBoot == nil {
 		return err
 	}
-	url := checkURL(listen)
-	if err := s.start(ctx, url, string(token)); err != nil {
+	if err := s.start(ctx, listen, l.paths.Certificate, string(token)); err != nil {
 		if errors.Is(err, todo.ErrRefused) {
 			return err // it runs, and won't change its mind
 		}
@@ -292,25 +298,36 @@ func (s *service) install(ctx context.Context, listen string, force bool) error 
 		fmt.Fprintf(s.cmd.ErrOrStderr(), "\nIt will NOT start at boot, and stops when you log out, until you run:\n\n  %s\n\n(Doing that for you failed: %v.)\n", noBoot.Fix, noBoot.Err)
 	}
 	if l.cfg.Server != "" {
-		s.printf("\ntodomux on this machine doesn't use that database: \"server\" is set to %s.\n", l.cfg.Server)
+		s.printf("\ntodomux on this machine doesn't use that database: \"server\" is set to %s.\n", serverDisplay(string(l.cfg.Server)))
 	}
 
-	share := shareURL(listen, addrs)
-	if share == "" {
-		s.printf("\nIt listens at %s, which only this machine can reach. To use it from\nothers, run todomux serve install again and choose another address.\n", url)
+	if onlyHere(listen) {
+		s.printf("\nOnly this machine can reach it, at %s. To use it from others, run\ntodomux serve install again and choose another address.\n", listen)
 		return nil
 	}
+	code, err := connectionCode(s.host, listen, l.paths.Certificate, string(token))
+	if errors.Is(err, errNoAddress) {
+		s.printf("\nThis machine is on no private network now. Once it is, todomux serve code\nprints the code that connects your other machines.\n")
+		return nil
+	}
+	if err != nil {
+		return err
+	}
 	s.printf(`
-On your other machines, put this in ~/.config/todomux/config.json, or add its
-two settings to the file already there:
+To connect another machine, copy this connection code, all of it:
+
+%s
+
+On that machine, put it in ~/.config/todomux/config.json, or add it to the
+settings already there:
 
   {
-    "server": "%s",
-    "token": "%s"
+    "server": "the code"
   }
 
-Whoever has the token can read and change all your tasks.
-`, share, string(token))
+Whoever has the code can read and change all your tasks. To see it again, run
+todomux serve code.
+`, code.Encode())
 	return nil
 }
 
@@ -391,41 +408,38 @@ func (s *service) config(st daemon.State) (*loaded, string, error) {
 	return l, listen, err
 }
 
-// checkFree fails if the service couldn't listen on listen, because
+// checkFree fails if the service couldn't listen on addr, because
 // something else does or the machine doesn't have that address. old is the
 // service as it is now, listening on current.
-func (s *service) checkFree(ctx context.Context, listen string, old daemon.State, current, token string) error {
-	_, port, _ := strings.CutLast(listen, ":")
+func (s *service) checkFree(ctx context.Context, addr string, old daemon.State, current, certFile, token string) error {
+	_, port, _ := strings.CutLast(addr, ":")
 	if _, oldPort, _ := strings.CutLast(current, ":"); old.Running && old.Installed && port == oldPort {
 		return nil // it would be in its own way
 	}
-	var lc net.ListenConfig
-	ln, err := lc.Listen(ctx, "tcp", listen)
+	ln, err := listen(ctx, addr)
 	switch {
 	case err == nil:
 		return ln.Close()
 	case errors.Is(err, syscall.EADDRINUSE):
-		c, err := httpclient.Connect(ctx, checkURL(listen), httpclient.Options{Token: token, Version: version})
-		if c != nil {
-			c.Close()
+		// Only one with this machine's certificate can be told.
+		if err := answers(ctx, addr, certFile, token, statusTimeout); err == nil || errors.Is(err, todo.ErrRefused) {
+			return fmt.Errorf("a todomux serve that isn't the service is already running on %s: stop it, then run this again", showListen(addr))
 		}
-		if err == nil || errors.Is(err, todo.ErrRefused) {
-			return fmt.Errorf("a todomux serve that isn't the service is already running on %s: stop it, then run this again", listen)
-		}
-		return fmt.Errorf("another program is already using %s: choose another port", listen)
+		return fmt.Errorf("another program is already using %s: choose another port, or stop it if it is a todomux serve", showListen(addr))
 	case errors.Is(err, syscall.EADDRNOTAVAIL):
-		return fmt.Errorf("this machine doesn't have the address %s now: choose another, or connect the network it belongs to", listen)
+		return fmt.Errorf("this machine doesn't have the address %s now: choose another, or connect the network it belongs to", addr)
 	}
-	return fmt.Errorf("can't listen on %s: %w", listen, err)
+	return fmt.Errorf("can't listen on %s: %w", addr, err)
 }
 
-// start starts the service anew and waits until it answers at url. When it
-// doesn't, its latest log lines are printed and the error says why.
-func (s *service) start(ctx context.Context, url, token string) error {
+// start starts the service anew and waits until it answers, as [answers]
+// does. When it doesn't, its latest log lines are printed and the error says
+// why.
+func (s *service) start(ctx context.Context, listen, certFile, token string) error {
 	began := time.Now()
 	err := s.Restart(ctx)
 	if err == nil {
-		err = answers(ctx, url, token, answerTimeout)
+		err = answers(ctx, listen, certFile, token, answerTimeout)
 	}
 	if err != nil && ctx.Err() == nil {
 		s.printLog(ctx, began, 15)
@@ -447,16 +461,26 @@ func (s *service) printLog(ctx context.Context, since time.Time, n int) {
 	fmt.Fprintln(w)
 }
 
-// answers waits up to timeout for a todomux server that takes the token to
-// answer at url.
-func answers(ctx context.Context, url, token string, timeout time.Duration) error {
+// answers waits up to timeout for a server on this machine that listens on
+// listen, has the certificate in certFile and takes the token. One that is
+// just starting may have yet to make the certificate.
+func answers(ctx context.Context, listen, certFile, token string, timeout time.Duration) error {
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	for {
-		c, err := httpclient.Connect(ctx, url, httpclient.Options{Token: token, Version: version})
+		fingerprint, err := fingerprint(certFile)
 		if err == nil {
-			c.Close()
-			return nil
+			var c *httpclient.Client
+			c, err = httpclient.Connect(ctx, wire.ConnectionCode{
+				Name:        "this machine",
+				Addresses:   []string{localAddress(listen)},
+				Fingerprint: fingerprint,
+				Token:       token,
+			}, httpclient.Options{Version: version})
+			if err == nil {
+				c.Close()
+				return nil
+			}
 		}
 		if errors.Is(err, todo.ErrRefused) {
 			return err
@@ -501,14 +525,16 @@ func (s *service) restart(ctx context.Context) error {
 	if _, err := os.Stat(st.Spec.Binary); err != nil {
 		return fmt.Errorf("the service's todomux is gone: run todomux serve install again (%w)", err)
 	}
-	url := checkURL(listen)
-	if err := s.start(ctx, url, string(l.cfg.Token)); err != nil {
+	if err := s.start(ctx, listen, l.paths.Certificate, string(l.cfg.Token)); err != nil {
 		if errors.Is(err, todo.ErrRefused) {
 			return err // it runs, and won't change its mind
 		}
 		return fmt.Errorf("%w; the service keeps trying", err)
 	}
-	s.printf("Restarted. The server answers at %s.\n", url)
+	s.printf("Restarted. The server answers at %s.\n", localAddress(listen))
+	if !onlyHere(listen) {
+		s.printf("To connect another machine, give it the code from todomux serve code.\n")
+	}
 	return nil
 }
 
@@ -557,11 +583,13 @@ func (s *service) status(ctx context.Context) error {
 		fmt.Fprintf(tw, "Config:\t%v\n", err)
 		return tw.Flush()
 	}
-	fmt.Fprintf(tw, "Address:\t%s\n", listen)
+	fmt.Fprintf(tw, "Address:\t%s\n", showListen(listen))
 	if st.Running {
-		switch err := answers(ctx, checkURL(listen), string(l.cfg.Token), statusTimeout); {
+		switch err := answers(ctx, listen, l.paths.Certificate, string(l.cfg.Token), statusTimeout); {
 		case err == nil:
 			fmt.Fprintf(tw, "Answering:\tyes\n")
+		case errors.Is(err, fs.ErrNotExist):
+			fmt.Fprintf(tw, "Answering:\tonly to older todomuxes, as it has no certificate to encrypt with yet: run todomux serve restart\n")
 		case errors.Is(err, todo.ErrRefused):
 			fmt.Fprintf(tw, "Answering:\tyes, but not to this todomux (%v): if todomux or its config file changed since it started, run todomux serve restart\n", err)
 		default:
@@ -598,58 +626,8 @@ func (s *service) versionStatus(st daemon.State) string {
 	return "same as the installed " + st.Spec.Binary
 }
 
-// checkListen says what is wrong with an address to listen on, if
-// anything. It is stricter than todomux serve: other machines must be told
-// the port, so it has to be a fixed number.
-func checkListen(addr string) error {
-	host, port, err := net.SplitHostPort(addr)
-	if err != nil {
-		return fmt.Errorf("%q: want host:port, such as %s", addr, defaultListen)
-	}
-	if n, err := strconv.ParseUint(port, 10, 16); err != nil || n == 0 {
-		return fmt.Errorf("%q: want a port from 1 to 65535 after the colon", addr)
-	}
-	if host == "" {
-		return nil
-	}
-	if strings.Contains(host, "%") {
-		return fmt.Errorf("%q: an address with a zone can't go in a server's URL", addr)
-	}
-	if _, err := httpclient.ParseURL("http://" + addr); err != nil {
-		return fmt.Errorf("%q: %w", addr, err)
-	}
-	return nil
-}
-
-// An addrChoice is an address the server could listen on.
-type addrChoice struct{ addr, label string }
-
-// cgnat holds Tailscale's addresses.
-var cgnat = netip.MustParsePrefix("100.64.0.0/10")
-
-// listenChoices are the addresses worth offering: this machine only, then
-// its private ones, Tailscale's first. Public addresses are left out, as the
-// server must never be on the internet.
-func listenChoices(port string, addrs []daemon.Addr) []addrChoice {
-	local, tail, rest := addrChoice{net.JoinHostPort("127.0.0.1", port), "this machine only"}, []addrChoice{}, []addrChoice{}
-	for _, a := range addrs {
-		addr := net.JoinHostPort(a.IP.String(), port)
-		virtual := slices.ContainsFunc([]string{"docker", "br-", "veth", "virbr", "podman", "cni", "lxc"}, func(p string) bool {
-			return strings.HasPrefix(a.Interface, p)
-		})
-		switch {
-		case !a.IP.Is4() || virtual:
-		case cgnat.Contains(a.IP) && strings.HasPrefix(a.Interface, "tailscale"):
-			tail = append(tail, addrChoice{addr, "Tailscale"})
-		case a.IP.IsPrivate() || cgnat.Contains(a.IP):
-			rest = append(rest, addrChoice{addr, "the network on " + a.Interface})
-		}
-	}
-	return slices.Concat([]addrChoice{local}, tail, rest)
-}
-
 // askListen asks for the address to listen on. The default is current, if
-// the service has one, and otherwise this machine only.
+// the service has one, and otherwise every private network.
 func (s *service) askListen(ctx context.Context, current string, addrs []daemon.Addr) (string, error) {
 	_, port, _ := net.SplitHostPort(defaultListen)
 	if current != "" {
@@ -665,10 +643,10 @@ func (s *service) askListen(ctx context.Context, current string, addrs []daemon.
 			choices[def].label += ", as now"
 		}
 	}
-	s.printf("Where should the server listen? Its traffic isn't encrypted, so choose\nTailscale, WireGuard or a network you trust.\n\n")
+	s.printf("Where can other machines reach this server?\n\n")
 	tw := tabwriter.NewWriter(s.cmd.OutOrStdout(), 0, 0, 3, ' ', 0)
 	for i, c := range choices {
-		fmt.Fprintf(tw, "  %d\t%s\t%s\n", i+1, c.addr, c.label)
+		fmt.Fprintf(tw, "  %d\t%s\t%s\n", i+1, c.show(), c.label)
 	}
 	tw.Flush()
 	s.printf("\n")
@@ -725,32 +703,4 @@ func (s *service) ask(ctx context.Context, question string) (string, error) {
 		s.printf("\n")
 		return "", errors.New("interrupted, so nothing was changed")
 	}
-}
-
-// checkURL is where this machine reaches a server listening on listen.
-func checkURL(listen string) string {
-	host, port, _ := net.SplitHostPort(listen) // already checked, or the server's own
-	if ip, err := netip.ParseAddr(host); host == "" || err == nil && ip.IsUnspecified() {
-		host = "127.0.0.1"
-	}
-	return "http://" + net.JoinHostPort(host, port)
-}
-
-// shareURL is where other machines reach a server listening on listen.
-// Empty if they can't.
-func shareURL(listen string, addrs []daemon.Addr) string {
-	host, port, _ := net.SplitHostPort(listen)
-	ip, err := netip.ParseAddr(host)
-	switch {
-	case host == "localhost" || err == nil && ip.IsLoopback():
-		return ""
-	case host == "" || err == nil && ip.IsUnspecified():
-		// Any of its addresses will do: the first that isn't loopback is
-		// the best.
-		if choices := listenChoices(port, addrs); len(choices) > 1 {
-			return "http://" + choices[1].addr
-		}
-		return "http://THIS-MACHINE:" + port
-	}
-	return "http://" + net.JoinHostPort(host, port)
 }

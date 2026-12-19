@@ -3,6 +3,7 @@ package cli_test
 import (
 	"bytes"
 	"context"
+	"crypto/tls"
 	"fmt"
 	"io"
 	"net"
@@ -14,6 +15,7 @@ import (
 	"testing"
 
 	"github.com/dsrosen6/todomux/internal/cli"
+	"github.com/dsrosen6/todomux/internal/httpserver"
 	"github.com/dsrosen6/todomux/internal/todo"
 	"github.com/dsrosen6/todomux/internal/wire"
 )
@@ -22,13 +24,15 @@ const token = "s3cret-token"
 
 // serving is a `todomux serve` in progress.
 type serving struct {
-	t   *testing.T
-	url string
+	t    *testing.T
+	addr string
+	// home has its certificate.
+	home string
 	// stop interrupts it as a signal does, and returns what it did.
 	stop func() result
 }
 
-var servingOn = regexp.MustCompile(`http://\S+`)
+var servingOn = regexp.MustCompile(`.* on (.+) \(API`)
 
 // serve starts `todomux serve` with args, returning once it answers.
 func (h *harness) serve(args ...string) serving {
@@ -53,7 +57,10 @@ func (h *harness) serve(args ...string) serving {
 		cancel()
 		h.t.Fatalf("serve exited %d, stderr %q", <-done, stderr.String())
 	}
-	s := serving{t: h.t, url: servingOn.FindString(string(line[:n]))}
+	s := serving{t: h.t, home: h.home}
+	if m := servingOn.FindStringSubmatch(string(line[:n])); m != nil {
+		s.addr = m[1]
+	}
 	stopped := false
 	s.stop = func() result {
 		stopped = true
@@ -69,15 +76,40 @@ func (h *harness) serve(args ...string) serving {
 	return s
 }
 
+// client trusts whatever server it reaches: who that is is for package
+// httpclient to check.
+var client = &http.Client{Transport: &http.Transport{
+	TLSClientConfig: &tls.Config{InsecureSkipVerify: true, MinVersion: tls.VersionTLS13},
+}}
+
+// certFile is where the server of a machine with the given home keeps its
+// certificate.
+func certFile(home string) string {
+	return filepath.Join(home, ".local", "share", "todomux", "server.pem")
+}
+
+// codeFor is the connection code of a server on this machine with the
+// certificate of home. `todomux serve code` gives no such address.
+func codeFor(t *testing.T, home, addr, token string) string {
+	t.Helper()
+	cert, err := httpserver.LoadCertificate(certFile(home))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return wire.ConnectionCode{Name: "nas", Addresses: []string{addr}, Fingerprint: wire.FingerprintOf(cert.Leaf), Token: token}.Encode()
+}
+
+func (s serving) code() string { return codeFor(s.t, s.home, s.addr, token) }
+
 // do makes a request with the given token.
 func (s serving) do(method, path, body, token string) (int, string) {
 	s.t.Helper()
-	req, err := http.NewRequestWithContext(s.t.Context(), method, s.url+path, strings.NewReader(body))
+	req, err := http.NewRequestWithContext(s.t.Context(), method, "https://"+s.addr+path, strings.NewReader(body))
 	if err != nil {
 		s.t.Fatal(err)
 	}
 	wire.SetToken(req.Header, token)
-	resp, err := http.DefaultClient.Do(req)
+	resp, err := client.Do(req)
 	if err != nil {
 		s.t.Fatal(err)
 	}
@@ -120,12 +152,12 @@ func TestServe(t *testing.T) {
 			}
 
 			// An open event stream doesn't hold up stopping.
-			req, err := http.NewRequestWithContext(t.Context(), "GET", s.url+wire.EventsPath, nil)
+			req, err := http.NewRequestWithContext(t.Context(), "GET", "https://"+s.addr+wire.EventsPath, nil)
 			if err != nil {
 				t.Fatal(err)
 			}
 			wire.SetToken(req.Header, token)
-			resp, err := http.DefaultClient.Do(req)
+			resp, err := client.Do(req)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -170,7 +202,7 @@ func TestServeBadAddress(t *testing.T) {
 		name, listen, want string
 	}{
 		{"in use", ln.Addr().String(), ln.Addr().String() + " is already in use"},
-		{"no port", "127.0.0.1", "want host:port, such as 127.0.0.1:"},
+		{"no port", "127.0.0.1", "want host:port, such as private:8636"},
 		{"bad port", "127.0.0.1:todo", "--listen 127.0.0.1:todo: "},
 	}
 	for _, tt := range tests {

@@ -6,6 +6,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"crypto/subtle"
+	"crypto/tls"
 	"errors"
 	"fmt"
 	"io"
@@ -43,6 +44,9 @@ type Options struct {
 	Token string
 	// Version is todomux's version, for [wire.Version].
 	Version string
+	// Certificate is the server's key and certificate, for
+	// [Handler.Serve]. See [EnsureCertificate].
+	Certificate tls.Certificate
 	// Log receives errors clients aren't told the details of. It never
 	// sees the token.
 	Log *slog.Logger
@@ -55,6 +59,9 @@ type Handler struct {
 	token [sha256.Size]byte // of the token, so that comparing takes as long for any length
 	mux   *http.ServeMux
 
+	version wire.Version
+	cert    tls.Certificate
+
 	// closing is done once open event streams must end.
 	closing      context.Context
 	closeStreams context.CancelFunc
@@ -65,13 +72,20 @@ func New(svc todo.Service, opts Options) (*Handler, error) {
 	if opts.Token == "" {
 		return nil, errors.New("a server needs a token")
 	}
-	h := &Handler{svc: svc, log: opts.Log, token: sha256.Sum256([]byte(opts.Token)), mux: http.NewServeMux()}
+	h := &Handler{
+		svc:     svc,
+		log:     opts.Log,
+		token:   sha256.Sum256([]byte(opts.Token)),
+		mux:     http.NewServeMux(),
+		version: wire.Version{API: wire.APIVersion, App: opts.Version},
+		cert:    opts.Certificate,
+	}
 	if h.log == nil {
 		h.log = slog.New(slog.DiscardHandler)
 	}
 	h.closing, h.closeStreams = context.WithCancel(context.Background())
 	h.mux.HandleFunc("GET "+wire.VersionPath, func(w http.ResponseWriter, r *http.Request) {
-		h.reply(w, r, wire.Version{API: wire.APIVersion, App: opts.Version})
+		h.reply(w, r, h.version)
 	})
 	h.mux.HandleFunc("GET "+wire.EventsPath, h.events)
 	h.mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
@@ -97,16 +111,29 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) CloseStreams() { h.closeStreams() }
 
 // Serve answers requests on ln, which it closes, until ctx is cancelled. It
-// then ends the event streams, lets running requests finish and returns
-// nil.
+// speaks only TLS 1.3, with [Options].Certificate, whatever ln is. It then
+// ends the event streams, lets running requests finish and returns nil.
 func (h *Handler) Serve(ctx context.Context, ln net.Listener) error {
+	if len(h.cert.Certificate) == 0 {
+		ln.Close()
+		return errors.New("serving: a server needs a certificate")
+	}
+	ln = tls.NewListener(upgradeListener{ln, h.version}, &tls.Config{
+		Certificates: []tls.Certificate{h.cert},
+		MinVersion:   tls.VersionTLS13,
+	})
+	// An event stream has a connection of its own, whose deadlines it sets,
+	// so HTTP/2 stays off.
+	var protocols http.Protocols
+	protocols.SetHTTP1(true)
 	srv := &http.Server{
 		Handler:           h,
+		Protocols:         &protocols,
 		ReadHeaderTimeout: headerTimeout,
 		ReadTimeout:       readTimeout,
 		WriteTimeout:      writeTimeout,
 		IdleTimeout:       idleTimeout,
-		ErrorLog:          slog.NewLogLogger(h.log.Handler(), slog.LevelWarn),
+		ErrorLog:          errorLog(h.log),
 	}
 	served := make(chan error, 1)
 	go func() { served <- srv.Serve(ln) }()

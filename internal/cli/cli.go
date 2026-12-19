@@ -103,7 +103,6 @@ func NewRootCmd(env Environment, runTUI TUIRunner) *cobra.Command {
 	root.Flags().String("canvas", "", "open the canvas with this name (default: the last one used)")
 	root.PersistentFlags().String("config", "", "config file (default $XDG_CONFIG_HOME/todomux/config.json)")
 	root.PersistentFlags().String("db", "", "local database file to use, even if a server is configured (default $XDG_DATA_HOME/todomux/todomux.db)")
-	root.PersistentFlags().String("server", "", "todomux server to use instead of a local database, such as http://nas:8636")
 
 	root.AddCommand(newAddCmd(env), newConfigCmd(env), newServeCmd(env))
 
@@ -135,16 +134,14 @@ func withService(cmd *cobra.Command, env Environment, fn func(todo.Service, *loa
 
 // withServer connects to the server and calls fn with it.
 func withServer(cmd *cobra.Command, l *loaded, fn func(todo.Service) error) error {
-	if l.cfg.Token == "" {
-		return fmt.Errorf(`the todomux server at %s needs its token: set "token" in %s, or %s`,
-			l.cfg.Server, l.paths.Config, envName("token"))
+	code, err := l.cfg.ServerCode()
+	if err != nil {
+		return err
 	}
-	c, err := httpclient.Connect(cmd.Context(), l.cfg.Server, httpclient.Options{
-		Token:   string(l.cfg.Token),
-		Version: version,
-	})
+	c, err := httpclient.Connect(cmd.Context(), code, httpclient.Options{Version: version})
 	if errors.Is(err, wire.ErrUnauthorized) {
-		return fmt.Errorf("%w from %s: use the same one as the server", err, describe(l.origins["token"], l.paths.Config))
+		return fmt.Errorf("%w in the connection code from %s: it has changed on the server, where todomux serve code prints the new code",
+			err, describe(l.origins["server"], l.paths.Config))
 	}
 	if err != nil {
 		return err

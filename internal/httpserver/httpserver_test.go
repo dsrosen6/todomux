@@ -3,6 +3,7 @@ package httpserver_test
 import (
 	"bytes"
 	"context"
+	"crypto/tls"
 	"encoding/json"
 	"errors"
 	"io"
@@ -14,6 +15,7 @@ import (
 	"reflect"
 	"regexp"
 	"strings"
+	"sync"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -249,7 +251,7 @@ func TestTasksViewsAndCanvases(t *testing.T) {
 
 func TestVersion(t *testing.T) {
 	status, body := newServer(t).send(t, http.MethodGet, wire.VersionPath, "")
-	if want := `{"api":1,"app":"test"}` + "\n"; status != http.StatusOK || string(body) != want {
+	if want := `{"api":2,"app":"test"}` + "\n"; status != http.StatusOK || string(body) != want {
 		t.Errorf("version = %d %s, want %s", status, body, want)
 	}
 }
@@ -380,11 +382,23 @@ func (l *pipeListener) Addr() net.Addr { return &net.TCPAddr{IP: net.IPv4(127, 0
 func (l *pipeListener) dial(ctx context.Context, _, _ string) (net.Conn, error) {
 	client, srv := net.Pipe()
 	select {
-	case l.conns <- srv:
-		return client, nil
+	case l.conns <- pipeEnd{srv}:
+		return pipeEnd{client}, nil
 	case <-l.closed:
 		return nil, net.ErrClosed
 	}
+}
+
+// A pipeEnd makes closing a connection as quick as it is on a network. TLS
+// says goodbye first, for up to 5 seconds, and a network takes that whether
+// or not anyone still reads, but a pipe doesn't.
+type pipeEnd struct{ net.Conn }
+
+func (c pipeEnd) SetWriteDeadline(d time.Time) error {
+	if time.Until(d) == 5*time.Second {
+		d = time.Now().Add(time.Millisecond)
+	}
+	return c.Conn.SetWriteDeadline(d)
 }
 
 // bubble is a running server in a synctest bubble, which fails the test if
@@ -392,22 +406,54 @@ func (l *pipeListener) dial(ctx context.Context, _, _ string) (net.Conn, error) 
 type bubble struct {
 	server
 	svc *local.Service
+	log *syncBuffer
+	// dial makes a connection to the server, not yet encrypted.
+	dial func(ctx context.Context, network, addr string) (net.Conn, error)
 	// stop tells the server to stop, and served gives what Serve returned,
 	// then closes.
 	stop   context.CancelFunc
 	served chan error
 }
 
+// syncBuffer is a log that the server writes while a test reads it.
+type syncBuffer struct {
+	mu sync.Mutex
+	b  bytes.Buffer
+}
+
+func (b *syncBuffer) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.b.Write(p)
+}
+
+func (b *syncBuffer) String() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.b.String()
+}
+
 func inBubble(t *testing.T, fn func(t *testing.T, b bubble)) {
 	synctest.Test(t, func(t *testing.T) {
 		svc := localtest.New(t, local.WithPollInterval(1000*time.Hour))
-		h := newHandler(t, svc, t.Output())
+		log := &syncBuffer{}
+		cert, err := httpserver.EnsureCertificate(filepath.Join(t.TempDir(), "server.pem"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		h, err := httpserver.New(svc, httpserver.Options{
+			Token: token, Version: "test", Certificate: cert,
+			Log: slog.New(slog.NewTextHandler(io.MultiWriter(log, t.Output()), nil)),
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
 		ln := newPipeListener()
 		ctx, stop := context.WithCancel(t.Context())
 		defer stop()
-		transport := &http.Transport{DialContext: ln.dial}
+		transport := &http.Transport{DialContext: ln.dial, TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}
 		defer transport.CloseIdleConnections()
-		b := bubble{server{"http://todomux.test", &http.Client{Transport: transport}}, svc, stop, make(chan error, 1)}
+		b := bubble{server{"https://todomux.test", &http.Client{Transport: transport}}, svc, log, ln.dial, stop, make(chan error, 1)}
 		go func() {
 			defer close(b.served)
 			b.served <- h.Serve(ctx, ln)

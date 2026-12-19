@@ -15,9 +15,9 @@ import (
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
 
-	"github.com/dsrosen6/todomux/internal/httpclient"
 	"github.com/dsrosen6/todomux/internal/todo"
 	"github.com/dsrosen6/todomux/internal/tui/keymap"
+	"github.com/dsrosen6/todomux/internal/wire"
 )
 
 const envPrefix = "TODOMUX_"
@@ -33,11 +33,12 @@ type Config struct {
 	// owns, and is unused while there is a Server, except by `todomux
 	// serve`.
 	DB string `mapstructure:"db"`
-	// Server is the URL of the todomux server to use instead of DB, such
-	// as "http://nas:8636". Empty for the local database.
-	Server string `mapstructure:"server"`
-	// Token is the server's token: what `todomux serve` wants from its
-	// clients, and what a client of Server sends. Empty when none is set.
+	// Server is the connection code of the todomux server to use instead
+	// of DB: see [Config.ServerCode]. Empty for the local database.
+	Server Secret `mapstructure:"server"`
+	// Token is what `todomux serve` on this machine wants from its
+	// clients. It has nothing to do with Server, whose code holds that
+	// server's own. Empty when none is set.
 	Token Secret `mapstructure:"token"`
 	// WeekStart is the first day of the week for relative dates such as
 	// "this week": monday or sunday. See [Config.Weekday].
@@ -99,6 +100,11 @@ func (s Secret) String() string {
 // GoString is String, for %#v.
 func (s Secret) GoString() string { return s.String() }
 
+// ServerCode is what Server says. It is an error if there is no server.
+func (c Config) ServerCode() (wire.ConnectionCode, error) {
+	return wire.ParseConnectionCode(string(c.Server))
+}
+
 // Weekday returns WeekStart as a [time.Weekday].
 func (c Config) Weekday() time.Weekday {
 	if c.WeekStart == "sunday" {
@@ -118,6 +124,8 @@ type Paths struct {
 	Config string
 	DB     string
 	State  string
+	// Certificate is `todomux serve`'s own key and certificate.
+	Certificate string
 }
 
 // A setting is one key the config accepts. Adding a key means adding an
@@ -148,14 +156,17 @@ type setting struct {
 	// number.
 	boolean, integer bool
 	// secret is set for a value that is never printed, in an error or by
-	// `config show`: see [Secret].
+	// `config show`: see [Secret]. Its problem mustn't repeat it either.
 	secret bool
+	// display is what `config show` prints in place of a secret that is
+	// set, if there is more to say than that it is.
+	display func(v string) string
 }
 
 // settings lists every key, in the order `config show` prints them.
 var settings = []setting{
 	{key: "db", label: "Database", flag: "db", want: "a file path", valid: isNonEmptyString},
-	{key: "server", label: "Server", def: "", flag: "server", valid: func(v any) bool { return serverProblem(v) == "" }, problem: serverProblem},
+	{key: "server", label: "Server", def: "", secret: true, valid: func(v any) bool { return serverProblem(v) == "" }, problem: serverProblem, display: serverDisplay},
 	{key: "token", label: "Server token", def: "", secret: true, want: "a string of printable ASCII characters with no spaces", valid: isToken},
 	oneOf("week_start", "monday", "sunday").named("Week starts on"),
 	oneOf("keymap", keymap.Presets()...).named("Keymap"),
@@ -270,27 +281,37 @@ func isNonEmptyString(v any) bool {
 	return ok && s != ""
 }
 
-// serverProblem says what is wrong with a server's URL, if anything. An
-// empty one is no server.
+// serverProblem says what is wrong with a server's connection code, if
+// anything. An empty one is no server.
 func serverProblem(v any) string {
 	s, ok := v.(string)
 	if !ok {
-		return "want a URL in quotes, such as \"http://nas:8636\""
+		return "want a server's connection code, in quotes"
 	}
 	if s == "" {
 		return ""
 	}
-	if _, err := httpclient.ParseURL(s); err != nil {
-		return err.Error()
+	_, err := wire.ParseConnectionCode(s)
+	if err == nil {
+		return ""
 	}
-	return ""
+	if strings.Contains(s, "://") {
+		return "this is now the server's connection code, not its URL: on the server, update todomux, then run todomux serve restart and todomux serve code, and put the code it prints here (this machine then needs no \"token\", unless it is a server too)"
+	}
+	return err.Error()
+}
+
+// serverDisplay is the host name and addresses in a connection code.
+func serverDisplay(v string) string {
+	code, _ := wire.ParseConnectionCode(v) // already validated
+	return code.String()
 }
 
 // isToken reports whether v can go in an HTTP header as a bearer token. An
 // empty one is no token.
 func isToken(v any) bool {
 	s, ok := v.(string)
-	return ok && !strings.ContainsFunc(s, func(r rune) bool { return r <= ' ' || r > '~' })
+	return ok && wire.ValidToken(s)
 }
 
 // isKeyLists reports whether v is a JSON object of string lists. Whether
@@ -312,17 +333,6 @@ func isKeyLists(v any) bool {
 		}
 	}
 	return true
-}
-
-// loadConfig resolves the file locations and the effective configuration.
-// An unknown key or a bad value is an error naming where it came from, the
-// key and the allowed values. A missing config file is fine.
-func loadConfig(env Environment, cmd *cobra.Command) (Config, Paths, error) {
-	l, err := load(env, cmd)
-	if err != nil {
-		return Config{}, Paths{}, err
-	}
-	return l.cfg, l.paths, nil
 }
 
 // loaded is a loaded configuration and how it was put together.
@@ -372,7 +382,9 @@ func (o origin) overridden() bool {
 	return o.kind == fromEnv || o.kind == fromFlag
 }
 
-// load is loadConfig, also keeping the merged values and their origins.
+// load resolves the file locations and the effective configuration. An
+// unknown key or a bad value is an error naming where it came from, the key
+// and the allowed values. A missing config file is fine.
 func load(env Environment, cmd *cobra.Command) (*loaded, error) {
 	dirs, err := xdgDirs(env.LookupEnv)
 	if err != nil {
@@ -382,6 +394,8 @@ func load(env Environment, cmd *cobra.Command) (*loaded, error) {
 		Config: filepath.Join(dirs.config, "todomux", "config.json"),
 		DB:     filepath.Join(dirs.data, "todomux", "todomux.db"),
 		State:  filepath.Join(dirs.state, "todomux", "state.json"),
+
+		Certificate: filepath.Join(dirs.data, "todomux", "server.pem"),
 	}
 	if f := cmd.Flags().Lookup("config"); f != nil && f.Changed {
 		paths.Config = f.Value.String()
@@ -436,25 +450,26 @@ func load(env Environment, cmd *cobra.Command) (*loaded, error) {
 
 	for _, s := range settings {
 		if val := v.Get(s.key); !s.valid(val) {
-			if s.secret {
-				return nil, fmt.Errorf("%s: key %q: want %s", describe(origins[s.key], paths.Config), s.key, s.want)
+			if s.key == "server" && servesDatabase(cmd) {
+				// It is about the server this machine is a client of, so
+				// its own server runs whatever is wrong with it.
+				v.Set(s.key, "")
+				continue
 			}
 			if s.problem != nil {
 				return nil, fmt.Errorf("%s: key %q: %s", describe(origins[s.key], paths.Config), s.key, s.problem(val))
+			}
+			if s.secret {
+				return nil, fmt.Errorf("%s: key %q: want %s", describe(origins[s.key], paths.Config), s.key, s.want)
 			}
 			return nil, fmt.Errorf("%s: key %q: got %#v, want %s",
 				describe(origins[s.key], paths.Config), s.key, val, s.want)
 		}
 	}
 
-	// A launch has one source of tasks. Either flag chooses it, over
-	// whatever is configured.
-	switch server, db := origins["server"], origins["db"]; {
-	case server.kind == fromFlag && db.kind == fromFlag:
-		return nil, errors.New("--server and --db can't go together: use the server or a local database")
-	case server.kind == fromFlag && v.Get("server") == "":
-		return nil, errors.New("--server needs a URL, such as http://nas:8636 (use --db for a local database)")
-	case db.kind == fromFlag && v.Get("server") != "":
+	// A launch has one source of tasks, and --db chooses the local database
+	// over a configured server.
+	if db := origins["db"]; db.kind == fromFlag && v.Get("server") != "" {
 		v.Set("server", "")
 		origins["server"] = db
 	}
@@ -465,6 +480,17 @@ func load(env Environment, cmd *cobra.Command) (*loaded, error) {
 	}
 	paths.DB = cfg.DB
 	return &loaded{cfg: cfg, paths: paths, v: v, origins: origins}, nil
+}
+
+// servesDatabase reports whether cmd is `todomux serve` or one of its
+// subcommands.
+func servesDatabase(cmd *cobra.Command) bool {
+	for ; cmd != nil; cmd = cmd.Parent() {
+		if cmd.Name() == "serve" {
+			return true
+		}
+	}
+	return false
 }
 
 // decode reads the merged values into a Config, building its keymap.

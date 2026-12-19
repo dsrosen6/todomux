@@ -49,10 +49,11 @@ here updates the rule in the same commit, or doesn't break it.
   how Created and Updated read, is that instant in the call's `todo.QueryOptions.Zone` (the clock's
   own zone when nil), through `local.nowFor`. Never use `s.now()` for anything a client sees as a
   date. Only `DayChanged` follows the clock's own zone: a client in another works it out itself.
-- **Client settings stay with the client.** `db` is the only service setting (`server`
-  is a client's, and `token` the server's and its clients' alike); `week_start`
-  and the client's time zone travel in `todo.QueryOptions` with every call that reads dates
-  (queries, and creating, updating and reading a task), so server mode needs no settings API.
+- **Client settings stay with the client.** `db` is the only service setting (`server` is a
+  client's, and `token` is for `todomux serve` alone, so a machine can be both and neither setting
+  affects the other); `week_start` and the client's time zone travel in `todo.QueryOptions` with
+  every call that reads dates (queries, and creating, updating and reading a task), so server mode
+  needs no settings API.
 - **A cascade is one `InTx` and leaves no dangling reference.** Deleting or retyping a column goes
   through `local.unref` and `todo.View.DropRefs`, which clean filter conditions, sorts, column
   entries, the pin, the Number column and the check. A new view field that names a column must be added to
@@ -65,7 +66,8 @@ here updates the rule in the same commit, or doesn't break it.
 
 - **`internal/wire` is the one definition of the network format** (paths, requests, replies, JSON,
   errors, the event stream), for the server and the client alike
-  ([ADR 0008](docs/adr/0008-server-mode-http-with-one-token.md)). A new `todo.Service` method gets
+  ([ADR 0008](docs/adr/0008-server-mode-http-with-one-token.md)), and of the connection code
+  (`wire.ConnectionCode`). A new `todo.Service` method gets
   a `wire.Method` and a line in `httpserver/methods.go`; a new field on a `todo` type gets a json
   tag; a new `todo.Value` or `todo.Node` gets a form in `wire/json.go`. Tests fail for a missing
   route, and for a missing tag or a field that doesn't survive the trip.
@@ -76,11 +78,23 @@ here updates the rule in the same commit, or doesn't break it.
 - **Raise `wire.APIVersion` for any change an older client or server couldn't work with**, a new
   request field or method included: the server refuses request members it doesn't know. The version
   route and how the token is sent never change.
-- **Every route needs the token**, the version's and unknown ones included, and nothing prints it:
-  not the log, an error, `config show` or the Settings menu. The one exception is the end of a
-  successful `todomux serve install`, whose purpose is to set up the other machines: it prints the
-  token in the settings to paste there, and only when the address is one they can reach. A config
-  value that must not be shown is `secret` in `settings`, and a `Secret` in `Config`.
+- **Every connection is TLS 1.3, and there is no plain HTTP mode**, on loopback
+  either ([ADR 0009](docs/adr/0009-the-server-encrypts-and-clients-pin-its-key.md)). A client
+  trusts one key, by its fingerprint. The server's `server.pem` is made once and never replaced,
+  even when damaged: that would cut every client off.
+- **Plain HTTP gets one answer**, from under TLS (`httpserver.upgradeConn`): the API version, or an
+  error, so that a todomux from before encryption says it needs updating. It never reaches the
+  service.
+- **Every route needs the token**, the version's and unknown ones included, and nothing prints it
+  or the connection code that holds it: not the log, an error, `config show` or the Settings menu.
+  The exceptions are the end of a successful `todomux serve install` and `todomux serve code`,
+  whose purpose is to print the code. A config value that must not be shown is `secret` in
+  `settings`, and a `Secret` in `Config`; a `ConnectionCode` formats as the server's name and
+  addresses.
+- **"Every private network" listens everywhere and filters**: `httpserver.PrivateOnly` closes a
+  connection unless both its ends are private, before reading from it. Addresses aren't chosen at
+  the start, as networks come and go.
+- **No network or VPN is favoured.** Tailscale is named only beside an address that is Tailscale's.
 - **A config file with a secret in it is its owner's alone** (0600), from before the secret is in
   it: `setConfigKey` sees to that for whichever key is written.
 - **A request runs to its end once read**, whether or not its client is still there, and stopping
@@ -101,9 +115,11 @@ here updates the rule in the same commit, or doesn't break it.
   its environment.
 - **The unit is `Type=notify`**, so systemd calls the service up only once it listens
   (`daemon.Ready`): that the installed service is the one answering follows from it. It retries
-  for ever, every 5 seconds, since a VPN's address can come up long after boot.
+  for ever, every 5 seconds, since an address it is to listen on can come up long after boot.
 - **"Older than the installed binary" compares the files**, `/proc/<pid>/exe` with the unit's
   binary, because every build's version is `dev`.
+- **A service installed by any older todomux goes on working after `serve restart`** alone, with its
+  unit, address and token as they were.
 - **Install changes nothing until everything it can check is right**, replaces a unit todomux didn't
   write only when told to, and says the service starts at boot only when lingering is on.
   Uninstall leaves the database, the config file and lingering as they are.
@@ -111,16 +127,20 @@ here updates the rule in the same commit, or doesn't break it.
 ## Connecting to a server
 
 - **A launch has one source of tasks, the server or the local database, and never falls back from
-  one to the other.** `--server` or `--db` (not both) chooses it over whatever is configured; with
-  neither, a `server` set anywhere beats `db`. Every command that touches tasks gets its service
-  from `withService`, which is where that is decided. With a server, no database file is opened or
-  made. `todomux serve` is the exception: it always serves the local database, and refuses
-  `--server`.
+  one to the other.** `--db` chooses a local database over whatever is configured; without it, a
+  `server` set anywhere beats `db`. There is no flag for the server: its code is a secret. Every
+  command that touches tasks gets its service from `withService`, which is where that is decided.
+  With a server, no database file is opened or made. `todomux serve` is the exception: it always
+  serves the local database, and runs whatever is wrong with `server`.
 - **`internal/httpclient` never sends a write twice**, and neither may anything above it: a lost
   reply may mean the change was made. Its errors say which it is: `todo.ErrUnreachable` alone
   means nothing was changed, `ErrMaybeSaved` with it means nobody knows, and `ErrRefused` (the
   token, or the API version) that trying again won't help.
-- **The token goes only to the configured host**: no redirects, no proxy from the environment.
+- **The token goes only to the server with the code's key**: no redirects, no proxy from the
+  environment. `httpclient.dialAny` is the one place that connects. It tries every address in the
+  code at once, each time, and the handshake and the key's check are part of the race, so a request
+  only ever meets a connection that has passed. `ErrDifferentServer` tells something else answering
+  from no answer; both are tried again, as the server may only have moved.
 - **A dropped event stream reconnects by itself** (after 1s, doubling to 30s), checks the API
   version again and then sends a `Resync`. `Client.Connection` says whether it is up. Anything
   that waits for a time there compares clocks each second (`elapsed`), because Go's timers stand
@@ -384,8 +404,9 @@ here updates the rule in the same commit, or doesn't break it.
   writers**; errors print once to stderr and exit 1.
 - **`show` is reserved** for printing a view.
 - **`todomux serve` never takes the token as a flag** (it would show in shell history and process
-  lists), listens on this machine only (`127.0.0.1:8636`) unless `--listen` says otherwise, and
-  takes its address before it opens the database.
+  lists), listens on this machine only (`127.0.0.1:8636`) unless `--listen` says otherwise
+  (`serve install` recommends every private network), and takes its address before it opens the
+  database.
 
 ## Behaviour decisions
 

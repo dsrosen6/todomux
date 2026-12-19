@@ -133,8 +133,20 @@ Whatever uses the collections: the app or a command such as `todomux add`, on th
 _Avoid_: Frontend, user, remote
 
 **Token**:
-The one secret string a server and its clients share. Every request carries it, and whoever has it can read and change everything. todomux never shows it, except once `todomux serve install` has set the server up, for copying to the other machines.
+The one secret string a server and its clients share. Every request carries it, and whoever has it can read and change everything. It is set on the server; clients get it inside the connection code. todomux never shows it by itself.
 _Avoid_: Password, API key, credentials
+
+**Connection code**:
+The one piece of text, starting with `todomux_`, that connects a client to a server: the server's host name, its addresses, its fingerprint and its token. It is a secret, since it holds the token. The server prints it (`todomux serve code`), and a client keeps it as its `server` setting.
+_Avoid_: Invite, link, URL, pairing code, key
+
+**Fingerprint**:
+What a client knows a server by: the SHA-256 of the server's public key. A server with another one is a different server, whatever its address.
+_Avoid_: Certificate (which holds the key), host key, identity
+
+**Private network**:
+A network whose addresses aren't on the internet, such as a home network or a VPN. "Every private network" is all of those the server's machine is on at the time.
+_Avoid_: LAN (which a VPN isn't), intranet, tailnet
 
 **Service**:
 A server that the operating system keeps running, set up with `todomux serve install`: it starts with the machine and again after a crash, under its user's own account.

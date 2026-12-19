@@ -99,11 +99,14 @@ func (s *Settings) Set(key, value string) (Config, error) {
 	return cfg, nil
 }
 
-// show spells a setting's value as the config file would, or a secret's
-// as whether it is set.
+// show spells a setting's value as the config file would, or says of a
+// secret whether it is set, or what may be shown of it.
 func (s setting) show(v any) string {
 	if s.secret {
 		str, _ := v.(string) // already validated
+		if str != "" && s.display != nil {
+			return s.display(str)
+		}
 		return Secret(str).String()
 	}
 	if s.boolean {

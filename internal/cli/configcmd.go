@@ -18,14 +18,15 @@ func newConfigCmd(env Environment) *cobra.Command {
 		Short: "Print the config, database and state file paths",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			cfg, paths, err := loadConfig(env, cmd)
+			l, err := load(env, cmd)
 			if err != nil {
 				return err
 			}
+			paths := l.paths
 			_, err = fmt.Fprintf(cmd.OutOrStdout(), "config:   %s\ndatabase: %s\nstate:    %s\n",
 				paths.Config, paths.DB, paths.State)
-			if err == nil && cfg.Server != "" {
-				_, err = fmt.Fprintf(cmd.OutOrStdout(), "server:   %s (used instead of the database)\n", cfg.Server)
+			if err == nil && l.cfg.Server != "" {
+				_, err = fmt.Fprintf(cmd.OutOrStdout(), "server:   %s, used instead of the database\n", serverDisplay(string(l.cfg.Server)))
 			}
 			return err
 		},

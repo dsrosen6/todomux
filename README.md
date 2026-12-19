@@ -58,15 +58,8 @@ Run `todomux serve` on a machine that is always on, the server, and point todomu
 machines, the clients, at it. They all then show and change the same tasks, views and canvases, and
 follow each other's changes live. Settings, such as keys and date formats, stay each machine's own.
 
-### Keep it on a private network
-
-todomux speaks plain HTTP, and whoever has the server's token can read and change everything.
-
-- Over **Tailscale or WireGuard**, the network itself encrypts everything. This is the best way to
-  use it.
-- On an **ordinary home or office network**, the token and your tasks travel unencrypted, so anyone
-  able to watch that network can read both.
-- **Never expose it to the internet**, with a forwarded port for example.
+The two encrypt everything between them by themselves. The server belongs on private networks, such
+as the one at home or a VPN: **never expose it to the internet**, with a forwarded port for example.
 
 ### On the server
 
@@ -76,23 +69,31 @@ On Linux with systemd, one command sets the server up and keeps it running:
 todomux serve install
 ```
 
-It asks which address to listen on, makes a token if there is none, starts the server as a service,
-checks that it answers, and prints the settings for your clients. Run it as yourself, without
-`sudo`: the service uses your own config file and database, so todomux on the server machine shows
-the same tasks as the clients, with no extra settings.
+It asks where other machines can reach the server, makes a token if there is none, starts the server
+as a service, checks that it answers, and prints a **connection code** for your clients. Run it as
+yourself, without `sudo`: the service uses your own config file and database, so todomux on the
+server machine shows the same tasks as the clients, with no extra settings.
+
+The first choice, every private network, suits most machines: the server can then be reached over
+each private network the machine is on, those it joins later included, and refuses connections from
+anywhere else.
 
 The service starts with the machine, before anyone logs in, and again after a crash. If that needs a
 permission install can't get, it prints the command to run.
 
 ```sh
+todomux serve code       # print the connection code again
 todomux serve status     # is it running and answering, where, and is it up to date
 todomux serve restart    # after updating todomux or editing the config file
 todomux serve uninstall  # stop and remove it, keeping your tasks and the token
 ```
 
-To change the address, run `todomux serve install` again: the token stays the same. In a script,
-answer its question with `--listen 100.101.102.103:8636`. The server's log is in
-`journalctl --user -u todomux`.
+To change where it can be reached, run `todomux serve install` again: the token stays the same. In a
+script, answer its question with `--listen private:8636` for every private network, or with one
+address, such as `--listen 192.168.1.5:8636`. The server's log is in `journalctl --user -u todomux`.
+
+The server's key is in `server.pem`, beside the default database. Clients know the server by it, so
+if you lose that file they all need a new code.
 
 #### By hand
 
@@ -115,39 +116,59 @@ To try the server out, or on a system without systemd, such as macOS, start it y
 
    The `TODOMUX_TOKEN` environment variable works too.
 
-3. Start the server, giving the address it has on your private network:
+3. Start the server, for every private network the machine is on, or give it one address:
 
    ```sh
-   todomux serve --listen 100.101.102.103:8636
+   todomux serve --listen private:8636
    ```
 
    Without `--listen`, only the server machine itself can reach it, on `127.0.0.1:8636`.
+
+4. Print its connection code, in another terminal, with the same `--listen`:
+
+   ```sh
+   todomux serve code --listen private:8636
+   ```
 
 It runs until you press `ctrl+c`. You can use todomux on the server machine as usual meanwhile:
 changes made there reach the clients too.
 
 ### On each client
 
-Put the server's URL and its token in the config file. `todomux serve install` prints both, ready to
-paste:
+Put the connection code in the config file (`todomux config path` says where that is), and let only
+yourself read the file, with `chmod 600`:
 
 ```json
 {
-  "server": "http://100.101.102.103:8636",
-  "token": "the server's token"
+  "server": "todomux_…"
 }
 ```
 
-`todomux` and `todomux add` now use the server. To use this machine's own database for once, name
-its file with `--db`. To try a server without changing the config file:
+`todomux` and `todomux add` now use the server. Whoever has the code can read and change all your
+tasks, so copy it the way you would a password. `todomux config show` says which server it is for,
+without showing it.
 
-```sh
-TODOMUX_TOKEN="the server's token" todomux --server http://100.101.102.103:8636
-```
+The code holds every address the server had when it was printed. todomux tries them all at once and
+uses the first where it finds your server, so a laptop goes on working as it moves between networks.
+If the server gets other addresses, or another token, run `todomux serve code` on it again.
+
+To use this machine's own database for once, name its file with `--db`. The `TODOMUX_SERVER`
+environment variable takes a code too, over the config file's.
 
 Keep todomux at the same version everywhere. When a client and the server are too far apart to work
 together, the client says which of the two to update. An installed service goes on running the old
 version until you run `todomux serve restart`.
+
+#### From before the connection code
+
+Until todomux encrypted its connections, a client had the server's URL as `server`, and its `token`.
+To move on:
+
+1. On the server, update todomux, then run `todomux serve restart` and `todomux serve code`.
+2. On each client, update todomux, put the code in place of the URL in `server`, and remove `token`.
+
+The server's address and token stay as they were. To have it reached over every private network, run
+`todomux serve install` on it and choose that, before `todomux serve code`.
 
 ### When the connection drops
 
@@ -159,7 +180,8 @@ If the connection goes just as something is being saved, the footer may say that
 been saved*. todomux never sends a change again by itself, so look before you add a new task a
 second time.
 
-If the server refuses the token, or the versions don't match, todomux stops trying and says why. Fix
+If something other than your server answers at its address, as on another network, nothing is sent to
+it. If the server refuses the token, or the versions don't match, todomux stops trying and says why. Fix
 that, then start it again.
 
 ### Starting from tasks you already have

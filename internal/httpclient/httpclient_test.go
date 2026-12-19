@@ -2,6 +2,7 @@ package httpclient_test
 
 import (
 	"context"
+	"crypto/tls"
 	"errors"
 	"fmt"
 	"io"
@@ -32,10 +33,10 @@ const token = "s3cret-token"
 func TestContract(t *testing.T) {
 	connect := func(t *testing.T, opts ...local.Option) todo.Service {
 		h := newHandler(t, localtest.New(t, opts...))
-		s := httptest.NewServer(h)
+		s := httptest.NewTLSServer(h)
 		t.Cleanup(s.Close)
 		t.Cleanup(h.CloseStreams) // Close waits for them
-		c, err := httpclient.Connect(t.Context(), s.URL, httpclient.Options{Token: token})
+		c, err := httpclient.Connect(t.Context(), codeFor(s, s.Listener.Addr().String()), httpclient.Options{})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -46,6 +47,11 @@ func TestContract(t *testing.T) {
 	todotest.RunClocked(t, func(t *testing.T, now func() time.Time) todo.Service {
 		return connect(t, local.WithClock(now))
 	})
+}
+
+// codeFor is the connection code of s at the given addresses.
+func codeFor(s *httptest.Server, addrs ...string) wire.ConnectionCode {
+	return wire.ConnectionCode{Name: "nas", Addresses: addrs, Fingerprint: wire.FingerprintOf(s.Certificate()), Token: token}
 }
 
 func newHandler(t *testing.T, svc todo.Service) *httpserver.Handler {
@@ -63,6 +69,7 @@ type network struct {
 	dial    func(ctx context.Context, network, addr string) (net.Conn, error)
 	handler atomic.Pointer[http.Handler]
 	down    atomic.Bool
+	code    wire.ConnectionCode
 
 	mu    sync.Mutex
 	dials []time.Time
@@ -75,7 +82,15 @@ func newNetwork(t *testing.T, h http.Handler) *network {
 	s := httptest.NewTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		(*n.handler.Load()).ServeHTTP(w, r)
 	}))
-	n.dial = s.Client().Transport.(*http.Transport).DialContext
+	dialTLS := s.Client().Transport.(*http.Transport).DialTLSContext
+	n.dial = func(ctx context.Context, network, addr string) (net.Conn, error) {
+		c, err := dialTLS(ctx, network, addr)
+		if err != nil {
+			return nil, err
+		}
+		return c.(*tls.Conn).NetConn(), nil // the client under test encrypts
+	}
+	n.code = codeFor(s, serverAddr)
 	return n
 }
 
@@ -92,15 +107,12 @@ func (n *network) Dial(ctx context.Context, network, addr string) (net.Conn, err
 	return n.dial(ctx, network, addr)
 }
 
-const serverURL = "http://nas.test:8636"
+const serverAddr = "192.168.1.5:8636"
 
 func (n *network) connect(t *testing.T, opts httpclient.Options) (*httpclient.Client, error) {
 	t.Helper()
 	opts.Dial, opts.Version = n.Dial, "v-client"
-	if opts.Token == "" {
-		opts.Token = token
-	}
-	c, err := httpclient.Connect(t.Context(), serverURL, opts)
+	c, err := httpclient.Connect(t.Context(), n.code, opts)
 	if err == nil {
 		t.Cleanup(c.Close)
 	}
@@ -414,10 +426,10 @@ func TestConnectErrors(t *testing.T) {
 		is   error
 		want string
 	}{
-		{"unreachable", nil, todo.ErrUnreachable, "can't reach the todomux server at " + serverURL + ": connection refused"},
-		{"wrong token", unauthorized(), todo.ErrRefused, "the todomux server at " + serverURL + " refused the token"},
-		{"newer server", version(wire.APIVersion + 1), todo.ErrRefused, "update this todomux: the todomux server at "},
-		{"older server", version(-1), todo.ErrRefused, "update todomux on the server: the todomux server at " + serverURL + " speaks API version -1 (it is todomux v-server) and this todomux version 1 (v-client)"},
+		{"unreachable", nil, todo.ErrUnreachable, "can't reach the todomux server on nas: no answer from " + serverAddr + " (connection refused)"},
+		{"wrong token", unauthorized(), todo.ErrRefused, "the todomux server on nas refused the token"},
+		{"newer server", version(wire.APIVersion + 1), todo.ErrRefused, "update this todomux: the todomux server on nas "},
+		{"older server", version(-1), todo.ErrRefused, "update todomux on the server: the todomux server on nas speaks API version -1 (it is todomux v-server) and this todomux version 2 (v-client)"},
 		{"web page", status(200, "<html>"), todo.ErrUnreachable, "something else seems to answer there"},
 		{"not found", status(404, "nope"), todo.ErrUnreachable, "unexpected reply: 404 Not Found"},
 		{"login page", status(401, "nope"), todo.ErrUnreachable, "unexpected reply: 401 Unauthorized"},
@@ -434,8 +446,8 @@ func TestConnectErrors(t *testing.T) {
 					t.Fatalf("Connect = %v, want %v and not ErrMaybeSaved", err, tt.is)
 				}
 				msg := err.Error()
-				if !strings.Contains(msg, tt.want) || !strings.Contains(msg, serverURL) || strings.Contains(msg, token) || strings.Contains(msg, "\n") {
-					t.Errorf("Connect = %q, want one line with %q and the URL, and no token", msg, tt.want)
+				if !strings.Contains(msg, tt.want) || strings.Contains(msg, token) || strings.Contains(msg, "\n") {
+					t.Errorf("Connect = %q, want one line with %q and no token", msg, tt.want)
 				}
 				if took := time.Since(start); took > 15*time.Second {
 					t.Errorf("Connect took %s", took)
@@ -564,45 +576,12 @@ func TestRedirectsAreNotFollowed(t *testing.T) {
 					t.Errorf("the server got %d requests, want 3", n)
 				}
 				for _, addr := range s.addrs {
-					if addr != "nas.test:8636" {
+					if addr != serverAddr {
 						t.Errorf("connected to %s", addr)
 					}
 				}
 			})
 		})
-	}
-}
-
-func TestParseURL(t *testing.T) {
-	tests := []struct {
-		in, want, err string
-	}{
-		{"http://nas:8636", "http://nas:8636", ""},
-		{"HTTP://100.101.102.103:8636/", "http://100.101.102.103:8636", ""},
-		{"http://[fd7a::1]:8636", "http://[fd7a::1]:8636", ""},
-		{"nas:8636", "", "want a URL such as"},
-		{"100.101.102.103:8636", "", "want a URL such as"},
-		{"nas", "", "want a URL such as"},
-		{"", "", "want a URL such as"},
-		{"http://:8636", "", "want a URL such as"},
-		{"http://nas", "", "the port is missing"},
-		{"http://nas:", "", "the port is missing"},
-		{"http://nas:0", "", "no port 0"},
-		{"http://nas:86360", "", "no port 86360"},
-		{"http://nas:todo", "", "invalid port"},
-		{"https://nas:8636", "", "http, not https"},
-		{"http://nas:8636/api", "", "nothing may follow the port"},
-		{"http://nas:8636?token=hunter2", "", "nothing may follow the port"},
-		{"http://me:hunter2@nas:8636", "", "no user name or password"},
-	}
-	for _, tt := range tests {
-		got, err := httpclient.ParseURL(tt.in)
-		if got != tt.want || (err == nil) != (tt.err == "") || (err != nil && !strings.Contains(err.Error(), tt.err)) {
-			t.Errorf("ParseURL(%q) = %q, %v; want %q, %q", tt.in, got, err, tt.want, tt.err)
-		}
-		if err != nil && strings.Contains(err.Error(), "hunter2") {
-			t.Errorf("ParseURL(%q) repeats the secret: %v", tt.in, err)
-		}
 	}
 }
 

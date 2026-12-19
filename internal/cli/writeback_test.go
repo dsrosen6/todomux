@@ -53,6 +53,8 @@ func TestSetConfigKeyHidesToken(t *testing.T) {
 	}{
 		{"token added", `{"mouse": true}`, "token", 0o600},
 		{"file made", "", "token", 0o600},
+		{"code added", `{"mouse": true}`, "server", 0o600},
+		{"code there already", `{"server": "todomux_abc"}`, "keymap", 0o600},
 		{"token there already", `{"token": "abc"}`, "keymap", 0o600},
 		{"token under another case", `{"Token": "abc"}`, "keymap", 0o600},
 		{"empty token", `{"token": ""}`, "keymap", 0o644},

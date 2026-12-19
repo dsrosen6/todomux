@@ -4,6 +4,7 @@ package httpclient
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -12,7 +13,7 @@ import (
 	"net/http"
 	"net/http/httptrace"
 	"net/url"
-	"strconv"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -22,7 +23,8 @@ import (
 )
 
 const (
-	// dialTimeout is how long connecting may take, checkTimeout how long
+	// dialTimeout is how long connecting may take, the TLS handshake
+	// included, checkTimeout how long
 	// the version or an event stream's start may, and requestTimeout any
 	// other whole request.
 	dialTimeout    = 5 * time.Second
@@ -37,15 +39,14 @@ const (
 
 // Options configure a [Client].
 type Options struct {
-	// Token is the server's token.
-	Token string
 	// Version is this todomux's version, for telling the user which side
 	// to update.
 	Version string
 	// Now is the clock, [time.Now] by default. DayChanged comes at
 	// midnight in its location.
 	Now func() time.Time
-	// Dial makes connections, in place of the network.
+	// Dial makes connections, in place of the network. They are still
+	// encrypted.
 	Dial func(ctx context.Context, network, addr string) (net.Conn, error)
 }
 
@@ -55,8 +56,8 @@ type Options struct {
 // [todo.ErrUnreachable] or [todo.ErrRefused] is about the server instead.
 // Nothing is ever sent twice: whether to try again is the caller's choice.
 type Client struct {
-	url     string // http://host:port
-	token   string
+	code    wire.ConnectionCode
+	where   string // what errors call the server: its name, or an address
 	version string
 	now     func() time.Time
 	local   *time.Location // time.Local by its name; nil if it has none
@@ -81,50 +82,23 @@ type Client struct {
 
 var _ todo.Service = (*Client)(nil)
 
-// ParseURL checks a server's URL, such as "http://nas:8636", and returns it
-// in its plainest form. Its error says what is wrong without repeating any
-// user name or password in the URL.
-func ParseURL(s string) (string, error) {
-	const example = "want a URL such as http://nas:8636"
-	u, err := url.Parse(s)
-	if e, ok := errors.AsType[*url.Error](err); ok {
-		return "", fmt.Errorf("%w: %s", e.Err, example)
-	}
-	if err != nil {
-		return "", fmt.Errorf("%w: %s", err, example)
-	}
-	if u.User != nil {
-		return "", errors.New("a server's URL has no user name or password, only a token, which is a setting of its own: " + example)
-	}
-	if u.Scheme == "https" {
-		return "", errors.New("a todomux server speaks http, not https: " + example)
-	}
-	if u.Scheme != "http" || u.Hostname() == "" {
-		return "", errors.New(example)
-	}
-	if u.Port() == "" {
-		return "", errors.New("the port is missing: " + example)
-	}
-	if n, err := strconv.ParseUint(u.Port(), 10, 16); err != nil || n == 0 {
-		return "", fmt.Errorf("no port %s: %s", u.Port(), example)
-	}
-	if (u.Path != "" && u.Path != "/") || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" {
-		return "", errors.New("nothing may follow the port: " + example)
-	}
-	return "http://" + u.Host, nil
-}
+// baseURL starts every request's URL. Its host is only a name for the
+// transport: [dialAny] decides where connections go.
+const baseURL = "https://todomux"
 
-// Connect returns a client of the server at the given URL, after checking
+// Connect returns a client of the server that code is for, after checking
 // that it answers, takes the token and speaks this build's API version. Its
-// error names the server. Call [Client.Close] when done with it.
-func Connect(ctx context.Context, server string, opts Options) (*Client, error) {
-	base, err := ParseURL(server)
-	if err != nil {
-		return nil, err
+// error names the server, and wraps [ErrDifferentServer] when something
+// else answered at one of its addresses. Call [Client.Close] when done with
+// it.
+func Connect(ctx context.Context, code wire.ConnectionCode, opts Options) (*Client, error) {
+	if len(code.Addresses) == 0 {
+		return nil, errors.New("the connection code has no address")
 	}
+	code.Addresses = slices.Clone(code.Addresses)
 	c := &Client{
-		url:     base,
-		token:   opts.Token,
+		code:    code,
+		where:   cmp.Or(code.Name, code.Addresses[0]),
 		version: opts.Version,
 		now:     opts.Now,
 		local:   localZone(),
@@ -138,11 +112,16 @@ func Connect(ctx context.Context, server string, opts Options) (*Client, error) 
 	if dial == nil {
 		dial = (&net.Dialer{Timeout: dialTimeout}).DialContext
 	}
+	// Every request goes by https, so every connection is made here.
+	var protocols http.Protocols
+	protocols.SetHTTP1(true)
 	c.transport = &http.Transport{
-		// No proxy, whatever the environment says: it would be given the
-		// token.
-		Proxy:               nil,
-		DialContext:         dial,
+		// No proxy, whatever the environment says.
+		Proxy: nil,
+		DialTLSContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+			return dialAny(ctx, dial, code)
+		},
+		Protocols:           &protocols,
 		IdleConnTimeout:     idleTimeout,
 		MaxIdleConnsPerHost: 8, // a canvas's widgets query side by side
 	}
@@ -246,8 +225,8 @@ func (c *Client) checkVersion(v wire.Version) error {
 	}
 	return &serverError{
 		// What to do comes first: a footer may cut the rest short.
-		msg: fmt.Sprintf("update %s: the todomux server at %s speaks API version %d (it is todomux %s) and this todomux version %d (%s)",
-			older, c.url, v.API, v.App, wire.APIVersion, c.version),
+		msg: fmt.Sprintf("update %s: the todomux server on %s speaks API version %d (it is todomux %s) and this todomux version %d (%s)",
+			older, c.where, v.API, v.App, wire.APIVersion, c.version),
 		is: []error{todo.ErrRefused},
 	}
 }
@@ -287,7 +266,8 @@ func (c *Client) call[Req, Resp any](ctx context.Context, m wire.Method[Req, Res
 func (c *Client) do(ctx context.Context, method, path string, body []byte, write bool) ([]byte, error) {
 	reqCtx, cancel := context.WithTimeout(ctx, requestTimeout)
 	defer cancel()
-	// Until there is a connection, nothing can have reached the server.
+	// Until there is a connection to the right server, nothing can have
+	// reached it.
 	var sent atomic.Bool
 	reqCtx = httptrace.WithClientTrace(reqCtx, &httptrace.ClientTrace{
 		GotConn: func(httptrace.GotConnInfo) { sent.Store(true) },
@@ -308,7 +288,7 @@ func (c *Client) do(ctx context.Context, method, path string, body []byte, write
 		}
 		// The event stream may not have noticed yet.
 		c.recheckStreams()
-		return nil, c.unreachable(reason(err), write && sent.Load())
+		return nil, c.unreachable(err, write && sent.Load())
 	}
 	if resp.StatusCode != http.StatusOK {
 		return nil, c.replyError(resp.StatusCode, b, write)
@@ -329,7 +309,7 @@ func (c *Client) request(ctx context.Context, method, path string, body []byte) 
 		c.transport.CloseIdleConnections()
 	}
 
-	req, err := http.NewRequestWithContext(ctx, method, c.url+path, bytes.NewReader(body))
+	req, err := http.NewRequestWithContext(ctx, method, baseURL+path, bytes.NewReader(body))
 	if err != nil {
 		return nil, err
 	}
@@ -341,7 +321,7 @@ func (c *Client) request(ctx context.Context, method, path string, body []byte) 
 	} else {
 		req.Header.Set("Content-Type", "application/json")
 	}
-	wire.SetToken(req.Header, c.token)
+	wire.SetToken(req.Header, c.code.Token)
 	return req, nil
 }
 
@@ -362,10 +342,13 @@ func (e *serverError) Unwrap() []error { return e.is }
 
 // unreachable is a failure to get an answer. maybeSaved says that a change
 // may have reached the server all the same.
-func (c *Client) unreachable(why string, maybeSaved bool) error {
+func (c *Client) unreachable(cause error, maybeSaved bool) error {
 	e := &serverError{
-		msg: fmt.Sprintf("%v at %s: %s", todo.ErrUnreachable, c.url, why),
+		msg: fmt.Sprintf("%v on %s: %s", todo.ErrUnreachable, c.where, reason(cause)),
 		is:  []error{todo.ErrUnreachable},
+	}
+	if errors.Is(cause, ErrDifferentServer) {
+		e.is = append(e.is, ErrDifferentServer)
 	}
 	if maybeSaved {
 		e.msg += "; " + todo.ErrMaybeSaved.Error()
@@ -376,7 +359,7 @@ func (c *Client) unreachable(why string, maybeSaved bool) error {
 
 // notTodomux is an answer no todomux server gives.
 func (c *Client) notTodomux(what string, maybeSaved bool) error {
-	return c.unreachable("something else seems to answer there ("+what+")", maybeSaved)
+	return c.unreachable(fmt.Errorf("something else seems to answer there (%s)", what), maybeSaved)
 }
 
 // replyError is the error in a failed request's reply.
@@ -388,10 +371,10 @@ func (c *Client) replyError(status int, body []byte, write bool) error {
 		// gave up on it: only a 5xx leaves open what the server did.
 		return c.notTodomux(e.Message, write && status >= 500)
 	case wire.CodeUnavailable:
-		return c.unreachable(e.Message, false)
+		return c.unreachable(errors.New(e.Message), false)
 	case wire.CodeUnauthorized:
 		return &serverError{
-			msg: fmt.Sprintf("the todomux server at %s refused the token", c.url),
+			msg: fmt.Sprintf("the todomux server on %s refused the token", c.where),
 			is:  []error{todo.ErrRefused, e},
 		}
 	}
@@ -403,6 +386,9 @@ func (c *Client) replyError(status int, body []byte, write bool) error {
 func reason(err error) string {
 	if e, ok := errors.AsType[*url.Error](err); ok {
 		err = e.Err
+	}
+	if e, ok := errors.AsType[*dialError](err); ok {
+		return e.Error()
 	}
 	if e, ok := errors.AsType[net.Error](err); ok && e.Timeout() {
 		return "it didn't answer in time"

@@ -85,6 +85,8 @@ type Host struct {
 	// UID and User are who is running todomux.
 	UID  int
 	User string
+	// Name is the machine's host name, or empty if it can't be told.
+	Name string
 	// Invoked is how todomux was called (its argument 0), and Executable
 	// the file that is running, with symlinks resolved.
 	Invoked, Executable string
@@ -132,6 +134,7 @@ func ThisMachine() *Host {
 	if u, err := user.Current(); err == nil {
 		h.User = u.Username
 	}
+	h.Name, _ = os.Hostname()
 	if exe, err := os.Executable(); err == nil {
 		h.Executable = exe
 	}

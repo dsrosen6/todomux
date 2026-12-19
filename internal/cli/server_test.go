@@ -39,9 +39,11 @@ func (h *harness) wantNoDatabase() {
 // launch uses, for a command and the app alike.
 func TestSourceOfTasks(t *testing.T) {
 	const here, there = "local", "server"
+	elsewhere := wire.ConnectionCode{Addresses: []string{"127.0.0.1:1"}, Token: token}.Encode()
 	tests := []struct {
 		name string
-		// file, env and args may hold SERVER and DB.
+		// file, env and args may hold DB and the codes SERVER and
+		// ELSEWHERE, where nothing answers.
 		file   string
 		env    map[string]string
 		args   []string
@@ -50,11 +52,9 @@ func TestSourceOfTasks(t *testing.T) {
 		{"nothing set", `{}`, nil, nil, here},
 		{"file", `{"server": "SERVER"}`, nil, nil, there},
 		{"env", `{}`, map[string]string{"TODOMUX_SERVER": "SERVER"}, nil, there},
-		{"flag", `{}`, nil, []string{"--server", "SERVER"}, there},
-		{"flag beats env and file", `{"server": "http://127.0.0.1:1"}`, map[string]string{"TODOMUX_SERVER": "http://127.0.0.1:2"}, []string{"--server", "SERVER"}, there},
-		{"env beats file", `{"server": "http://127.0.0.1:1"}`, map[string]string{"TODOMUX_SERVER": "SERVER"}, nil, there},
+		{"env beats file", `{"server": "ELSEWHERE"}`, map[string]string{"TODOMUX_SERVER": "SERVER"}, nil, there},
 		{"empty env turns the file's off", `{"server": "SERVER"}`, map[string]string{"TODOMUX_SERVER": ""}, nil, here},
-		{"--server beats a configured db", `{"db": "DB"}`, map[string]string{"TODOMUX_DB": "DB"}, []string{"--server", "SERVER"}, there},
+		{"the token here is another server's", `{"server": "SERVER", "token": "of-my-own"}`, nil, nil, there},
 		{"a configured server beats a configured db", `{"server": "SERVER"}`, map[string]string{"TODOMUX_DB": "DB"}, nil, there},
 		{"--db beats the file's server", `{"server": "SERVER"}`, nil, []string{"--db", "DB"}, here},
 		{"--db beats env's server", `{}`, map[string]string{"TODOMUX_SERVER": "SERVER"}, []string{"--db", "DB"}, here},
@@ -63,8 +63,7 @@ func TestSourceOfTasks(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			s, serverDB := served(t)
 			h := newHarness(t)
-			fill := strings.NewReplacer("SERVER", s.url, "DB", h.defaultDB()).Replace
-			h.env["TODOMUX_TOKEN"] = token
+			fill := strings.NewReplacer("SERVER", s.code(), "ELSEWHERE", elsewhere, "DB", h.defaultDB()).Replace
 			for k, v := range tt.env {
 				h.env[k] = fill(v)
 			}
@@ -105,68 +104,77 @@ func TestServerErrors(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	nobody := "http://" + ln.Addr().String()
+	nobody := ln.Addr().String()
 	ln.Close()
+	real, _ := served(t)
+	other, _ := served(t)
+	code := func(s *httptest.Server) string {
+		return wire.ConnectionCode{Name: "nas", Addresses: []string{s.Listener.Addr().String()}, Fingerprint: wire.FingerprintOf(s.Certificate()), Token: token}.Encode()
+	}
 	api := func(version int) string {
-		s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		s := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 			fmt.Fprintf(w, `{"api": %d, "app": "1.2.3"}`, version)
 		}))
 		t.Cleanup(s.Close)
-		return s.URL
+		return code(s)
 	}
-	real, _ := served(t)
 
 	tests := []struct {
-		name, url, file, env string // file and env give the token
-		want                 []string
+		name, code string
+		want       []string
 	}{
-		{"unreachable", nobody, token, "", []string{"can't reach the todomux server at " + nobody, "connection refused"}},
-		{"no token", real.url, "", "", []string{"the todomux server at " + real.url + " needs its token", "CONFIG", "TODOMUX_TOKEN"}},
-		{"wrong token in file", real.url, "hunter2", "", []string{"the todomux server at " + real.url + " refused the token from config file CONFIG"}},
-		{"wrong token in env", real.url, token, "hunter2", []string{"refused the token from environment variable TODOMUX_TOKEN"}},
-		{"newer server", api(wire.APIVersion + 1), token, "", []string{"1.2.3", "update this todomux"}},
-		{"older server", api(-1), token, "", []string{"1.2.3", "update todomux on the server"}},
-		{"something else", api(0), token, "", []string{"something else seems to answer there"}},
+		{"unreachable", codeFor(t, real.home, nobody, token), []string{"can't reach the todomux server on nas: no answer from " + nobody, "connection refused"}},
+		{"another server there", codeFor(t, real.home, other.addr, token), []string{"can't reach the todomux server on nas: a different server answered at " + other.addr + ", so nothing was sent to it"}},
+		{"token changed", codeFor(t, real.home, real.addr, "hunter2"), []string{"the todomux server on nas refused the token in the connection code from SOURCE", "todomux serve code prints the new code"}},
+		{"newer server", api(wire.APIVersion + 1), []string{"1.2.3", "update this todomux"}},
+		{"older server", api(-1), []string{"1.2.3", "update todomux on the server"}},
+		{"something else", api(0), []string{"something else seems to answer there"}},
 	}
 	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			for _, args := range [][]string{{}, {"add", "Task"}} {
-				h := newHarness(t)
-				h.writeConfig(h.configFile(), fmt.Sprintf(`{"server": %q, "token": %q}`, tt.url, tt.file))
-				if tt.env != "" {
-					h.env["TODOMUX_TOKEN"] = tt.env
-				}
-				r := h.run(args...)
-				for _, want := range append(tt.want, tt.url) {
-					wantFailure(t, r, strings.ReplaceAll(want, "CONFIG", h.configFile()))
-				}
-				for _, secret := range []string{token, "hunter2"} {
-					if strings.Contains(r.stdout+r.stderr, secret) {
-						t.Errorf("the output holds a token: %q", r.stderr)
+		for _, source := range []string{"file", "env"} {
+			t.Run(tt.name+" from "+source, func(t *testing.T) {
+				for _, args := range [][]string{{}, {"add", "Task"}} {
+					h := newHarness(t)
+					from := "config file " + h.configFile()
+					if source == "file" {
+						h.writeConfig(h.configFile(), fmt.Sprintf(`{"server": %q}`, tt.code))
+					} else {
+						h.env["TODOMUX_SERVER"] = tt.code
+						from = "environment variable TODOMUX_SERVER"
 					}
+					r := h.run(args...)
+					for _, want := range tt.want {
+						wantFailure(t, r, strings.ReplaceAll(want, "SOURCE", from))
+					}
+					for _, secret := range []string{token, "hunter2", tt.code[10:30]} {
+						if strings.Contains(r.stdout+r.stderr, secret) {
+							t.Errorf("the output holds a secret: %q", r.stderr)
+						}
+					}
+					if h.tuiRan {
+						t.Error("the app ran")
+					}
+					h.wantNoDatabase()
 				}
-				if h.tuiRan {
-					t.Error("the app ran")
-				}
-				h.wantNoDatabase()
-			}
-		})
+			})
+		}
 	}
 }
 
 func TestServerSettingErrors(t *testing.T) {
+	good := wire.ConnectionCode{Name: "nas", Addresses: []string{"192.168.1.5:8636"}, Token: "hunter2"}.Encode()
 	tests := []struct {
 		name, file, env string
 		args            []string
 		want            string
 	}{
-		{"both flags", `{}`, "", []string{"--server", "http://nas:8636", "--db", "/x.db"}, "--server and --db can't go together"},
-		{"empty flag", `{"server": "http://nas:8636"}`, "", []string{"--server", ""}, "--server needs a URL"},
-		{"no scheme", `{}`, "", []string{"--server", "nas:8636"}, `flag --server: key "server": want a URL such as http://nas:8636`},
-		{"no port", `{"server": "http://nas"}`, "", nil, `key "server": the port is missing`},
-		{"https", `{}`, "https://nas:8636", nil, `environment variable TODOMUX_SERVER: key "server": a todomux server speaks http, not https`},
-		{"wrong type", `{"server": 8636}`, "", nil, `key "server": want a URL in quotes`},
-		{"secret in URL", `{"server": "http://me:hunter2@nas:8636"}`, "", nil, "no user name or password"},
+		{"old URL in the file", `{"server": "http://me:hunter2@nas:8636", "token": "hunter2"}`, "", nil, "then run todomux serve restart and todomux serve code, and put the code it prints here"},
+		{"old URL in the environment", `{}`, "http://nas:8636", nil, `environment variable TODOMUX_SERVER: key "server": this is now the server's connection code, not its URL`},
+		{"cut short", `{"server": "` + good[:len(good)-5] + `"}`, "", nil, `key "server": the connection code isn't complete, or has a mistake in it`},
+		{"mistyped", `{}`, good[:20] + "BBBB" + good[24:], nil, `environment variable TODOMUX_SERVER: key "server": the connection code isn't complete`},
+		{"something else", `{"server": "nas:8636 hunter2"}`, "", nil, `key "server": a connection code starts with todomux_`},
+		{"wrong type", `{"server": ["hunter2"]}`, "", nil, `key "server": want a server's connection code, in quotes`},
+		{"the flag there was", `{}`, "", []string{"--server", "x"}, "unknown flag: --server"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -177,8 +185,10 @@ func TestServerSettingErrors(t *testing.T) {
 			}
 			r := h.run(tt.args...)
 			wantFailure(t, r, tt.want)
-			if strings.Contains(r.stderr, "hunter2") {
-				t.Errorf("stderr holds a password: %q", r.stderr)
+			for _, secret := range []string{"hunter2", good[10:18]} {
+				if strings.Contains(r.stderr, secret) {
+					t.Errorf("stderr holds a secret: %q", r.stderr)
+				}
 			}
 			h.wantNoDatabase()
 		})
@@ -186,38 +196,47 @@ func TestServerSettingErrors(t *testing.T) {
 }
 
 // TestServeIsAlwaysLocal shows that a machine set up as a client can still
-// serve its own database.
+// serve its own database, whatever is wrong with its "server".
 func TestServeIsAlwaysLocal(t *testing.T) {
-	h := newHarness(t)
-	h.env["TODOMUX_TOKEN"] = token
-	h.env["TODOMUX_SERVER"] = "http://127.0.0.1:1"
-	s := h.serve("--listen", "127.0.0.1:0")
-	if status, body := s.do("POST", wire.CreateCollection.Path(), `{"name":"Work"}`, token); status != http.StatusOK {
-		t.Fatalf("creating a collection = %d %s", status, body)
+	elsewhere, _ := served(t)
+	for name, server := range map[string]string{
+		"another server": elsewhere.code(),
+		"an old URL":     "http://127.0.0.1:1",
+		"a damaged code": elsewhere.code()[:30],
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := newHarness(t)
+			h.writeConfig(h.configFile(), fmt.Sprintf(`{"token": "of-my-own", "server": %q}`, server))
+			s := h.serve("--listen", "127.0.0.1:0")
+			if status, body := s.do("POST", wire.CreateCollection.Path(), `{"name":"Mine"}`, "of-my-own"); status != http.StatusOK {
+				t.Fatalf("creating a collection = %d %s", status, body)
+			}
+			if got := taskCounts(t, h.service(h.defaultDB())); len(got) != 1 {
+				t.Errorf("local collections = %v, want Mine", got)
+			}
+		})
 	}
-	if got := taskCounts(t, h.service(h.defaultDB())); len(got) != 1 {
-		t.Errorf("local collections = %v, want Work", got)
-	}
-
-	other := newHarness(t)
-	other.env["TODOMUX_TOKEN"] = token
-	wantFailure(t, other.run("serve", "--server", "http://nas:8636"), "choose the database with --db")
-	other.wantNoDatabase()
 }
 
-func TestConfigWithServer(t *testing.T) {
-	const url = "http://nas:8636"
+// TestConfigNeverShowsCode shows what is printed of a server's connection
+// code.
+func TestConfigNeverShowsCode(t *testing.T) {
+	code := wire.ConnectionCode{Name: "nas", Addresses: []string{"192.168.1.5:8636", "100.101.102.103:8636"}, Token: token}.Encode()
+	const shown = "nas (192.168.1.5:8636, 100.101.102.103:8636)"
 	h := newHarness(t)
-	h.writeConfig(h.configFile(), `{"server": "`+url+`/", "db": "/my.db"}`)
+	h.writeConfig(h.configFile(), `{"server": " `+code+` ", "db": "/my.db"}`)
 
 	show := func(args ...string) string {
 		t.Helper()
 		r := h.run(append([]string{"config", "show"}, args...)...)
 		wantSuccess(t, r)
+		if strings.Contains(r.stdout, token) || strings.Contains(r.stdout, code[:20]) {
+			t.Errorf("config show prints the code: %s", r.stdout)
+		}
 		lines := strings.SplitN(r.stdout, "\n", 3)
 		return strings.Join(strings.Fields(lines[0]+" | "+lines[1]), " ")
 	}
-	if got, want := show(), "db /my.db (file; not used, as server is set) | server "+url+"/ (file)"; got != want {
+	if got, want := show(), "db /my.db (file; not used, as server is set) | server "+shown+" (file)"; got != want {
 		t.Errorf("config show = %s\nwant %s", got, want)
 	}
 	if got, want := show("--db", "/flag.db"), "db /flag.db (flag --db) | server not set (flag --db)"; got != want {
@@ -226,7 +245,7 @@ func TestConfigWithServer(t *testing.T) {
 
 	r := h.run("config", "path")
 	wantSuccess(t, r)
-	if want := "server:   " + url + "/ (used instead of the database)\n"; !strings.HasSuffix(r.stdout, want) {
+	if want := "server:   " + shown + ", used instead of the database\n"; !strings.HasSuffix(r.stdout, want) || strings.Contains(r.stdout, code[:20]) {
 		t.Errorf("config path = %s\nwant it to end %s", r.stdout, want)
 	}
 }
@@ -236,13 +255,19 @@ func TestConfigWithServer(t *testing.T) {
 func TestClientKeepsItsOwnSettings(t *testing.T) {
 	s, _ := served(t)
 	h := newHarness(t)
-	h.writeConfig(h.configFile(), fmt.Sprintf(`{"server": %q, "token": %q}`, s.url, token))
+	h.writeConfig(h.configFile(), fmt.Sprintf(`{"server": %q}`, s.code()))
 	h.inTUI = func(o cli.TUIOptions) {
 		if err := o.RememberCanvas("Errands"); err != nil {
 			t.Error(err)
 		}
-		if cfg, err := o.Settings.Set("week_start", "sunday"); err != nil || cfg.Server != s.url {
-			t.Errorf("Set = server %q, %v; want the server kept", cfg.Server, err)
+		cfg, err := o.Settings.Set("week_start", "sunday")
+		if err != nil || string(cfg.Server) != s.code() {
+			t.Errorf("Set = server %v, %v; want the server kept", cfg.Server, err)
+		}
+		for _, printed := range []string{fmt.Sprintf("%v %+v %#v", cfg, cfg, cfg), fmt.Sprint(o.Settings.List())} {
+			if strings.Contains(printed, s.code()[:20]) || strings.Contains(printed, token) {
+				t.Errorf("the app's settings print the code: %s", printed)
+			}
 		}
 	}
 	wantSuccess(t, h.run())
@@ -252,4 +277,11 @@ func TestClientKeepsItsOwnSettings(t *testing.T) {
 		t.Errorf("next launch: canvas %q and week start %q, want Errands and sunday", h.tuiOpts.Canvas, h.tuiOpts.Config.WeekStart)
 	}
 	h.wantNoDatabase()
+	info, err := os.Stat(h.configFile())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := info.Mode().Perm(); got != 0o600 {
+		t.Errorf("the config file's permissions = %v with a code in it, want 0600 once it is written", got)
+	}
 }

@@ -83,7 +83,11 @@ type subscription struct {
 	wait   time.Duration
 }
 
-var errRecheck = errors.New("a request got no answer")
+var (
+	errRecheck = errors.New("a request got no answer")
+	errSilent  = errors.New("it has gone silent")
+	errTimeout = errors.New("it didn't answer in time")
+)
 
 func (s *subscription) run(ctx context.Context) {
 	tick := time.NewTicker(checkInterval)
@@ -108,13 +112,13 @@ func (s *subscription) run(ctx context.Context) {
 				if ctx.Err() != nil {
 					return // which is why it ended
 				}
-				s.drop(reason(s.stream.err))
+				s.drop(s.stream.err)
 			} else if e.Kind != todo.DayChanged { // the server's midnight, not this client's
 				s.send(e)
 			}
 		case <-s.recheck:
 			if s.stream != nil {
-				s.drop(errRecheck.Error())
+				s.drop(errRecheck)
 			}
 		case <-tick.C:
 			s.check(ctx)
@@ -134,7 +138,7 @@ func (s *subscription) check(ctx context.Context) {
 	switch {
 	case s.stream != nil:
 		if elapsed(*s.stream.heard.Load(), now) > silence {
-			s.drop("it has gone silent")
+			s.drop(errSilent)
 		}
 	case ctx.Err() == nil && s.wait > 0 && elapsed(s.lostAt, now) >= s.wait:
 		next := min(2*s.wait, maxRetry)
@@ -161,7 +165,7 @@ func (s *subscription) up(st *stream) {
 }
 
 // drop gives up the open stream.
-func (s *subscription) drop(why string) {
+func (s *subscription) drop(why error) {
 	s.stream.close()
 	s.stream = nil
 	s.lost(s.c.unreachable(why, false))
@@ -231,15 +235,15 @@ func (c *Client) open(ctx context.Context) (*stream, error) {
 	resp, err := c.http.Do(req)
 	if err != nil {
 		if !limit.Stop() {
-			return fail(c.unreachable("it didn't answer in time", false))
+			return fail(c.unreachable(errTimeout, false))
 		}
-		return fail(c.unreachable(reason(err), false))
+		return fail(c.unreachable(err, false))
 	}
 	if resp.StatusCode != http.StatusOK {
 		defer resp.Body.Close()
 		b, err := io.ReadAll(resp.Body)
 		if err != nil {
-			return fail(c.unreachable(reason(err), false))
+			return fail(c.unreachable(err, false))
 		}
 		return fail(c.replyError(resp.StatusCode, b, false))
 	}

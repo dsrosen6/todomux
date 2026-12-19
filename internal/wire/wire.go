@@ -2,7 +2,9 @@
 // API's paths, requests and replies, and their JSON. Both sides use it, so
 // that there is one definition of the format.
 //
-// The API is plain HTTP. Each [todo.Service] method but Subscribe is a
+// The API is HTTP/1.1 over TLS 1.3. The server's certificate is its own, and
+// a client knows it by the [Fingerprint] in the [ConnectionCode] it was
+// given. Each [todo.Service] method but Subscribe is a
 // [Method]: a POST of a JSON object holding its arguments, answered with
 // its result as JSON, or with an [Error]. Change events come over
 // [EventsPath] as server-sent events (see [WriteEvent]), and
@@ -21,7 +23,9 @@ import (
 // on either side of the change couldn't work together. That includes a new
 // field or method a server must understand: servers refuse requests with
 // members they don't know, while clients ignore unknown members of replies.
-const APIVersion = 1
+//
+// Version 1 was spoken over plain HTTP.
+const APIVersion = 2
 
 // Paths of the two routes that aren't a [Method]. Both are GETs.
 // [VersionPath], the form of [Version] and the way the token is sent must

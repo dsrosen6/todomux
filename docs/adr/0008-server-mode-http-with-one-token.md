@@ -1,5 +1,7 @@
 # The server is plain HTTP with one token, and clients are online-only
 
+> [0009](0009-the-server-encrypts-and-clients-pin-its-key.md) supersedes the plain HTTP: the server now encrypts its own traffic, and a client gets its token in a connection code. The rest stands.
+
 `todomux serve` lets one person's machines share one set of collections. It serves `todo.Service` over HTTP and JSON, with change events as server-sent events, on a private network: Tailscale, WireGuard or a trusted LAN. Three choices follow from that audience.
 
 **One token, no accounts, no TLS.** Every request, the version's included, carries one shared token that gives full access. The private network already decides who can reach the server and (except on a plain LAN) encrypts the traffic, so accounts, permissions and certificates would be work with nobody to serve. The server listens only on its own machine until told otherwise, refuses to start without a token, and never prints it (only `todomux serve install` shows it, once set up, to copy to the other machines). It must not be put on the internet.
