@@ -20,6 +20,7 @@ func RunClocked(t *testing.T, newService func(t *testing.T, now func() time.Time
 	t.Run("Stamps", func(t *testing.T) { testStamps(t, newService) })
 	t.Run("Zones", func(t *testing.T) { testZones(t, newService) })
 	t.Run("TrashDays", func(t *testing.T) { testTrashDays(t, newService) })
+	t.Run("CheckDays", func(t *testing.T) { testCheckDays(t, newService) })
 }
 
 // clock is a settable time for a service under test.

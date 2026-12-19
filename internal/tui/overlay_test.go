@@ -24,7 +24,7 @@ func TestPopupsKeepTheirHeight(t *testing.T) {
 		{"manager", "Collections", []string{"M"}, nil, ""},
 		{"canvas picker", "Canvases", []string{"ctrl+w", "s"}, nil, ""},
 		{"collection settings", "Groceries · collection settings", []string{"C"}, func(h *harness) {
-			h.press("down", "down", "down", "enter") // + New view…
+			h.press("down", "down", "down", "down", "enter") // + New view…
 		}, "Number"},
 	}
 	for _, c := range cases {

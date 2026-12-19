@@ -47,7 +47,7 @@ func TestViewsAndCanvases(t *testing.T) {
 				{Group: &todo.Filter{Conditions: []todo.Condition{{Column: w.est.ID, Op: todo.OpGe, Number: 0}, {Column: w.status.ID, Op: todo.OpInCategory, Labels: []string{"Complete"}}}}},
 			}},
 			Check: todo.Check{Column: w.status.ID, Category: w.status.Categories[1].ID}}))(t)
-		must(a.svc.SaveView(ctx, todo.View{Name: "Open", Type: todo.ViewChecklist, Collection: w.ID, Check: todo.DefaultCheck([]todo.Column{w.done})}))(t)
+		must(a.svc.SaveView(ctx, todo.View{Name: "Open", Type: todo.ViewChecklist, Collection: w.ID, Check: todo.Check{Column: w.done.ID}}))(t)
 		must(a.svc.SaveView(ctx, todo.View{Name: "Hours", Type: todo.ViewNumber, Collection: w.ID,
 			Number: todo.NumberSettings{Aggregate: todo.AggSum, Column: w.est.ID, Suffix: " h", Title: "Left", Style: todo.NumberThin}}))(t)
 		must(a.svc.SaveCanvas(ctx, todo.Canvas{Name: "Desk", Root: todo.Split{Dir: todo.LeftRight, Ratio: 0.25,

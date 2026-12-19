@@ -25,6 +25,7 @@ import (
 	"github.com/dsrosen6/todomux/internal/todo"
 	"github.com/dsrosen6/todomux/internal/tui/connection"
 	"github.com/dsrosen6/todomux/internal/tui/keymap"
+	"github.com/dsrosen6/todomux/internal/tui/picker"
 	"github.com/dsrosen6/todomux/internal/tui/textfield"
 	"github.com/dsrosen6/todomux/internal/tui/widget"
 )
@@ -69,7 +70,7 @@ type Model struct {
 	// draft is the filter condition being added or edited, if any.
 	draft *filterDraft
 	// pick is the open picker, if any.
-	pick *picker
+	pick *picker.Picker
 	// unsaved are texts that couldn't be saved because the connection was
 	// lost, to open again once nothing else is open.
 	unsaved []*typed
@@ -163,7 +164,7 @@ func (m *Model) Contexts() []keymap.Context {
 	case m.edit != nil:
 		return editingContexts
 	case m.pick != nil:
-		return pickContexts
+		return picker.Contexts
 	}
 	return contexts
 }
@@ -319,7 +320,7 @@ func (m *Model) openCollectionPicker() {
 			cursor = i
 		}
 	}
-	m.pick = &picker{title: "Collection", choices: names, cursor: cursor, chosen: func(i int) tea.Cmd {
+	m.pick = &picker.Picker{Title: "Collection", Choices: names, Cursor: cursor, Chosen: func(i int) tea.Cmd {
 		if collections[i].ID == m.view.Collection {
 			return nil
 		}
@@ -348,9 +349,9 @@ func (m *Model) retarget(c todo.Collection) tea.Cmd {
 		v.Collection = c.ID
 		checked := !v.Check.IsZero()
 		v, n := v.DropRefs(todo.Strays(cols))
-		// The check doesn't count as lost: the new collection's own
-		// Done, if it has one, takes its place.
-		v.Check = todo.DefaultCheck(cols)
+		// The check doesn't count as lost: the new collection's own, if
+		// it has one, takes its place.
+		v.Check = c.Check
 		if checked {
 			n--
 		}
@@ -647,9 +648,6 @@ func (m *Model) Action(a keymap.Action, count int) (tea.Cmd, bool) {
 	m.reopen()
 	if ok {
 		m.viewport.Follow()
-		if m.pick != nil {
-			m.pick.viewport.Follow()
-		}
 	}
 	return cmd, ok
 }
@@ -660,7 +658,7 @@ func (m *Model) Scroll() widget.Scroll {
 	case !m.loaded:
 		return widget.Scroll{}
 	case m.pick != nil:
-		return m.pick.viewport.Scroll()
+		return m.pick.Scroll()
 	}
 	return m.viewport.Scroll()
 }
@@ -668,7 +666,7 @@ func (m *Model) Scroll() widget.Scroll {
 // ScrollTo implements [widget.Scroller].
 func (m *Model) ScrollTo(first int) {
 	if m.pick != nil {
-		m.pick.viewport.ScrollTo(first)
+		m.pick.ScrollTo(first)
 		return
 	}
 	m.viewport.ScrollTo(first)
@@ -805,7 +803,7 @@ func (m *Model) View(width, maxHeight int) string {
 		return widget.Block([]string{widget.Faint.Render("Loading…")}, width, 1)
 	}
 	if m.pick != nil {
-		return m.pick.view(width, maxHeight)
+		return m.pick.View(width, maxHeight)
 	}
 	var lines []string
 	cursorLine, n := 0, 0

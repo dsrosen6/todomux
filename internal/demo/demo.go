@@ -150,6 +150,16 @@ func (s *seeder) setBodyDefault(coll todo.CollectionID, body string) {
 	}
 }
 
+// setCheck sets what marks a collection's tasks done in its new views.
+func (s *seeder) setCheck(coll todo.CollectionID, c todo.Check) {
+	if s.err != nil {
+		return
+	}
+	if _, err := s.svc.SetCheck(s.ctx, coll, c); err != nil {
+		s.fail(fmt.Errorf("setting what marks tasks of collection %d done: %w", coll, err))
+	}
+}
+
 func (s *seeder) setDefault(c todo.Column, d todo.Default) {
 	if s.err != nil {
 		return

@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/tls"
 	"errors"
+	"fmt"
 	"io"
 	"io/fs"
 	"net"
@@ -176,7 +177,7 @@ func TestPrivateOnly(t *testing.T) {
 // were encrypted.
 func TestPlainClientIsToldToUpdate(t *testing.T) {
 	tests := []struct{ name, method, path, want string }{
-		{"version", "GET", wire.VersionPath, `{"api":5,"app":"test"}`},
+		{"version", "GET", wire.VersionPath, fmt.Sprintf(`{"api":%d,"app":"test"}`, wire.APIVersion)},
 		{"a change", "POST", wire.CreateCollection.Path(), `"code":"unavailable","message":"the server now encrypts its connections: update todomux on this machine"`},
 		{"events", "GET", wire.EventsPath, `"code":"unavailable"`},
 	}

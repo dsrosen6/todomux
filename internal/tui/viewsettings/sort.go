@@ -8,24 +8,9 @@ import (
 
 	"github.com/dsrosen6/todomux/internal/todo"
 	"github.com/dsrosen6/todomux/internal/tui/keymap"
+	"github.com/dsrosen6/todomux/internal/tui/picker"
 	"github.com/dsrosen6/todomux/internal/tui/widget"
 )
-
-// pickContexts is the keymap stack while a picker is open.
-var pickContexts = []keymap.Context{keymap.Picker, keymap.List}
-
-// picker is a list to choose one entry from, shown in place of the form
-// while open: a new sort's column, the view's collection, or its check.
-type picker struct {
-	title   string
-	choices []string
-	cursor  int
-	// viewport is the choices' scroll position.
-	viewport widget.Viewport
-	// chosen is called with the index of the entry chosen, after the
-	// picker closes.
-	chosen func(i int) tea.Cmd
-}
 
 // sorts is the Sort section: one row per sort key, first key first, then
 // "+ Add sort…". On a sort's row, enter or space flips its direction, d
@@ -124,7 +109,7 @@ func (m *Model) openSortPicker(at, row int) tea.Cmd {
 	if len(ids) == 0 {
 		return widget.ErrorCmd(errors.New("the view already sorts by every column"))
 	}
-	m.pick = &picker{title: "Sort by", choices: names, chosen: func(i int) tea.Cmd {
+	m.pick = &picker.Picker{Title: "Sort by", Choices: names, Chosen: func(i int) tea.Cmd {
 		v := m.view
 		v.Sorts = slices.Insert(slices.Clone(v.Sorts), at, todo.Sort{Column: ids[i]})
 		m.cursor = row
@@ -135,37 +120,9 @@ func (m *Model) openSortPicker(at, row int) tea.Cmd {
 
 // pickAction handles an action while a picker is open.
 func (m *Model) pickAction(a keymap.Action) (tea.Cmd, bool) {
-	p := m.pick
-	switch a {
-	case keymap.CursorUp:
-		p.cursor = max(0, p.cursor-1)
-	case keymap.CursorDown:
-		p.cursor = min(len(p.choices)-1, p.cursor+1)
-	case keymap.CursorTop, keymap.CursorPageUp:
-		p.cursor = 0
-	case keymap.CursorBottom, keymap.CursorPageDown:
-		p.cursor = len(p.choices) - 1
-	case keymap.Select, keymap.ToggleItem:
+	cmd, open, ok := m.pick.Action(a)
+	if !open {
 		m.pick = nil
-		return p.chosen(p.cursor), true
-	case keymap.Cancel:
-		m.pick = nil
-	default:
-		return nil, false
 	}
-	return nil, true
-}
-
-// view renders the list, scrolled so that the cursor shows.
-func (p *picker) view(width, maxHeight int) string {
-	lines := []string{widget.Bold.Render(widget.Fit(p.title, width))}
-	first := p.viewport.Place(p.cursor, len(p.choices), maxHeight-1, len(lines))
-	for i, c := range p.choices[first : first+p.viewport.Scroll().Shown] {
-		s := "  " + c
-		if first+i == p.cursor {
-			s = widget.Highlight(widget.Accent.Render("›")+" "+c, width)
-		}
-		lines = append(lines, s)
-	}
-	return widget.Block(lines, width, len(lines))
+	return cmd, ok
 }

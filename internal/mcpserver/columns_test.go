@@ -58,11 +58,11 @@ func TestCreateCollection(t *testing.T) {
 		}
 		r := a.ask("create_collection", object{"name": " Reading ", "columns": columns,
 			"built_in_columns": object{"title": "Book", "body": "Review"}, "default_body": "Why I picked it:"})
-		want := object{"name": "Reading", "tasks": 0, "columns": columns, "default_body": "Why I picked it:",
+		want := object{"name": "Reading", "tasks": 0, "columns": columns, "default_body": "Why I picked it:", "done_when": nil,
 			"built_in_columns": object{"title": "Book", "body": "Review", "created": "Created", "updated": "Updated"}}
 		wantJSON(t, "Reading", r["collection"], want)
 		wantJSON(t, "Reading, listed", a.collectionNow("Reading"), want)
-		if r["failed"] != nil || !strings.Contains(r["note"].(string), `"done_when":{"column":"Status","category":"Complete"}`) {
+		if r["failed"] != nil || !strings.Contains(r["note"].(string), `with edit_collection, such as "done_when":{"column":"Status","category":"Complete"}`) {
 			t.Errorf("create_collection = %v", r)
 		}
 		if n := len(must(a.svc.ListTrash(t.Context()))(t)); n != 0 {

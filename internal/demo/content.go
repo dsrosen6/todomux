@@ -124,6 +124,7 @@ func (s *seeder) work() {
 	}
 
 	complete := s.category(status, todo.CategoryComplete)
+	s.setCheck(c.ID, todo.Check{Column: status.ID, Category: complete})
 	open := todo.Condition{Column: status.ID, Op: todo.OpNotInCategory, Labels: []string{todo.CategoryComplete}}
 	// Open work sits in a narrow widget: its titles wrap in full.
 	s.view(todo.View{
@@ -433,6 +434,10 @@ func (s *seeder) reading() {
 		Sorts:   []todo.Sort{{Column: finished.ID, Desc: true}},
 		Columns: append(show(finished, rating, author), hide(shelf, genre, pages, quote)...),
 	})
+	// Last, so that the views above keep no check of their own: Reading
+	// list is a Checklist without boxes, and a view added in the demo has
+	// them.
+	s.setCheck(c.ID, todo.Check{Column: shelf.ID, Category: s.category(shelf, "Finished")})
 }
 
 // groceries is a shopping list sorted by aisle.

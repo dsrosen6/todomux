@@ -25,9 +25,9 @@ import (
 // members they don't know, while clients ignore unknown members of replies.
 //
 // Version 1 was spoken over plain HTTP, version 2 knew no Trash,
-// version 3 had no find-tasks, and in version 4 a Number view had no
-// style.
-const APIVersion = 5
+// version 3 had no find-tasks, in version 4 a Number view had no style,
+// and in version 5 a collection had no check.
+const APIVersion = 6
 
 // Paths of the two routes that aren't a [Method]. Both are GETs.
 // [VersionPath], the form of [Version] and the way the token is sent must

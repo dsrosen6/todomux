@@ -22,7 +22,7 @@ type viewDefinition struct {
 	Check      checkDefinition   `json:"check,omitzero"`
 }
 
-// checkDefinition is a view's [todo.Check].
+// checkDefinition is a view's or a collection's [todo.Check].
 type checkDefinition struct {
 	Column   todo.ColumnID   `json:"column,omitzero"`
 	Status   todo.OptionID   `json:"status,omitzero"`

@@ -27,8 +27,8 @@ func (s *server) addTaskTools() {
 	}, s.editTasks)
 	addTool(s, tool{
 		name: "complete_tasks", title: "Mark tasks done", effect: replaces,
-		description: `Marks tasks done, or not done with done: false, as ticking them in the app does. Without view or done_when, a collection's own default decides: its "Done" checkbox, or else its first one; ` +
-			`list_collections gives it as done_when, if there is one. Give view to go by what marks tasks done in that view, as when the user is looking at it, or done_when to name a column yourself. ` + severalNote,
+		description: `Marks tasks done, or not done with done: false, as ticking them in the app does. Without view or done_when, the collection's own done_when decides, which list_collections gives and edit_collection sets. ` +
+			`Give view to go by what marks tasks done in that view, as when the user is looking at it, or done_when to name a column yourself. ` + severalNote,
 		refine: func(sc *jsonschema.Schema) { several(sc.Properties["ids"]) },
 	}, s.completeTasks)
 	addTool(s, tool{
@@ -151,7 +151,7 @@ func (s *server) addTasks(ctx context.Context, in addTasksArgs) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	check := todo.DefaultCheck(t.custom)
+	check := t.Check
 	return each(ctx, "added", in.Tasks, func(n newTask) any { return n.Title }, func(n newTask) (any, error) {
 		given, err := s.taskArg(t, &n.Title, n.Body, n.Values)
 		if err != nil {
@@ -212,7 +212,7 @@ func (s *server) editTasks(ctx context.Context, in editTasksArgs) (any, error) {
 			return nil, err
 		}
 		r := t.brief(task)
-		r.Done = t.done(todo.DefaultCheck(t.custom), task)
+		r.Done = t.done(t.Check, task)
 		return r, nil
 	})
 }
@@ -266,8 +266,8 @@ func (s *server) completeTasks(ctx context.Context, in completeTasksArgs) (any, 
 				return nil, err
 			}
 		default:
-			if check = todo.DefaultCheck(t.custom); check.IsZero() {
-				return nil, fmt.Errorf("nothing marks tasks done in %s by itself, as it has no checkbox column. %s", t.Name, t.canMark())
+			if check = t.Check; check.IsZero() {
+				return nil, fmt.Errorf("nothing marks tasks done in %s: it has no done_when of its own, which edit_collection can set if the user wants one. %s", t.Name, t.canMark())
 			}
 		}
 		r := t.checking(check)

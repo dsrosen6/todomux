@@ -190,7 +190,7 @@ func TestCollectionSettingsViewsAssign(t *testing.T) {
 		h.press("down", "enter")
 		h.wantScreen("Work                        Checklist  unused",
 			"Everything                  Table      unused")
-		h.press("down", "down", "down")
+		h.press("down", "down", "down", "down")
 		h.wantScreen("enter show · r rename · d delete · esc close")
 		// enter shows it in the focused widget and closes the page and
 		// the manager under it.
@@ -207,7 +207,7 @@ func TestCollectionSettingsViewsAssign(t *testing.T) {
 		// too; the view no longer says unused.
 		h.press("C")
 		h.wantScreen("Work · collection settings", "Everything                  Table      Main")
-		h.press("down", "down", "enter")
+		h.press("down", "down", "down", "enter")
 		want.A = todo.WidgetNode{ViewID: s.workView.ID}
 		if got := h.root(); !reflect.DeepEqual(got, want) {
 			t.Errorf("after showing Work, canvas = %+v, want %+v", got, want)
@@ -221,7 +221,7 @@ func TestCollectionSettingsViewsWithoutWidget(t *testing.T) {
 		arrangeManaged(t, svc)
 		mustSaveCanvas(t, svc, todo.Canvas{Name: "Bare"})
 		h := start(t, svc, 120, 40, tui.WithCanvas("Bare"))
-		h.press("M", "enter", "down", "down")
+		h.press("M", "enter", "down", "down", "down")
 		// No widget to fill: no show hint on a view, and enter does
 		// nothing.
 		h.wantScreen("Groceries · collection settings", "r rename · d delete · esc close")
@@ -234,7 +234,7 @@ func TestCollectionSettingsViewsWithoutWidget(t *testing.T) {
 func TestCollectionSettingsViewsRenameDelete(t *testing.T) {
 	test(t, func(t *testing.T) {
 		h, s := startManaged(t)
-		h.press("down", "enter", "down", "down", "r", "ctrl+w")
+		h.press("down", "enter", "down", "down", "down", "r", "ctrl+w")
 		h.typeText("Office")
 		// Only the view's own row is a field.
 		h.wantScreen("› Office", "Everything                  Table      unused")
@@ -261,7 +261,7 @@ func TestCollectionSettingsViewsRenameDelete(t *testing.T) {
 		h.noScreen("Office")
 
 		// A view on a canvas leaves its widgets empty.
-		h.press("down", "down", "d")
+		h.press("down", "down", "down", "d")
 		empty := todo.WidgetNode{Trashed: s.view.ID}
 		want := todo.Split{Dir: todo.LeftRight, Ratio: 0.5, A: empty, B: empty}
 		if got := h.root(); !reflect.DeepEqual(got, want) {
@@ -274,7 +274,7 @@ func TestCollectionSettingsViewsRenameDelete(t *testing.T) {
 func TestCollectionSettingsNewView(t *testing.T) {
 	test(t, func(t *testing.T) {
 		h, s := startManaged(t)
-		h.press("down", "enter", "down", "down", "down", "down")
+		h.press("down", "enter", "down", "down", "down", "down", "down")
 		h.wantScreen("› + New view…", "enter new view · esc close")
 		// It asks for the type only; esc closes the list.
 		h.press("enter")

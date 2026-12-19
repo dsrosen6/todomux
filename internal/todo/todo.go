@@ -48,6 +48,11 @@ type Collection struct {
 	// BodyDefault is the text each new task's body starts as, like a
 	// Notion page template: "" for none.
 	BodyDefault string `json:"body_default,omitzero"`
+	// Check is the collection's "Done when": the check its new views start
+	// with, and what marks its tasks done where no view is concerned. Each
+	// view has its own from then on (see [View.Check]). It is none while
+	// the column it names is in the Trash.
+	Check Check `json:"check,omitzero"`
 }
 
 // A Task is one row in a collection. Every task has a Title and a body,

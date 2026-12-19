@@ -71,7 +71,7 @@ func (s *Service) SaveView(ctx context.Context, v todo.View) (todo.View, error) 
 	}
 	v, _ = v.DropRefs(todo.Strays(columns))
 	if v.ID == 0 && v.Check.IsZero() {
-		v.Check = todo.DefaultCheck(columns)
+		v.Check = coll.Check
 	}
 	views, err := s.store.ListViews(ctx)
 	if err != nil {

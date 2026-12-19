@@ -73,6 +73,11 @@ func (c *Client) SetBodyDefault(ctx context.Context, id todo.CollectionID, body 
 	return c.write(ctx, wire.SetBodyDefault, wire.SetBodyDefaultRequest{ID: id, Body: body})
 }
 
+// SetCheck implements [todo.Service].
+func (c *Client) SetCheck(ctx context.Context, id todo.CollectionID, check todo.Check) (todo.Collection, error) {
+	return c.write(ctx, wire.SetCheck, wire.SetCheckRequest{ID: id, Check: check})
+}
+
 // ListColumns implements [todo.Service].
 func (c *Client) ListColumns(ctx context.Context, id todo.CollectionID) ([]todo.Column, error) {
 	return c.read(ctx, wire.ListColumns, wire.CollectionRequest{ID: id})

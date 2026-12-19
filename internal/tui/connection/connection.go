@@ -134,6 +134,10 @@ func (g *guard) SetBodyDefault(ctx context.Context, id todo.CollectionID, body s
 	return g.change(maybe, func() (todo.Collection, error) { return g.Service.SetBodyDefault(ctx, id, body) })
 }
 
+func (g *guard) SetCheck(ctx context.Context, id todo.CollectionID, c todo.Check) (todo.Collection, error) {
+	return g.change(maybe, func() (todo.Collection, error) { return g.Service.SetCheck(ctx, id, c) })
+}
+
 func (g *guard) AddColumn(ctx context.Context, c todo.Column) (todo.Column, error) {
 	return g.change(maybe, func() (todo.Column, error) { return g.Service.AddColumn(ctx, c) })
 }

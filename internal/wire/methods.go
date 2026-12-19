@@ -20,6 +20,7 @@ var (
 	DeleteCollection = Method[CollectionRequest, Empty]{"delete-collection"}
 	SetDefault       = Method[SetDefaultRequest, todo.Collection]{"set-default"}
 	SetBodyDefault   = Method[SetBodyDefaultRequest, todo.Collection]{"set-body-default"}
+	SetCheck         = Method[SetCheckRequest, todo.Collection]{"set-check"}
 
 	ListColumns      = Method[CollectionRequest, []todo.Column]{"list-columns"}
 	AddColumn        = Method[ColumnRequest, todo.Column]{"add-column"}
@@ -85,6 +86,12 @@ type SetDefaultRequest struct {
 type SetBodyDefaultRequest struct {
 	ID   todo.CollectionID `json:"id"`
 	Body string            `json:"body"`
+}
+
+// SetCheckRequest is [todo.Service]'s SetCheck.
+type SetCheckRequest struct {
+	ID    todo.CollectionID `json:"id"`
+	Check todo.Check        `json:"check"`
 }
 
 // ColumnRequest holds a whole column.

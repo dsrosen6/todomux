@@ -17,7 +17,7 @@ import (
 func (s *server) addReadTools() {
 	addTool(s, tool{
 		name: "list_collections", title: "List collections", effect: reads,
-		description: "Lists the user's collections of tasks, with each one's columns: their names, types, options or statuses, and what they start as in a new task, all in the form create_collection and add_columns take. " +
+		description: "Lists the user's collections of tasks, with each one's columns: their names, types, options or statuses, and what they start as in a new task, all in the form create_collection and add_columns take. done_when is what marks each one's tasks done, null for nothing. " +
 			"Call it first: the other tools take these names. It also says what day it is for the user.",
 	}, s.listCollections)
 	addTool(s, tool{
@@ -109,8 +109,9 @@ type collectionResult struct {
 	BuiltIn fields         `json:"built_in_columns"`
 	Columns []columnResult `json:"columns"`
 	// BodyDefault is the body a new task starts with.
-	BodyDefault string      `json:"default_body,omitzero"`
-	DoneWhen    *doneResult `json:"done_when,omitzero"`
+	BodyDefault string `json:"default_body,omitzero"`
+	// DoneWhen is null when the collection has none.
+	DoneWhen *doneResult `json:"done_when"`
 }
 
 // A columnResult is a column in the form [columnArg] takes.
@@ -171,7 +172,7 @@ func (t table) describe() collectionResult {
 	r := collectionResult{
 		Name: t.Name, Tasks: t.TaskCount, Columns: []columnResult{}, BodyDefault: t.BodyDefault,
 		BuiltIn:  fields{{"title", t.Title().Name}, {"body", t.Body().Name}, {"created", t.Created().Name}, {"updated", t.Updated().Name}},
-		DoneWhen: t.doneWhen(todo.DefaultCheck(t.custom)),
+		DoneWhen: t.doneWhen(t.Check),
 	}
 	for _, c := range t.custom {
 		r.Columns = append(r.Columns, t.columnResult(c))
@@ -423,7 +424,7 @@ func (s *server) findTasks(ctx context.Context, in findTasksArgs) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	r.View.Check = todo.DefaultCheck(t.custom)
+	r.View.Check = t.Check
 	return s.tasks(r, in.pageArgs, shown(t.custom))
 }
 
@@ -489,7 +490,7 @@ func (s *server) readTask(ctx context.Context, in readTaskArgs) (any, error) {
 		return nil, err
 	}
 	r := t.whole(task)
-	r.Done = t.done(todo.DefaultCheck(t.custom), task)
+	r.Done = t.done(t.Check, task)
 	for _, v := range views {
 		r.Views = append(r.Views, v.Name)
 	}

@@ -6,6 +6,7 @@ import (
 	"crypto/tls"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net"
@@ -148,6 +149,13 @@ func TestCollectionsAndColumns(t *testing.T) {
 	if c = must(t, s, wire.SetBodyDefault, wire.SetBodyDefaultRequest{ID: c.ID, Body: "Steps:\n"}); c.BodyDefault != "Steps:\n" {
 		t.Errorf("body default = %q", c.BodyDefault)
 	}
+	check := c.Check
+	if c = must(t, s, wire.SetCheck, wire.SetCheckRequest{ID: c.ID}); !c.Check.IsZero() {
+		t.Errorf("check = %+v, want none", c.Check)
+	}
+	if c = must(t, s, wire.SetCheck, wire.SetCheckRequest{ID: c.ID, Check: check}); c.Check != check || check.IsZero() {
+		t.Errorf("check = %+v, want %+v", c.Check, check)
+	}
 
 	col := must(t, s, wire.AddColumn, wire.ColumnRequest{Column: todo.Column{CollectionID: c.ID, Name: "Size", Type: todo.TypeSelect,
 		Options: []todo.Option{{Label: "Small"}, {Label: "Big"}}}})
@@ -265,7 +273,7 @@ func TestTasksViewsAndCanvases(t *testing.T) {
 
 func TestVersion(t *testing.T) {
 	status, body := newServer(t).send(t, http.MethodGet, wire.VersionPath, "")
-	if want := `{"api":5,"app":"test"}` + "\n"; status != http.StatusOK || string(body) != want {
+	if want := fmt.Sprintf(`{"api":%d,"app":"test"}`+"\n", wire.APIVersion); status != http.StatusOK || string(body) != want {
 		t.Errorf("version = %d %s, want %s", status, body, want)
 	}
 }
@@ -632,7 +640,7 @@ func TestReplyIsJSONForCurl(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := map[string]any{"id": 1.0, "name": "Work", "title_name": "Title", "created_name": "Created",
-		"updated_name": "Updated", "body_name": "Notes", "task_count": 0.0}
+		"updated_name": "Updated", "body_name": "Notes", "task_count": 0.0, "check": map[string]any{"column": 1.0}}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("reply = %s, want %v", body, want)
 	}

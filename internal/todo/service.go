@@ -21,7 +21,7 @@ type Service interface {
 	// [CreatedColumn] and [UpdatedColumn], and it starts with one custom
 	// column: a Checkbox
 	// named [DoneColumn], an ordinary column the user may rename or
-	// delete.
+	// delete, which is also its first check (see [Service.SetCheck]).
 	CreateCollection(ctx context.Context, name string) (Collection, error)
 	// ListCollections returns every collection, with its task count, in
 	// creation order.
@@ -63,6 +63,27 @@ type Service interface {
 	// given, and returns the collection as it now is. A missing
 	// collection is [ErrNotFound].
 	SetBodyDefault(ctx context.Context, id CollectionID, body string) (Collection, error)
+	// SetCheck sets the check new views of the collection with the given
+	// ID start with, its "Done when", and returns the collection as it now
+	// is. The zero Check is none. c must fit a custom column of the
+	// collection (see [Check.Fits]), else it is [ErrInvalid]. Existing
+	// views stay as they are. A missing collection is [ErrNotFound].
+	//
+	// The check follows its column by ID, so renaming changes nothing. It
+	// becomes none when the column's type changes or the status or
+	// category it names is deleted, and when the column is deleted; then
+	// restoring the column brings it back, unless the check has been set
+	// since, to none included.
+	//
+	// It sets itself in these cases only, each naming what the service has
+	// just made, and the last two only while it is none (a check whose
+	// column is in the Trash is none, and is replaced):
+	//   - CreateCollection sets it to the Done column;
+	//   - AddColumn, given a Status column with no categories, sets it to
+	//     the [CategoryComplete] of the [DefaultCategories] it fills in;
+	//   - ChangeColumnType, changing a column to Status with no categories
+	//     given, does the same, even for the column that was the check.
+	SetCheck(ctx context.Context, id CollectionID, c Check) (Collection, error)
 
 	// ListColumns returns the custom columns of the collection with the
 	// given ID, in creation order. A missing collection is [ErrNotFound].
@@ -79,8 +100,9 @@ type Service interface {
 	// ([ErrInvalid] otherwise); a Status column given none gets
 	// [DefaultCategories]. Category names, and status labels across all
 	// the column's categories, follow the option label rules; category
-	// and status IDs are assigned like option IDs. A missing collection
-	// is [ErrNotFound].
+	// and status IDs are assigned like option IDs. A Status column given
+	// no categories may become the collection's check (see
+	// [Service.SetCheck]). A missing collection is [ErrNotFound].
 	AddColumn(ctx context.Context, c Column) (Column, error)
 	// UpdateColumn changes the column with c.ID to match c and returns it
 	// as it now is: renaming it touches no values. The name and option
@@ -102,11 +124,12 @@ type Service interface {
 	// category ([ErrInvalid]). A deleted status is removed from every
 	// task. Filter conditions follow renamed options, statuses and
 	// categories and lose deleted ones (a condition left with none goes),
-	// and a view checking with a deleted status or category checks with
-	// none.
+	// and a view, or the collection itself, checking with a deleted status
+	// or category checks with none.
 	UpdateColumn(ctx context.Context, c Column) (Column, error)
 	// DeleteColumn moves the column with the given ID to the Trash, with
-	// its value in every task and its default. Views lose every filter
+	// its value in every task, its default and the collection's check if it
+	// names the column (see [Service.SetCheck]). Views lose every filter
 	// condition, sort, column entry, Number column and check that refers
 	// to it (the Number column becomes 0, the check none), and a pin on
 	// it moves back to the column before it (see [View.DropRefs]). All of
@@ -120,7 +143,9 @@ type Service interface {
 	// collection; c.Name and c.CollectionID are ignored. Values are not
 	// converted: in the same transaction the column's value is cleared
 	// from every task, and every view's filter conditions, sorts, Number
-	// column and check that refer to it go for good.
+	// column and check that refer to it go for good, as does the
+	// collection's check (see [Service.SetCheck], also for when it is set
+	// anew).
 	// Column entries keep it where it was in each view, and a pin on it
 	// stays; their wrap turns off when the new type doesn't wrap (see
 	// [ColumnType.Wraps]). The column's own
@@ -191,7 +216,7 @@ type Service interface {
 	// keep the first. A pin (see [View.Pin]) on an unknown built-in ID is
 	// [ErrInvalid]; one on a column not in the collection moves back as
 	// [View.DropRefs] says. A new view (ID 0) with no check gets its
-	// collection's [DefaultCheck]. A missing view or collection is
+	// collection's (see [Service.SetCheck]). A missing view or collection is
 	// [ErrNotFound].
 	//
 	// A view that loses references to a column in the Trash gets them
@@ -277,9 +302,9 @@ type Service interface {
 	// gets a number, as in "Groceries 2" (tasks keep their titles). It
 	// returns to everywhere it was that hasn't been changed since: a view
 	// to the widgets that showed it, a column to its place, its tasks'
-	// values, its default and the views that referred to it, and a
-	// collection with all it had. A thing that isn't in the Trash is
-	// [ErrNotFound].
+	// values, its default, the collection's check and the views that
+	// referred to it, and a collection with all it had. A thing that isn't
+	// in the Trash is [ErrNotFound].
 	Restore(ctx context.Context, ref TrashRef) (TrashEntry, error)
 	// DeleteForGood removes a thing in the Trash for good, with
 	// everything that depends on it. A thing that isn't in the Trash is

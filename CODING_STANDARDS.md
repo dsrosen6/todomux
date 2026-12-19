@@ -67,6 +67,12 @@ here updates the rule in the same commit, or doesn't break it.
   for good, cleans every view, those in the Trash too (`eachView`), with `todo.View.DropRefs`: filter
   conditions, sorts, column entries, the pin, the Number column and the check. A new view field that
   names a column must be added to `DropRefs`, or it silently points at nothing.
+- **A collection's "Done when" (`Collection.Check`) changes by itself only where todomux made what it
+  names**, and only while there is none: a new collection's Done column, and the Complete category of
+  a Status column the service filled in with `todo.DefaultCategories`, by the IDs just made. The
+  comment on `Service.SetCheck` has the whole rule. Never find a check by a column's or category's name.
+  It is one more reference to a column: a changed column drops it with `dropCheck`, the Store's
+  `DeleteColumn` with the column, and the Store hides one that names a column in the Trash.
 - **A client sends an emptied widget's link back** (`todo.WidgetNode.Trashed`), or the widget stays
   empty when its view is restored.
 - **Only a real task edit bumps Updated.** A cascade that rewrites task values (a column
@@ -603,6 +609,10 @@ Product rules Danny chose or approved. Change one only with his say-so.
   Collection settings over the manager (`esc` comes back to it); `r` renames and `d` deletes. It
   has no tree, folding or filter: finding a view by name across collections is the command
   palette's job ("Show view: …").
+- **Collection settings has the collection's "Done when"**, third after the name and "Browse
+  tasks", in View settings' words and with its picker, `picker.DoneWhen`
+  (`internal/tui/picker` holds the list both pages choose from). A new view, and one moved to another
+  collection, starts with it; changing it changes no view there is.
 - **Collection settings lists the collection's views** in a Views section under "Browse
   tasks", in creation order: each with its type and the canvases showing it, or a faint `unused`
   when no widget does, then `+ New view…`. `enter` on a view puts it in the widget the page (or

@@ -1,23 +1,23 @@
 ╭─ Groceries ───────────────── 1 task ─╮╭─ Everything ──────────────── 1 task ─╮
 │  [ ] Milk                            ││  Title                │ Done │ St 1› │
-│       ╭─ Groceries · collection settings ─────────────── 1–17 of 26 ─╮────── │
+│       ╭─ Groceries · collection settings ─────────────── 1–17 of 27 ─╮────── │
 │       │                                                              ┃ Aldi  │
-│       │   Name      Groceries                                        ┃       │
-│       │ › Tasks     Browse tasks ›                                   ┃       │
+│       │   Name        Groceries                                      ┃       │
+│       │ › Tasks       Browse tasks ›                                 ┃       │
+│       │   Done when   Done                                           ┃       │
 │       │                                                              ┃       │
 │       │   VIEWS                                                      ┃       │
 │       │   Groceries                   Checklist  Main                ┃       │
 │       │   Shopping                    Table      unused              ┃       │
 │       │   Everything                  Table      Main, Work          ┃       │
 │       │   + New view…                                                ┃       │
-│       │                                                              ┃       │
-│       │   COLUMNS                                                    ┃       │
+│       │                                                              │       │
+│       │   COLUMNS                                                    │       │
 │       │   Aa  Title                   built-in                       │       │
 │       │   ◷   Created                 built-in                       │       │
 │       │   ◷   Updated                 built-in                       │       │
 │       │   Aa  Notes                   built-in                       │       │
 │       │   ☑   Done                    Checkbox                       │       │
-│       │   Aa  Store                   Text                           │       │
 │       ╰──────────────────────────────────────────────────────────────╯       │
 │                                      ││                                      │
 ╰──────────────────────────────────────╯╰━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━──────╯

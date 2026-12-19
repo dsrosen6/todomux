@@ -5,7 +5,9 @@
 //
 // The page renames the collection; opens the collection browser, every
 // task of the collection in a fixed table (a "Browse tasks" row under the
-// name, which asks the canvas with [widget.BrowseMsg]); lists the
+// name, which asks the canvas with [widget.BrowseMsg]); sets what marks its
+// tasks done, its "Done when", which new views start with, from the list
+// View settings has (see [picker.DoneWhen]); lists the
 // collection's views in creation order, each with its type and the
 // canvases showing it (or "unused"), to put one in the widget the page
 // was opened from (when there is one), rename or delete it, or make a new
@@ -43,6 +45,7 @@ import (
 	"github.com/dsrosen6/todomux/internal/todo"
 	"github.com/dsrosen6/todomux/internal/tui/connection"
 	"github.com/dsrosen6/todomux/internal/tui/keymap"
+	"github.com/dsrosen6/todomux/internal/tui/picker"
 	"github.com/dsrosen6/todomux/internal/tui/statusedit"
 	"github.com/dsrosen6/todomux/internal/tui/textfield"
 	"github.com/dsrosen6/todomux/internal/tui/widget"
@@ -56,7 +59,6 @@ var (
 	contexts        = []keymap.Context{keymap.CollectionForm, keymap.List}
 	editingContexts = []keymap.Context{keymap.Editing, keymap.CollectionForm, keymap.List}
 	areaContexts    = []keymap.Context{keymap.EditingLines, keymap.CollectionForm, keymap.List}
-	pickContexts    = []keymap.Context{keymap.Picker, keymap.List}
 	optionContexts  = []keymap.Context{keymap.ViewForm, keymap.List}
 )
 
@@ -126,7 +128,10 @@ type Model struct {
 	newView *viewTypePicker
 	opts    *optionList
 	status  *statusedit.Editor
-	choose  *valuePicker
+	// doneWhen is the list of what can mark tasks done, shown in place of
+	// the page.
+	doneWhen *picker.Picker
+	choose   *valuePicker
 	// area is the body's default, open for editing.
 	area *textfield.Area
 	// unsaved is the body's default when it couldn't be saved because the
@@ -157,6 +162,8 @@ const (
 	nameItem itemKind = iota
 	// browseItem opens the collection browser.
 	browseItem
+	// doneWhenItem is the collection's check.
+	doneWhenItem
 	// viewItem is one of the collection's views.
 	viewItem
 	// newViewItem is "+ New view…".
@@ -174,8 +181,8 @@ const (
 	bodyItem
 )
 
-// item is a selectable row: the Name row, "Browse tasks", a view, "+ New
-// view…", a built-in column, a custom column, "+ Add column", a custom
+// item is a selectable row: the Name row, "Browse tasks", "Done when", a
+// view, "+ New view…", a built-in column, a custom column, "+ Add column", a custom
 // column's default, or the body's.
 type item struct {
 	kind itemKind
@@ -189,16 +196,19 @@ func (it item) is(o item) bool {
 }
 
 // columnsStart is the index in items of the first custom column, after
-// Name, "Browse tasks", the views, "+ New view…" and the four built-in
-// columns.
-func (m *Model) columnsStart() int { return 3 + len(m.views) + len(m.collection.BuiltIns()) }
+// what comes before the views, the views, "+ New view…" and the four
+// built-in columns.
+func (m *Model) columnsStart() int {
+	return viewsStart + 1 + len(m.views) + len(m.collection.BuiltIns())
+}
 
-// viewsStart is the index in items of the first view.
-const viewsStart = 2
+// viewsStart is the index in items of the first view, after Name, "Browse
+// tasks" and "Done when".
+const viewsStart = 3
 
 // items lists the selectable rows in order.
 func (m *Model) items() []item {
-	out := []item{{kind: nameItem}, {kind: browseItem}}
+	out := []item{{kind: nameItem}, {kind: browseItem}, {kind: doneWhenItem}}
 	for _, v := range m.views {
 		out = append(out, item{kind: viewItem, view: v})
 	}
@@ -312,7 +322,7 @@ func (d doneMsg) LostText() string {
 // reopen opens a body's default that couldn't be saved, unless something
 // is open.
 func (m *Model) reopen() {
-	if m.unsaved == nil || m.status != nil || m.edit != nil || m.area != nil || m.pick != nil || m.newView != nil || m.opts != nil || m.choose != nil {
+	if m.unsaved == nil || m.status != nil || m.edit != nil || m.area != nil || m.pick != nil || m.newView != nil || m.opts != nil || m.choose != nil || m.doneWhen != nil {
 		return
 	}
 	m.area, m.unsaved = m.unsaved, nil
@@ -385,12 +395,12 @@ func (m *Model) Contexts() []keymap.Context {
 		return editingContexts
 	case m.area != nil:
 		return areaContexts
-	case m.pick != nil, m.newView != nil:
-		return pickContexts
+	case m.pick != nil, m.newView != nil, m.doneWhen != nil:
+		return picker.Contexts
 	case m.opts != nil:
 		return optionContexts
 	case m.choose != nil:
-		return pickContexts
+		return picker.Contexts
 	}
 	return contexts
 }
@@ -416,11 +426,23 @@ func (m *Model) Action(a keymap.Action, count int) (tea.Cmd, bool) {
 	return cmd, ok
 }
 
-// Scroll implements [widget.Scroller].
-func (m *Model) Scroll() widget.Scroll { return m.viewport.Scroll() }
+// Scroll implements [widget.Scroller]: the list's of what marks tasks done
+// while it is open, or the page's.
+func (m *Model) Scroll() widget.Scroll {
+	if m.doneWhen != nil {
+		return m.doneWhen.Scroll()
+	}
+	return m.viewport.Scroll()
+}
 
 // ScrollTo implements [widget.Scroller].
-func (m *Model) ScrollTo(first int) { m.viewport.ScrollTo(first) }
+func (m *Model) ScrollTo(first int) {
+	if m.doneWhen != nil {
+		m.doneWhen.ScrollTo(first)
+		return
+	}
+	m.viewport.ScrollTo(first)
+}
 
 func (m *Model) action(a keymap.Action, count int) (tea.Cmd, bool) {
 	switch {
@@ -447,6 +469,12 @@ func (m *Model) action(a keymap.Action, count int) (tea.Cmd, bool) {
 		return m.optionAction(a, count)
 	case m.choose != nil:
 		return m.chooseAction(a, count)
+	case m.doneWhen != nil:
+		cmd, open, ok := m.doneWhen.Action(a)
+		if !open {
+			m.doneWhen = nil
+		}
+		return cmd, ok
 	case !m.loaded:
 		return nil, false
 	}
@@ -469,6 +497,8 @@ func (m *Model) action(a keymap.Action, count int) (tea.Cmd, bool) {
 		case browseItem:
 			id := m.collection.ID
 			return func() tea.Msg { return widget.BrowseMsg{Collection: id} }, true
+		case doneWhenItem:
+			m.doneWhen = picker.DoneWhen(m.columns, m.collection.Check, m.setCheck)
 		case viewItem:
 			if !m.canAssign {
 				return nil, true
@@ -589,6 +619,20 @@ func (m *Model) setBodyDefault(text string, area *textfield.Area) tea.Cmd {
 	return func() tea.Msg {
 		_, err := env.Service.SetBodyDefault(env.Ctx, id, text)
 		return doneMsg{err: err, area: area}
+	}
+}
+
+// setCheck saves what marks the collection's tasks done. None is saved even
+// when it was none, so that a column in the Trash doesn't bring its own
+// back.
+func (m *Model) setCheck(c todo.Check) tea.Cmd {
+	if c == m.collection.Check && !c.IsZero() {
+		return nil
+	}
+	env, id := m.env, m.id
+	return func() tea.Msg {
+		_, err := env.Service.SetCheck(env.Ctx, id, c)
+		return doneMsg{err: err}
 	}
 }
 
@@ -1215,7 +1259,7 @@ func (m *Model) hints() []hint {
 		return []hint{{keymap.SaveEdit, "save"}}
 	case m.id == 0:
 		return []hint{{keymap.Cancel, "close"}}
-	case m.pick != nil, m.newView != nil:
+	case m.pick != nil, m.newView != nil, m.doneWhen != nil:
 		return []hint{{keymap.Select, "choose"}, {keymap.Cancel, "back"}}
 	case m.opts != nil:
 		return []hint{{keymap.AddItem, "add"}, {keymap.Select, "rename"}, {keymap.DeleteItem, "delete"},
@@ -1230,6 +1274,8 @@ func (m *Model) hints() []hint {
 	switch it := m.selected(); it.kind {
 	case browseItem:
 		return []hint{{keymap.Select, "browse"}, {keymap.Cancel, "close"}}
+	case doneWhenItem:
+		return []hint{{keymap.Select, "choose"}, {keymap.Cancel, "close"}}
 	case nameItem, builtinItem:
 		return []hint{{keymap.Select, "rename"}, {keymap.Cancel, "close"}}
 	case viewItem:
@@ -1293,6 +1339,10 @@ func typeText(c todo.Column) string {
 	return s
 }
 
+// labelWidth is the width of the labels of the rows at the top, as in View
+// settings.
+const labelWidth = 12
+
 // typeWidth is the width of the widest view type's name, which where a
 // view is shown follows.
 const typeWidth = len("Checklist")
@@ -1307,6 +1357,9 @@ var heading = widget.Faint.Bold(true)
 
 // View renders the page, scrolled so that the cursor row shows.
 func (m *Model) View(width, maxHeight int) string {
+	if m.doneWhen != nil {
+		return m.doneWhen.View(width, maxHeight)
+	}
 	var lines []string
 	cursorLine := 0
 	switch {
@@ -1351,11 +1404,12 @@ func (m *Model) page(width int) ([]string, int) {
 
 	lines = append(lines, "")
 	name := widget.Bold.Render(m.collection.Name)
-	if f, ok := field(target{kind: nameItem}, width-12); ok {
+	if f, ok := field(target{kind: nameItem}, width-labelWidth-2); ok {
 		name = f
 	}
-	row(item{kind: nameItem}, pad(widget.Faint.Render("Name"), 10)+name)
-	row(item{kind: browseItem}, pad(widget.Faint.Render("Tasks"), 10)+"Browse tasks "+widget.Accent.Render("›"))
+	row(item{kind: nameItem}, pad(widget.Faint.Render("Name"), labelWidth)+name)
+	row(item{kind: browseItem}, pad(widget.Faint.Render("Tasks"), labelWidth)+"Browse tasks "+widget.Accent.Render("›"))
+	row(item{kind: doneWhenItem}, pad(widget.Faint.Render("Done when"), labelWidth)+m.doneWhenView())
 
 	lines = append(lines, "", "  "+heading.Render("VIEWS"))
 	for _, v := range m.views {
@@ -1461,6 +1515,17 @@ func (m *Model) page(width int) ([]string, int) {
 		}
 	}
 	return lines, cursorLine
+}
+
+// doneWhenView describes the collection's check as View settings does a
+// view's, or faint "None".
+func (m *Model) doneWhenView() string {
+	c := m.collection.Check
+	i := slices.IndexFunc(m.columns, func(col todo.Column) bool { return col.ID == c.Column && c.Fits(col) })
+	if i < 0 {
+		return widget.Faint.Render("None")
+	}
+	return picker.CheckName(c, m.columns[i])
 }
 
 // bodyDefaultView renders the body's default for its row, width cells at

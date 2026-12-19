@@ -79,6 +79,22 @@ func (q *Queries) DropColumnDefault(ctx context.Context, arg DropColumnDefaultPa
 	return err
 }
 
+const dropColumnDoneWhen = `-- name: DropColumnDoneWhen :exec
+UPDATE collections SET done_when = '{}'
+WHERE collections.id = ?1 AND json_extract(done_when, '$.column') = CAST(?2 AS INTEGER)
+`
+
+type DropColumnDoneWhenParams struct {
+	CollectionID int64
+	ColumnID     int64
+}
+
+// DropColumnDoneWhen clears a collection's check if it names the column.
+func (q *Queries) DropColumnDoneWhen(ctx context.Context, arg DropColumnDoneWhenParams) error {
+	_, err := q.db.ExecContext(ctx, dropColumnDoneWhen, arg.CollectionID, arg.ColumnID)
+	return err
+}
+
 const getColumn = `-- name: GetColumn :one
 SELECT id, collection_id, name, type, position, config, deleted_at FROM columns
 WHERE columns.id = ?1 AND columns.deleted_at IS NULL

@@ -392,6 +392,7 @@ func testTrash(t *testing.T, newService func(t *testing.T) todo.Service) {
 			"DeleteColumn":     svc.DeleteColumn(t.Context(), est.ID),
 			"SetDefault":       second(svc.SetDefault(t.Context(), est.ID, todo.Default{})),
 			"SetBodyDefault":   second(svc.SetBodyDefault(t.Context(), work.ID, "X")),
+			"SetCheck":         second(svc.SetCheck(t.Context(), work.ID, todo.Check{})),
 			"RenameCollection": second(svc.RenameCollection(t.Context(), work.ID, "X")),
 			"RenameBuiltIn":    second(svc.RenameBuiltIn(t.Context(), work.ID, todo.TitleColumnID, "X")),
 			"DeleteCollection": svc.DeleteCollection(t.Context(), work.ID),

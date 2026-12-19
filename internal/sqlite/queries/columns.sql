@@ -33,6 +33,11 @@ UPDATE tasks SET data = json_remove(data, @path) WHERE collection_id = @collecti
 -- name: DropColumnDefault :exec
 UPDATE collections SET defaults = json_remove(defaults, @path) WHERE collections.id = @collection_id;
 
+-- DropColumnDoneWhen clears a collection's check if it names the column.
+-- name: DropColumnDoneWhen :exec
+UPDATE collections SET done_when = '{}'
+WHERE collections.id = @collection_id AND json_extract(done_when, '$.column') = CAST(@column_id AS INTEGER);
+
 -- name: TrashColumn :execrows
 UPDATE columns SET deleted_at = @deleted_at WHERE id = @id AND deleted_at IS NULL;
 

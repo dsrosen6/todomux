@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -645,4 +646,63 @@ func TestMigrateTrash(t *testing.T) {
 	if c, err := s.CreateCollection(ctx, "Work"); err != nil || c.ID <= work.ID {
 		t.Errorf("CreateCollection = %+v, %v; want an ID after %d", c, err, work.ID)
 	}
+}
+
+// TestMigrateCollectionDoneWhen checks migration 8: every collection gets
+// the check its new views started with until then, those in the Trash
+// included, and one whose checkboxes are all there gets it with them.
+func TestMigrateCollectionDoneWhen(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "todomux.db")
+	openWith(t, path, realMigrations(t, 7)).Close()
+
+	db, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = db.Exec(`
+		INSERT INTO collections (id, name, deleted_at) VALUES
+			(1, 'Named', NULL), (2, 'First', NULL), (3, 'None', NULL), (4, 'Bare', NULL),
+			(5, 'Done in the Trash', NULL), (6, 'All in the Trash', NULL), (7, 'Gone', '2026-12-14T09:30:00Z');
+		INSERT INTO columns (id, collection_id, name, type, position, config, deleted_at) VALUES
+			(10, 1, 'Urgent', 'checkbox', 1, '{}', NULL), (11, 1, 'DONE', 'checkbox', 2, '{}', NULL),
+			(20, 2, 'Second', 'checkbox', 3, '{}', NULL), (21, 2, 'First', 'checkbox', 2, '{}', NULL), (22, 2, 'Done', 'text', 1, '{}', NULL),
+			(30, 3, 'Status', 'status', 1, '{"categories":[{"id":1,"name":"Complete"}]}', NULL),
+			(50, 5, 'Done', 'checkbox', 1, '{}', '2026-12-14T09:30:00Z'), (51, 5, 'Paid', 'checkbox', 2, '{}', NULL),
+			(60, 6, 'Paid', 'checkbox', 1, '{}', '2026-12-14T09:30:00Z'), (61, 6, 'Done', 'checkbox', 2, '{}', '2026-12-14T09:30:00Z'),
+			(70, 7, 'Old', 'checkbox', 1, '{}', '2026-12-14T09:30:00Z'), (71, 7, 'Done', 'checkbox', 2, '{}', NULL);`)
+	db.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	s, err := sqlite.Open(t.Context(), path)
+	if err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	defer s.Close()
+	wantChecks := func(want map[string]todo.ColumnID) {
+		t.Helper()
+		collections, err := s.ListCollections(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := map[string]todo.ColumnID{}
+		for _, c := range collections {
+			got[c.Name] = c.Check.Column
+			if c.Check != (todo.Check{Column: c.Check.Column}) {
+				t.Errorf("check of %s = %+v, want a checkbox's", c.Name, c.Check)
+			}
+		}
+		if !maps.Equal(got, want) {
+			t.Errorf("checks = %v, want %v", got, want)
+		}
+	}
+	wantChecks(map[string]todo.ColumnID{"Named": 11, "First": 21, "None": 0, "Bare": 0, "Done in the Trash": 51, "All in the Trash": 0})
+	if err := s.Restore(t.Context(), todo.InTrash(todo.ColumnID(61)), "Done"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Restore(t.Context(), todo.InTrash(todo.CollectionID(7)), "Gone"); err != nil {
+		t.Fatal(err)
+	}
+	wantChecks(map[string]todo.ColumnID{"Named": 11, "First": 21, "None": 0, "Bare": 0, "Done in the Trash": 51, "All in the Trash": 61, "Gone": 71})
 }

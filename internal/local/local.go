@@ -29,6 +29,9 @@ type Store interface {
 	// SetBodyDefault replaces the text a collection's new tasks' bodies
 	// start as.
 	SetBodyDefault(ctx context.Context, id todo.CollectionID, body string) error
+	// SetCheck replaces a collection's check, even one that isn't returned
+	// because its column is in the Trash.
+	SetCheck(ctx context.Context, id todo.CollectionID, c todo.Check) error
 	// DeleteCollection deletes a collection for good with its columns and
 	// tasks.
 	DeleteCollection(ctx context.Context, id todo.CollectionID) error
@@ -41,8 +44,8 @@ type Store interface {
 	// UpdateColumn writes c's name, type and type-specific settings over
 	// the column with c.ID.
 	UpdateColumn(ctx context.Context, c todo.Column) error
-	// DeleteColumn deletes a column for good with its tasks' values and
-	// its default.
+	// DeleteColumn deletes a column for good with its tasks' values, its
+	// default and its collection's check if it names the column.
 	DeleteColumn(ctx context.Context, id todo.ColumnID) error
 	// ClearValues removes c's value from every task in its collection.
 	ClearValues(ctx context.Context, c todo.Column) error
@@ -74,8 +77,9 @@ type Store interface {
 	// above that read don't return; a name in it may be taken. Those that
 	// write by ID, the Delete methods above included, work on it too.
 	//
-	// Values and defaults of a column in the Trash are kept but never
-	// returned, and what is written leaves them alone. The references to
+	// Values and defaults of a column in the Trash, and a collection's check
+	// that names one, are kept but never returned, and what is written
+	// leaves them alone, except a check by another. The references to
 	// it in views, and to views in the Trash in canvases, are returned:
 	// see trash.go.
 	Trash(ctx context.Context, ref todo.TrashRef, at time.Time, with bool) error
@@ -170,8 +174,12 @@ func (s *Service) CreateCollection(ctx context.Context, name string) (todo.Colle
 		if c, err = tx.CreateCollection(ctx, name); err != nil {
 			return err
 		}
-		_, err := tx.CreateColumn(ctx, todo.Column{CollectionID: c.ID, Name: todo.DoneColumn, Type: todo.TypeCheckbox})
-		return err
+		done, err := tx.CreateColumn(ctx, todo.Column{CollectionID: c.ID, Name: todo.DoneColumn, Type: todo.TypeCheckbox})
+		if err != nil {
+			return err
+		}
+		c.Check = todo.Check{Column: done.ID}
+		return tx.SetCheck(ctx, c.ID, c.Check)
 	})
 	if err != nil {
 		return todo.Collection{}, err

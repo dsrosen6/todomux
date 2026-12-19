@@ -120,7 +120,7 @@ func TestCreateViews(t *testing.T) {
 				"columns": []string{"Done", "Client", "Est", "Due", "Meeting", "Size", "Tags", "Status"}, "hidden_columns": []string{"Created", "Updated", "Notes"}},
 			{"name": "One", "type": "number", "collection": "Work", "number": object{"aggregate": "count", "style": "default"}}})
 
-		a.ask("create_collection", object{"name": "Books", "columns": []object{{"name": "Status", "type": "status"}, {"name": "Pages", "type": "number"}}})
+		a.ask("create_collection", object{"name": "Books", "done_when": nil, "columns": []object{{"name": "Status", "type": "status"}, {"name": "Pages", "type": "number"}}})
 		r = a.ask("create_views", object{"views": []object{
 			{"name": "Reading", "type": "checklist", "collection": "Books"},
 			{"name": "Pages", "type": "number", "collection": "Books", "number": object{"aggregate": "avg"}}, // the only column there is

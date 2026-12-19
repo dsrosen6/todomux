@@ -238,8 +238,10 @@ type changeLoss struct {
 	// Default is the default lost, in whole or in part.
 	Default any      `json:"default_lost,omitzero"`
 	Views   []string `json:"views_losing_a_filter_sort_or_done_when,omitzero"`
-	Code    string   `json:"code"`
-	Next    string   `json:"next"`
+	// DoneWhen is the collection's own, when it goes.
+	DoneWhen *doneResult `json:"collection_done_when_lost,omitzero"`
+	Code     string      `json:"code"`
+	Next     string      `json:"next"`
 
 	// tasks are those that lose something, for the code.
 	tasks []todo.TaskID
@@ -264,6 +266,10 @@ func (s *server) loses(ctx context.Context, t table, c todo.Column, value func(t
 	if d := t.Defaults[c.ID]; !d.IsZero() && value(d.Value) {
 		l.Default = t.columnResult(c).Default
 	}
+	// The collection's own goes as that of a view with nothing else does.
+	if view(todo.View{Check: t.Check}) {
+		l.DoneWhen = t.doneWhen(t.Check)
+	}
 	l.Views, err = s.viewsThat(ctx, t, view)
 	return l, losing, err
 }
@@ -276,7 +282,8 @@ func (s *server) twoSteps(ctx context.Context, tool, code string, c, changed tod
 		Tasks    []todo.TaskID
 		Default  any
 		Views    []string
-	}{c, changed, l.tasks, l.Default, l.Views}
+		DoneWhen *doneResult
+	}{c, changed, l.tasks, l.Default, l.Views, l.DoneWhen}
 	if code == "" {
 		l.Code, l.Next = s.codes.ask(tool, what), fmt.Sprintf(twoStepNext, tool)
 		return l, nil
@@ -327,7 +334,15 @@ func (s *server) changeColumnType(ctx context.Context, in changeTypeArgs) (any, 
 	changed.ID, changed.CollectionID = c.ID, c.CollectionID
 	return s.twoSteps(ctx, name, in.Code, c, changed, l, func() (savedColumn, error) {
 		saved, err := s.svc.ChangeColumnType(ctx, changed)
-		return savedColumn{columnResult: table{}.columnResult(saved)}, err
+		if err != nil {
+			return savedColumn{}, err
+		}
+		r := savedColumn{columnResult: table{}.columnResult(saved)}
+		// A new status column may mark the collection's tasks done from now.
+		if t, err := s.tables().of(ctx, t.ID); err == nil && t.Check.Column == saved.ID {
+			r.DoneWhen = t.doneWhen(t.Check)
+		}
+		return r, nil
 	})
 }
 

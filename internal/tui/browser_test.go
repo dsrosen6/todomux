@@ -74,7 +74,7 @@ func TestCollectionBrowserShowsEveryTask(t *testing.T) {
 		if h.browser() != "" {
 			t.Error("esc left the browser open")
 		}
-		h.wantScreen("Groceries · collection settings", "› Tasks     Browse tasks")
+		h.wantScreen("Groceries · collection settings", "› Tasks       Browse tasks")
 		h.press("esc")
 		h.noScreen("collection settings")
 	})

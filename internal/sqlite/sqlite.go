@@ -7,6 +7,7 @@ import (
 	"context"
 	"database/sql"
 	"embed"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -227,13 +228,21 @@ func (s *Store) ListCollections(ctx context.Context) ([]todo.Collection, error) 
 		c := todo.Collection{ID: todo.CollectionID(r.ID), Name: r.Name, TitleName: r.TitleName,
 			CreatedName: r.CreatedName, UpdatedName: r.UpdatedName, BodyName: r.BodyName,
 			BodyDefault: r.BodyDefault, TaskCount: int(r.TaskCount)}
-		if r.Defaults != "{}" {
+		if r.Defaults != "{}" || r.DoneWhen != "{}" {
 			types, err := s.columnTypes(ctx, c.ID)
 			if err != nil {
 				return nil, err
 			}
 			if c.Defaults, err = decodeDefaults(r.Defaults, types); err != nil {
 				return nil, fmt.Errorf("collection %d: %w", c.ID, err)
+			}
+			var check checkDefinition
+			if err := json.Unmarshal([]byte(r.DoneWhen), &check); err != nil {
+				return nil, fmt.Errorf("collection %d: decoding its check: %w", c.ID, err)
+			}
+			// One that names a column in the Trash is none for now.
+			if _, ok := types[check.Column]; ok {
+				c.Check = todo.Check(check)
 			}
 		}
 		cols[i] = c
@@ -273,6 +282,24 @@ func (s *Store) SetBodyDefault(ctx context.Context, id todo.CollectionID, body s
 	n, err := s.q.SetBodyDefault(ctx, sqlcgen.SetBodyDefaultParams{ID: int64(id), BodyDefault: body})
 	if err != nil {
 		return fmt.Errorf("setting the body default of collection %d: %w", id, err)
+	}
+	if n == 0 {
+		return fmt.Errorf("collection %d: %w", id, todo.ErrNotFound)
+	}
+	return nil
+}
+
+// SetCheck sets what new views of the collection with the given ID check
+// tasks off with. A missing collection gives an error wrapping
+// [todo.ErrNotFound].
+func (s *Store) SetCheck(ctx context.Context, id todo.CollectionID, c todo.Check) error {
+	data, err := json.Marshal(checkDefinition(c))
+	if err != nil {
+		return fmt.Errorf("encoding the check of collection %d: %w", id, err)
+	}
+	n, err := s.q.SetDoneWhen(ctx, sqlcgen.SetDoneWhenParams{ID: int64(id), DoneWhen: string(data)})
+	if err != nil {
+		return fmt.Errorf("setting the check of collection %d: %w", id, err)
 	}
 	if n == 0 {
 		return fmt.Errorf("collection %d: %w", id, todo.ErrNotFound)

@@ -229,7 +229,7 @@ func (s *server) createViews(ctx context.Context, in createViewsArgs) (any, erro
 		return nil, err
 	}
 	if len(unmarked) > 0 {
-		b.warn(fmt.Sprintf("Nothing marks tasks done in %s, so they have no boxes to tick. If the collection has a status column, edit_views can have one of its categories do it, with done_when.", quoted(unmarked)))
+		b.warn(fmt.Sprintf("Nothing marks tasks done in %s, so they have no boxes to tick. With done_when, edit_views has a checkbox, a status or a category do it in a view, and edit_collection in the collection's new views.", quoted(unmarked)))
 	}
 	if len(b.done) > 0 {
 		b.warn(onNoCanvas)
@@ -722,7 +722,7 @@ func (t table) moved(v todo.View, to table, a viewSettings) (todo.View, *dropped
 	goes := todo.Strays(to.custom)
 	old := v
 	v, _ = v.DropRefs(goes)
-	v.Collection, v.Check = to.ID, todo.DefaultCheck(to.custom)
+	v.Collection, v.Check = to.ID, to.Check
 
 	d := &droppedResult{}
 	if !a.Filter.set {

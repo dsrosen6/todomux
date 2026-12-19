@@ -316,16 +316,16 @@ func TestOverlaysScroll(t *testing.T) {
 		arrangeStocked(t, svc)
 		h := start(t, svc, 80, 24)
 		h.press("C")
-		h.wantScreen("1–17 of 26 ─╮")
+		h.wantScreen("1–17 of 27 ─╮")
 		h.wheel(40, 10, tea.MouseWheelDown)
 		h.wheel(40, 10, tea.MouseWheelDown)
-		h.wantScreen("3–19 of 26 ─╮")
+		h.wantScreen("3–19 of 27 ─╮")
 		// The cursor stayed on Name, out of view now: down moves it to
 		// "Browse tasks", which shows, so the page stays put.
 		h.press("down")
-		h.wantScreen("3–19 of 26 ─╮", "› Tasks     Browse tasks")
+		h.wantScreen("3–19 of 27 ─╮", "› Tasks       Browse tasks")
 		h.press("up")
-		h.wantScreen("2–18 of 26 ─╮", "› Name")
+		h.wantScreen("2–18 of 27 ─╮", "› Name")
 	})
 }
 

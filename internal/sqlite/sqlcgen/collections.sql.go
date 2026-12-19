@@ -110,7 +110,7 @@ func (q *Queries) ListCollectionTrash(ctx context.Context) ([]ListCollectionTras
 }
 
 const listCollections = `-- name: ListCollections :many
-SELECT c.id, c.name, c.title_name, c.created_name, c.updated_name, c.body_name, c.defaults, c.body_default, count(t.id) AS task_count
+SELECT c.id, c.name, c.title_name, c.created_name, c.updated_name, c.body_name, c.defaults, c.body_default, c.done_when, count(t.id) AS task_count
 FROM collections c
 LEFT JOIN tasks t ON t.collection_id = c.id AND t.deleted_at IS NULL
 WHERE c.deleted_at IS NULL
@@ -127,6 +127,7 @@ type ListCollectionsRow struct {
 	BodyName    string
 	Defaults    string
 	BodyDefault string
+	DoneWhen    string
 	TaskCount   int64
 }
 
@@ -148,6 +149,7 @@ func (q *Queries) ListCollections(ctx context.Context) ([]ListCollectionsRow, er
 			&i.BodyName,
 			&i.Defaults,
 			&i.BodyDefault,
+			&i.DoneWhen,
 			&i.TaskCount,
 		); err != nil {
 			return nil, err
@@ -254,6 +256,23 @@ type SetDefaultsParams struct {
 
 func (q *Queries) SetDefaults(ctx context.Context, arg SetDefaultsParams) (int64, error) {
 	result, err := q.db.ExecContext(ctx, setDefaults, arg.Defaults, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const setDoneWhen = `-- name: SetDoneWhen :execrows
+UPDATE collections SET done_when = ?1 WHERE id = ?2
+`
+
+type SetDoneWhenParams struct {
+	DoneWhen string
+	ID       int64
+}
+
+func (q *Queries) SetDoneWhen(ctx context.Context, arg SetDoneWhenParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, setDoneWhen, arg.DoneWhen, arg.ID)
 	if err != nil {
 		return 0, err
 	}

@@ -7,10 +7,11 @@
 │                                                          ││                                                          │
 │                                                          ││                                                          │
 │                                                          ││                                                          │
-│                           ╭─ Groceries · collection settings ─────────────── 1–18 of 26 ─╮                           │
+│                           ╭─ Groceries · collection settings ─────────────── 1–18 of 27 ─╮                           │
 │                           │                                                              ┃                           │
-│                           │   Name      Groceries                                        ┃                           │
-│                           │ › Tasks     Browse tasks ›                                   ┃                           │
+│                           │   Name        Groceries                                      ┃                           │
+│                           │ › Tasks       Browse tasks ›                                 ┃                           │
+│                           │   Done when   Done                                           ┃                           │
 │                           │                                                              ┃                           │
 │                           │   VIEWS                                                      ┃                           │
 │                           │   Groceries                   Checklist  Main                ┃                           │
@@ -19,13 +20,12 @@
 │                           │   + New view…                                                ┃                           │
 │                           │                                                              ┃                           │
 │                           │   COLUMNS                                                    ┃                           │
-│                           │   Aa  Title                   built-in                       ┃                           │
+│                           │   Aa  Title                   built-in                       │                           │
 │                           │   ◷   Created                 built-in                       │                           │
 │                           │   ◷   Updated                 built-in                       │                           │
 │                           │   Aa  Notes                   built-in                       │                           │
 │                           │   ☑   Done                    Checkbox                       │                           │
 │                           │   Aa  Store                   Text                           │                           │
-│                           │   #   Qty                     Number                         │                           │
 │                           ╰──────────────────────────────────────────────────────────────╯                           │
 │                                                          ││                                                          │
 │                                                          ││                                                          │

@@ -151,7 +151,7 @@ func TestCompleteTasks(t *testing.T) {
 		if err := a.svc.DeleteColumn(ctx, must(a.svc.ListColumns(ctx, home.ID))(t)[0].ID); err != nil {
 			t.Fatal(err)
 		}
-		a.fails("complete_tasks", object{"ids": []any{milk.ID}}, "nothing marks tasks done in Home", "no checkbox or status column at all")
+		a.fails("complete_tasks", object{"ids": []any{milk.ID}}, "nothing marks tasks done in Home", "edit_collection", "no checkbox or status column at all")
 
 		// A category with no statuses can't be given to a task.
 		st := w.status

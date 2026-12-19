@@ -8,6 +8,7 @@ import (
 
 	"github.com/dsrosen6/todomux/internal/todo"
 	"github.com/dsrosen6/todomux/internal/tui/keymap"
+	"github.com/dsrosen6/todomux/internal/tui/picker"
 	"github.com/dsrosen6/todomux/internal/tui/textfield"
 	"github.com/dsrosen6/todomux/internal/tui/widget"
 )
@@ -150,7 +151,7 @@ func (m *Model) askWrapLines(id todo.ColumnID, cur todo.Wrap) {
 func (m *Model) openWrapPicker(name string, id todo.ColumnID) {
 	cur := m.view.Wrap(id)
 	choices, cursor := widget.WrapChoices(cur)
-	m.pick = &picker{title: "Wrap " + name, choices: choices, cursor: cursor, chosen: func(i int) tea.Cmd {
+	m.pick = &picker.Picker{Title: "Wrap " + name, Choices: choices, Cursor: cursor, Chosen: func(i int) tea.Cmd {
 		if w, ok := widget.WrapChosen(i); ok {
 			return m.setWrap(id, w)
 		}

@@ -227,6 +227,10 @@ func TestViewSettingsCollectionWarns(t *testing.T) {
 		v := s.view
 		v.Sorts = []todo.Sort{{Column: store.ID}, {Column: todo.TitleColumnID}}
 		v = mustSaveView(t, svc, v)
+		paid := mustAddColumn(t, svc, s.work.ID, "Paid", todo.TypeCheckbox)
+		if _, err := svc.SetCheck(t.Context(), s.work.ID, todo.Check{Column: paid.ID}); err != nil {
+			t.Fatal(err)
+		}
 		h := start(t, svc, 120, 40)
 
 		h.press("v", "down", "down", "enter", "down", "enter")
@@ -241,8 +245,8 @@ func TestViewSettingsCollectionWarns(t *testing.T) {
 		want := v
 		want.Collection = s.work.ID
 		want.Sorts = []todo.Sort{{Column: todo.TitleColumnID}}
-		// The check moves to Work's Done.
-		want.Check = todo.Check{Column: doneColumn(t, svc, s.work.ID).ID}
+		// The check becomes Work's own.
+		want.Check = todo.Check{Column: paid.ID}
 		if got := h.view(v.ID); !reflect.DeepEqual(got, want) {
 			t.Errorf("after confirming, view = %+v, want %+v", got, want)
 		}

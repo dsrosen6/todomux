@@ -39,12 +39,12 @@ func (s *server) addColumnTools() {
 	}, s.editOptions)
 	addTool(s, tool{
 		name: "change_column_type", title: "Change a column's type", effect: replaces,
-		description: `Changes the type of a column, or turns a date column's time of day on or off. Values are never converted: a new type deletes the column's value from every task and its default, and takes it out of views' filters and sorts, for good. ` +
+		description: `Changes the type of a column, or turns a date column's time of day on or off. Values are never converted: a new type deletes the column's value from every task and its default, and takes it out of views' filters and sorts and out of done_when, for good. ` +
 			`Turning the time of day off cuts it from every date; give "type":"date","has_time":false for that. ` + twoStepNote + ` Where nothing can be lost (a time of day turned on, or off with no date that has one), the first call does it.`,
 	}, s.changeColumnType)
 	addTool(s, tool{
 		name: "delete_columns", title: "Delete columns", effect: replaces,
-		description: "Moves columns of a collection to the Trash, each with its value in every task, from where restore_from_trash brings them back for 30 days. The reply says how many tasks had a value, and which views used it. The built-in columns can't be deleted. " + severalNote,
+		description: "Moves columns of a collection to the Trash, each with its value in every task, from where restore_from_trash brings them back for 30 days. The reply says how many tasks had a value, which views used it, and whether the collection loses its done_when, which comes back with the column. The built-in columns can't be deleted. " + severalNote,
 		refine:      func(sc *jsonschema.Schema) { several(sc.Properties["columns"]) },
 	}, s.deleteColumns)
 	addTool(s, tool{
@@ -176,8 +176,26 @@ func (s *server) addColumns(ctx context.Context, in addColumnsArgs) (any, error)
 		return nil, err
 	}
 	addsStatus := slices.ContainsFunc(b.done, func(r any) bool { return r.(columnResult).Type == todo.TypeStatus })
-	if done := t.doneWhen(todo.DefaultCheck(t.custom)); addsStatus && done != nil && strings.EqualFold(done.Column, todo.DoneColumn) {
-		b.warn(fmt.Sprintf("%s still has its checkbox %q as well as the new status, and both say whether a task is done. If the user wants only the status, delete_columns takes the checkbox away.", c.Name, done.Column))
+	if !addsStatus {
+		return b, nil
+	}
+	if done := t.doneWhen(t.Check); done != nil {
+		if done.Status == "" && done.Category == "" {
+			b.warn(fmt.Sprintf("%s still has its checkbox %q as well as the new status, and the checkbox is what marks its tasks done. If the user wants the status to do it, set done_when with edit_collection, and delete_columns takes the checkbox away.", c.Name, done.Column))
+		}
+		return b, nil
+	}
+	// It had none, so a status with the usual categories marks tasks done now.
+	if len(b.unsure) > 0 || len(b.notTried) > 0 {
+		return b, nil
+	}
+	if t, err = s.tables().of(ctx, c.ID); err != nil {
+		return b, nil // the columns are there
+	}
+	if done := t.doneWhen(t.Check); done != nil {
+		b.warn(fmt.Sprintf("Category %q of %q marks the tasks of %s done from now, as it had no done_when; edit_collection changes that. Views there are stay as they are.", done.Category, done.Column, c.Name))
+	} else {
+		b.warn(t.doneNote())
 	}
 	return b, nil
 }
@@ -256,6 +274,8 @@ type savedColumn struct {
 	columnResult
 	// Warning says that another client's change may have been undone.
 	Warning string `json:"warning,omitzero"`
+	// DoneWhen is the collection's own, when the change set it.
+	DoneWhen *doneResult `json:"collection_done_when_now,omitzero"`
 
 	column todo.Column
 }
@@ -340,6 +360,9 @@ func (s *server) deleteColumns(ctx context.Context, in deleteColumnsArgs) (any, 
 		}
 		r := s.deleted(ctx, todo.InTrash(col.ID), col.Name)
 		r.UsedBy = usedBy
+		if t.Check.Column == col.ID {
+			r.DoneWhen = t.doneWhen(t.Check)
+		}
 		return r, nil
 	})
 }

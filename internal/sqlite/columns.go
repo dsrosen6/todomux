@@ -74,8 +74,9 @@ func (s *Store) UpdateColumn(ctx context.Context, c todo.Column) error {
 }
 
 // DeleteColumn deletes the column with the given ID for good, with its
-// tasks' values and its default. Call it in a transaction. A missing
-// column gives an error wrapping [todo.ErrNotFound].
+// tasks' values, its default and its collection's check if it names the
+// column. Call it in a transaction. A missing column gives an error
+// wrapping [todo.ErrNotFound].
 func (s *Store) DeleteColumn(ctx context.Context, id todo.ColumnID) error {
 	coll, err := s.q.DeleteColumn(ctx, int64(id))
 	if err != nil {
@@ -83,6 +84,9 @@ func (s *Store) DeleteColumn(ctx context.Context, id todo.ColumnID) error {
 	}
 	if err := s.q.DropColumnDefault(ctx, sqlcgen.DropColumnDefaultParams{Path: jsonKey(id), CollectionID: coll}); err != nil {
 		return fmt.Errorf("dropping the default of column %d: %w", id, err)
+	}
+	if err := s.q.DropColumnDoneWhen(ctx, sqlcgen.DropColumnDoneWhenParams{CollectionID: coll, ColumnID: int64(id)}); err != nil {
+		return fmt.Errorf("dropping the check with column %d: %w", id, err)
 	}
 	return s.ClearValues(ctx, todo.Column{ID: id, CollectionID: todo.CollectionID(coll)})
 }

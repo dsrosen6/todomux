@@ -83,6 +83,16 @@ func TestSeedQueriesEveryView(t *testing.T) {
 		}
 	}
 
+	// What new views start with: every collection has one.
+	checks := map[string]string{}
+	for _, r := range results {
+		r.View.Check = r.Collection.Check
+		checks[r.Collection.Name] = r.CheckLabel()
+	}
+	if want := map[string]string{"Inbox": "Done", "Work": "Complete", "Home": "Done", "Reading": "Finished", "Groceries": "Done"}; !reflect.DeepEqual(checks, want) {
+		t.Errorf("collections are done when %v, want %v", checks, want)
+	}
+
 	// All work pins Task and Status, and only them.
 	all := results["All work"]
 	var pinned []string

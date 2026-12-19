@@ -58,6 +58,7 @@ var methodParity = map[string]parity{
 	"DeleteCollection": tools("delete_collections"),
 	"SetDefault":       tools("edit_columns", "add_columns", "create_collection"),
 	"SetBodyDefault":   tools("edit_collection", "create_collection"),
+	"SetCheck":         tools("edit_collection", "create_collection"),
 	"ListColumns":      tools("list_collections"),
 	"AddColumn":        tools("add_columns", "create_collection"),
 	"UpdateColumn":     tools("edit_columns", "edit_options", "delete_options", "change_column_type"),
@@ -103,6 +104,7 @@ var fieldParity = map[string]parity{
 	"Collection.TaskCount":   tools("list_collections"),
 	"Collection.Defaults":    tools("list_collections", "add_tasks", "edit_columns"),
 	"Collection.BodyDefault": tools("list_collections", "add_tasks", "edit_collection"),
+	"Collection.Check":       tools("list_collections", "complete_tasks", "create_collection", "edit_collection"),
 
 	"Column.ID":           out(byName),
 	"Column.CollectionID": out("list_collections gives columns with their collection"),
@@ -156,9 +158,9 @@ var fieldParity = map[string]parity{
 	"NumberSettings.Suffix":    tools("list_views", "create_views", "edit_views"),
 	"NumberSettings.Style":     tools("list_views", "create_views", "edit_views"),
 
-	"Check.Column":         tools("list_views", "complete_tasks", "create_views", "edit_views"),
-	"Check.Status":         tools("list_views", "complete_tasks", "create_views", "edit_views"),
-	"Check.Category":       tools("list_views", "complete_tasks", "create_views", "edit_views"),
+	"Check.Column":         tools("list_collections", "list_views", "complete_tasks", "create_collection", "edit_collection", "create_views", "edit_views"),
+	"Check.Status":         tools("list_collections", "list_views", "complete_tasks", "create_collection", "edit_collection", "create_views", "edit_views"),
+	"Check.Category":       tools("list_collections", "list_views", "complete_tasks", "create_collection", "edit_collection", "create_views", "edit_views"),
 	"Filter.Join":          tools("find_tasks", "list_views", "create_views", "edit_views"),
 	"Filter.Conditions":    tools("find_tasks", "list_views", "create_views", "edit_views"),
 	"Condition.Column":     tools("find_tasks", "list_views", "create_views", "edit_views"),

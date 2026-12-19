@@ -25,6 +25,7 @@ type Collection struct {
 	BodyName    string
 	BodyDefault string
 	DeletedAt   sql.NullString
+	DoneWhen    string
 }
 
 type Column struct {

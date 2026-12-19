@@ -155,6 +155,10 @@ func (r *remote) SetBodyDefault(ctx context.Context, id todo.CollectionID, body 
 	return r.call(true, func() (todo.Collection, error) { return r.Service.SetBodyDefault(ctx, id, body) })
 }
 
+func (r *remote) SetCheck(ctx context.Context, id todo.CollectionID, c todo.Check) (todo.Collection, error) {
+	return r.call(true, func() (todo.Collection, error) { return r.Service.SetCheck(ctx, id, c) })
+}
+
 func (r *remote) ListColumns(ctx context.Context, id todo.CollectionID) ([]todo.Column, error) {
 	return r.call(false, func() ([]todo.Column, error) { return r.Service.ListColumns(ctx, id) })
 }

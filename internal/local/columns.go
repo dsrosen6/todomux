@@ -30,7 +30,7 @@ func (s *Service) AddColumn(ctx context.Context, c todo.Column) (todo.Column, er
 		return todo.Column{}, fmt.Errorf("column type %q: %w", c.Type, todo.ErrInvalid)
 	}
 	c.ID = 0
-	fresh(&c)
+	filled := fresh(&c)
 	if err := cleanColumn(&c, todo.Column{}); err != nil {
 		return todo.Column{}, err
 	}
@@ -38,10 +38,16 @@ func (s *Service) AddColumn(ctx context.Context, c todo.Column) (todo.Column, er
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	if err := checkColumnName(ctx, s.store, c); err != nil {
-		return todo.Column{}, err
-	}
-	c, err := s.store.CreateColumn(ctx, c)
+	err := s.store.InTx(ctx, func(tx Store) error {
+		err := checkColumnName(ctx, tx, c)
+		if err != nil {
+			return err
+		}
+		if c, err = tx.CreateColumn(ctx, c); err != nil || !filled {
+			return err
+		}
+		return checkComplete(ctx, tx, c)
+	})
 	if err != nil {
 		return todo.Column{}, err
 	}
@@ -101,6 +107,9 @@ func (s *Service) updateColumn(ctx context.Context, tx Store, old todo.Column, c
 		return err
 	}
 	*changed = append(*changed, tasks...)
+	if err := dropCheck(ctx, tx, *c); err != nil {
+		return err
+	}
 	vs, err := relabel(ctx, tx, old, *c)
 	*views = append(*views, vs...)
 	return err
@@ -219,14 +228,15 @@ func (s *Service) DeleteColumn(ctx context.Context, id todo.ColumnID) error {
 
 // fresh readies c's options, categories and statuses to be added as
 // new: their IDs are cleared. A Status column with no categories gets
-// [todo.DefaultCategories].
-func fresh(c *todo.Column) {
+// [todo.DefaultCategories], which fresh reports.
+func fresh(c *todo.Column) (filled bool) {
 	c.Options = slices.Clone(c.Options)
 	for i := range c.Options {
 		c.Options[i].ID = 0
 	}
 	if c.Type == todo.TypeStatus && len(c.Categories) == 0 {
 		c.Categories = todo.DefaultCategories()
+		filled = true
 	}
 	c.Categories = slices.Clone(c.Categories)
 	for i, k := range c.Categories {
@@ -237,6 +247,7 @@ func fresh(c *todo.Column) {
 		}
 		c.Categories[i] = k
 	}
+	return filled
 }
 
 // cleanColumn trims c's name and checks the rules that need no stored
@@ -495,7 +506,7 @@ func (s *Service) ChangeColumnType(ctx context.Context, c todo.Column) (todo.Col
 	if !c.Type.Valid() {
 		return todo.Column{}, fmt.Errorf("column type %q: %w", c.Type, todo.ErrInvalid)
 	}
-	fresh(&c)
+	filled := fresh(&c)
 
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -528,7 +539,13 @@ func (s *Service) ChangeColumnType(ctx context.Context, c todo.Column) (todo.Col
 		if err := tx.UpdateColumn(ctx, c); err != nil {
 			return err
 		}
-		return tx.ClearValues(ctx, c)
+		if err := tx.ClearValues(ctx, c); err != nil {
+			return err
+		}
+		if err := dropCheck(ctx, tx, c); err != nil || !filled {
+			return err
+		}
+		return checkComplete(ctx, tx, c)
 	})
 	if err != nil {
 		return todo.Column{}, err

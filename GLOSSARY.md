@@ -9,7 +9,7 @@ A user-created set of tasks sharing one schema of columns.
 _Avoid_: Database, list, board, table
 
 **Task**:
-One row in a collection. Every task has a Title, a body and the times it was created and last updated, plus a value for each of its collection's custom columns. Whether it is done is whatever its view's Done when setting says.
+One row in a collection. Every task has a Title, a body and the times it was created and last updated, plus a value for each of its collection's custom columns. Whether it is done is whatever its view's Done when says; assistants, when they name no view, go by its collection's.
 _Avoid_: Item, row, record, entry
 
 **Column**:
@@ -33,7 +33,7 @@ A column type whose value is free text, which may run to several lines. A Table 
 _Avoid_: String, note, description
 
 **Done**:
-The Checkbox column every new collection starts with. It is an ordinary custom column: it can be renamed, hidden or deleted. (Also the default name of a status in a Status column's Complete category.)
+The Checkbox column every new collection starts with. It is an ordinary custom column: it can be renamed, hidden or deleted. What makes it special is only that a new collection's Done when names it, not what it is called. (Also the default name of a status in a Status column's Complete category.)
 _Avoid_: Completed
 
 **Status**:
@@ -45,7 +45,7 @@ The list of a Select, Multi-select or Status column's options that opens to choo
 _Avoid_: Dropdown, menu, combo box
 
 **Category**:
-One of a Status column's ordered groups of statuses, such as "Complete". Filters can test whether a task's status is in a category, sorts go by category then status, and a view's Done when can be a category. A Status column has at least one.
+One of a Status column's ordered groups of statuses, such as "Complete". Filters can test whether a task's status is in a category, sorts go by category then status, and a Done when can be a category. A Status column has at least one.
 _Avoid_: Status group, status type
 
 **Default**:
@@ -87,7 +87,9 @@ How a view renders its tasks: Checklist, Table, or Number.
 _Avoid_: Layout, mode, display
 
 **Done when**:
-What marks a Checklist or Table view's tasks done, chosen in View settings: a Checkbox column, a particular status of a Status column, a category of a Status column, or none. Its boxes show in a Checklist, space toggles it, and a task it counts as done is styled as done. A task whose toggle drops it from the view lingers, ticked, for `done_linger` seconds or until the cursor leaves it. Ticking a status sets it; ticking a category sets its first status; unticking sets the collection's default status when that status doesn't count as done, else the first status of the first (other) category.
+What marks tasks done: a Checkbox column, a particular status of a Status column, a category of a Status column, or none. Each Checklist or Table view has its own, chosen in View settings. Each collection has one too, chosen in Collection settings: its new views start with it, and assistants go by it when they name no view. Changing the collection's leaves the views it has as they are. A new collection's is its Done column; one with none takes the Complete category of a Status column added with the standard categories, and nothing else ever sets it but the user or an assistant.
+
+In a view, its boxes show in a Checklist, space toggles it, and a task it counts as done is styled as done. A task whose toggle drops it from the view lingers, ticked, for `done_linger` seconds or until the cursor leaves it. Ticking a status sets it; ticking a category sets its first status; unticking sets the collection's default status when that status doesn't count as done, else the first status of the first (other) category.
 _Avoid_: Check column, Check with, Done column (Done is only the default)
 
 **Divider**:

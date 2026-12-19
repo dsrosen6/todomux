@@ -119,3 +119,63 @@ func TestDeletingCheckColumnClearsCheck(t *testing.T) {
 		}
 	})
 }
+
+// TestCollectionSettingsDoneWhen sets what marks a collection's tasks done:
+// the same choices as in View settings, for new views only.
+func TestCollectionSettingsDoneWhen(t *testing.T) {
+	test(t, func(t *testing.T) {
+		h, v := statusApp(t, todo.ViewTable)
+		status := h.statusColumn(v)
+		done := doneColumn(t, h.svc, v.Collection)
+		check := func() todo.Check { return mustListCollections(t, h.svc)[0].Check }
+		h.press("C", "down", "down")
+		h.wantScreen("› Done when   Done", "enter choose · esc close")
+
+		h.press("enter")
+		h.wantModal("Work · collection settings", "Done when", "None", "› Done", "Status is in Not started", "Status is in Complete", "Status is To do", "Status is Cancelled")
+		h.wantFooter("enter choose · esc back · ? help")
+		h.press("down", "down", "down", "enter")
+		h.wantScreen("› Done when   Status is in Complete")
+		complete := todo.Check{Column: status.ID, Category: status.Categories[2].ID}
+		if got := check(); got != complete {
+			t.Errorf("check = %+v, want Complete", got)
+		}
+		if got := h.view(v.ID).Check; got != (todo.Check{Column: done.ID}) {
+			t.Errorf("the view's check = %+v, want it left alone", got)
+		}
+
+		// esc closes only the list, without saving.
+		h.press("enter", "down", "esc")
+		h.wantScreen("› Done when   Status is in Complete")
+		// A view made here starts with it.
+		h.press("down", "down", "enter", "enter")
+		views := mustListViews(t, h.svc)
+		if got := views[len(views)-1]; len(views) != 2 || got.Check != complete {
+			t.Errorf("new view = %+v, want it to check with Complete", got)
+		}
+
+		// It follows changes made elsewhere.
+		if err := h.svc.DeleteColumn(t.Context(), status.ID); err != nil {
+			t.Fatal(err)
+		}
+		h.settle()
+		h.press("home", "down", "down")
+		h.wantScreen("› Done when   None")
+		// None chosen over none: the column doesn't bring its own back.
+		h.press("enter", "enter")
+		if _, err := h.svc.Restore(t.Context(), todo.InTrash(status.ID)); err != nil {
+			t.Fatal(err)
+		}
+		h.settle()
+		h.wantScreen("› Done when   None")
+		if got := check(); !got.IsZero() {
+			t.Errorf("check = %+v, want none", got)
+		}
+	})
+}
+
+func TestGoldenCollectionDoneWhen(t *testing.T) {
+	golden(t, "collection-done-when", func(t *testing.T, svc todo.Service) { arrangeStatus(t, svc, todo.ViewTable) }, func(h *harness) {
+		h.press("C", "down", "down", "enter", "down")
+	})
+}

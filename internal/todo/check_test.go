@@ -7,26 +7,6 @@ import (
 	"github.com/dsrosen6/todomux/internal/todo"
 )
 
-func TestDefaultCheck(t *testing.T) {
-	text := todo.Column{ID: 1, Name: "Done", Type: todo.TypeText}
-	urgent := todo.Column{ID: 2, Name: "Urgent", Type: todo.TypeCheckbox}
-	done := todo.Column{ID: 3, Name: "done", Type: todo.TypeCheckbox}
-	for name, tc := range map[string]struct {
-		cols []todo.Column
-		want todo.Check
-	}{
-		"none":                 {nil, todo.Check{}},
-		"no checkbox":          {[]todo.Column{text}, todo.Check{}},
-		"first checkbox":       {[]todo.Column{text, urgent}, todo.Check{Column: 2}},
-		"Done ignoring case":   {[]todo.Column{text, urgent, done}, todo.Check{Column: 3}},
-		"only a Checkbox Done": {[]todo.Column{text}, todo.Check{}},
-	} {
-		if got := todo.DefaultCheck(tc.cols); got != tc.want {
-			t.Errorf("%s: DefaultCheck = %+v, want %+v", name, got, tc.want)
-		}
-	}
-}
-
 func TestViewResultCheck(t *testing.T) {
 	box := todo.ViewColumn{Column: todo.Column{ID: 3, Type: todo.TypeCheckbox}}
 	note := todo.ViewColumn{Column: todo.Column{ID: 4, Type: todo.TypeText}}

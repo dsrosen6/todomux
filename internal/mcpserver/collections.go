@@ -1,7 +1,9 @@
 package mcpserver
 
 import (
+	"cmp"
 	"context"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"strings"
@@ -16,14 +18,15 @@ func (s *server) addCollectionTools() {
 		name: "create_collection", title: "Create a collection", effect: adds,
 		description: `Creates a collection with all its columns. Example, a reading list: {"name":"Reading","columns":[{"name":"Author","type":"text"},` +
 			`{"name":"Status","type":"status","categories":[{"name":"Not started","statuses":["To read"]},{"name":"In progress","statuses":["Reading"]},{"name":"Complete","statuses":["Read"]}],"default":"To read"},` +
-			`{"name":"Rating","type":"select","options":["★","★★","★★★"]}]}. ` + builtInNote + ` ` +
+			`{"name":"Rating","type":"select","options":["★","★★","★★★"]}],"done_when":{"column":"Status","category":"Complete"}}. ` + builtInNote + ` ` +
 			`It starts with a "Done" checkbox column too, unless a status column is among its columns, since one of them is enough to say what is done: done_checkbox decides otherwise. ` +
+			`done_when is what marks its tasks done: left out, it is that checkbox, or the category Complete of a status column given no categories. With categories of your own, say which means done, as in "done_when":{"column":"Status","category":"Complete"}. ` +
 			`The reply gives the collection as it is, and which parts failed, if any: add those with add_columns, don't create it again.`,
 		refine: func(sc *jsonschema.Schema) { sc.Properties["columns"].MaxItems = new(maxItems) },
 	}, s.createCollection)
 	addTool(s, tool{
 		name: "edit_collection", title: "Edit a collection", effect: replaces,
-		description: `Renames a collection, renames its built-in columns, or sets the body its new tasks start with. Only what is named changes. ` +
+		description: `Renames a collection, renames its built-in columns, sets the body its new tasks start with, or sets what marks its tasks done (done_when: a checkbox column, or a status or category of a status column), which complete_tasks goes by and new views start with; views there are keep their own. Only what is named changes. ` +
 			`Example: {"collection":"Reading","name":"Books","built_in_columns":{"title":"Book","body":"Review"}}. For its other columns, use add_columns and edit_columns.`,
 	}, s.editCollection)
 	addTool(s, tool{
@@ -86,6 +89,26 @@ func (s *server) setBody(ctx context.Context, c todo.Collection, body string) st
 	}}
 }
 
+// setDone returns the step that makes a what marks c's tasks done, the zero
+// doneArg for nothing.
+func (s *server) setDone(ctx context.Context, c todo.Collection, a doneArg) step {
+	return step{"done_when", func() error {
+		var check todo.Check
+		if a != (doneArg{}) {
+			// As its columns are by now.
+			t, err := s.tables().of(ctx, c.ID)
+			if err != nil {
+				return err
+			}
+			if check, err = t.check(a); err != nil {
+				return err
+			}
+		}
+		_, err := s.svc.SetCheck(ctx, c.ID, check)
+		return err
+	}}
+}
+
 // nowIs adds collection id as it is now to b's reply, and returns it. With
 // the server lost it doesn't ask: that would only wait to fail too.
 func (s *server) nowIs(ctx context.Context, b *batch, id todo.CollectionID) table {
@@ -100,19 +123,21 @@ func (s *server) nowIs(ctx context.Context, b *batch, id todo.CollectionID) tabl
 }
 
 type createCollectionArgs struct {
-	Name    string      `json:"name" jsonschema:"the new collection's name, which no other has"`
-	Columns []columnArg `json:"columns,omitzero" jsonschema:"its columns besides the built-in ones, in order"`
-	Done    *bool       `json:"done_checkbox,omitzero" jsonschema:"whether to keep the Done checkbox column a new collection starts with; left out, it is kept unless a status column is among columns"`
-	BuiltIn builtInArgs `json:"built_in_columns,omitzero" jsonschema:"names for the built-in columns in place of the usual ones"`
-	Body    string      `json:"default_body,omitzero" jsonschema:"the body every new task starts with, as a template"`
+	Name     string        `json:"name" jsonschema:"the new collection's name, which no other has"`
+	Columns  []columnArg   `json:"columns,omitzero" jsonschema:"its columns besides the built-in ones, in order"`
+	Done     *bool         `json:"done_checkbox,omitzero" jsonschema:"whether to keep the Done checkbox column a new collection starts with; left out, it is kept unless a status column is among columns"`
+	DoneWhen part[doneArg] `json:"done_when,omitzero" jsonschema:"what marks its tasks done, for complete_tasks and new views; null for nothing"`
+	BuiltIn  builtInArgs   `json:"built_in_columns,omitzero" jsonschema:"names for the built-in columns in place of the usual ones"`
+	Body     string        `json:"default_body,omitzero" jsonschema:"the body every new task starts with, as a template"`
 }
 
 func (s *server) createCollection(ctx context.Context, in createCollectionArgs) (any, error) {
 	// What can be found wrong before there is a collection, all at once.
 	var errs []error
-	named := todo.Collection{TitleName: in.BuiltIn.Title, BodyName: in.BuiltIn.Body, CreatedName: in.BuiltIn.Created, UpdatedName: in.BuiltIn.Updated}
+	named := todo.Collection{Name: strings.TrimSpace(in.Name), TitleName: in.BuiltIn.Title, BodyName: in.BuiltIn.Body, CreatedName: in.BuiltIn.Created, UpdatedName: in.BuiltIn.Updated}
 	seen := map[string]bool{}
 	keep, keepGiven, status := true, false, false
+	planned := table{Collection: named}
 	for _, a := range in.Columns {
 		c, err := s.newColumn(named, a)
 		if err != nil {
@@ -125,6 +150,7 @@ func (s *server) createCollection(ctx context.Context, in createCollectionArgs) 
 		}
 		seen[name] = true
 		status = status || c.Type == todo.TypeStatus
+		planned.custom = append(planned.custom, numbered(c))
 		if strings.EqualFold(name, todo.DoneColumn) {
 			keep, keepGiven = c.Type == todo.TypeCheckbox, c.Type == todo.TypeCheckbox
 		}
@@ -140,6 +166,14 @@ func (s *server) createCollection(ctx context.Context, in createCollectionArgs) 
 		keep = *in.Done
 	case status:
 		keep = false
+	}
+	if a := in.DoneWhen.value; a != (doneArg{}) {
+		if keep && !keepGiven {
+			planned.custom = append(planned.custom, todo.Column{Name: todo.DoneColumn, Type: todo.TypeCheckbox})
+		}
+		if _, err := planned.check(a); err != nil {
+			return nil, fmt.Errorf("done_when: %w. Nothing was created", err)
+		}
 	}
 
 	var c todo.Collection
@@ -166,6 +200,9 @@ func (s *server) createCollection(ctx context.Context, in createCollectionArgs) 
 	if in.Body != "" {
 		steps = append(steps, s.setBody(ctx, c, in.Body))
 	}
+	if in.DoneWhen.set {
+		steps = append(steps, s.setDone(ctx, c, in.DoneWhen.value))
+	}
 	rest, err := take(ctx, "succeeded", steps)
 	if err != nil {
 		return nil, err
@@ -175,24 +212,39 @@ func (s *server) createCollection(ctx context.Context, in createCollectionArgs) 
 	if len(rest.failures) > 0 {
 		rest.warn("The collection is there without what failed: add that to it, don't create it again.")
 	}
-	if note := t.statusNote(); note != "" && t.doneWhen(todo.DefaultCheck(t.custom)) == nil {
+	if note := t.doneNote(); note != "" && t.Check.IsZero() && !in.DoneWhen.set {
 		rest.warn(note)
 	}
 	rest.warn("No view shows it yet: create_views can make one and edit_canvases put it on the user's screen, and in the app the collection is in the manager.")
 	return rest, nil
 }
 
-// statusNote says how tasks are marked done with t's status column, if it
-// has one that can.
-func (t table) statusNote() string {
+// doneNote says that t has nothing that marks its tasks done, and how to
+// set it to a column that could. It is "" if none can.
+func (t table) doneNote() string {
+	var could *doneResult
 	for _, c := range t.custom {
+		if c.Type == todo.TypeCheckbox {
+			could = cmp.Or(could, &doneResult{Column: c.Name})
+		}
 		for i := len(c.Categories) - 1; i >= 0; i-- {
 			if k := c.Categories[i]; len(k.Statuses) > 0 {
-				return fmt.Sprintf(`To mark its tasks done, give complete_tasks "done_when":{"column":%q,"category":%q}, or the category that means done.`, c.Name, k.Name)
+				could = &doneResult{Column: c.Name, Category: k.Name}
+				break
 			}
 		}
+		if could != nil && could.Category != "" {
+			break // a status says more than a checkbox
+		}
 	}
-	return ""
+	if could == nil {
+		return ""
+	}
+	b, err := json.Marshal(could)
+	if err != nil {
+		return "" // unreachable: they are strings
+	}
+	return fmt.Sprintf(`Nothing marks tasks of %s done yet: set done_when with edit_collection, such as "done_when":%s, to what means done.`, t.Name, b)
 }
 
 // doneOf returns the Done checkbox new collection id came with.
@@ -232,10 +284,11 @@ func (s *server) adoptDone(ctx context.Context, id todo.CollectionID, a columnAr
 }
 
 type editCollectionArgs struct {
-	Collection string      `json:"collection" jsonschema:"the collection's name now, as list_collections gives it"`
-	Name       string      `json:"name,omitzero" jsonschema:"a new name for it"`
-	BuiltIn    builtInArgs `json:"built_in_columns,omitzero" jsonschema:"new names for built-in columns, which can't be changed otherwise"`
-	Body       given       `json:"default_body,omitzero" jsonschema:"the body every new task starts with, as a template, in place of all of the old one; null for none"`
+	Collection string        `json:"collection" jsonschema:"the collection's name now, as list_collections gives it"`
+	Name       string        `json:"name,omitzero" jsonschema:"a new name for it"`
+	BuiltIn    builtInArgs   `json:"built_in_columns,omitzero" jsonschema:"new names for built-in columns, which can't be changed otherwise"`
+	Body       given         `json:"default_body,omitzero" jsonschema:"the body every new task starts with, as a template, in place of all of the old one; null for none"`
+	DoneWhen   part[doneArg] `json:"done_when,omitzero" jsonschema:"what marks its tasks done; null for nothing"`
 }
 
 func (s *server) editCollection(ctx context.Context, in editCollectionArgs) (any, error) {
@@ -251,6 +304,18 @@ func (s *server) editCollection(ctx context.Context, in editCollectionArgs) (any
 		}
 		steps = append(steps, s.setBody(ctx, c, body))
 	}
+	if in.DoneWhen.set {
+		if a := in.DoneWhen.value; a != (doneArg{}) {
+			t, err := s.table(ctx, c)
+			if err != nil {
+				return nil, err
+			}
+			if _, err := t.check(a); err != nil {
+				return nil, fmt.Errorf("done_when: %w. Nothing was changed", err)
+			}
+		}
+		steps = append(steps, s.setDone(ctx, c, in.DoneWhen.value))
+	}
 	if in.Name != "" {
 		steps = append(steps, step{"name", func() error {
 			_, err := s.svc.RenameCollection(ctx, c.ID, in.Name)
@@ -258,7 +323,7 @@ func (s *server) editCollection(ctx context.Context, in editCollectionArgs) (any
 		}})
 	}
 	if len(steps) == 0 {
-		return nil, errors.New("nothing to change was given: name a name, built_in_columns or default_body")
+		return nil, errors.New("nothing to change was given: name a name, built_in_columns, default_body or done_when")
 	}
 	b, err := take(ctx, "changed", steps)
 	if err != nil {
@@ -280,6 +345,8 @@ type deletedResult struct {
 	Widgets int `json:"widgets_emptied,omitzero"`
 	// UsedBy names the views that lost something to a deleted column.
 	UsedBy []string `json:"views_losing_a_filter_sort_or_done_when,omitzero"`
+	// DoneWhen is the collection's own, when a deleted column takes it.
+	DoneWhen *doneResult `json:"collection_done_when_lost,omitzero"`
 }
 
 // deleted returns the entry in the Trash of what has just been deleted,

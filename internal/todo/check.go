@@ -1,9 +1,6 @@
 package todo
 
-import (
-	"slices"
-	"strings"
-)
+import "slices"
 
 // A Check is what a view checks tasks off with: the "Done when" setting
 // of Checklist and Table views. A Checklist draws a box beside each title
@@ -19,8 +16,11 @@ import (
 //     the task's status is in that category.
 //
 // The zero Check is none: a Checklist shows titles without boxes.
+//
+// A collection has one of its own, which its new views start with (see
+// [Collection.Check]).
 type Check struct {
-	// Column is a Checkbox or Status column of the view's collection, or 0.
+	// Column is a Checkbox or Status column of the collection, or 0.
 	Column ColumnID `json:"column,omitzero"`
 	// Status is the status of a Status column that checks a task.
 	Status OptionID `json:"status,omitzero"`
@@ -63,20 +63,6 @@ func (c Check) Label(col Column) string {
 		return k.Name
 	}
 	return col.Name
-}
-
-// DefaultCheck is the check a new view of a collection with the given
-// columns starts with: its Checkbox column named [DoneColumn] (ignoring
-// case), else its first Checkbox column, else none.
-func DefaultCheck(cols []Column) Check {
-	box := func(c Column) bool { return c.Type == TypeCheckbox }
-	if i := slices.IndexFunc(cols, func(c Column) bool { return box(c) && strings.EqualFold(c.Name, DoneColumn) }); i >= 0 {
-		return Check{Column: cols[i].ID}
-	}
-	if i := slices.IndexFunc(cols, box); i >= 0 {
-		return Check{Column: cols[i].ID}
-	}
-	return Check{}
 }
 
 // CheckColumn returns the column the view checks tasks off with. ok is

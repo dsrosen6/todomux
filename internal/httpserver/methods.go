@@ -32,6 +32,9 @@ func (h *Handler) methods() {
 	handle(h, wire.SetBodyDefault, func(ctx context.Context, r wire.SetBodyDefaultRequest) (todo.Collection, error) {
 		return svc.SetBodyDefault(ctx, r.ID, r.Body)
 	})
+	handle(h, wire.SetCheck, func(ctx context.Context, r wire.SetCheckRequest) (todo.Collection, error) {
+		return svc.SetCheck(ctx, r.ID, r.Check)
+	})
 
 	handle(h, wire.ListColumns, func(ctx context.Context, r wire.CollectionRequest) ([]todo.Column, error) {
 		return svc.ListColumns(ctx, r.ID)
