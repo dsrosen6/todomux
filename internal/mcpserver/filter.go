@@ -40,8 +40,9 @@ var types = []todo.ColumnType{todo.TypeText, todo.TypeNumber, todo.TypeCheckbox,
 
 // filterSchema describes a filter to the assistant. Groups go one deep,
 // which says all that any depth could and spares clients a schema that
-// refers to itself.
-func filterSchema() *jsonschema.Schema {
+// refers to itself. brief leaves out what operators and values there are by
+// type, for a tool beside one that says it.
+func filterSchema(brief bool) *jsonschema.Schema {
 	var operators []any
 	var byType []string
 	for _, t := range types {
@@ -58,8 +59,8 @@ func filterSchema() *jsonschema.Schema {
 		return &jsonschema.Schema{Type: "string", Enum: []any{matchAll, matchAny},
 			Description: "whether a task must meet all of " + of + " (the default) or any of them"}
 	}
-	condition := func() *jsonschema.Schema {
-		return &jsonschema.Schema{
+	condition := func(brief bool) *jsonschema.Schema {
+		c := &jsonschema.Schema{
 			Type: "object",
 			Properties: map[string]*jsonschema.Schema{
 				"column": {Type: "string", Description: "the name of a column, built-in ones included"},
@@ -76,14 +77,21 @@ func filterSchema() *jsonschema.Schema {
 			PropertyOrder:        []string{"column", "operator", "value", "match", "conditions"},
 			AdditionalProperties: &jsonschema.Schema{Not: &jsonschema.Schema{}},
 		}
+		if brief {
+			for _, p := range c.Properties {
+				p.Description = ""
+			}
+		}
+		return c
 	}
-	inner := condition()
+	inner := condition(true)
+	inner.Properties["operator"].Enum = nil // as the outer one's
 	inner.Required = []string{"column", "operator"}
-	outer := condition()
+	outer := condition(brief)
 	outer.Description = "a test of one column (column, operator, value), or a group of tests (match, conditions)"
 	outer.Properties["match"] = match("the group")
 	outer.Properties["conditions"] = &jsonschema.Schema{Type: "array", Items: inner, Description: "for a group in place of a test: its tests"}
-	return &jsonschema.Schema{
+	f := &jsonschema.Schema{
 		Type: "object",
 		Properties: map[string]*jsonschema.Schema{
 			"match":      match("the conditions"),
@@ -97,6 +105,10 @@ func filterSchema() *jsonschema.Schema {
 			map[string]any{"column": "Done", "operator": todo.OpUnchecked},
 		}}},
 	}
+	if brief {
+		f.Examples = nil
+	}
+	return f
 }
 
 // filter reads f, a filter of t's tasks.
@@ -226,13 +238,18 @@ func (t table) filterOf(f todo.Filter) *filterArg {
 			out.Conditions = append(out.Conditions, a)
 			continue
 		}
-		a := conditionArg{Column: t.nameOf(c.Column), Operator: c.Op}
-		if c.Op.TakesOperand() {
-			a.Value = t.operandOf(c)
-		}
-		out.Conditions = append(out.Conditions, a)
+		out.Conditions = append(out.Conditions, t.conditionOf(c))
 	}
 	return out
+}
+
+// conditionOf returns c, a test of one column.
+func (t table) conditionOf(c todo.Condition) conditionArg {
+	a := conditionArg{Column: t.nameOf(c.Column), Operator: c.Op}
+	if c.Op.TakesOperand() {
+		a.Value = t.operandOf(c)
+	}
+	return a
 }
 
 func (t table) operandOf(c todo.Condition) any {

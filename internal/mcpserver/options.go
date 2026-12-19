@@ -35,8 +35,8 @@ type editOptionsArgs struct {
 }
 
 func (s *server) editOptions(ctx context.Context, in editOptionsArgs) (any, error) {
-	s.columns.Lock()
-	defer s.columns.Unlock()
+	s.saving.Lock()
+	defer s.saving.Unlock()
 	t, c, err := s.columnOf(ctx, in.Collection, in.Column)
 	if err != nil {
 		return nil, err
@@ -302,8 +302,8 @@ type changeTypeArgs struct {
 
 func (s *server) changeColumnType(ctx context.Context, in changeTypeArgs) (any, error) {
 	const name = "change_column_type"
-	s.columns.Lock()
-	defer s.columns.Unlock()
+	s.saving.Lock()
+	defer s.saving.Unlock()
 	t, c, err := s.columnOf(ctx, in.Collection, in.Column)
 	if err != nil {
 		return nil, err
@@ -386,8 +386,8 @@ type deleteOptionsArgs struct {
 }
 
 func (s *server) deleteOptions(ctx context.Context, in deleteOptionsArgs) (any, error) {
-	s.columns.Lock()
-	defer s.columns.Unlock()
+	s.saving.Lock()
+	defer s.saving.Unlock()
 	t, c, err := s.columnOf(ctx, in.Collection, in.Column)
 	if err != nil {
 		return nil, err

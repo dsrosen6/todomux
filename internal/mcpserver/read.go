@@ -1,6 +1,7 @@
 package mcpserver
 
 import (
+	"cmp"
 	"context"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
@@ -21,8 +22,8 @@ func (s *server) addReadTools() {
 	}, s.listCollections)
 	addTool(s, tool{
 		name: "list_views", title: "List views", effect: reads,
-		description: "Lists the saved views: for each, the collection it shows, as what (checklist, table or number), its filter and order, and what marks a task done in it. " +
-			"Its tasks come from read_view.",
+		description: "Lists the saved views with all their settings, in the form create_views and edit_views take; a table's widths and wrap leave out columns with none set. " +
+			"A view's tasks come from read_view.",
 	}, s.listViews)
 	addTool(s, tool{
 		name: "list_canvases", title: "List canvases", effect: reads,
@@ -218,28 +219,42 @@ func (t table) doneWhen(c todo.Check) *doneResult {
 	return nil
 }
 
+// A viewResult is a view with everything that can be set, in the form
+// [newView] and [viewEdit] take.
 type viewResult struct {
 	Name       string        `json:"name"`
 	Type       todo.ViewType `json:"type"`
 	Collection string        `json:"collection"`
+	Filter     *filterArg    `json:"filter,omitzero"`
+	Sort       []sortArg     `json:"sort,omitzero"`
+	// DoneWhen is a *doneResult for a Checklist or Table, null when nothing
+	// marks its tasks done: left out, a new view gets its collection's.
+	DoneWhen any `json:"done_when,omitzero"`
+	layoutResult
+	Number *numberResult `json:"number,omitzero"`
+}
+
+// A layoutResult is how a Table places its columns. A Checklist has only
+// its title's Wrap.
+type layoutResult struct {
 	// Columns are those it shows besides the title, in order, and Hidden
 	// those it doesn't.
-	Columns  []string      `json:"columns,omitzero"`
-	Hidden   []string      `json:"hidden_columns,omitzero"`
-	Filter   *filterArg    `json:"filter,omitzero"`
-	Sort     []sortArg     `json:"sort,omitzero"`
-	DoneWhen *doneResult   `json:"done_when,omitzero"`
-	Number   *numberResult `json:"number,omitzero"`
+	Columns []string `json:"columns,omitzero"`
+	Hidden  []string `json:"hidden_columns,omitzero"`
+	// Widths and Wrap leave out what is automatic and off.
+	Widths fields `json:"widths,omitzero"`
+	Wrap   fields `json:"wrap,omitzero"`
+	Pinned string `json:"pinned,omitzero"`
 }
 
 type numberResult struct {
 	Aggregate todo.Aggregate `json:"aggregate"`
-	Column    string         `json:"column,omitzero"`
-	Title     string         `json:"title,omitzero"`
-	Prefix    string         `json:"prefix,omitzero"`
-	Suffix    string         `json:"suffix,omitzero"`
-	// Style is left out when the view leaves it to the user's settings.
-	Style todo.NumberStyle `json:"style,omitzero"`
+	// Column is a *string, null when one is needed and none chosen.
+	Column any              `json:"column,omitzero"`
+	Title  string           `json:"title,omitzero"`
+	Prefix string           `json:"prefix,omitzero"`
+	Suffix string           `json:"suffix,omitzero"`
+	Style  todo.NumberStyle `json:"style"`
 }
 
 func (s *server) listViews(ctx context.Context, _ noArgs) (any, error) {
@@ -264,37 +279,57 @@ func (s *server) listViews(ctx context.Context, _ noArgs) (any, error) {
 // viewResult returns v, a view of t, by names.
 func (t table) viewResult(v todo.View) viewResult {
 	r := viewResult{Name: v.Name, Type: v.Type, Collection: t.Name, Filter: t.filterOf(v.Filter), Sort: t.sortsOf(v.Sorts)}
-	if v.Type == todo.ViewNumber {
-		r.Number = &numberResult{Aggregate: v.Number.Aggregate, Title: v.Number.Title, Prefix: v.Number.Prefix, Suffix: v.Number.Suffix, Style: v.Number.Style}
-		if r.Number.Aggregate == "" {
-			r.Number.Aggregate = todo.AggCount
-		}
-		if r.Number.Aggregate.NeedsColumn() {
-			r.Number.Column = t.nameOf(v.Number.Column)
+	switch v.Type {
+	case todo.ViewNumber:
+		n := v.Number
+		r.Number = &numberResult{Aggregate: cmp.Or(n.Aggregate, todo.AggCount), Title: n.Title, Prefix: n.Prefix, Suffix: n.Suffix, Style: cmp.Or(n.Style, styleDefault)}
+		if n.Aggregate.NeedsColumn() {
+			var column *string
+			if name := t.nameOf(n.Column); name != "" {
+				column = &name
+			}
+			r.Number.Column = column
 		}
 		return r
+	case todo.ViewTable:
+		r.layoutResult = t.layoutOf(v, func(todo.ColumnID) bool { return true })
+	case todo.ViewChecklist:
+		if w := v.Wrap(todo.TitleColumnID); w != todo.WrapOff {
+			r.Wrap = fields{{t.Title().Name, wrapOf(w)}}
+		}
 	}
 	r.DoneWhen = t.doneWhen(v.Check)
-	if v.Type == todo.ViewTable {
-		placed := map[todo.ColumnID]bool{}
-		place := func(id todo.ColumnID) {
-			name := t.nameOf(id)
-			if placed[id] || id == todo.TitleColumnID || name == "" {
-				return
-			}
-			placed[id] = true
-			if v.Hidden(id) {
-				r.Hidden = append(r.Hidden, name)
-			} else {
-				r.Columns = append(r.Columns, name)
-			}
+	return r
+}
+
+// layoutOf returns how v, a view of t, places those of t's columns that is
+// reports true for.
+func (t table) layoutOf(v todo.View, is func(todo.ColumnID) bool) layoutResult {
+	r := layoutResult{Columns: []string{}}
+	place := func(c todo.ViewColumn) {
+		if w := v.Width(c.ID); w != 0 {
+			r.Widths = append(r.Widths, field{c.Name, w})
 		}
-		for _, e := range v.Columns {
-			place(e.Column)
+		if w := v.Wrap(c.ID); w != todo.WrapOff {
+			r.Wrap = append(r.Wrap, field{c.Name, wrapOf(w)})
 		}
-		for _, c := range t.columns() {
-			place(c.ID)
+	}
+	if is(todo.TitleColumnID) {
+		place(todo.ViewColumn{Column: t.Title()})
+	}
+	for _, c := range t.arranged(v) {
+		if !is(c.ID) {
+			continue
 		}
+		if c.Hidden {
+			r.Hidden = append(r.Hidden, c.Name)
+		} else {
+			r.Columns = append(r.Columns, c.Name)
+		}
+		place(c)
+	}
+	if v.Pin != 0 && is(v.Pin) {
+		r.Pinned = t.pinned(v)
 	}
 	return r
 }

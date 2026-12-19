@@ -20,6 +20,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"maps"
 	"reflect"
 	"sync"
 	"time"
@@ -52,7 +53,7 @@ const instructions = `todomux holds the user's own tasks: to-dos, projects, shop
 
 Collections, views, columns, options and statuses go by their names, ignoring case; tasks go by ID. Values read from one tool can be sent back unchanged to another. Dates are ISO ("2026-12-20", or "2026-12-20T14:30" in a column with a time of day), and can also be given as words: "today", "next friday", "dec 20", "tomorrow 2pm".
 
-A view is a saved way of looking at a collection, with its own filter and order: read_view shows what the user sees in it. For any other question, use find_tasks with a filter instead of reading everything. Long results come in pages: when the request needs every task, fetch the remaining pages yourself rather than asking the user.
+A view is a saved way of looking at a collection, with its own filter and order: read_view shows what the user sees in it. For any other question, use find_tasks with a filter instead of reading everything. When the user wants to keep a way of looking, or change how a view looks, use create_views and edit_views; list_views gives every setting a view has. Long results come in pages: when the request needs every task, fetch the remaining pages yourself rather than asking the user.
 
 The user designs collections, and you can do it for them: create_collection makes one with its columns in one call. A new one has a "Done" checkbox, unless its columns include a status. Columns, options and defaults can be changed later, naming only what changes.
 
@@ -66,10 +67,11 @@ type server struct {
 	opts Options
 	// codes are the two-step changes described and not yet made.
 	codes confirmations
-	// columns is held from reading a column to saving it changed: calls
-	// run side by side, and a column is saved whole.
-	columns sync.Mutex
-	mcp     *mcp.Server
+	// saving is held from reading a column or a view to saving it changed:
+	// calls run side by side, both are saved whole, and a column's change
+	// reaches views.
+	saving sync.Mutex
+	mcp    *mcp.Server
 }
 
 // New returns an MCP server with every tool, working on svc.
@@ -94,6 +96,7 @@ func New(svc todo.Service, opts Options) *mcp.Server {
 	s.addTaskTools()
 	s.addCollectionTools()
 	s.addColumnTools()
+	s.addViewTools()
 	s.addTrashTools()
 	return s.mcp
 }
@@ -186,14 +189,16 @@ const maxItems = 100
 
 // argumentSchemas are the schemas of argument types that Go can't describe.
 func argumentSchemas() map[reflect.Type]*jsonschema.Schema {
-	return map[reflect.Type]*jsonschema.Schema{
+	schemas := map[reflect.Type]*jsonschema.Schema{
 		reflect.TypeFor[values]():    valuesSchema(),
-		reflect.TypeFor[filterArg](): filterSchema(),
+		reflect.TypeFor[filterArg](): filterSchema(false),
 		reflect.TypeFor[given](): {
 			Types: []string{"string", "number", "boolean", "array", "null"}, Items: &jsonschema.Schema{Type: "string"},
 		},
 		reflect.TypeFor[todo.ColumnType](): {Type: "string", Enum: enum(types)},
 	}
+	maps.Copy(schemas, viewSchemas())
+	return schemas
 }
 
 // enum returns values as a schema lists them.

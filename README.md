@@ -81,9 +81,12 @@ An assistant can:
 - make a collection from a description, such as "a reading list with a status and a rating"
 - rename and delete collections and columns, add columns, change their types, options and statuses,
   and set what new tasks start with
+- make a view from a description, such as "unread books sorted by rating", and change any of its
+  settings: filter, sort, what counts as done, a table's columns, a number's sum and style
+- copy and delete views (you put a new one on a canvas yourself, for now)
 - list the Trash and restore from it
 
-It can't change views, canvases or settings yet. What it deletes goes to the Trash, where you can
+It can't change canvases or settings yet. What it deletes goes to the Trash, where you can
 restore it for 30 days. What can't be restored takes it two steps: deleting something for good,
 changing a column's type, deleting an option or status, or turning off a column's time of day. First
 it is only told what would go, and how much.

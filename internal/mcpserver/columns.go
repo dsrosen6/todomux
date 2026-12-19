@@ -198,8 +198,8 @@ func (s *server) editColumns(ctx context.Context, in editColumnsArgs) (any, erro
 	if err != nil {
 		return nil, err
 	}
-	s.columns.Lock()
-	defer s.columns.Unlock()
+	s.saving.Lock()
+	defer s.saving.Unlock()
 	ts := s.tables()
 	return each(ctx, "edited", in.Columns, func(e columnEdit) any { return e.Column }, func(e columnEdit) (any, error) {
 		if e.Name == "" && !e.Default.set {
@@ -261,7 +261,7 @@ type savedColumn struct {
 }
 
 // saveColumn saves c in place of old, as which it was read from t just
-// before. s.columns must be held.
+// before. s.saving must be held.
 //
 // The service takes a column whole, so an option that another client added
 // since old was read goes again, as if c deleted it. That is a moment, and
@@ -319,8 +319,8 @@ func (s *server) deleteColumns(ctx context.Context, in deleteColumnsArgs) (any, 
 	if err != nil {
 		return nil, err
 	}
-	s.columns.Lock()
-	defer s.columns.Unlock()
+	s.saving.Lock()
+	defer s.saving.Unlock()
 	ts := s.tables()
 	return each(ctx, "moved_to_trash", in.Columns, func(name string) any { return name }, func(name string) (any, error) {
 		t, err := ts.fresh(ctx, c.ID)

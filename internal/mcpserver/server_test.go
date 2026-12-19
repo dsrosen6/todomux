@@ -264,6 +264,7 @@ func TestTools(t *testing.T) {
 		"delete_for_good": {false, true}, "empty_trash": {false, true},
 		"create_collection": {false, false}, "add_columns": {false, false},
 		"edit_collection": {false, true}, "edit_columns": {false, true}, "edit_options": {false, true}, "change_column_type": {false, true},
+		"create_views": {false, false}, "duplicate_views": {false, false}, "edit_views": {false, true}, "delete_views": {false, true},
 		"delete_collections": {false, true}, "delete_columns": {false, true}, "delete_options": {false, true},
 	}
 	var names []string

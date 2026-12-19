@@ -15,4 +15,6 @@
 - Nothing is retried. If the server goes away during a call, the reply says which changes were made, which one may have been, and which weren't tried.
 - The codes are kept in memory, so an assistant that restarts has to ask again.
 - A column is saved whole, so an edit of one option reads it just before and saves all of it. An option that another client adds in that moment is lost. The reply says so when it can tell, and calls of one assistant wait for each other. A version to check against would close the gap, but changes the server's API for a window of milliseconds that the app has too, for as long as its option list is open.
+- A view is saved whole too. It is read again just before, so what another client changed in it earlier is kept, but a change in the moment between reading and saving is undone, and no reply can tell.
+- Moving a view to another collection takes one call though it drops the settings on the old one's columns: the reply gives those in the form they are set in, so they can be set again.
 - A new collection's Done checkbox is left out when a status column is asked for, by the tool: the service makes it as ever, and the tool deletes it for good while it is still empty.

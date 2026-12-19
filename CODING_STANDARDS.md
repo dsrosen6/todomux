@@ -210,13 +210,17 @@ here updates the rule in the same commit, or doesn't break it.
   tried.
 - **What can't be undone takes two calls** (`confirmations`): the first gives the counts and a
   code, and what is passed to `ask` must hold everything the description depends on.
-- **An edit names only what changes, and never deletes**: what is left out stays, and deleting is a
-  tool of its own, so that an assistant's app can ask about it apart. The service takes a column
-  whole, so it is read, changed and saved under `server.columns`, through `saveColumn`, which tells
-  what it can of another client's change in between. A code is for what is lost, counted as the
-  app's own question counts it.
-- **What a list tool gives can be sent back** to the tool that makes such a thing: a column from
-  `list_collections` to `add_columns`.
+- **An edit names only what changes, and never deletes**: what is left out stays, null clears, and
+  deleting is a tool of its own, so that an assistant's app can ask about it apart. The service takes
+  columns and views whole, so each is read, changed and saved under `server.saving`: a column through
+  `saveColumn`, which tells what it can of another client's change in between, and a view through
+  `editView`, which reads it last and saves nothing when nothing has changed, so that it keeps what it
+  has of columns in the Trash. A code is for what is lost, counted as the app's own question counts it.
+- **What a list tool gives can be sent back** to the tools that make and change such a thing: a column
+  from `list_collections` to `add_columns`, a view from `list_views` to `create_views`, and to
+  `edit_views`, which it then leaves unchanged. So a list shows a setting that follows something else
+  as such (a Number view's style `default`), and what would otherwise be filled in as null. A new view
+  setting joins `viewResult`, `viewSettings` and `fullViews` in the tests.
 - **A list gives 50 at a time** (`paged`) with the total, and both the reply and the tool's
   description tell the assistant to fetch the rest itself when it needs them. Long text is left
   out of lists and said to be.
