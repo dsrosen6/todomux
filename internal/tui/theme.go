@@ -23,6 +23,9 @@ func (m *Model) theme() theme.Theme {
 			return m.opts.theme.Named(light, name)
 		}
 	}
+	if m.opts.theme.Mode == theme.Terminal {
+		return m.opts.theme.OnTerminal(m.background, m.foreground)
+	}
 	return m.opts.theme.Theme(m.light)
 }
 
@@ -41,12 +44,13 @@ func (m *Model) openThemes() *settingsMenu {
 }
 
 // askBackground returns a command asking the terminal for its background
-// color, if the theme depends on it: once, and again each time the terminal
-// gets the focus. The answer comes as a [tea.BackgroundColorMsg], if at all;
+// and text colors, if the theme depends on them: once, and again each time
+// the terminal gets the focus. The answer comes as a [tea.BackgroundColorMsg]
+// and a [tea.ForegroundColorMsg], if at all;
 // nothing waits for it. Bubble Tea sees to it that one still on its way when
 // the app quits doesn't end up in the shell.
 func (m *Model) askBackground() tea.Cmd {
-	if !m.opts.theme.FollowsBackground() {
+	if !m.opts.theme.FollowsTerminal() {
 		m.asked = false // it may be out of date when the theme does again
 		return nil
 	}

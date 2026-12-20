@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"image/color"
 	"slices"
 	"strings"
 	"time"
@@ -119,7 +120,9 @@ type Model struct {
 	settingsProblem, problemStatus string
 	// light is set when the terminal last said that its background is, and
 	// asked while it has been asked as often as need be (see theme.go).
-	light, asked bool
+	// background and foreground are the colors it said it has, if it has.
+	light, asked           bool
+	background, foreground color.Color
 	// problemsShown is set once the Config problems window has had its
 	// turn.
 	problemsShown bool
@@ -235,7 +238,9 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.ColorProfileMsg:
 		widget.SetColorProfile(msg.Profile)
 	case tea.BackgroundColorMsg:
-		m.light = !msg.IsDark()
+		m.light, m.background = !msg.IsDark(), msg.Color
+	case tea.ForegroundColorMsg:
+		m.foreground = msg.Color
 	case tea.FocusMsg:
 		m.asked = false // it may have changed meanwhile
 	case tea.KeyPressMsg:
@@ -557,7 +562,7 @@ func (m *Model) View() tea.View {
 	if m.opts.mouse {
 		v.MouseMode = tea.MouseModeAllMotion
 	}
-	v.ReportFocus = m.opts.theme.FollowsBackground()
+	v.ReportFocus = m.opts.theme.FollowsTerminal()
 	v.WindowTitle = "todomux"
 	return v
 }

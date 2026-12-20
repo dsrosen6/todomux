@@ -140,16 +140,45 @@ type Choice struct {
 	Colors map[string]string
 }
 
-// FollowsBackground reports whether the theme depends on the terminal's
-// background.
+// FollowsBackground reports whether the theme depends on whether the
+// terminal's background is light.
 func (c Choice) FollowsBackground() bool { return c.Mode == Auto || c.Mode == "" }
+
+// FollowsTerminal reports whether the app's colors depend on the terminal's
+// own: on whether its background is light, or in terminal mode, where the
+// selection is a shade of it, on its background and text colors.
+func (c Choice) FollowsTerminal() bool { return c.FollowsBackground() || c.Mode == Terminal }
+
+// OnTerminal returns the terminal theme with the user's own colors, for a
+// terminal whose background and text colors are bg and fg. The selection,
+// stripes and the cell under a Table's cursor are shades between those two,
+// so that they are as quiet as other themes' on any background. Where the
+// terminal hasn't said either, the selection is its gray, bright black, and
+// there are no stripes, and no background in the cell.
+func (c Choice) OnTerminal(bg, fg color.Color) Theme {
+	t := terminal
+	if bg == nil || fg == nil {
+		t.Selection = lipgloss.BrightBlack
+	} else {
+		t.Selection, t.Stripe, t.Cell = mix(bg, fg, 0.14), mix(bg, fg, 0.05), mix(bg, fg, 0.26)
+	}
+	return c.own(t)
+}
+
+// mix is the color f of the way from a to b.
+func mix(a, b color.Color, f float64) color.Color {
+	ar, ag, ab, _ := a.RGBA()
+	br, bg, bb, _ := b.RGBA()
+	at := func(x, y uint32) uint8 { return uint8((float64(x)*(1-f) + float64(y)*f) / 257) }
+	return color.RGBA{R: at(ar, br), G: at(ag, bg), B: at(ab, bb), A: 255}
+}
 
 // Theme returns the colors to use, on a light terminal background or a dark
 // one.
 func (c Choice) Theme(light bool) Theme {
 	switch c.Mode {
 	case Terminal:
-		return c.own(terminal)
+		return c.OnTerminal(nil, nil)
 	case Dark:
 		light = false
 	case Light:

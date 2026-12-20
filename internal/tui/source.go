@@ -56,8 +56,8 @@ type sessionMsg struct {
 // message puts it there, and a session's results are wrapped.
 type clipboardMsg string
 
-// askBackgroundMsg asks the terminal for its background color, which again
-// only Bubble Tea's own message does.
+// askBackgroundMsg asks the terminal for its background and text colors,
+// which again only Bubble Tea's own messages do.
 type askBackgroundMsg struct{}
 
 // track counts cmd as running until its result has been handled.
@@ -89,7 +89,7 @@ func (s *session) wrap(cmd tea.Cmd) tea.Cmd {
 		case clipboardMsg:
 			return s.direct(tea.SetClipboard(string(msg)))
 		case askBackgroundMsg:
-			return s.direct(tea.RequestBackgroundColor)
+			return s.direct(tea.Batch(tea.RequestBackgroundColor, tea.RequestForegroundColor))
 		default:
 			return sessionMsg{s, msg}
 		}

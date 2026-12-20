@@ -160,8 +160,9 @@ var (
 
 	// terminal is the terminal's own colors. Whether its background is
 	// light or dark isn't known, so it has only those that show on either:
-	// cyan, as many terminals' blue is too dark to read on black, and
-	// reverse video for the selection, as no color goes with both.
+	// cyan, as many terminals' blue is too dark to read on black. Its
+	// selection, stripes and cell depend on the terminal: see
+	// [Choice.OnTerminal].
 	terminal = Theme{
 		Accent: lipgloss.Cyan, Border: lipgloss.BrightBlack,
 		Muted: lipgloss.BrightBlack, Faint: lipgloss.BrightBlack,

@@ -437,7 +437,9 @@ here updates the rule in the same commit, or doesn't break it.
   reverse video, so a style for either can't take a color for granted. A row in reverse video loses
   its colors (`widget.Highlight`), as each would be a block of its own, so it is one even bar: only
   the accent color, which marks a search's matches, stays, and the cell under a Table's cursor, left
-  out of the reverse video, keeps them all.
+  out of the reverse video, keeps them all. The `terminal` theme has no colors of its own for the
+  selection, stripes and cell: they are shades between the background and text colors the terminal
+  reports (`theme.Choice.OnTerminal`), or its gray for the selection if it reports none.
 - **A theme's colors are its project's official ones**, with where they come from beside them. A new
   theme or role goes through `TestContrast`, which has floors for how readable each role is on the
   background, the selection and a stripe; an exception says what the official palette lacks.

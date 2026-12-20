@@ -79,7 +79,9 @@ An open app keeps the settings it had.
 Press `,` to choose them. The app changes at once:
 
 - **Theme**: `auto` follows the background of your terminal, and is dark if the terminal doesn't
-  say. `dark` and `light` are always that, and `terminal` uses the terminal's own 16 colors.
+  say. `dark` and `light` are always that, and `terminal` uses the terminal's own 16 colors. Its
+  highlight is a shade of your terminal's background, if the terminal tells todomux what that is,
+  and the terminal's gray if it doesn't.
 - **Dark theme** and **Light theme**: the two to use. `enter` opens the list, where moving shows each
   theme on the whole app, `enter` saves it and `esc` goes back.
 

@@ -295,8 +295,27 @@ func TestChoice(t *testing.T) {
 
 	choice.Mode = theme.Terminal
 	term := choice.Theme(false)
-	if term != choice.Theme(true) || term.Text != nil || term.Selection != nil || term.Stripe != nil || term.Accent != lipgloss.Cyan {
+	if term != choice.Theme(true) || term != choice.OnTerminal(nil, lipgloss.Color("#FFFFFF")) || choice.FollowsBackground() || !choice.FollowsTerminal() ||
+		term.Text != nil || term.Selection != lipgloss.BrightBlack || term.Stripe != nil || term.Cell != nil || term.Accent != lipgloss.Cyan {
 		t.Errorf("terminal is %+v", term)
+	}
+	// On a terminal that says what its colors are, the selection, stripes
+	// and cell are shades between them, on a dark background or a light one.
+	for _, tt := range []struct{ bg, fg, stripe, selection, cell string }{
+		{"#000000", "#FFFFFF", "#0C0C0C", "#232323", "#424242"},
+		{"#FFFFFF", "#000000", "#F2F2F2", "#DBDBDB", "#BCBCBC"},
+	} {
+		term := choice.OnTerminal(lipgloss.Color(tt.bg), lipgloss.Color(tt.fg))
+		hex := func(c color.Color) string {
+			r, g, b, _ := c.RGBA()
+			return fmt.Sprintf("#%02X%02X%02X", r>>8, g>>8, b>>8)
+		}
+		if hex(term.Stripe) != tt.stripe || hex(term.Selection) != tt.selection || hex(term.Cell) != tt.cell || term.Text != nil {
+			t.Errorf("on %s with %s, terminal has stripe %s, selection %s and cell %s", tt.bg, tt.fg, hex(term.Stripe), hex(term.Selection), hex(term.Cell))
+		}
+	}
+	if own := (theme.Choice{Mode: theme.Terminal, Colors: map[string]string{"selection": "4"}}).OnTerminal(lipgloss.Color("#000000"), lipgloss.Color("#FFFFFF")); own.Selection != lipgloss.Color("4") {
+		t.Errorf("the user's own selection is %v, want 4", own.Selection)
 	}
 
 	// The user's own colors go on top of any theme, and nothing else does.

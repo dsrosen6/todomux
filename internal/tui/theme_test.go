@@ -401,7 +401,6 @@ func TestTerminalTheme(t *testing.T) {
 		accent  color.Color
 		text    string // the row's one color, as the theme has text
 	}{
-		{"terminal", theme.Choice{Mode: theme.Terminal}, colorprofile.TrueColor, lipgloss.Cyan, ""},
 		{"nord-light on 16 colors", theme.Choice{Mode: theme.Light, Light: "nord-light"}, colorprofile.ANSI, lipgloss.Color("#5E81AC"), sgr(lipgloss.Color("#2E3440"))},
 		{"terminal with a selection on 16 colors", theme.Choice{Mode: theme.Terminal, Colors: map[string]string{"selection": "4", "stripe": "5"}}, colorprofile.ANSI, lipgloss.Cyan, ""},
 	} {
@@ -429,6 +428,46 @@ func TestTerminalTheme(t *testing.T) {
 					if in := x >= start && x < end; c.reversed == in || in && !strings.Contains(" │", c.text) && c.fg != sgr(tt.accent) || !in && c.fg != tt.text {
 						t.Fatalf("column %d of the cursor's row is %+v", x, c)
 					}
+				}
+			})
+		})
+	}
+}
+
+// TestTerminalShades shows the terminal theme's selection, stripes and cell
+// in shades between the colors the terminal says it has, and its selection
+// in its gray, without stripes or a background in the cell, if it says
+// nothing.
+func TestTerminalShades(t *testing.T) {
+	for _, tt := range []struct {
+		name                      string
+		said                      []tea.Msg
+		selection, stripe, inCell string
+	}{
+		{"not said", nil, "5;8", "", ""},
+		{"said", []tea.Msg{background("#000000"), tea.ForegroundColorMsg{Color: lipgloss.Color("#FFFFFF")}}, "2;35;35;35", "2;12;12;12", "2;66;66;66"},
+		{"half said", []tea.Msg{background("#000000")}, "5;8", "", ""},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			test(t, func(t *testing.T) {
+				h := startTrips(t, newFakeSettings(), tui.WithTableDividers("stripes"), tui.WithTheme(theme.Choice{Mode: theme.Terminal}))
+				for _, msg := range tt.said {
+					h.send(msg)
+				}
+				h.wantScreen("Flight")
+				start, end := h.cellSpan(1, "Title")
+				for x, c := range cells(h.rawLine(3))[2:118] {
+					x += 2
+					want := tt.selection
+					if x >= start-1 && x < end+2 { // the cell, the space each side and the line after it
+						want = tt.inCell
+					}
+					if c.bg != want || c.reversed {
+						t.Fatalf("column %d of the cursor's row is %+v, want background %q", x, c, want)
+					}
+				}
+				if c := cells(h.rawLine(4))[100]; c.bg != tt.stripe {
+					t.Errorf("the second row is %+v, want background %q", c, tt.stripe)
 				}
 			})
 		})
