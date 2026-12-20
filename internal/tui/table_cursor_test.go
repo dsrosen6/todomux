@@ -39,10 +39,10 @@ func (h *harness) cellSpan(y int, name string) (start, end int) {
 // wantCursorCell fails the test unless, inside the body's columns from
 // left to right (exclusive) of row y, exactly the columns from start to
 // end (exclusive), and the space each side of them, look like the cell
-// under the cursor: text bold and in the accent colour, on a background of
-// their own, or on 16-colour terminals out of the row's reverse video. Of
+// under the cursor: text bold and in the accent color, on a background of
+// their own, or on 16-color terminals out of the row's reverse video. Of
 // the dividers beside it, the near halves have its background too, but on
-// 16-colour terminals.
+// 16-color terminals.
 func (h *harness) wantCursorCell(y, left, right, start, end int, basic bool) {
 	h.t.Helper()
 	start, end = start-1, min(end+1, right) // no divider after the last column
@@ -78,7 +78,7 @@ func TestTableCursorCell(t *testing.T) {
 		for _, basic := range []bool{false, true} {
 			name := string(d)
 			if basic {
-				name += "/16 colours"
+				name += "/16 colors"
 			}
 			t.Run(name, func(t *testing.T) {
 				test(t, func(t *testing.T) {
@@ -191,8 +191,8 @@ func queryTask(t *testing.T, svc todo.Service, v todo.View) todo.TaskID {
 }
 
 // A search's matched letters are underlined in the cell under the cursor
-// in the accent colour, so that they show in the underline style too,
-// whose own underline is in the cell's background colour.
+// in the accent color, so that they show in the underline style too,
+// whose own underline is in the cell's background color.
 func TestTableCursorCellSearched(t *testing.T) {
 	for _, d := range []widget.Dividers{widget.DividersFull, widget.DividersUnderline} {
 		for _, basic := range []bool{false, true} {
@@ -217,7 +217,7 @@ func TestTableCursorCellSearched(t *testing.T) {
 					}
 				}
 				if got != "Egg" {
-					t.Errorf("%s: %q is underlined in the accent colour, want Egg\n%q", d, got, h.rawLine(4))
+					t.Errorf("%s: %q is underlined in the accent color, want Egg\n%q", d, got, h.rawLine(4))
 				}
 			})
 		}
@@ -234,7 +234,7 @@ func queryCollection(t *testing.T, svc todo.Service) todo.CollectionID {
 }
 
 // While a cell is edited its field keeps the cell's background, on 16
-// colours too, where the caret would be lost in the row's reverse video.
+// colors too, where the caret would be lost in the row's reverse video.
 func TestTableCursorCellEditing(t *testing.T) {
 	test(t, func(t *testing.T) {
 		t.Cleanup(func() { widget.SetColorProfile(colorprofile.TrueColor) })
@@ -254,7 +254,7 @@ func TestTableCursorCellEditing(t *testing.T) {
 		h.send(tea.ColorProfileMsg{Profile: colorprofile.ANSI})
 		for x, c := range cells(h.rawLine(3))[from:to] {
 			if c.reversed != (from+x == caret) {
-				t.Fatalf("on 16 colours, column %d (%q): %+v", from+x, c.text, c)
+				t.Fatalf("on 16 colors, column %d (%q): %+v", from+x, c.text, c)
 			}
 		}
 	})

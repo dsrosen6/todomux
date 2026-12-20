@@ -3,6 +3,7 @@ package tui_test
 import (
 	"fmt"
 	"image/color"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -10,6 +11,7 @@ import (
 	"github.com/charmbracelet/colorprofile"
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/dsrosen6/todomux/internal/tui/theme"
 	"github.com/dsrosen6/todomux/internal/tui/widget"
 )
 
@@ -20,7 +22,7 @@ type cell struct {
 	fg       string // the foreground parameters, "" for none
 	reversed bool
 	bold     bool
-	// underlined is set for any underline; ul is its colour's parameters,
+	// underlined is set for any underline; ul is its color's parameters,
 	// "" for the text's own.
 	underlined bool
 	ul         string
@@ -68,6 +70,11 @@ func cells(line string) []cell {
 				cur.reversed = false
 			case "29":
 				cur.struck = false
+			case "30", "31", "32", "33", "34", "35", "36", "37":
+				cur.fg = "5;" + params[i][1:]
+			case "90", "91", "92", "93", "94", "95", "96", "97":
+				n, _ := strconv.Atoi(params[i])
+				cur.fg = fmt.Sprintf("5;%d", n-82)
 			case "39":
 				cur.fg = ""
 			case "49":
@@ -96,17 +103,28 @@ func cells(line string) []cell {
 	return out
 }
 
-// sgr is colour c as SGR parameters, as a [cell] holds them.
+// sgr is color c as SGR parameters, as a [cell] holds them.
 func sgr(c color.Color) string {
+	switch c := c.(type) {
+	case nil:
+		return ""
+	case ansi.BasicColor:
+		return fmt.Sprintf("5;%d", c)
+	case ansi.IndexedColor:
+		return fmt.Sprintf("5;%d", c)
+	}
 	r, g, b, _ := c.RGBA()
 	return fmt.Sprintf("2;%d;%d;%d", r>>8, g>>8, b>>8)
 }
 
+// defaultTheme is what the app is drawn in unless told otherwise.
+var defaultTheme = theme.Choice{}.Theme(false)
+
 // selectionBg is the selection background as SGR parameters, and
 // cursorCellBg the background of the cell under a Table's cursor.
 var (
-	selectionBg  = sgr(widget.ColorSelection)
-	cursorCellBg = sgr(widget.ColorBorder)
+	selectionBg  = sgr(defaultTheme.Selection)
+	cursorCellBg = sgr(defaultTheme.Cell)
 )
 
 // rawLine returns row y of the rendered screen, with its styles.
@@ -161,7 +179,7 @@ func TestHighlightOnSixteenColours(t *testing.T) {
 	test(t, func(t *testing.T) {
 		t.Cleanup(func() { widget.SetColorProfile(colorprofile.TrueColor) })
 		h, _ := checklistApp(t, "Milk", "Eggs")
-		// The selection background would downsample to black, so 16-colour
+		// The selection background would downsample to black, so 16-color
 		// terminals get reverse video instead.
 		h.send(tea.ColorProfileMsg{Profile: colorprofile.ANSI})
 		h.wantHighlight(1, 2, 78, func(c cell) bool { return c.reversed })

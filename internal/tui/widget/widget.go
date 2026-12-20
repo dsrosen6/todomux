@@ -188,7 +188,7 @@ type Title struct {
 	// is dropped first when the widget is narrow.
 	Detail string
 	// Mode is a mode the widget is in, such as "resizing Store", shown
-	// after the detail in the accent colour; "" for none.
+	// after the detail in the accent color; "" for none.
 	Mode string
 }
 

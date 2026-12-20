@@ -35,6 +35,10 @@ func TestConfigShow(t *testing.T) {
 					"mouse          true  (default)\n" +
 					"date_format    iso  (default)\n" +
 					"time_format    24h  (default)\n" +
+					"theme  auto  (default)\n" +
+					"dark_theme  todomux  (default)\n" +
+					"light_theme  todomux  (default)\n" +
+					"colors  {}  (default)\n" +
 					"dim_unfocused  false  (default)\n" +
 					"number_style   solid  (default)\n" +
 					"scrollbar_size  thin  (default)\n" +
@@ -49,7 +53,7 @@ func TestConfigShow(t *testing.T) {
 		},
 		{
 			name: "file, env and flag",
-			file: `{"db": "/file/my.db", "week_start": "sunday", "keys": {"task.add": ["n"]}, "mouse": false, "number_style": "plain", "scroll_indicator": "position", "table_dividers": "grid", "done_linger": 5, "task_page_size": "side"}`,
+			file: `{"db": "/file/my.db", "week_start": "sunday", "keys": {"task.add": ["n"]}, "mouse": false, "number_style": "plain", "scroll_indicator": "position", "table_dividers": "grid", "done_linger": 5, "task_page_size": "side", "theme": "dark", "colors": {"border": 8}}`,
 			env: map[string]string{
 				"TODOMUX_DB":             "/env/my.db",
 				"TODOMUX_NUMBER_STYLE":   "solid",
@@ -57,6 +61,7 @@ func TestConfigShow(t *testing.T) {
 				"TODOMUX_SCROLLBAR_SIZE": "large",
 				"TODOMUX_COLUMN_MARKERS": "false",
 				"TODOMUX_BROWSER_SIZE":   "full",
+				"TODOMUX_DARK_THEME":     "nord",
 				"TODOMUX_KEYS":           `{"app.quit": ["x"]}`, // env doesn't set keys
 			},
 			args: []string{"--db", "/flag/my.db"},
@@ -71,6 +76,10 @@ func TestConfigShow(t *testing.T) {
 					"mouse             false               (file)\n" +
 					"date_format       eu                  (env TODOMUX_DATE_FORMAT)\n" +
 					"time_format       24h                 (default)\n" +
+					"theme             dark                (file)\n" +
+					"dark_theme        nord                (env TODOMUX_DARK_THEME)\n" +
+					"light_theme       todomux             (default)\n" +
+					"colors            {\"border\":\"8\"}      (file)\n" +
 					"dim_unfocused     false               (default)\n" +
 					"number_style      solid               (env TODOMUX_NUMBER_STYLE)\n" +
 					"scrollbar_size    large               (env TODOMUX_SCROLLBAR_SIZE)\n" +
@@ -97,6 +106,10 @@ func TestConfigShow(t *testing.T) {
 					"mouse             false       (env TODOMUX_MOUSE)\n" +
 					"date_format       iso         (default)\n" +
 					"time_format       24h         (default)\n" +
+					"theme             auto        (default)\n" +
+					"dark_theme        todomux     (default)\n" +
+					"light_theme       todomux     (default)\n" +
+					"colors            {}          (default)\n" +
 					"dim_unfocused     true        (file)\n" +
 					"number_style      solid       (default)\n" +
 					"scrollbar_size    thin        (default)\n" +
@@ -162,6 +175,11 @@ func TestSettingsList(t *testing.T) {
 		{Key: "mouse", Value: "true", Values: []string{"true", "false"}},
 		{Key: "date_format", Value: "iso", Values: []string{"iso", "us", "eu"}},
 		{Key: "time_format", Value: "24h", Values: []string{"24h", "12h"}},
+		{Key: "theme", Value: "auto", Values: []string{"auto", "dark", "light", "terminal"}},
+		{Key: "dark_theme", Value: "todomux", Values: []string{
+			"todomux", "catppuccin-frappe", "catppuccin-macchiato", "catppuccin-mocha", "tokyo-night", "tokyo-night-storm", "tokyo-night-moon", "gruvbox-dark", "nord",
+		}},
+		{Key: "light_theme", Value: "todomux", Values: []string{"todomux", "catppuccin-latte", "tokyo-night-day", "gruvbox-light", "nord-light"}},
 		{Key: "dim_unfocused", Value: "false", Values: []string{"true", "false"}},
 		{Key: "number_style", Value: "plain", Values: []string{"solid", "thin", "plain"}},
 		{Key: "scrollbar_size", Value: "thin", Values: []string{"thin", "large"}},

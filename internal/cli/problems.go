@@ -16,6 +16,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/dsrosen6/todomux/internal/tui/keymap"
+	"github.com/dsrosen6/todomux/internal/tui/theme"
 )
 
 // A Problem is something the config file or the environment says that can't
@@ -24,7 +25,8 @@ import (
 // error instead.)
 type Problem struct {
 	// Name is the setting's, as the config file spells it, "keys: " and an
-	// action's for one entry of keys, or the environment variable's.
+	// action's for one entry of keys, "colors: " and a color's for one of
+	// colors, or the environment variable's.
 	Name string
 	// Wrong says what is wrong, such as `"big" isn't valid`, and Allowed
 	// what would be right, if that can be said in a few words.
@@ -35,9 +37,9 @@ type Problem struct {
 	// [Settings.RemoveLines]. It is empty for an environment variable.
 	Line string
 
-	// key is the setting it is about, "" for one there isn't, and action
-	// the action's name for an entry of keys.
-	key, action string
+	// key is the setting it is about, "" for one there isn't, and entry the
+	// name of the one it is about in a setting made of entries.
+	key, entry string
 }
 
 // String is the problem in one line.
@@ -124,20 +126,25 @@ func (l *loaded) badLines(entries []jsonEntry) ([]string, error) {
 	return out, nil
 }
 
-// withoutLines returns entries without lines. Where they were all of keys,
-// that goes too.
+// composite are the settings made of entries, each of which is a line of its
+// own.
+var composite = []string{"keys", "colors"}
+
+// withoutLines returns entries without lines. Where they were all of keys or
+// colors, that goes too.
 func withoutLines(entries []jsonEntry, lines []string) []jsonEntry {
 	var out []jsonEntry
 	for _, e := range entries {
 		if slices.Contains(lines, lineOf(e)) {
 			continue
 		}
-		if keys, err := readObject(e.value); err == nil && strings.EqualFold(e.key, "keys") {
-			left := slices.DeleteFunc(slices.Clone(keys), func(k jsonEntry) bool { return slices.Contains(lines, lineOf(k, "keys")) })
-			if len(left) == 0 && len(keys) > 0 {
+		setting := strings.ToLower(e.key) // as viper reads keys
+		if inner, err := readObject(e.value); err == nil && slices.Contains(composite, setting) {
+			left := slices.DeleteFunc(slices.Clone(inner), func(i jsonEntry) bool { return slices.Contains(lines, lineOf(i, setting)) })
+			if len(left) == 0 && len(inner) > 0 {
 				continue
 			}
-			if b, err := writeObject(left); err == nil && len(left) < len(keys) {
+			if b, err := writeObject(left); err == nil && len(left) < len(inner) {
 				e.value = b
 			}
 		}
@@ -204,32 +211,49 @@ func (e *ignoredError) Error() string {
 type sifted struct {
 	// good has one member for each setting the file sets, named as
 	// todomux names it.
-	good     []jsonEntry
-	problems []Problem
-	// keysAt is where in problems those of the entries of keys belong.
-	keysAt int
+	good []jsonEntry
+	// problems are in the file's order, in groups: those of the entries of
+	// keys and colors, found later, go in the group that is there for them.
+	problems [][]Problem
+	// at is which group that is, by setting.
+	at map[string]int
+}
+
+// all returns the problems there are.
+func (s *sifted) all() []Problem { return slices.Concat(s.problems...) }
+
+// entries returns the members of key, a setting made of them, if the file has
+// it, and where in good it is. There is nothing to do if at is negative.
+func (s *sifted) entries(key string) (entries []jsonEntry, at int, err error) {
+	at = slices.IndexFunc(s.good, func(g jsonEntry) bool { return g.key == key })
+	if at < 0 || isNull(s.good[at].value) {
+		return nil, -1, nil
+	}
+	entries, err = readObject(s.good[at].value)
+	return entries, at, err
 }
 
 // sift sorts the members of a config file, but leaves the entries of keys to
-// [sifted.bind]. Where a setting is there more than once, the last that can
+// [sifted.bind] and those of colors to [sifted.color]. Where a setting is there more than once, the last that can
 // be used counts.
 func sift(entries []jsonEntry) sifted {
-	var s sifted
+	s := sifted{at: map[string]int{}}
 	for _, e := range entries {
 		st, known := lookupSetting(strings.ToLower(e.key)) // as viper reads keys
 		switch {
 		case !known:
-			s.problems = append(s.problems, Problem{Name: written(e.key), Wrong: "not a setting todomux knows", Line: lineOf(e)})
+			s.problems = append(s.problems, []Problem{{Name: written(e.key), Wrong: "not a setting todomux knows", Line: lineOf(e)}})
 		case slices.Contains(atLaunch, st.key) || isNull(e.value) || st.valid(valueOf(e.value)):
 			s.good = slices.DeleteFunc(s.good, func(g jsonEntry) bool { return g.key == st.key })
 			s.good = append(s.good, jsonEntry{st.key, e.value})
-			if st.key == "keys" {
-				s.keysAt = len(s.problems)
+			if slices.Contains(composite, st.key) {
+				s.at[st.key] = len(s.problems)
+				s.problems = append(s.problems, nil)
 			}
 		default:
-			s.problems = append(s.problems, Problem{
+			s.problems = append(s.problems, []Problem{{
 				Name: written(e.key), Wrong: shown(string(e.value)) + " isn't valid", Allowed: st.want, Line: lineOf(e), key: st.key,
-			})
+			}})
 		}
 	}
 	return s
@@ -242,12 +266,8 @@ func (s *sifted) bind(preset string) (keymap.Keymap, error) {
 	if err != nil {
 		return k, err
 	}
-	at := slices.IndexFunc(s.good, func(g jsonEntry) bool { return g.key == "keys" })
-	if at < 0 || isNull(s.good[at].value) {
-		return k, nil
-	}
-	entries, err := readObject(s.good[at].value)
-	if err != nil {
+	entries, at, err := s.entries("keys")
+	if err != nil || at < 0 {
 		return k, err
 	}
 	lists, last := map[string][]string{}, map[string]int{}
@@ -263,7 +283,7 @@ func (s *sifted) bind(preset string) (keymap.Keymap, error) {
 	var problems []Problem
 	for i, e := range entries {
 		name := strings.ToLower(e.key)
-		p := Problem{Name: "keys: " + written(e.key), Line: lineOf(e, "keys"), key: "keys", action: name}
+		p := Problem{Name: "keys: " + written(e.key), Line: lineOf(e, "keys"), key: "keys", entry: name}
 		_, isList := keyList(e.value)
 		switch err := bad[name]; {
 		case !keymap.Action(name).Valid():
@@ -280,9 +300,53 @@ func (s *sifted) bind(preset string) (keymap.Keymap, error) {
 		}
 		problems = append(problems, p)
 	}
-	s.problems = slices.Insert(s.problems, s.keysAt, problems...)
+	s.problems[s.at["keys"]] = problems
 	s.good[at].value, err = writeObject(good)
 	return k, err
+}
+
+// color takes the entries of colors that can't be used out, which become
+// problems.
+func (s *sifted) color() error {
+	entries, at, err := s.entries("colors")
+	if err != nil || at < 0 {
+		return err
+	}
+	// Of two that can be used the last counts, as everywhere in the file.
+	var good []jsonEntry
+	var problems []Problem
+	for _, e := range entries {
+		name := strings.ToLower(e.key)
+		p := Problem{Name: "colors: " + written(e.key), Line: lineOf(e, "colors"), key: "colors", entry: name}
+		value, isColor := colorValue(e.value)
+		switch {
+		case !slices.Contains(theme.ColorNames(), name):
+			p.Wrong, p.Allowed = "not a color todomux knows", eitherOf(theme.ColorNames())
+		case !isColor:
+			p.Wrong, p.Allowed = shown(string(e.value))+" isn't valid", `a hex color such as "#FF9E64", or a terminal color number from 0 to 255`
+		default:
+			good = append(slices.DeleteFunc(good, func(g jsonEntry) bool { return g.key == name }), jsonEntry{name, value})
+			continue
+		}
+		problems = append(problems, p)
+	}
+	s.problems[s.at["colors"]] = problems
+	s.good[at].value, err = writeObject(good)
+	return err
+}
+
+// colorValue reads an entry of colors as the JSON string it stands for: a
+// number may be there without quotes.
+func colorValue(raw json.RawMessage) (json.RawMessage, bool) {
+	text := string(bytes.TrimSpace(raw))
+	if s, ok := valueOf(raw).(string); ok {
+		text = s
+	}
+	if _, ok := theme.ParseColor(text); !ok {
+		return nil, false
+	}
+	quoted, err := json.Marshal(text)
+	return quoted, err == nil
 }
 
 // keyList reads an entry of keys, reporting whether it is a list of strings.

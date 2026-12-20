@@ -6,7 +6,6 @@ import (
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
-	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/dsrosen6/todomux/internal/tui/keymap"
@@ -218,6 +217,7 @@ var contextTitles = map[keymap.Context]string{
 	keymap.ConfigProblems: "Config problems",
 	keymap.Confirm:        "Confirm",
 	keymap.SettingsMenu:   "Settings",
+	keymap.ThemeList:      "Themes",
 	keymap.ManagerList:    "Collections",
 	keymap.CanvasList:     "Canvases",
 	keymap.TrashList:      "Trash",
@@ -331,7 +331,7 @@ const (
 	helpMaxColumns = 4
 )
 
-var helpHeading = lipgloss.NewStyle().Bold(true)
+var helpHeading = widget.Bold
 
 // help implements [overlay] for drawing; it takes no commands, text or
 // messages.

@@ -13,6 +13,7 @@ import (
 	"github.com/dsrosen6/todomux/internal/tui/datefmt"
 	"github.com/dsrosen6/todomux/internal/tui/number"
 	"github.com/dsrosen6/todomux/internal/tui/textfield"
+	"github.com/dsrosen6/todomux/internal/tui/theme"
 	"github.com/dsrosen6/todomux/internal/tui/values"
 	"github.com/dsrosen6/todomux/internal/tui/widget"
 )
@@ -32,20 +33,24 @@ const (
 // it uses is one of these.
 type looks struct {
 	collection, viewType, header, note lipgloss.Style
+	// text is whatever has no other look.
+	text lipgloss.Style
 	// done is a done task's values, doneTitle its title and doneBox its
 	// box in a checklist.
 	done, doneTitle, doneBox lipgloss.Style
 }
 
-func appLooks() looks {
+func appLooks(t theme.Theme) looks {
+	s := widget.StylesOf(t)
 	return looks{
-		collection: widget.Bold,
-		viewType:   widget.Faint,
-		header:     widget.Faint,
-		note:       widget.Faint,
-		done:       widget.Faint,
-		doneTitle:  widget.Done,
-		doneBox:    widget.Good,
+		collection: s.Primary.Bold(true),
+		viewType:   s.Faint,
+		header:     s.Faint,
+		note:       s.Faint,
+		text:       s.Primary,
+		done:       s.Faint,
+		doneTitle:  s.Done,
+		doneBox:    s.Good,
 	}
 }
 
@@ -69,18 +74,24 @@ type printer struct {
 }
 
 // newPrinter returns a printer for env's output: as wide as a terminal and
-// in its colors, or plain and as wide as need be when it isn't one.
-func newPrinter(env Environment) *printer {
-	p := &printer{looks: appLooks(), colors: colorprofile.NoTTY}
-	if env.Terminal == nil {
-		return p
-	}
-	if t := env.Terminal(); t != nil {
-		p.width = t.Width
-		if v, _ := env.LookupEnv("NO_COLOR"); v == "" {
-			p.colors = t.Colors
+// in the colors chosen, as far as it has them, or plain and as wide as need
+// be when it isn't one. The terminal is asked for its background only if the
+// colors depend on that.
+func newPrinter(env Environment, choice theme.Choice) *printer {
+	p := &printer{colors: colorprofile.NoTTY}
+	light := false
+	if env.Terminal != nil {
+		if t := env.Terminal(); t != nil {
+			p.width = t.Width
+			if v, _ := env.LookupEnv("NO_COLOR"); v == "" {
+				p.colors = t.Colors
+			}
+			if p.colors >= colorprofile.ANSI && choice.FollowsBackground() && t.Light != nil {
+				light = t.Light()
+			}
 		}
 	}
+	p.looks = appLooks(choice.Theme(light))
 	return p
 }
 
@@ -102,7 +113,7 @@ func (p *printer) writeTo(w io.Writer) error {
 func (p *printer) result(r todo.ViewResult, dates datefmt.Format) {
 	switch r.View.Type {
 	case todo.ViewNumber:
-		p.line(clean(number.Text(r.View.Number, r.Number)))
+		p.line(p.looks.text.Render(clean(number.Text(r.View.Number, r.Number))))
 	case todo.ViewChecklist:
 		p.checklist(r)
 	default:
@@ -124,7 +135,11 @@ func (p *printer) checklist(r todo.ViewResult) {
 		if boxed {
 			box += " "
 		}
-		p.line(box + title)
+		line := box + title
+		if !done {
+			line = styled(p.looks.text, line)
+		}
+		p.line(line)
 	}
 }
 
@@ -189,7 +204,7 @@ func (p *printer) table(r todo.ViewResult, dates datefmt.Format) {
 			case done:
 				return c.cells[i], p.looks.done
 			}
-			return c.cells[i], lipgloss.NewStyle()
+			return c.cells[i], p.looks.text
 		})
 	}
 	if left > 0 {
@@ -281,7 +296,7 @@ func (p *printer) list(list []listed) {
 	for _, c := range list {
 		p.line(p.looks.collection.Render(oneLine(c.Name)))
 		for _, v := range c.views {
-			p.line(columnGap + widget.Fit(oneLine(v.Name), width) + columnGap + p.looks.viewType.Render(string(v.Type)))
+			p.line(columnGap + p.looks.text.Render(widget.Fit(oneLine(v.Name), width)) + columnGap + p.looks.viewType.Render(string(v.Type)))
 		}
 	}
 }

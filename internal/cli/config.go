@@ -21,6 +21,7 @@ import (
 	"github.com/dsrosen6/todomux/internal/todo"
 	"github.com/dsrosen6/todomux/internal/tui/datefmt"
 	"github.com/dsrosen6/todomux/internal/tui/keymap"
+	"github.com/dsrosen6/todomux/internal/tui/theme"
 	"github.com/dsrosen6/todomux/internal/wire"
 )
 
@@ -86,6 +87,14 @@ type Config struct {
 	// full (screen).
 	BrowserSize string `mapstructure:"browser_size"`
 
+	// ThemeMode is which theme colors the app: auto, dark, light or
+	// terminal. DarkTheme and LightTheme name the two, and Colors are the
+	// user's own colors on top: name → color. See [Config.Theme].
+	ThemeMode  string            `mapstructure:"theme"`
+	DarkTheme  string            `mapstructure:"dark_theme"`
+	LightTheme string            `mapstructure:"light_theme"`
+	Colors     map[string]string `mapstructure:"colors"`
+
 	// Bindings is the active keymap: the preset with Keys applied.
 	Bindings keymap.Keymap `mapstructure:"-"`
 }
@@ -126,6 +135,11 @@ func (c Config) QueryOptions() todo.QueryOptions {
 // Dates is how DateFormat and TimeFormat show and read dates.
 func (c Config) Dates() datefmt.Format {
 	return datefmt.Format{Order: datefmt.Order(c.DateFormat), Clock: datefmt.Clock(c.TimeFormat)}
+}
+
+// Theme is what the settings say about colors.
+func (c Config) Theme() theme.Choice {
+	return theme.Choice{Mode: theme.Mode(c.ThemeMode), Dark: c.DarkTheme, Light: c.LightTheme, Colors: c.Colors}
 }
 
 // Paths are the files todomux reads and writes.
@@ -183,6 +197,10 @@ var settings = []setting{
 	boolean("mouse", true).named("Mouse"),
 	oneOf("date_format", "iso", "us", "eu").named("Date format"),
 	oneOf("time_format", "24h", "12h").named("Time format"),
+	oneOf("theme", theme.Modes()...).named("Theme"),
+	oneOf("dark_theme", theme.DarkNames()...).named("Dark theme"),
+	oneOf("light_theme", theme.LightNames()...).named("Light theme"),
+	{key: "colors", label: "Colors", def: map[string]any{}, noEnv: true, want: `names of colors with colors, such as {"accent": "#FF9E64", "border": "8"}`, valid: isObject},
 	boolean("dim_unfocused", false).named("Dim unfocused widgets"),
 	oneOf("number_style", "solid", "thin", "plain").named("Number style"),
 	oneOf("scrollbar_size", "thin", "large").named("Scrollbar size"),
@@ -332,8 +350,9 @@ func isToken(v any) bool {
 	return ok && wire.ValidToken(s)
 }
 
-// isObject reports whether v is a JSON object. What is in keys, the one
-// setting that is, is checked entry by entry: see [sifted.bind].
+// isObject reports whether v is a JSON object. What is in keys and colors,
+// the settings that are, is checked entry by entry: see [sifted.bind] and
+// [sifted.color].
 func isObject(v any) bool {
 	_, ok := v.(map[string]any)
 	return ok
@@ -579,6 +598,9 @@ func merge(env Environment, cmd *cobra.Command, paths Paths, file configFile) (*
 	}
 	bindings, err := says.bind(v.GetString("keymap"))
 	if err == nil {
+		err = says.color()
+	}
+	if err == nil {
 		err = use()
 	}
 	if err != nil {
@@ -625,15 +647,18 @@ func merge(env Environment, cmd *cobra.Command, paths Paths, file configFile) (*
 	paths.DB = cfg.DB
 	home, _ := env.LookupEnv("HOME")
 	l := &loaded{
-		merge: again, file: file, used: file, ignored: append(says.problems, badEnv...),
+		merge: again, file: file, used: file, ignored: append(says.all(), badEnv...),
 		cfg: cfg, paths: paths, home: home, v: v, origins: origins, badServer: badServer,
 	}
 	for i, p := range l.ignored {
 		switch {
-		case p.action != "":
-			l.ignored[i].Using = boundTo(bindings, p.action)
+		case p.key == "keys" && p.entry != "":
+			l.ignored[i].Using = boundTo(bindings, p.entry)
 		case p.key == "keys":
 			l.ignored[i].Using = "the " + cfg.Keymap + " keys"
+		case p.key == "colors" && (p.entry == "" || slices.Contains(theme.ColorNames(), p.entry)):
+			l.ignored[i].Using = "the theme's own"
+		case p.key == "colors":
 		case p.key != "":
 			st, _ := lookupSetting(p.key)
 			l.ignored[i].Using = st.show(v.Get(p.key))

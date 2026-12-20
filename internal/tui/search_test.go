@@ -11,7 +11,6 @@ import (
 	"github.com/dsrosen6/todomux/internal/todo"
 	"github.com/dsrosen6/todomux/internal/tui"
 	"github.com/dsrosen6/todomux/internal/tui/keymap"
-	"github.com/dsrosen6/todomux/internal/tui/widget"
 )
 
 // search opens the focused widget's search and types s.
@@ -21,8 +20,8 @@ func (h *harness) search(s string) {
 	h.typeText(s)
 }
 
-// accentFg is the accent colour as SGR parameters.
-var accentFg = sgr(widget.ColorAccent)
+// accentFg is the accent color as SGR parameters.
+var accentFg = sgr(defaultTheme.Accent)
 
 // noSearch fails the test if a search line shows.
 func (h *harness) noSearch() {
@@ -33,9 +32,9 @@ func (h *harness) noSearch() {
 }
 
 // wantLit fails the test unless the letters highlighted as matches, on the
-// line showing text, are want: those in the accent colour, and
+// line showing text, are want: those in the accent color, and
 // underlined as well in the cell under a Table's cursor, which is in that
-// colour anyway.
+// color anyway.
 func (h *harness) wantLit(text, want string) {
 	h.t.Helper()
 	for y, l := range strings.Split(h.screen(), "\n") {
@@ -403,7 +402,7 @@ func TestSearchHighlights(t *testing.T) {
 		h.wantLit("crème", "牛乳")
 	})
 	test(t, func(t *testing.T) {
-		// The cell under a Table's cursor is in the accent colour already:
+		// The cell under a Table's cursor is in the accent color already:
 		// the match is underlined in it.
 		h, _ := tableApp(t, groceries...)
 		h.search("mi")

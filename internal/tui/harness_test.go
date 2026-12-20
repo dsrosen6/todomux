@@ -30,6 +30,8 @@ type harness struct {
 	quit    bool
 	// clipboard is what the app last put on the system clipboard.
 	clipboard string
+	// asked counts the times the app asked for the terminal's background.
+	asked int
 	// vim is set while the app has the vim keymap, for helpers that press
 	// keys it has others for.
 	vim bool
@@ -38,6 +40,9 @@ type harness struct {
 // clipboardMsg is the type of the message [tea.SetClipboard] sends,
 // which Bubble Tea turns into OSC 52 rather than passing on.
 var clipboardMsg = reflect.TypeOf(tea.SetClipboard("")())
+
+// backgroundMsg is likewise what [tea.RequestBackgroundColor] sends.
+var backgroundMsg = reflect.TypeOf(tea.RequestBackgroundColor())
 
 // test runs fn in a synctest bubble.
 func test(t *testing.T, fn func(t *testing.T)) {
@@ -97,6 +102,10 @@ func (h *harness) handle(msg tea.Msg) {
 	default:
 		if reflect.TypeOf(msg) == clipboardMsg {
 			h.clipboard = reflect.ValueOf(msg).String()
+			return
+		}
+		if reflect.TypeOf(msg) == backgroundMsg {
+			h.asked++
 			return
 		}
 		_, cmd := h.m.Update(msg)

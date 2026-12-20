@@ -119,13 +119,12 @@ func newChrome(o options) roundedChrome {
 	return roundedChrome{scrollbar: o.scrollbar, indicator: o.indicator}
 }
 
-// Chrome styles. Colours come from the widget package's palette.
+// Chrome styles.
 var (
-	borderStyle        = lipgloss.NewStyle().Foreground(widget.ColorBorder)
-	focusedBorderStyle = lipgloss.NewStyle().Foreground(widget.ColorAccent)
-	titleStyle         = lipgloss.NewStyle().Foreground(widget.ColorMuted)
-	focusedTitleStyle  = lipgloss.NewStyle().Foreground(widget.ColorText).Bold(true)
-	textStyle          = lipgloss.NewStyle().Foreground(widget.ColorText)
+	borderStyle        = widget.Divider
+	focusedBorderStyle = widget.Accent
+	titleStyle         = widget.Faint
+	focusedTitleStyle  = widget.Primary.Bold()
 )
 
 // separator goes between parts of a title and between hints.
@@ -166,7 +165,7 @@ func (c roundedChrome) widget(r layout.Rect, t widget.Title, body string, f fram
 // bottomEdge draws a widget's bottom border, w cells wide, with the
 // sideways scrollbar's thumb in it while s overflows and the setting
 // shows scrollbars.
-func (c roundedChrome) bottomEdge(w int, s widget.Scroll, bs lipgloss.Style) string {
+func (c roundedChrome) bottomEdge(w int, s widget.Scroll, bs widget.Look) string {
 	inner := w - 2
 	if !s.Overflows() || !c.indicator.scrollbar() || inner <= 0 {
 		return bs.Render("╰" + strings.Repeat("─", inner) + "╯")
@@ -185,7 +184,7 @@ const zoomFlag = "zoomed"
 // pos ("" for none). When there isn't room for everything the detail goes
 // first, then the mode, then the zoom flag, then the position, and then
 // the name is cut short.
-func topEdge(w int, t widget.Title, zoomed bool, pos string, bs, ts lipgloss.Style) string {
+func topEdge(w int, t widget.Title, zoomed bool, pos string, bs, ts widget.Look) string {
 	inner := w - 2
 	if inner < 3 {
 		return bs.Render("╭" + strings.Repeat("─", inner) + "╮")
@@ -215,7 +214,7 @@ func topEdge(w int, t widget.Title, zoomed bool, pos string, bs, ts lipgloss.Sty
 // titlePart is one of the parts at the right of a top edge.
 type titlePart struct {
 	text  string
-	style lipgloss.Style
+	style widget.Look
 }
 
 // titleWidth is the width of the left part of a top edge, between the
@@ -342,7 +341,7 @@ func (c roundedChrome) footer(width int, s status) string {
 			left += tabGap
 		}
 		if i == s.active {
-			left += widget.Accent.Bold(true).Render("◆") + " " + textStyle.Bold(true).Render(s.tabs[i])
+			left += widget.Accent.Bold().Render("◆") + " " + focusedTitleStyle.Render(s.tabs[i])
 		} else {
 			left += widget.Faint.Render(s.tabs[i])
 		}
@@ -383,7 +382,7 @@ func fitHints(hints []hint, room int) []hint {
 }
 
 // hintText lays hints out as "key desc · key desc", keys in the accent
-// colour.
+// color.
 func hintText(hints []hint) string {
 	parts := make([]string, len(hints))
 	for i, h := range hints {
@@ -413,7 +412,7 @@ func (c roundedChrome) modal(title, body string, width int, s widget.Scroll) str
 // position pos at the right ("" for none; it is dropped when the title
 // needs the room). A title in parts, such as "Inbox · collection
 // settings", has its first part bold and the rest muted.
-func modalTop(title, pos string, inner int, bs lipgloss.Style) string {
+func modalTop(title, pos string, inner int, bs widget.Look) string {
 	if ansi.StringWidth("─ "+title+" ") > inner {
 		title = ansi.Truncate(title, max(0, inner-3), "…")
 	}

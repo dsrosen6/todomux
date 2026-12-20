@@ -17,6 +17,7 @@ import (
 	"github.com/dsrosen6/todomux/internal/todo"
 	"github.com/dsrosen6/todomux/internal/tui/datefmt"
 	"github.com/dsrosen6/todomux/internal/tui/keymap"
+	"github.com/dsrosen6/todomux/internal/tui/theme"
 	"github.com/dsrosen6/todomux/internal/tui/widget"
 )
 
@@ -39,6 +40,7 @@ type options struct {
 	doneLinger   time.Duration
 	pageSize     TaskPageSize
 	browserSize  BrowserSize
+	theme        theme.Choice
 	settings     Settings
 	connections  Connections
 	assistant    func() (AssistantSetup, error)
@@ -137,6 +139,12 @@ func WithTaskPageSize(s TaskPageSize) Option {
 // default is [BrowserLarge].
 func WithBrowserSize(s BrowserSize) Option {
 	return func(o *options) { o.browserSize = s }
+}
+
+// WithTheme sets the colors the app is drawn in. The default is todomux's
+// own theme, the dark or the light one to suit the terminal's background.
+func WithTheme(c theme.Choice) Option {
+	return func(o *options) { o.theme = c }
 }
 
 // TaskPageSize is how much of the screen the task page takes. Each size
@@ -253,6 +261,10 @@ type Setting struct {
 	// Label is its name in the menu, e.g. "Week starts on". The menu
 	// shows Key when it is empty.
 	Label string
+	// Themes is set for a setting whose values are the names of color
+	// themes: the dark ones, or the light ones. The menu opens a list of
+	// them, which shows the app in each.
+	Themes ThemeKind
 	// Value is the current value.
 	Value string
 	// Values are the allowed values, in the order the menu cycles them.
@@ -262,6 +274,16 @@ type Setting struct {
 	// value. Empty when the menu may change it.
 	SetBy string
 }
+
+// ThemeKind is which themes a [Setting] chooses from.
+type ThemeKind int
+
+const (
+	// NoThemes is for a setting that isn't a theme.
+	NoThemes ThemeKind = iota
+	DarkThemes
+	LightThemes
+)
 
 // WithConnections lets the app change where its tasks come from. Without it
 // the Server connection dialog doesn't open.

@@ -15,6 +15,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/dsrosen6/todomux/internal/todo"
+	"github.com/dsrosen6/todomux/internal/tui/theme"
 )
 
 // A Terminal is one that the command line prints to.
@@ -24,6 +25,10 @@ type Terminal struct {
 	Width int
 	// Colors are those it can show.
 	Colors colorprofile.Profile
+	// Light asks whether its background is light. It is false when the
+	// terminal doesn't say, which takes [answerTime] to find out, and nil
+	// when it can't be asked.
+	Light func() bool
 }
 
 // TerminalOf describes the terminal f is, given the process's environment,
@@ -36,7 +41,7 @@ func TerminalOf(f *os.File, environ []string) *Terminal {
 	if err != nil {
 		width = 0
 	}
-	return &Terminal{Width: width, Colors: colorprofile.Detect(f, environ)}
+	return &Terminal{Width: width, Colors: colorprofile.Detect(f, environ), Light: lightBackground}
 }
 
 func newShowCmd(env Environment) *cobra.Command {
@@ -64,7 +69,7 @@ all of its text and values.`,
 			}
 			return withService(cmd, env, func(svc todo.Service, l *loaded) error {
 				if !whole && len(args) == 0 {
-					return showList(cmd, env, svc, asJSON)
+					return showList(cmd, env, svc, l.cfg.Theme(), asJSON)
 				}
 				var r todo.ViewResult
 				var err error
@@ -82,7 +87,7 @@ all of its text and values.`,
 					_, err := fmt.Fprintln(cmd.ErrOrStderr(), noTasks(r.Hidden))
 					return err
 				}
-				p := newPrinter(env)
+				p := newPrinter(env, l.cfg.Theme())
 				p.result(r, l.cfg.Dates())
 				return p.writeTo(cmd.OutOrStdout())
 			})
@@ -151,7 +156,7 @@ type listed struct {
 
 // showList prints every collection with its views, both in the order they
 // were created.
-func showList(cmd *cobra.Command, env Environment, svc todo.Service, asJSON bool) error {
+func showList(cmd *cobra.Command, env Environment, svc todo.Service, colors theme.Choice, asJSON bool) error {
 	cs, err := svc.ListCollections(cmd.Context())
 	if err != nil {
 		return err
@@ -176,7 +181,7 @@ func showList(cmd *cobra.Command, env Environment, svc todo.Service, asJSON bool
 		_, err := fmt.Fprintln(cmd.ErrOrStderr(), "No collections yet: run todomux to create one")
 		return err
 	}
-	p := newPrinter(env)
+	p := newPrinter(env, colors)
 	p.list(list)
 	return p.writeTo(cmd.OutOrStdout())
 }

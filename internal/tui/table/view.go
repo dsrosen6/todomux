@@ -380,11 +380,11 @@ func (m *Model) cellLine(r row, i, k int, lines []string, marks [][]bool, checke
 			lit = marks[k]
 		}
 	}
-	style, mark := lipgloss.NewStyle(), widget.Faint
+	style, mark := lipgloss.NewStyle(), widget.Faint.Style()
 	if checked {
-		style = widget.Faint
+		style = widget.Faint.Style()
 		if c.kind == titleColumn {
-			style = widget.Done
+			style = widget.Done.Style()
 		}
 	}
 	if under {

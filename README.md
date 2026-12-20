@@ -61,7 +61,7 @@ A setting can also come from an environment variable: `TODOMUX_WEEK_START` for `
 on.
 
 A mistake in a setting doesn't keep you from your tasks. todomux ignores a value that isn't allowed,
-a setting it doesn't know and a single bad key binding, and uses what it would without them:
+a setting it doesn't know and a single bad key binding or color, and uses what it would without them:
 
 - The app lists them in a window when it starts, with what is allowed and what it uses instead. `r`
   there removes the lines from the file; `esc` leaves the file alone, and the window is back at the
@@ -73,6 +73,51 @@ a setting it doesn't know and a single bad key binding, and uses what it would w
 Two things do stop todomux from starting: a bad `db`, `server` or `token`, as it could then show the
 wrong tasks, and a file that isn't valid JSON. (With a bad `server`, the app asks what to do instead.)
 An open app keeps the settings it had.
+
+### Colors
+
+Press `,` to choose them. The app changes at once:
+
+- **Theme**: `auto` follows the background of your terminal, and is dark if the terminal doesn't
+  say. `dark` and `light` are always that, and `terminal` uses the terminal's own 16 colors.
+- **Dark theme** and **Light theme**: the two to use. `enter` opens the list, where moving shows each
+  theme on the whole app, `enter` saves it and `esc` goes back.
+
+| In the config file | Values |
+|---|---|
+| `theme` | `auto`, `dark`, `light`, `terminal` |
+| `dark_theme` | `todomux`, `catppuccin-frappe`, `catppuccin-macchiato`, `catppuccin-mocha`, `tokyo-night`, `tokyo-night-storm`, `tokyo-night-moon`, `gruvbox-dark`, `nord` |
+| `light_theme` | `todomux`, `catppuccin-latte`, `tokyo-night-day`, `gruvbox-light`, `nord-light` |
+
+To change single colors, add `colors` to the config file. They go on top of whichever theme is in use,
+and what you leave out stays the theme's:
+
+```json
+{
+  "theme": "dark",
+  "dark_theme": "nord",
+  "colors": {
+    "accent": "#FF9E64",
+    "border": "8"
+  }
+}
+```
+
+A color is a hex color or the number of a terminal color, from 0 to 255. The names:
+
+| Name | Colors |
+|---|---|
+| `accent` | the focused widget's border, the cell under the cursor, search matches |
+| `border` | other borders, dividers |
+| `text` | plain text |
+| `muted` | headers, hints, notes |
+| `faint` | done tasks, and what is behind a menu |
+| `done` | the check mark of a done task |
+| `warning` | errors, and questions before something is deleted |
+| `selection` | the background of the row under the cursor |
+| `stripe` | the background of every second row, with striped tables |
+
+todomux never colors the background of your terminal, so a light theme needs a light terminal.
 
 ### Vim keys
 
@@ -126,8 +171,8 @@ todomux show -c Work          # print every task of a collection
 A checklist is printed as `[x] Title` lines, a table as aligned columns, and a number view as its
 number. Names are matched in full, ignoring case. In a terminal, long values are cut short and the
 last columns left out where they don't fit. Piped or redirected, every column is printed, without
-color. `NO_COLOR` turns color off in a terminal too. A title or text of several lines is cut to its
-first.
+color. In a terminal the colors are those of the app's theme, and `NO_COLOR` turns them off. A title or
+text of several lines is cut to its first.
 
 Your shell can complete the names of views and collections: `todomux completion --help` says how to
 set that up.

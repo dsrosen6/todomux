@@ -199,8 +199,12 @@ A search over everything that can be reached by name, opened with `:` from any w
 _Avoid_: Command bar, launcher, quick open, command mode
 
 **Setting**:
-A choice about how todomux works on one machine, such as how dates are shown, kept in that machine's config file. The Settings menu shows those that are picked from a few values, and assistants change the same ones; the rest, such as key bindings, are only in the file. An open app follows the file. A value that isn't allowed, or a setting todomux doesn't know, is ignored, which makes it a config problem.
+A choice about how todomux works on one machine, such as how dates are shown, kept in that machine's config file. The Settings menu shows those that are picked from a few values, and assistants change the same ones; the rest, such as key bindings and the user's own colors, are only in the file. An open app follows the file. A value that isn't allowed, or a setting todomux doesn't know, is ignored, which makes it a config problem.
 _Avoid_: Option (which a Select column has), preference
+
+**Theme**:
+A complete, named set of the colors todomux is drawn in, one for each role, such as text, borders and the selection: only colors, never shapes, and never the terminal's background. A dark and a light one are chosen with a Setting each, and another says which of them is used: always the same, the one that suits the terminal's background, or neither, for the terminal's own colors. The user's own colors go on top of any.
+_Avoid_: Color scheme, palette (which is the command palette), skin, appearance
 
 **Config problem**:
 A line of the config file, or an environment variable, that todomux can't use and goes on without. The app lists them in a window of that name each time it starts, which can also remove the lines from the file; commands print them as warnings. A bad database, server or token isn't one: it stops todomux.

@@ -17,6 +17,7 @@ import (
 	"github.com/dsrosen6/todomux/internal/tui"
 	"github.com/dsrosen6/todomux/internal/tui/datefmt"
 	"github.com/dsrosen6/todomux/internal/tui/keymap"
+	"github.com/dsrosen6/todomux/internal/tui/theme"
 	"github.com/dsrosen6/todomux/internal/tui/widget"
 )
 
@@ -31,6 +32,8 @@ type fakeSettings struct {
 	// problems are what is ignored, and removed the lines taken out.
 	problems tui.ConfigProblems
 	removed  []string
+	// colors are the user's own in the config file.
+	colors map[string]string
 	// keymap is the one in the config file, the standard one if nil.
 	keymap *keymap.Keymap
 
@@ -105,6 +108,9 @@ func newFakeSettings() *fakeSettings {
 		{Key: "mouse", Label: "Mouse", Value: "true", Values: []string{"true", "false"}},
 		{Key: "date_format", Label: "Date format", Value: "iso", Values: []string{"iso", "us", "eu"}},
 		{Key: "time_format", Label: "Time format", Value: "24h", Values: []string{"24h", "12h"}},
+		{Key: "theme", Label: "Theme", Value: "auto", Values: theme.Modes()},
+		{Key: "dark_theme", Label: "Dark theme", Themes: tui.DarkThemes, Value: "todomux", Values: theme.DarkNames()},
+		{Key: "light_theme", Label: "Light theme", Themes: tui.LightThemes, Value: "todomux", Values: theme.LightNames()},
 		{Key: "dim_unfocused", Label: "Dim unfocused widgets", Value: "false", Values: []string{"true", "false"}},
 		{Key: "number_style", Label: "Number style", Value: "solid", Values: []string{"solid", "plain"}},
 		{Key: "scrollbar_size", Label: "Scrollbar size", Value: "thin", Values: []string{"thin", "large"}},
@@ -154,6 +160,7 @@ func (f *fakeSettings) Options() []tui.Option {
 		tui.WithDateFormat(datefmt.Format{Order: datefmt.Order(f.value("date_format")), Clock: datefmt.Clock(f.value("time_format"))}),
 		tui.WithNumberStyle(todo.NumberStyle(f.value("number_style"))),
 		tui.WithMouse(f.value("mouse") == "true"),
+		tui.WithTheme(theme.Choice{Mode: theme.Mode(f.value("theme")), Dark: f.value("dark_theme"), Light: f.value("light_theme"), Colors: f.colors}),
 		tui.WithDimUnfocused(f.value("dim_unfocused") == "true"),
 		tui.WithScrollbarSize(tui.ScrollbarSize(f.value("scrollbar_size"))),
 		tui.WithScrollIndicator(tui.ScrollIndicator(f.value("scroll_indicator"))),
@@ -232,7 +239,7 @@ func faintBefore(screen, text string) bool {
 	if i < 0 {
 		return false
 	}
-	// The muted colour (#7F849C) is set in the SGR sequence just before
+	// The muted color (#7F849C) is set in the SGR sequence just before
 	// the text.
 	j := strings.LastIndex(screen[:i], "\x1b[")
 	return j >= 0 && strings.Contains(screen[j:i], "38;2;127;132;156m")

@@ -5,6 +5,9 @@
 │       │ Mouse                    true        mouse                   │       │
 │       │ Date format              iso                                 │       │
 │       │ Time format              24h                                 │       │
+│       │ Theme                    auto                                │       │
+│       │ Dark theme               todomux ▾                           │       │
+│       │ Light theme              todomux ▾                           │       │
 │       │ Dim unfocused widgets    false                               │       │
 │       │ Number style             solid                               │       │
 │       │ Scrollbar size           thin                                │       │
@@ -13,9 +16,6 @@
 │       │ Table dividers           full                                │       │
 │       │ Task page size           centered                            │       │
 │       │ Collection browser size  large                               │       │
-│       │                                                              │       │
-│       │                                                              │       │
-│       │                                                              │       │
 │       │                                                              │       │
 │       │                                                              │       │
 │       ╰──────────────────────────────────────────────────────────────╯       │

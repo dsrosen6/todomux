@@ -1368,7 +1368,7 @@ func pad(s string, width int) string {
 }
 
 // heading styles a section heading.
-var heading = widget.Faint.Bold(true)
+var heading = widget.Faint.Bold()
 
 // View renders the page, scrolled so that the cursor row shows.
 func (m *Model) View(width, maxHeight int) string {

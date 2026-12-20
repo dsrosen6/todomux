@@ -415,15 +415,29 @@ here updates the rule in the same commit, or doesn't break it.
 
 ## Rendering and chrome
 
-- **Every colour and style comes from `widget/render.go`.** One fixed palette, not the terminal's
-  theme; never a literal colour elsewhere.
+- **Every color and style comes from `widget/render.go`, which takes the colors from the theme.**
+  The themes are values in `internal/tui/theme`, one color for each role (accent, text, muted, ...);
+  never a literal color elsewhere, nor a color picked because it is light or dark.
+- **A style is a `widget.Look`, asked for its colors when it is drawn**, never kept as a
+  `lipgloss.Style`: `Model.View` sets the theme of each frame (`widget.SetTheme`), and what keeps a
+  style, or text already styled, keeps the colors of an old one. Which theme that is is worked out
+  for each frame (`Model.theme`), so a preview has nothing to put back.
+- **A theme is colors only.** Bold, strikethrough and the shape of borders are the same in all of
+  them, and only the selection, the cell under a Table's cursor and stripes have a background: the
+  app never paints the terminal's own. What has no color of its own gets the theme's text color on
+  the way to the screen (`widget.PaintText`). A nil color is the terminal's own, and a nil selection
+  reverse video, so a style for either can't take a color for granted.
+- **A theme's colors are its project's official ones**, with where they come from beside them. A new
+  theme or role goes through `TestContrast`, which has floors for how readable each role is on the
+  background, the selection and a stripe; an exception says what the official palette lacks.
+- **The app says "color", never "colour"**: in its text, its settings, its errors and its docs.
 - **Highlight rows with `widget.Highlight`, and style segments separately**: styling inside an
-  outer lipgloss `Render` cuts backgrounds short. On 16-colour terminals `Highlight` falls back to
+  outer lipgloss `Render` cuts backgrounds short. On 16-color terminals `Highlight` falls back to
   reverse video. A whole-row underline or shade is `widget.Underline` or `widget.Stripe`, which
   re-apply themselves after every reset the same way.
-- **The cell under a Table's cursor is bold and in the accent colour on every row**, done or not, on
-  a lighter background than the rest of the row, up to the lines of the dividers (each drawn as the
-  half block nearest the cell) and over its full height; on 16-colour terminals it is the one part
+- **The cell under a Table's cursor is bold and in the accent color on every row**, done or not, on
+  a background of its own (the theme's `Cell`), up to the lines of the dividers (each drawn as the
+  half block nearest the cell) and over its full height; on 16-color terminals it is the one part
   of the row not in reverse video. `widget.CursorCellText`, `widget.CursorCell` and
   `widget.CursorCellEdge` are the only places that say so. A cell being edited has the background
   alone. A done title's strikethrough runs over its text only, not the space after it.
@@ -507,17 +521,17 @@ here updates the rule in the same commit, or doesn't break it.
   also mapped in `main.go`'s `clientOptions`, which is how it changes in an open app.
 - **Precedence is flag > env > file > default.** Env vars (`TODOMUX_` prefix) are read through the
   injected `LookupEnv`, never viper's `AutomaticEnv`, so tests stay hermetic and `config show` can
-  name each value's source. Non-scalar keys (`keys`) are `noEnv`. viper's key delimiter is `::`
-  because action names contain dots.
+  name each value's source. Non-scalar keys (`keys`, `colors`) are `noEnv`. viper's key delimiter is
+  `::` because action names contain dots.
 - **Config is forgiving, but never silent**: a bad value, in the file or a variable, and a setting
-  todomux doesn't know are ignored and reported (`cli.Problem`), each costing only itself, down to one
-  entry of `keys`; whatever counts next (the file, then the default) is used instead. The app lists
-  them in the Config problems window, commands warn on stderr, `config show` marks them, and an
-  assistant hears of them from `list_settings`. Only a bad `db`, `server` or `token` (`atLaunch`),
-  where a guess could show the wrong tasks or weaken security, and a file that isn't JSON stop
-  startup, naming the file and key. A missing file is fine. A setting made of entries, as `keys` is,
-  checks them one by one (`sifted.bind`). The value of a setting todomux doesn't know is never shown:
-  it may be a mistyped `token`.
+  todomux doesn't know are ignored and reported (`cli.Problem`), each costing only itself, down to
+  one entry of `keys` or `colors`; whatever counts next (the file, then the default) is used
+  instead. The app lists them in the Config problems window, commands warn on stderr, `config show`
+  marks them, and an assistant hears of them from `list_settings`. Only a bad `db`, `server` or
+  `token` (`atLaunch`), where a guess could show the wrong tasks or weaken security, and a file that
+  isn't JSON stop startup, naming the file and key. A missing file is fine. A setting made of
+  entries, as `keys` and `colors` are, checks them one by one (`sifted.bind`, `sifted.color`). The
+  value of a setting todomux doesn't know is never shown: it may be a mistyped `token`.
 - **An open app follows the config file** (`Settings.Changed`), by reading it every half second and
   taking what two looks in a row found, through the same `merge` as at startup. Ignored lines are
   told in the footer, once, when they change. A file that would stop startup changes nothing: the
@@ -532,9 +546,14 @@ here updates the rule in the same commit, or doesn't break it.
 - **Commands are built by factories, call only `todo.Service`, and print through the command's
   writers**; errors print once to stderr and exit 1.
 - **`todomux show` only reads, and what it prints follows the app**: dates and numbers through the
-  app's own code (`values.Show`, `number.Text`), and colors from `widget/render.go`, all of them
-  chosen in `appLooks`. Whether stdout is a terminal, how wide and in what colors, comes from
-  `Environment.Terminal`, so tests pretend any.
+  app's own code (`values.Show`, `number.Text`), and colors from `widget/render.go`, in
+  the app's theme, all of them chosen in `appLooks`. Whether stdout is a terminal, how wide and in
+  what colors, comes from `Environment.Terminal`, so tests pretend any.
+- **Asking the terminal for its background holds nothing up.** The app draws its dark theme until
+  the answer comes. `show` has to wait, so it asks only when the colors it prints depend on it, with
+  a second question that every terminal answers, so that one without an answer to the first costs no
+  time, and for a second at most. It takes the answer off the terminal, and never asks from the
+  background, which would stop the process.
 - **No text of the user's reaches stdout or stderr unclean**: `oneLine` (or `clean`) takes terminal
   control sequences out, and `writeJSON` escapes them.
 - **`show --json` is a format of its own**, documented in the README, never the network format. From
@@ -604,9 +623,14 @@ Product rules Danny chose or approved. Change one only with his say-so.
   its name ("Week starts on"), not its config key; the cursor row shows the key faint after the
   values, and a value forced from outside the file says what sets it ("set by TODOMUX_…").
 - **A row that picks one of several choices steps with `←`/`→` (and `h`/`l`)**, going round at
-  the ends, as well as with its `enter`/`space`: every Settings value, and in View settings Show
-  as, a Checklist's Wrap (Up to N lines asks for N), a Number view's Aggregate, Column and Style,
-  and the filter's AND/OR. A new such row takes `keymap.PrevChoice` and `NextChoice`.
+  the ends, as well as with its `enter`/`space`: every Settings value (a theme's `enter`
+  opens a list instead), and in View settings Show as, a Checklist's Wrap (Up to N lines asks for
+  N), a Number view's Aggregate, Column and Style, and the filter's AND/OR. A new such row takes
+  `keymap.PrevChoice` and `NextChoice`.
+- **The list of themes previews**: moving in it draws the whole app in the theme under the cursor,
+  the canvas behind it in full color, whichever theme is in use. Nothing is saved before `enter`,
+  `esc` goes back to what the config file says, and a change of the file goes on underneath. `▾`
+  marks a setting that opens a list.
 - **Help aligns** each help column's descriptions in one column across its sections, and lays out
   in as many columns as fit side by side (up to 4) while that makes it shorter and it is taller
   than half the screen. `/` searches it as the command palette does: every word typed matches
@@ -701,7 +725,7 @@ Product rules Danny chose or approved. Change one only with his say-so.
   the text as displayed of the columns shown (a Checklist's titles only), the whole value however it
   is cut short; never a hidden column, nor a checkbox (`x` would find every ticked task). While
   there is a search, a `/ dent appt` line tops the body and the count reads "2 of 14 tasks"; matched
-  letters are in the accent colour (underlined too in a Table's cursor cell, which is in that colour
+  letters are in the accent color (underlined too in a Table's cursor cell, which is in that color
   already), and the `…` is when the match is cut off. Columns keep their widths as it narrows. While
   typing, `up`/`down` move the cursor, `enter` keeps the search (closing an empty one) and `esc`
   clears it, as `esc` on the rows does, before it closes the browser; `/` reopens it with its text;

@@ -783,7 +783,7 @@ func (m *Model) line(r row, k int, title string, lit []bool, mark, cursor, focus
 		margin = widget.Faint.Render("›")
 	}
 	if checked {
-		boxStyle, titleStyle = lipgloss.NewStyle().Foreground(widget.ColorDone), widget.Done
+		boxStyle, titleStyle = widget.Good.Style(), widget.Done.Style()
 	}
 	line := margin
 	switch {

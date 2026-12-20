@@ -41,7 +41,7 @@ type Setting struct {
 func (s *server) addSettingTools() {
 	addTool(s, tool{
 		name: "list_settings", title: "List settings", effect: reads,
-		description: "Lists the settings of todomux on this machine, those in its Settings menu, such as the day the week starts on, how dates are shown, and how tables and big numbers are drawn: " +
+		description: "Lists the settings of todomux on this machine, those in its Settings menu, such as the day the week starts on, how dates are shown, the color theme, and how tables and big numbers are drawn: " +
 			"each with its value and the values it can have. One with set_by is set outside the config file, by the environment variable or flag named, and only the user can change it there. " +
 			"Other machines have their own settings. How a single view looks is the view's: list_views.",
 	}, s.listSettings)
@@ -49,7 +49,7 @@ func (s *server) addSettingTools() {
 		name: "edit_settings", title: "Edit settings", effect: replaces,
 		description: `Changes settings of todomux on this machine, in its config file. An app open there follows within a second or two. ` +
 			`Example: {"settings":[{"setting":"date_format","value":"us"},{"setting":"mouse","value":false}]}. list_settings gives the settings and the values each can have. ` +
-			`Key bindings, and the server todomux uses, aren't settings you can change. ` + severalNote,
+			`Key bindings, the user's own colors on top of a theme, and the server todomux uses, aren't settings you can change. ` + severalNote,
 		refine: func(sc *jsonschema.Schema) {
 			several(sc.Properties["settings"]).Items.Properties["value"] = &jsonschema.Schema{
 				Types: []string{"string", "boolean", "integer"}, Description: "the new value, one of those list_settings gives for it",

@@ -17,7 +17,7 @@ import (
 var update = flag.Bool("update", false, "rewrite golden files in testdata")
 
 // Golden compares a rendered screen with testdata/<name>.golden. The screen
-// is compared as plain text: colour and other styling are stripped, and so
+// is compared as plain text: color and other styling are stripped, and so
 // are trailing spaces on each line. Run the tests with -update to rewrite
 // the files.
 func Golden(t *testing.T, name, screen string) {

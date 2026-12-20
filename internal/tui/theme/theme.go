@@ -1,0 +1,168 @@
+// Package theme holds the color themes todomux can be drawn in, and works
+// out which one its settings ask for. What each color is used for is up to
+// the widget package, which makes the styles.
+package theme
+
+import (
+	"image/color"
+	"regexp"
+	"slices"
+	"strconv"
+
+	"charm.land/lipgloss/v2"
+)
+
+// A Theme is the colors the app is drawn in. A nil one is the terminal's
+// own: its default text color for Text, reverse video for Selection, no
+// shade for Stripe and no background for Cell.
+type Theme struct {
+	// Accent marks keys, what is active and what a search matched.
+	Accent color.Color
+	// Border is the frame of a widget that isn't focused, and the lines
+	// in a Table.
+	Border color.Color
+	// Text is for whatever has no other color, Muted for secondary text
+	// and Faint for what matters least, such as done tasks.
+	Text, Muted, Faint color.Color
+	// Done is for ticked boxes and good news, Warning for errors.
+	Done, Warning color.Color
+	// Selection is the background of the row under the cursor, and Stripe
+	// that of every other row of a striped Table.
+	Selection, Stripe color.Color
+
+	// Cell is the background of the cell under a Table's cursor, lighter
+	// than Selection, which the row around it has. It is the one color
+	// that the user's own colors can't change.
+	Cell color.Color
+}
+
+// A slot is a color of a theme that the user can change, by its name in the
+// config file.
+type slot struct {
+	name string
+	of   func(*Theme) *color.Color
+}
+
+var slots = []slot{
+	{"accent", func(t *Theme) *color.Color { return &t.Accent }},
+	{"border", func(t *Theme) *color.Color { return &t.Border }},
+	{"text", func(t *Theme) *color.Color { return &t.Text }},
+	{"muted", func(t *Theme) *color.Color { return &t.Muted }},
+	{"faint", func(t *Theme) *color.Color { return &t.Faint }},
+	{"done", func(t *Theme) *color.Color { return &t.Done }},
+	{"warning", func(t *Theme) *color.Color { return &t.Warning }},
+	{"selection", func(t *Theme) *color.Color { return &t.Selection }},
+	{"stripe", func(t *Theme) *color.Color { return &t.Stripe }},
+}
+
+// ColorNames lists the names of the colors that can be changed one by one.
+func ColorNames() []string {
+	names := make([]string, len(slots))
+	for i, s := range slots {
+		names[i] = s.name
+	}
+	return names
+}
+
+var hexColor = regexp.MustCompile(`^#([0-9A-Fa-f]{3}|[0-9A-Fa-f]{6})$`)
+
+// ParseColor reads a color as the config file has it: a hex color such as
+// "#FF9E64", or the number of one of the terminal's colors, from 0 to 255.
+func ParseColor(s string) (color.Color, bool) {
+	if hexColor.MatchString(s) {
+		return lipgloss.Color(s), true
+	}
+	n, err := strconv.ParseUint(s, 10, 8)
+	if err != nil {
+		return nil, false
+	}
+	return lipgloss.Color(strconv.FormatUint(n, 10)), true
+}
+
+// Mode is which theme is used: the "theme" setting.
+type Mode string
+
+const (
+	// Auto uses the dark or the light theme, whichever suits the
+	// terminal's background.
+	Auto Mode = "auto"
+	// Dark and Light always use that theme.
+	Dark  Mode = "dark"
+	Light Mode = "light"
+	// Terminal uses the terminal's own colors, and neither theme.
+	Terminal Mode = "terminal"
+)
+
+// Modes lists the modes, the default first.
+func Modes() []string {
+	return []string{string(Auto), string(Dark), string(Light), string(Terminal)}
+}
+
+// A Choice is what the settings say about colors. The zero Choice is the
+// default one.
+type Choice struct {
+	Mode Mode
+	// Dark and Light name a theme of [DarkNames] and [LightNames]. Any
+	// other name is the first of them.
+	Dark, Light string
+	// Colors are the user's own, by their names in [ColorNames] and as
+	// [ParseColor] reads them, in place of the theme's, whichever it is.
+	// What can't be read is left out.
+	Colors map[string]string
+}
+
+// FollowsBackground reports whether the theme depends on the terminal's
+// background.
+func (c Choice) FollowsBackground() bool { return c.Mode == Auto || c.Mode == "" }
+
+// Theme returns the colors to use, on a light terminal background or a dark
+// one.
+func (c Choice) Theme(light bool) Theme {
+	switch c.Mode {
+	case Terminal:
+		return c.own(terminal)
+	case Dark:
+		light = false
+	case Light:
+		light = true
+	}
+	if light {
+		return c.Named(true, c.Light)
+	}
+	return c.Named(false, c.Dark)
+}
+
+// Named returns the light or dark theme called name with the user's own
+// colors, whatever the mode.
+func (c Choice) Named(light bool, name string) Theme {
+	list := darkThemes
+	if light {
+		list = lightThemes
+	}
+	i := slices.IndexFunc(list, func(n named) bool { return n.name == name })
+	return c.own(list[max(i, 0)].Theme)
+}
+
+// own is t with the user's own colors.
+func (c Choice) own(t Theme) Theme {
+	for _, s := range slots {
+		if own, ok := ParseColor(c.Colors[s.name]); ok {
+			*s.of(&t) = own
+		}
+	}
+	return t
+}
+
+// DarkNames lists the themes for dark backgrounds, the default first.
+func DarkNames() []string { return names(darkThemes) }
+
+// LightNames lists the themes for light backgrounds, the default first.
+func LightNames() []string { return names(lightThemes) }
+
+func names(list []named) []string {
+	out := make([]string, len(list))
+	for i, n := range list {
+		out[i] = n.name
+	}
+	return out
+}

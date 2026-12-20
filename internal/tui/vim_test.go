@@ -14,7 +14,6 @@ import (
 	"github.com/dsrosen6/todomux/internal/todo"
 	"github.com/dsrosen6/todomux/internal/tui"
 	"github.com/dsrosen6/todomux/internal/tui/keymap"
-	"github.com/dsrosen6/todomux/internal/tui/widget"
 )
 
 // withVim starts the app with the vim keymap.
@@ -608,7 +607,7 @@ func TestVimTableSearch(t *testing.T) {
 
 // The match under the cursor looks different from the others.
 func TestVimSearchHighlights(t *testing.T) {
-	current := sgr(widget.ColorSelection)
+	current := sgr(defaultTheme.Selection)
 	lit := func(t *testing.T, h *harness, text, want string, color string) {
 		t.Helper()
 		for y, l := range strings.Split(h.screen(), "\n") {

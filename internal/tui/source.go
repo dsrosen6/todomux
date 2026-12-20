@@ -56,6 +56,10 @@ type sessionMsg struct {
 // message puts it there, and a session's results are wrapped.
 type clipboardMsg string
 
+// askBackgroundMsg asks the terminal for its background color, which again
+// only Bubble Tea's own message does.
+type askBackgroundMsg struct{}
+
 // track counts cmd as running until its result has been handled.
 func (s *session) track(cmd tea.Cmd) tea.Cmd {
 	if cmd == nil {
@@ -83,12 +87,18 @@ func (s *session) wrap(cmd tea.Cmd) tea.Cmd {
 		case tea.QuitMsg:
 			return msg
 		case clipboardMsg:
-			done := func() tea.Msg { return sessionMsg{s, nil} }
-			return tea.BatchMsg{tea.SetClipboard(string(msg)), done}
+			return s.direct(tea.SetClipboard(string(msg)))
+		case askBackgroundMsg:
+			return s.direct(tea.RequestBackgroundColor)
 		default:
 			return sessionMsg{s, msg}
 		}
 	}
+}
+
+// direct ends a command by running cmd, whose result is for Bubble Tea.
+func (s *session) direct(cmd tea.Cmd) tea.Msg {
+	return tea.BatchMsg{cmd, func() tea.Msg { return sessionMsg{s, nil} }}
 }
 
 // result unwraps a command's result, or reports false if it is another
@@ -157,6 +167,7 @@ func (m *Model) arrive() tea.Cmd {
 	next.width, next.height = m.width, m.height
 	next.pageSize, next.browserSize = m.pageSize, m.browserSize
 	next.settingsProblem, next.problemsShown = m.settingsProblem, m.problemsShown
+	next.light, next.asked = m.light, m.asked
 	*m = *next
 
 	now := "using the tasks on this machine"

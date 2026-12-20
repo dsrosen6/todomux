@@ -100,15 +100,15 @@ const pickerHead = 2
 // framed box of lines, the filter line under the title. A list too long
 // for the body scrolls under them.
 func (p *picker) view(width, height int) string {
-	width = max(1, min(pickerWidth, width-menuStyle.GetHorizontalFrameSize()))
+	width = max(1, min(pickerWidth, width-menuStyle().GetHorizontalFrameSize()))
 	title := func(s string) string { return widget.Bold.Render(widget.Fit(s, width)) }
 	if p.Naming {
 		p.viewport.Place(-1, 0, 0, 0) // no list to scroll
-		return menuStyle.Render(title("New option") + "\n" + p.Field.View(width))
+		return menuStyle().Render(title("New option") + "\n" + p.Field.View(width))
 	}
 	lines := []string{title(p.Column.Name), p.FilterLine(width)}
 	list := p.Lines(width)
-	room := max(1, min(len(list), height-pickerHead-menuStyle.GetVerticalFrameSize()))
+	room := max(1, min(len(list), height-pickerHead-menuStyle().GetVerticalFrameSize()))
 	// Blank lines only keep the box's height: there is nothing to scroll to.
 	total := len(list)
 	for total > 0 && list[total-1].Kind == optionpicker.BlankLine {
@@ -123,7 +123,7 @@ func (p *picker) view(width, height int) string {
 	for _, l := range list[first : first+room] {
 		lines = append(lines, p.line(l, width))
 	}
-	return menuStyle.Render(strings.Join(lines, "\n"))
+	return menuStyle().Render(strings.Join(lines, "\n"))
 }
 
 // line draws one line of the list.

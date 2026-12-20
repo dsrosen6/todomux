@@ -8,10 +8,10 @@ import (
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
-	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/dsrosen6/todomux/internal/tui/keymap"
+	"github.com/dsrosen6/todomux/internal/tui/picker"
 	"github.com/dsrosen6/todomux/internal/tui/taskpage"
 	"github.com/dsrosen6/todomux/internal/tui/widget"
 )
@@ -188,7 +188,7 @@ func (m *Model) reconfigure() bool {
 // dim redraws s in style, for an unfocused widget's body with the
 // dim_unfocused setting and for the canvas behind a modal. Its own styles
 // are dropped: a style inside another breaks it.
-func dim(s string, style lipgloss.Style) string {
+func dim(s string, style widget.Look) string {
 	lines := strings.Split(ansi.Strip(s), "\n")
 	for i, l := range lines {
 		lines[i] = style.Render(l)
@@ -197,14 +197,18 @@ func dim(s string, style lipgloss.Style) string {
 }
 
 // settingsMenu is the Settings overlay: each client setting with its
-// value. enter or space cycles the value under the cursor, and ← and →
-// step it back and forth, saving it at once; a value forced from outside the config file is read-only and says
-// what sets it.
+// value. enter or space cycles the value under the cursor, or opens the list
+// of themes of one that is a theme, and ← and → step it back and forth,
+// saving it at once; a value forced from outside the config file is
+// read-only and says what sets it.
 type settingsMenu struct {
 	settings Settings
 	list     []Setting
 	cursor   int
 	viewport widget.Viewport
+	// themes is the open list of themes, for the setting under the cursor,
+	// shown in place of the settings.
+	themes *picker.Picker
 	// saving is set while a change is being saved; further changes wait
 	// for it, so each cycles from the saved value.
 	saving bool
@@ -217,12 +221,18 @@ func newSettingsMenu(s Settings) *settingsMenu {
 func (s *settingsMenu) Init() tea.Cmd { return nil }
 
 func (s *settingsMenu) Contexts() []keymap.Context {
+	if s.themes != nil {
+		return []keymap.Context{keymap.ThemeList, keymap.List}
+	}
 	return []keymap.Context{keymap.SettingsMenu, keymap.List}
 }
 
 // Action handles an action, showing the cursor row again if the list was
 // scrolled away from it.
 func (s *settingsMenu) Action(a keymap.Action, count int) (tea.Cmd, bool) {
+	if s.themes != nil {
+		return s.themesAction(a, count)
+	}
 	cmd, ok := s.action(a, count)
 	if ok {
 		s.viewport.Follow()
@@ -231,8 +241,20 @@ func (s *settingsMenu) Action(a keymap.Action, count int) (tea.Cmd, bool) {
 }
 
 // Scroll and ScrollTo implement [widget.Scroller].
-func (s *settingsMenu) Scroll() widget.Scroll { return s.viewport.Scroll() }
-func (s *settingsMenu) ScrollTo(first int)    { s.viewport.ScrollTo(first) }
+func (s *settingsMenu) Scroll() widget.Scroll {
+	if s.themes != nil {
+		return s.themes.Scroll()
+	}
+	return s.viewport.Scroll()
+}
+
+func (s *settingsMenu) ScrollTo(first int) {
+	if s.themes != nil {
+		s.themes.ScrollTo(first)
+		return
+	}
+	s.viewport.ScrollTo(first)
+}
 
 func (s *settingsMenu) action(a keymap.Action, count int) (tea.Cmd, bool) {
 	last := len(s.list) - 1
@@ -245,7 +267,12 @@ func (s *settingsMenu) action(a keymap.Action, count int) (tea.Cmd, bool) {
 		s.cursor = 0
 	case keymap.CursorBottom, keymap.CursorPageDown:
 		s.cursor = max(0, last)
-	case keymap.CycleSetting, keymap.NextChoice:
+	case keymap.CycleSetting:
+		if s.cursor < len(s.list) && s.list[s.cursor].Themes != NoThemes {
+			return s.openThemes(), true
+		}
+		return s.step(1), true
+	case keymap.NextChoice:
 		return s.step(1), true
 	case keymap.PrevChoice:
 		return s.step(-1), true
@@ -261,34 +288,51 @@ func (s *settingsMenu) action(a keymap.Action, count int) (tea.Cmd, bool) {
 // cursor's, going round at either end: 1 for the next, -1 for the one
 // before.
 func (s *settingsMenu) step(by int) tea.Cmd {
-	if s.saving || s.cursor >= len(s.list) {
-		return nil
-	}
-	st := s.list[s.cursor]
-	if st.SetBy != "" {
-		return widget.ErrorCmd(fmt.Errorf("%s is set by %s", st.label(), st.SetBy))
-	}
-	if len(st.Values) == 0 {
-		return widget.ErrorCmd(errors.New(st.label() + " has no values to choose from"))
+	st, cmd, ok := s.changeable()
+	if !ok {
+		return cmd
 	}
 	n, i := len(st.Values), slices.Index(st.Values, st.Value)
 	if i < 0 && by < 0 {
 		i = 0 // an unknown value steps back to the last
 	}
-	next := st.Values[((i+by)%n+n)%n]
+	return s.save(st.Key, st.Values[((i+by)%n+n)%n])
+}
+
+// changeable returns the setting under the cursor if it can be changed now,
+// and otherwise what says why not.
+func (s *settingsMenu) changeable() (Setting, tea.Cmd, bool) {
+	if s.saving || s.cursor >= len(s.list) {
+		return Setting{}, nil, false
+	}
+	st := s.list[s.cursor]
+	if st.SetBy != "" {
+		return st, widget.ErrorCmd(fmt.Errorf("%s is set by %s", st.label(), st.SetBy)), false
+	}
+	if len(st.Values) == 0 {
+		return st, widget.ErrorCmd(errors.New(st.label() + " has no values to choose from")), false
+	}
+	return st, nil, true
+}
+
+// save saves the setting key as value.
+func (s *settingsMenu) save(key, value string) tea.Cmd {
 	s.saving = true
 	settings := s.settings
 	return func() tea.Msg {
-		return settingSavedMsg{err: settings.Set(st.Key, next)}
+		return settingSavedMsg{err: settings.Set(key, value)}
 	}
 }
 
 func (s *settingsMenu) Text(tea.KeyPressMsg) tea.Cmd { return nil }
 
 func (s *settingsMenu) Update(msg tea.Msg) tea.Cmd {
-	switch msg.(type) {
+	switch msg := msg.(type) {
 	case settingSavedMsg:
 		s.saving = false
+		if msg.err == nil {
+			s.themes = nil // it stayed open for the app to keep its colors
+		}
 		s.list = s.settings.List()
 	case settingsChangedMsg:
 		s.list = s.settings.List()
@@ -299,6 +343,9 @@ func (s *settingsMenu) Update(msg tea.Msg) tea.Cmd {
 func (s *settingsMenu) Title() string { return "Settings" }
 
 func (s *settingsMenu) Hints() []keymap.Action {
+	if s.themes != nil {
+		return []keymap.Action{keymap.Select, keymap.Cancel}
+	}
 	return []keymap.Action{keymap.CycleSetting, keymap.Cancel}
 }
 
@@ -308,9 +355,15 @@ func (s *settingsMenu) Hints() []keymap.Action {
 // faint, in a column after the widest value (after the note on a
 // read-only row), when there is room.
 func (s *settingsMenu) View(width, maxHeight int) string {
+	if s.themes != nil {
+		return s.themes.View(width, maxHeight)
+	}
 	labelWidth, valueWidth := 0, 0
 	for _, st := range s.list {
 		labelWidth = max(labelWidth, ansi.StringWidth(st.label()))
+		if st.Themes != NoThemes {
+			continue // their names are long, and would leave the keys no room
+		}
 		for _, v := range append([]string{st.Value}, st.Values...) {
 			valueWidth = max(valueWidth, ansi.StringWidth(v))
 		}
@@ -320,7 +373,10 @@ func (s *settingsMenu) View(width, maxHeight int) string {
 	for i := top; i < top+s.viewport.Scroll().Shown; i++ {
 		st := s.list[i]
 		text := widget.Fit(st.label(), labelWidth+2) + st.Value
-		if st.SetBy != "" {
+		switch {
+		case st.SetBy == "" && st.Themes != NoThemes:
+			text += " ▾"
+		case st.SetBy != "":
 			text += widget.Faint.Render("  set by " + st.SetBy)
 		}
 		if i != s.cursor {

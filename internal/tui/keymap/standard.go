@@ -90,6 +90,7 @@ var standardBindings = []entry{
 	{SettingsMenu, CycleSetting, []string{"enter", "space"}},
 	{SettingsMenu, PrevChoice, []string{"left", "h"}},
 	{SettingsMenu, NextChoice, []string{"right", "l"}},
+	{ThemeList, Select, []string{"enter", "space"}},
 	{ManagerList, RenameItem, []string{"r"}},
 	{ManagerList, DeleteItem, []string{"d"}},
 	{HelpPage, FilterItems, []string{"/"}},

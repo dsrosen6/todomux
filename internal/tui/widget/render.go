@@ -9,66 +9,180 @@ import (
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/colorprofile"
 	"github.com/charmbracelet/x/ansi"
+
+	"github.com/dsrosen6/todomux/internal/tui/theme"
 )
 
-// The palette: one fixed set of colours for the whole app. Bubble Tea
-// downsamples them on terminals with fewer colours.
-var (
-	ColorAccent    = lipgloss.Color("#8AADF4")
-	ColorBorder    = lipgloss.Color("#45475A")
-	ColorText      = lipgloss.Color("#CDD6F4")
-	ColorMuted     = lipgloss.Color("#7F849C")
-	ColorFaint     = lipgloss.Color("#585B70")
-	ColorDone      = lipgloss.Color("#A6DA95")
-	ColorWarning   = lipgloss.Color("#ED8796")
-	ColorSelection = lipgloss.Color("#313244")
-	// ColorStripe shades every other row of a striped Table: between the
-	// background and the selection.
-	ColorStripe = lipgloss.Color("#262637")
-)
-
-// Styles shared by widget bodies, overlays and the chrome. Golden
-// snapshots strip them.
-var (
-	// Primary is body text in the palette's text colour, for text that
-	// must stand out among faint text.
-	Primary = lipgloss.NewStyle().Foreground(ColorText)
+// Styles are what the app is drawn in, made from one theme's colors.
+type Styles struct {
+	// Primary is text in the theme's text color: what has no other style,
+	// or must stand out among faint text. [PaintText] gives it to the
+	// app's unstyled text.
+	Primary lipgloss.Style
 	// Faint is secondary text: details, notes, empty states.
-	Faint = lipgloss.NewStyle().Foreground(ColorMuted)
+	Faint lipgloss.Style
 	// Fainter is tertiary text, such as separators.
-	Fainter = lipgloss.NewStyle().Foreground(ColorFaint)
-	Bold    = lipgloss.NewStyle().Bold(true)
+	Fainter lipgloss.Style
 	// Done is a done task's title.
-	Done = lipgloss.NewStyle().Foreground(ColorFaint).Strikethrough(true)
+	Done lipgloss.Style
 	// Accent marks keys and what is active.
-	Accent = lipgloss.NewStyle().Foreground(ColorAccent)
-	// Good is for good news, such as being connected.
-	Good = lipgloss.NewStyle().Foreground(ColorDone)
+	Accent lipgloss.Style
+	// Good is for good news, such as being connected, and ticked boxes.
+	Good lipgloss.Style
 	// Warning is for errors and destructive questions.
-	Warning = lipgloss.NewStyle().Foreground(ColorWarning)
+	Warning lipgloss.Style
+	// Divider is a line between a Table's cells, or a frame.
+	Divider lipgloss.Style
+
+	theme theme.Theme
+}
+
+// StylesOf returns the styles for t, for what isn't drawn in the app's own
+// theme (see [SetTheme]).
+func StylesOf(t theme.Theme) *Styles {
+	in := func(c color.Color) lipgloss.Style {
+		if c == nil {
+			return lipgloss.NewStyle()
+		}
+		return lipgloss.NewStyle().Foreground(c)
+	}
+	return &Styles{
+		Primary: in(t.Text),
+		Faint:   in(t.Muted),
+		Fainter: in(t.Faint),
+		Done:    in(t.Faint).Strikethrough(true),
+		Accent:  in(t.Accent),
+		Good:    in(t.Done),
+		Warning: in(t.Warning),
+		Divider: in(t.Border),
+		theme:   t,
+	}
+}
+
+// current is what the app is drawn in. It is a pointer swapped whole, so
+// that drawing in one goroutine and changing the theme in another, as tests
+// may, is no race.
+var current atomic.Pointer[Styles]
+
+func init() { SetTheme(theme.Choice{}.Theme(false)) }
+
+// SetTheme has everything drawn from now on in t. The app sets it each time
+// it draws.
+func SetTheme(t theme.Theme) {
+	if s := current.Load(); s == nil || s.theme != t {
+		current.Store(StylesOf(t))
+	}
+}
+
+// A Look is one of the app's styles, in whatever theme is in use when it
+// renders, so that a variable holding one follows a change of theme. Don't
+// keep its Style.
+type Look func(*Styles) lipgloss.Style
+
+// Style returns the look as it is now.
+func (l Look) Style() lipgloss.Style { return l(current.Load()) }
+
+// Render renders s in the look as it is now.
+func (l Look) Render(s string) string { return l.Style().Render(s) }
+
+// Bold is the look in bold.
+func (l Look) Bold() Look {
+	return func(s *Styles) lipgloss.Style { return l(s).Bold(true) }
+}
+
+// Looks shared by widget bodies, overlays and the chrome: see [Styles].
+// Golden snapshots strip them.
+var (
+	Primary Look = func(s *Styles) lipgloss.Style { return s.Primary }
+	Faint   Look = func(s *Styles) lipgloss.Style { return s.Faint }
+	Fainter Look = func(s *Styles) lipgloss.Style { return s.Fainter }
+	Done    Look = func(s *Styles) lipgloss.Style { return s.Done }
+	Accent  Look = func(s *Styles) lipgloss.Style { return s.Accent }
+	Good    Look = func(s *Styles) lipgloss.Style { return s.Good }
+	Warning Look = func(s *Styles) lipgloss.Style { return s.Warning }
+	Divider Look = func(s *Styles) lipgloss.Style { return s.Divider }
+)
+
+// Styles without a color, the same in every theme.
+var (
+	Bold = lipgloss.NewStyle().Bold(true)
 	// Cursor is a text field's cursor. Rows under a list cursor use
 	// [Highlight] instead.
 	Cursor = lipgloss.NewStyle().Reverse(true)
-	// Divider is a line between a Table's cells.
-	Divider = lipgloss.NewStyle().Foreground(ColorBorder)
 )
 
-// Match is style for letters a search matched, in text drawn in style:
-// the accent colour. Text already in it, as the cell under a table's
-// cursor is, has them underlined in it too: a colour of its own, as a row
-// may be underlined in another (see [Underline]).
-func Match(style lipgloss.Style) lipgloss.Style {
-	if style.GetForeground() == ColorAccent {
-		return style.Underline(true).UnderlineColor(ColorAccent)
+// PaintText gives the theme's text color to everything on c without a color
+// of its own. Blank cells are left alone, so that Bubble Tea can still clear
+// them in one go, but for single ones between words.
+func PaintText(c *lipgloss.Canvas) {
+	text := current.Load().theme.Text
+	if text == nil {
+		return
 	}
-	return style.Foreground(ColorAccent)
+	// blank reports whether the text color wouldn't show at (x, y): there
+	// is a space, not underlined or in reverse video, or no cell at all.
+	blank := func(x, y int) bool {
+		cell := c.CellAt(x, y)
+		return cell == nil || cell.Content == " " && cell.Style.Attrs == 0 && cell.Style.Underline == 0
+	}
+	for y := range c.Height() {
+		for x := range c.Width() {
+			cell := c.CellAt(x, y)
+			if cell.Width == 0 || cell.Style.Fg != nil { // 0 is the rest of a wide character
+				continue
+			}
+			if blank(x, y) && (blank(x-1, y) || blank(x+1, y)) {
+				continue
+			}
+			cell.Style.Fg = text
+		}
+	}
 }
+
+// Match is style for letters a search matched, in text drawn in style:
+// the accent color. Text already in it, as the cell under a table's
+// cursor is, has them underlined in it too: a color of its own, as a row
+// may be underlined in another (see [Underline]). What counts is how it
+// looks, so that they show too where the user gave two things one color.
+func Match(style lipgloss.Style) lipgloss.Style {
+	t := current.Load().theme
+	fg := style.GetForeground()
+	if fg == (lipgloss.NoColor{}) {
+		fg = t.Text // which PaintText gives it
+	}
+	if sameColor(fg, t.Accent) {
+		return style.Underline(true).UnderlineColor(t.Accent)
+	}
+	return style.Foreground(t.Accent)
+}
+
+// sameColor reports whether a and b look the same. What the terminal's
+// first 16 colors look like is its own business, so one of those is only
+// the same as itself.
+func sameColor(a, b color.Color) bool {
+	if a == nil || b == nil {
+		return false
+	}
+	_, basicA := a.(ansi.BasicColor)
+	_, basicB := b.(ansi.BasicColor)
+	if basicA || basicB {
+		return a == b
+	}
+	return sgrColor(38, trueColor(a)) == sgrColor(38, trueColor(b))
+}
+
+// trueColor is c as a 24-bit color.
+func trueColor(c color.Color) color.Color { return color.RGBAModel.Convert(c) }
 
 // CurrentMatch is style for letters a search matched where the cursor is,
 // when the search leaves what doesn't match in place and they must stand out
-// from the other matches: dark on the accent colour.
+// from the other matches: the selection's color on the accent color.
 func CurrentMatch(style lipgloss.Style) lipgloss.Style {
-	return style.Foreground(ColorSelection).Background(ColorAccent)
+	t := current.Load().theme
+	if t.Selection == nil {
+		return style.Foreground(t.Accent).Reverse(true)
+	}
+	return style.Foreground(t.Selection).Background(t.Accent)
 }
 
 // The look of the cell under a Table's cursor, inside a highlighted row,
@@ -76,37 +190,40 @@ func CurrentMatch(style lipgloss.Style) lipgloss.Style {
 // cell behind it.
 
 // CursorCellText is style for text in the cell under a Table's cursor:
-// bold and in the accent colour, whatever colour style has. The rest of
+// bold and in the accent color, whatever color style has. The rest of
 // style stays, such as a done title's strikethrough.
 func CursorCellText(style lipgloss.Style) lipgloss.Style {
-	return style.Foreground(ColorAccent).Bold(true)
+	return style.Foreground(current.Load().theme.Accent).Bold(true)
 }
 
 // CursorCell fits s, one line of the cell under a Table's cursor (which
 // may hold ANSI styles), to width cells and gives all of them a lighter
-// background than [Highlight] gives the row around it. On 16-colour
-// terminals, where the row is in reverse video, the cell is left out of
-// it, so that it stands out even without colours.
+// background than [Highlight] gives the row around it. Where the row is in
+// reverse video, the cell is left out of it, so that it stands out even
+// without colors.
 func CursorCell(s string, width int) string {
-	if basicColor.Load() {
-		return paint(s, width, "\x1b[27m")
+	cell := current.Load().theme.Cell
+	if basicColor.Load() || cell == nil {
+		return paint(s, width, "\x1b[27;49m")
 	}
-	return paint(s, width, sgrColor(48, ColorBorder))
+	return paint(s, width, sgrColor(48, cell))
 }
 
 // CursorCellEdge is divider, next to the cell under a Table's cursor, as
 // the half of it on the cell's side, in the cell's background: a line drawn
 // in the middle would leave a gap between the two. before is set for the
-// divider before the cell. On 16-colour terminals the line stays.
+// divider before the cell. Where the cell has no background of its own (see
+// [CursorCell]) the line stays.
 func CursorCellEdge(divider string, before bool) string {
-	if basicColor.Load() {
+	cell := current.Load().theme.Cell
+	if basicColor.Load() || cell == nil {
 		return divider
 	}
 	half := "▌"
 	if before {
 		half = "▐"
 	}
-	return lipgloss.NewStyle().Foreground(ColorBorder).Render(half)
+	return lipgloss.NewStyle().Foreground(cell).Render(half)
 }
 
 // BodyMark follows a task's title in a Checklist or Table when the task
@@ -116,39 +233,41 @@ const (
 	BodyMarkWidth = 2
 )
 
-// basicColor is set on terminals with 16 colours or fewer, where the
+// basicColor is set on terminals with 16 colors or fewer, where the
 // selection background would downsample to the terminal's own background.
 var basicColor atomic.Bool
 
-// SetColorProfile tells the renderer the terminal's colour profile, which
-// Bubble Tea reports at startup. On 16-colour terminals [Highlight] uses
-// reverse video instead of the selection background.
+// SetColorProfile tells the renderer the terminal's color profile, which
+// Bubble Tea reports at startup. On 16-color terminals [Highlight] uses
+// reverse video instead of the selection background, in every theme.
 func SetColorProfile(p colorprofile.Profile) {
 	basicColor.Store(p < colorprofile.ANSI256)
 }
 
 // Highlight fits s (which may hold ANSI styles) to width cells and paints
-// the selection background across all of them. The background is put back
-// after every reset inside s, so inner styles don't cut it short.
+// the selection background across all of them, or reverse video in a theme
+// without one. It is put back after every reset inside s, so inner styles
+// don't cut it short.
 func Highlight(s string, width int) string {
 	return paint(s, width, selectionOn())
 }
 
 // Underline fits s (which may hold ANSI styles) to width cells and
-// underlines all of them in the border colour, as [Highlight] paints.
-// Terminals without coloured underlines underline in the text's colour.
+// underlines all of them in the border color, as [Highlight] paints.
+// Terminals without colored underlines underline in the text's color.
 func Underline(s string, width int) string {
-	return paint(s, width, "\x1b[4m"+sgrColor(58, ColorBorder))
+	return paint(s, width, "\x1b[4m"+sgrColor(58, current.Load().theme.Border))
 }
 
 // Stripe fits s (which may hold ANSI styles) to width cells and shades
-// all of them, as [Highlight] paints. On 16-colour terminals, where the
-// shade would be lost, it only fits s.
+// all of them, as [Highlight] paints. On 16-color terminals, where the
+// shade would be lost, and in a theme without one it only fits s.
 func Stripe(s string, width int) string {
-	if basicColor.Load() {
+	stripe := current.Load().theme.Stripe
+	if basicColor.Load() || stripe == nil {
 		return Fit(s, width)
 	}
-	return paint(s, width, sgrColor(48, ColorStripe))
+	return paint(s, width, sgrColor(48, stripe))
 }
 
 // paint fits s to width cells and turns on the SGR sequence on across all
@@ -163,19 +282,27 @@ func paint(s string, width int, on string) string {
 	return on + s + "\x1b[m"
 }
 
-// sgrColor is the SGR sequence setting colour c as a 24-bit colour: kind
-// is 38 for text, 48 for background and 58 for underline.
+// sgrColor is the SGR sequence setting color c, as one of the terminal's own
+// colors if it is one and else as a 24-bit color: kind is 38 for text, 48
+// for background and 58 for underline.
 func sgrColor(kind int, c color.Color) string {
+	switch c := c.(type) {
+	case ansi.BasicColor:
+		return fmt.Sprintf("\x1b[%d;5;%dm", kind, c)
+	case ansi.IndexedColor:
+		return fmt.Sprintf("\x1b[%d;5;%dm", kind, c)
+	}
 	r, g, b, _ := c.RGBA()
 	return fmt.Sprintf("\x1b[%d;2;%d;%d;%dm", kind, r>>8, g>>8, b>>8)
 }
 
 // selectionOn is the SGR sequence that turns the selection on.
 func selectionOn() string {
-	if basicColor.Load() {
+	selection := current.Load().theme.Selection
+	if basicColor.Load() || selection == nil {
 		return "\x1b[7m"
 	}
-	return sgrColor(48, ColorSelection)
+	return sgrColor(48, selection)
 }
 
 // Fit truncates s (which may hold ANSI styles) to width cells with an

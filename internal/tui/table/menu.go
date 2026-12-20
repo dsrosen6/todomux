@@ -526,7 +526,10 @@ func (m *Model) confirmDelete(c column) tea.Cmd {
 }
 
 // menuStyle draws the menu's frame.
-var menuStyle = lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).BorderForeground(widget.ColorAccent).Padding(0, 1)
+func menuStyle() lipgloss.Style {
+	accent := widget.Accent.Style().GetForeground()
+	return lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).BorderForeground(accent).Padding(0, 1)
+}
 
 // menuWidth is the width inside the menu's frame.
 const menuWidth = 22
@@ -591,5 +594,5 @@ func (mu *menu) view() string {
 		}
 		lines = append(lines, s)
 	}
-	return menuStyle.Render(strings.Join(lines, "\n"))
+	return menuStyle().Render(strings.Join(lines, "\n"))
 }

@@ -54,8 +54,10 @@ const (
 	// Overlays.
 	Confirm      Context = "confirm"
 	SettingsMenu Context = "settings"
-	ManagerList  Context = "manager"
-	CanvasList   Context = "canvas-picker"
+	// ThemeList is the list of color themes the Settings menu opens.
+	ThemeList   Context = "themes"
+	ManagerList Context = "manager"
+	CanvasList  Context = "canvas-picker"
 	// TrashList is the Trash.
 	TrashList Context = "trash"
 	ViewForm  Context = "view-settings"
@@ -93,7 +95,7 @@ const (
 )
 
 var contexts = []Context{
-	Editing, Prompt, EditingLines, CommandPalette, Searching, OptionFilter, ServerForm, AssistantSetup, ConfigProblems, Confirm, SettingsMenu, ManagerList, CanvasList, TrashList, ViewForm, CollectionForm, Picker, TaskPage, Browser, HelpPage,
+	Editing, Prompt, EditingLines, CommandPalette, Searching, OptionFilter, ServerForm, AssistantSetup, ConfigProblems, Confirm, SettingsMenu, ThemeList, ManagerList, CanvasList, TrashList, ViewForm, CollectionForm, Picker, TaskPage, Browser, HelpPage,
 	Checklist, Table, Number, ColumnResizing, List, Widget, Canvas, Global,
 }
 

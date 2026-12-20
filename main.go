@@ -65,6 +65,7 @@ func clientOptions(cfg cli.Config) []tui.Option {
 		tui.WithNumberStyle(todo.NumberStyle(cfg.NumberStyle)),
 		tui.WithQueryOptions(cfg.QueryOptions()),
 		tui.WithMouse(cfg.Mouse),
+		tui.WithTheme(cfg.Theme()),
 		tui.WithDimUnfocused(cfg.DimUnfocused),
 		tui.WithScrollbarSize(tui.ScrollbarSize(cfg.ScrollbarSize)),
 		tui.WithScrollIndicator(tui.ScrollIndicator(cfg.ScrollIndicator)),
@@ -91,9 +92,10 @@ type settings struct {
 
 func (s settings) List() []tui.Setting {
 	infos := s.s.List()
+	themes := map[string]tui.ThemeKind{"dark_theme": tui.DarkThemes, "light_theme": tui.LightThemes}
 	out := make([]tui.Setting, len(infos))
 	for i, in := range infos {
-		out[i] = tui.Setting{Key: in.Key, Label: in.Label, Value: in.Value, Values: in.Values, SetBy: in.SetBy}
+		out[i] = tui.Setting{Key: in.Key, Label: in.Label, Themes: themes[in.Key], Value: in.Value, Values: in.Values, SetBy: in.SetBy}
 	}
 	return out
 }

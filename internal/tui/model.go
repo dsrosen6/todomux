@@ -117,6 +117,9 @@ type Model struct {
 	// until the footer can say so, and problemStatus the last it said.
 	settingsDue                    bool
 	settingsProblem, problemStatus string
+	// light is set when the terminal last said that its background is, and
+	// asked while it has been asked as often as need be (see theme.go).
+	light, asked bool
 	// problemsShown is set once the Config problems window has had its
 	// turn.
 	problemsShown bool
@@ -193,9 +196,9 @@ type expireMsg struct{}
 // the canvas, so no change made after the load is missed.
 func (m *Model) Init() tea.Cmd {
 	if m.env.Service == nil {
-		return m.session.track(tea.Batch(m.openConnection(), m.watchSettings()))
+		return m.session.track(tea.Batch(m.openConnection(), m.watchSettings(), m.askBackground()))
 	}
-	return m.session.track(tea.Batch(m.subscribe(), m.watchSettings(), m.showProblems()))
+	return m.session.track(tea.Batch(m.subscribe(), m.watchSettings(), m.showProblems(), m.askBackground()))
 }
 
 // Update implements [tea.Model].
@@ -214,6 +217,9 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if again := m.followSettings(); again != nil {
 		cmd = tea.Batch(cmd, again)
 	}
+	if ask := m.askBackground(); ask != nil {
+		cmd = tea.Batch(cmd, ask)
+	}
 	cmd = m.session.track(cmd)
 	if m.leaving != nil && m.session.idle() {
 		return m, m.arrive()
@@ -227,6 +233,10 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.width, m.height = msg.Width, msg.Height
 	case tea.ColorProfileMsg:
 		widget.SetColorProfile(msg.Profile)
+	case tea.BackgroundColorMsg:
+		m.light = !msg.IsDark()
+	case tea.FocusMsg:
+		m.asked = false // it may have changed meanwhile
 	case tea.KeyPressMsg:
 		return m, m.key(msg)
 	case tea.MouseMsg:
@@ -540,18 +550,20 @@ func (m *Model) counted(a keymap.Action, count int) (keymap.Action, int) {
 
 // View implements [tea.Model].
 func (m *Model) View() tea.View {
+	widget.SetTheme(m.theme())
 	v := tea.NewView(m.render())
 	v.AltScreen = true
 	if m.opts.mouse {
 		v.MouseMode = tea.MouseModeAllMotion
 	}
+	v.ReportFocus = m.opts.theme.FollowsBackground()
 	v.WindowTitle = "todomux"
 	return v
 }
 
 // render draws the screen: the canvas above, the footer on the last line.
 // While a modal (an overlay, help or a confirm) is open, the canvas behind
-// it is dimmed.
+// it is dimmed, unless a theme is being chosen, to show the theme on it.
 func (m *Model) render() string {
 	if m.width <= 0 || m.height <= 0 {
 		return ""
@@ -561,7 +573,7 @@ func (m *Model) render() string {
 		lipgloss.NewLayer(strings.TrimSuffix(strings.Repeat(blank+"\n", m.height), "\n")),
 	}
 	modal := m.overlay != nil || m.help != nil || m.confirm != nil
-	layers = append(layers, m.canvasLayers(m.canvasArea(), modal)...)
+	layers = append(layers, m.canvasLayers(m.canvasArea(), modal && !m.choosingTheme())...)
 	if m.overlay != nil {
 		layers = append(layers, m.overlayLayers()...)
 	}
@@ -574,7 +586,9 @@ func (m *Model) render() string {
 		layers = append(layers, m.confirmLayer())
 	}
 	layers = append(layers, lipgloss.NewLayer(m.chrome.footer(m.width, m.statusLine())).Y(m.height-1))
-	return lipgloss.NewCompositor(layers...).Render()
+	screen := lipgloss.NewCanvas(m.width, m.height).Compose(lipgloss.NewCompositor(layers...))
+	widget.PaintText(screen)
+	return screen.Render()
 }
 
 // canvasArea is the screen area the canvas fills: all but the footer.

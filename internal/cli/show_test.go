@@ -356,7 +356,7 @@ func TestShowTerminalWithoutASize(t *testing.T) {
 func TestShowColors(t *testing.T) {
 	s := newShowing(t)
 	plain := lines("[ ] Invoice", "[x] Report")
-	colored := lines("[ ] Invoice", "\x1b[38;2;166;218;149m[x]\x1b[m \x1b[9m\x1b[38;2;88;91;112mReport\x1b[m")
+	colored := lines("\x1b[38;2;205;214;244m[ ] Invoice\x1b[m", "\x1b[38;2;166;218;149m[x]\x1b[m \x1b[9m\x1b[38;2;88;91;112mReport\x1b[m")
 	tests := []struct {
 		name     string
 		terminal *cli.Terminal

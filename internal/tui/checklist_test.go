@@ -186,7 +186,7 @@ func TestChecklistDoneStyle(t *testing.T) {
 	test(t, func(t *testing.T) {
 		// The cursor is on Milk, so Eggs shows only the done style.
 		h, _ := checklistApp(t, "Milk", "x Eggs")
-		// The faint colour is #585B70, and SGR 9 is strikethrough.
+		// The faint color is #585B70, and SGR 9 is strikethrough.
 		if raw := h.m.View().Content; !strings.Contains(raw, "\x1b[38;2;88;91;112;9mEggs\x1b[m") {
 			t.Errorf("the done task is not faint and struck through:\n%q", raw)
 		}
