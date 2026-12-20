@@ -792,7 +792,7 @@ func (m *Model) line(r row, k int, title string, lit []bool, mark, cursor, focus
 	case box != "":
 		line += boxStyle.Render(strings.TrimSuffix(box, " ")) + " "
 	}
-	line += search.Paint(title, 0, lit, titleStyle, m.search.Match(titleStyle, cursor && focused))
+	line += search.Paint(title, lit, titleStyle, m.search.Match(titleStyle, cursor && focused))
 	if mark {
 		line += widget.Faint.Render(widget.BodyMark)
 	}

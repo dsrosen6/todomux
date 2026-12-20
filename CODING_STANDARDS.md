@@ -73,6 +73,13 @@ here updates the rule in the same commit, or doesn't break it.
   comment on `Service.SetCheck` has the whole rule. Never find a check by a column's or category's name.
   It is one more reference to a column: a changed column drops it with `dropCheck`, the Store's
   `DeleteColumn` with the column, and the Store hides one that names a column in the Trash.
+- **An option's color is one of eight names or `none`, never a color value** (`todo.Color`): each
+  theme has its own shade. The empty `Color` means "not given", and only a caller sends it: for a
+  new option the service then picks (the least used, in the order of `autoColors`; a status takes
+  its category's), and for one that is there it keeps what that has, plain included. The service
+  always answers with a color or `none`. What is stored without a color, or with one this version
+  doesn't know, reads as `none`. The comment on `Service.UpdateColumn` has the whole rule, and
+  `todotest/colors.go` tests it.
 - **A client sends an emptied widget's link back** (`todo.WidgetNode.Trashed`), or the widget stays
   empty when its view is restored.
 - **Only a real task edit bumps Updated.** A cascade that rewrites task values (a column
@@ -228,8 +235,9 @@ here updates the rule in the same commit, or doesn't break it.
   from `list_collections` to `add_columns`, a view from `list_views` to `create_views`, and to
   `edit_views`, which it then leaves unchanged. So a list shows a setting that follows something else
   as such (a Number view's style `default`), and what would otherwise be filled in as null. A canvas's
-  layout comes back to the last digit (`layout.go`), links of emptied widgets included. A new view
-  setting joins `viewResult`, `viewSettings` and `fullViews` in the tests.
+  layout comes back to the last digit (`layout.go`), links of emptied widgets included. A column's
+  `colors` name every option, `none` included, or a plain one would be given a color in the copy. A
+  new view setting joins `viewResult`, `viewSettings` and `fullViews` in the tests.
 - **Settings are the Settings menu's, by its rules**: `list_settings` and `edit_settings` go through
   `cli.Settings` as the menu does, so a setting added to `menuKeys` reaches both. They read the
   config file at each call. A variable that sets one in the user's shell goes into
@@ -430,6 +438,14 @@ here updates the rule in the same commit, or doesn't break it.
 - **A theme's colors are its project's official ones**, with where they come from beside them. A new
   theme or role goes through `TestContrast`, which has floors for how readable each role is on the
   background, the selection and a stripe; an exception says what the official palette lacks.
+- **The colors of options are roles of the theme too** (`Theme.Option`, by `todo.Color`'s names), with
+  floors of their own in `TestContrast`. `TestOptionColorsAreDistinct` keeps each theme's eight apart,
+  and says which are like its accent. In the app's own themes they must also stay apart on a terminal
+  with 256 colors.
+- **Draw an option's or status's label through `widget.OptionLabel` or `widget.OptionStyle`**, and a
+  whole value through `values.Colors` and `values.Paint`, which color the labels and leave the commas,
+  wrap and `…` as the plain text has them. What a search matches in a label with a color is
+  `widget.LabelMatch`: in the accent color and underlined, as the label may be that color itself.
 - **The app says "color", never "colour"**: in its text, its settings, its errors and its docs.
 - **Highlight rows with `widget.Highlight`, and style segments separately**: styling inside an
   outer lipgloss `Render` cuts backgrounds short. On 16-color terminals `Highlight` falls back to
@@ -726,15 +742,15 @@ Product rules Danny chose or approved. Change one only with his say-so.
   is cut short; never a hidden column, nor a checkbox (`x` would find every ticked task). While
   there is a search, a `/ dent appt` line tops the body and the count reads "2 of 14 tasks"; matched
   letters are in the accent color (underlined too in a Table's cursor cell, which is in that color
-  already), and the `…` is when the match is cut off. Columns keep their widths as it narrows. While
-  typing, `up`/`down` move the cursor, `enter` keeps the search (closing an empty one) and `esc`
-  clears it, as `esc` on the rows does, before it closes the browser; `/` reopens it with its text;
-  the mouse works on the rows throughout. The cursor stays on its task while that matches, and else
-  goes to the first match; clearing keeps it on its task. `a` clears the search first. A task edited
-  so that it no longer matches stays, not counted, until the cursor leaves it or the search changes;
-  a ticked one lingers as without a search. Each widget has its own search, which survives focus
-  moves, canvas switches, Settings and View settings changes, and ends when cleared, when the widget
-  shows another view, or on restart.
+  already, and in an option's label with a color), and the `…` is when the match is cut off. Columns
+  keep their widths as it narrows. While typing, `up`/`down` move the cursor, `enter` keeps the
+  search (closing an empty one) and `esc` clears it, as `esc` on the rows does, before it closes the
+  browser; `/` reopens it with its text; the mouse works on the rows throughout. The cursor stays on
+  its task while that matches, and else goes to the first match; clearing keeps it on its task. `a`
+  clears the search first. A task edited so that it no longer matches stays, not counted, until the
+  cursor leaves it or the search changes; a ticked one lingers as without a search. Each widget has
+  its own search, which survives focus moves, canvas switches, Settings and View settings changes,
+  and ends when cleared, when the widget shows another view, or on restart.
 - **In the vim keymap `/` searches in place**: every task stays, the matches are highlighted by the
   same rule, and the count reads "2 matches in 14 tasks". While typing, the cursor goes to the first
   match from its row on, round the end, and `esc` takes it back (to the search before, too). `/`
@@ -777,6 +793,15 @@ Product rules Danny chose or approved. Change one only with his say-so.
   with the scrollbar and position in the picker's own border, the table's staying in the
   widget's frame, and the wheel scrolls the list. Options changed
   elsewhere keep the text, and the cursor on its option while that matches.
+- **An option's or status's color is the color of its label's text**, with no background or dot, in Table
+  cells, the collection browser, the task page, the option picker, the option and status editors and
+  the defaults; filters, Done when, messages and questions stay plain. A Table's done rows are faint
+  throughout and its cursor cell keeps the cursor's look. A new option gets the color its column uses
+  least, a new status its category's, so that a column is colored without anyone choosing; what was there
+  before colors stays plain until someone gives it one.
+- **`c` in the option and status editors opens the list of colors** (`option.color`, on an option or
+  status only), in place of the page or menu, on the color it has; `enter` saves and goes back, `esc`
+  only goes back. The option picker shows colors and never changes them.
 - **The command palette** opens with `:` from any widget or an empty canvas (never inside a
   text field) as a centred overlay: a search field over a list filling the box, which
   narrows as you type: every word, in any order, ignoring case, a word matching when its letters

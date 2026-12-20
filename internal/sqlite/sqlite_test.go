@@ -706,3 +706,48 @@ func TestMigrateCollectionDoneWhen(t *testing.T) {
 	}
 	wantChecks(map[string]todo.ColumnID{"Named": 11, "First": 21, "None": 0, "Bare": 0, "Done in the Trash": 51, "All in the Trash": 61, "Gone": 71})
 }
+
+// TestOptionColors reads options stored before they had colors, and with one
+// only a newer todomux knows: they are plain.
+func TestOptionColors(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "todomux.db")
+	s, err := sqlite.Open(t.Context(), path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	coll, err := s.CreateCollection(t.Context(), "Work")
+	if err != nil {
+		t.Fatal(err)
+	}
+	given := todo.Column{CollectionID: coll.ID, Name: "Size", Type: todo.TypeSelect, Options: []todo.Option{{ID: 1, Label: "S", Color: todo.ColorPink}, {ID: 2, Label: "L", Color: todo.ColorNone}}}
+	c, err := s.CreateColumn(t.Context(), given)
+	if err != nil {
+		t.Fatal(err)
+	}
+	given.ID = c.ID
+	if got, err := s.GetColumn(t.Context(), c.ID); err != nil || !reflect.DeepEqual(got, given) {
+		t.Errorf("GetColumn = %+v, %v; want %+v", got, err, given)
+	}
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	db, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`UPDATE columns SET config = ? WHERE id = ?`, `{"options":[{"id":1,"label":"S"},{"id":2,"label":"L","color":"teal"},{"id":3,"label":"M","color":"red"}]}`, c.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if s, err = sqlite.Open(t.Context(), path); err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	want := []todo.Option{{ID: 1, Label: "S", Color: todo.ColorNone}, {ID: 2, Label: "L", Color: todo.ColorNone}, {ID: 3, Label: "M", Color: todo.ColorRed}}
+	if got, err := s.ListColumns(t.Context(), coll.ID); err != nil || len(got) != 1 || !reflect.DeepEqual(got[0].Options, want) {
+		t.Errorf("ListColumns = %+v, %v; want the options %+v", got, err, want)
+	}
+}

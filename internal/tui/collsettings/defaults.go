@@ -14,6 +14,7 @@ import (
 	"github.com/dsrosen6/todomux/internal/tui/datefmt"
 	"github.com/dsrosen6/todomux/internal/tui/keymap"
 	"github.com/dsrosen6/todomux/internal/tui/textfield"
+	"github.com/dsrosen6/todomux/internal/tui/values"
 	"github.com/dsrosen6/todomux/internal/tui/widget"
 )
 
@@ -143,7 +144,7 @@ func (m *Model) chooseView(v *valuePicker, width int) []string {
 		if slices.Contains(v.chosen, o.ID) {
 			mark = widget.Accent.Render("✓ ")
 		}
-		return mark + o.Label
+		return mark + widget.OptionLabel(o)
 	}
 	if v.col.Type != todo.TypeStatus {
 		entries := make([]string, len(v.col.Options))
@@ -203,7 +204,8 @@ func (m *Model) defaultText(c todo.Column) string {
 // when it has none.
 func (m *Model) defaultView(c todo.Column) string {
 	if s := m.defaultText(c); s != "" {
-		return s
+		v := m.collection.Defaults[c.ID].Value
+		return values.Paint(c, v, s, []string{s}, widget.OptionStyle)[0]
 	}
 	if c.Type == todo.TypeCheckbox {
 		return widget.Fainter.Render("[ ]")

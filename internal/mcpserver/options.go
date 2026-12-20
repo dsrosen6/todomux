@@ -15,17 +15,19 @@ const (
 	actAdd    = "add"
 	actRename = "rename"
 	actMove   = "move"
+	actColor  = "color"
 )
 
 // An optionChange is one change to a column's options, statuses or
 // categories. None deletes: see [server.deleteOptions].
 type optionChange struct {
-	Action     string `json:"action" jsonschema:"what to do"`
-	Option     string `json:"option,omitzero" jsonschema:"the option or status to add, rename or move"`
-	Category   string `json:"category,omitzero" jsonschema:"in place of option: the category of statuses to add, rename or move"`
-	NewName    string `json:"new_name,omitzero" jsonschema:"for rename: the new name"`
-	ToCategory string `json:"to_category,omitzero" jsonschema:"for adding or moving a status: the category it goes in. Adding one needs this or before"`
-	Before     string `json:"before,omitzero" jsonschema:"for add and move: the option, status or category it goes in front of; it goes last without it"`
+	Action     string     `json:"action" jsonschema:"what to do"`
+	Option     string     `json:"option,omitzero" jsonschema:"the option or status to add, rename, move or color"`
+	Category   string     `json:"category,omitzero" jsonschema:"in place of option: the category of statuses to add, rename or move"`
+	NewName    string     `json:"new_name,omitzero" jsonschema:"for rename: the new name"`
+	Color      todo.Color `json:"color,omitzero" jsonschema:"for color, which needs it, and add: its color; none shows it as plain text. An option added without one gets a color by itself"`
+	ToCategory string     `json:"to_category,omitzero" jsonschema:"for adding or moving a status: the category it goes in. Adding one needs this or before"`
+	Before     string     `json:"before,omitzero" jsonschema:"for add and move: the option, status or category it goes in front of; it goes last without it"`
 }
 
 type editOptionsArgs struct {
@@ -165,6 +167,14 @@ func (l *optionList) change(ch optionChange) error {
 		return errors.New("new_name goes with rename, and rename needs it")
 	case ch.Action == actRename && (ch.ToCategory != "" || ch.Before != ""):
 		return errors.New("a rename doesn't move: use another change with action move")
+	case ch.Category != "" && (ch.Color != "" || ch.Action == actColor):
+		return errors.New("only options and statuses have colors, not categories")
+	case ch.Action == actColor && ch.Color == "":
+		return errors.New("color needs a color; none takes it away")
+	case ch.Color != "" && ch.Action != actColor && ch.Action != actAdd:
+		return errors.New("color goes with add and color: use another change with action color")
+	case ch.Action == actColor && (ch.ToCategory != "" || ch.Before != ""):
+		return errors.New("a color doesn't move: use another change with action move")
 	case ch.Category != "":
 		return l.changeCategory(ch)
 	}
@@ -175,14 +185,18 @@ func (l *optionList) change(ch optionChange) error {
 		if l.isStatus() && ch.ToCategory == "" && ch.Before == "" {
 			return fmt.Errorf("say which category it goes in with to_category, one of %s", quoted(categoryNames(l.groups)))
 		}
-		return l.insert(todo.Option{Label: ch.Option}, ch.ToCategory, ch.Before, 0)
+		return l.insert(todo.Option{Label: ch.Option, Color: ch.Color}, ch.ToCategory, ch.Before, 0)
 	}
 	g, i, err := l.find(ch.Option)
 	if err != nil {
 		return err
 	}
-	if ch.Action == actRename {
+	switch ch.Action {
+	case actRename:
 		l.groups[g].Statuses[i].Label = strings.TrimSpace(ch.NewName)
+		return nil
+	case actColor:
+		l.groups[g].Statuses[i].Color = ch.Color
 		return nil
 	}
 	o := l.groups[g].Statuses[i]
@@ -333,7 +347,7 @@ func (s *server) changeColumnType(ctx context.Context, in changeTypeArgs) (any, 
 	l.Would = fmt.Sprintf("change column %q of %s from %s to %s: %s", c.Name, t.Name, c.Type, in.Type, lost)
 	changed.ID, changed.CollectionID = c.ID, c.CollectionID
 	return s.twoSteps(ctx, name, in.Code, c, changed, l, func() (savedColumn, error) {
-		saved, err := s.svc.ChangeColumnType(ctx, changed)
+		saved, err := s.withColors(ctx, in.columnKind, changed, s.svc.ChangeColumnType)
 		if err != nil {
 			return savedColumn{}, err
 		}

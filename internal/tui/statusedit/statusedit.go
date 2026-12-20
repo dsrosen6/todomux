@@ -4,12 +4,13 @@
 // then "+ New category…".
 //
 // enter renames the entry under the cursor (or adds a category, on the
-// last row); a adds a status to the cursor's category; d deletes; the
-// move keys reorder. Moving a status past the first or last place in its
-// category moves it into the neighbouring category, so a status can
-// change category. Deleting a category that still has statuses first
-// asks whether to move them to another category or delete them too.
-// Every change is saved at once, through the host's save function.
+// last row); a adds a status to the cursor's category; c chooses a
+// status's color from a list; d deletes; the move keys reorder. Moving a
+// status past the first or last place in its category moves it into the
+// neighbouring category, so a status can change category. Deleting a
+// category that still has statuses first asks whether to move them to
+// another category or delete them too. Every change is saved at once,
+// through the host's save function.
 package statusedit
 
 import (
@@ -22,14 +23,15 @@ import (
 
 	"github.com/dsrosen6/todomux/internal/todo"
 	"github.com/dsrosen6/todomux/internal/tui/keymap"
+	"github.com/dsrosen6/todomux/internal/tui/picker"
 	"github.com/dsrosen6/todomux/internal/tui/textfield"
 	"github.com/dsrosen6/todomux/internal/tui/widget"
 )
 
 // Keymap stacks, above Global: browsing borrows View settings' list keys
-// (add, delete, move), as option lists do.
+// (add, delete, move) under its own, as option lists do.
 var (
-	browseContexts = []keymap.Context{keymap.ViewForm, keymap.List}
+	browseContexts = []keymap.Context{keymap.OptionEditor, keymap.ViewForm, keymap.List}
 	namingContexts = []keymap.Context{keymap.Editing, keymap.ViewForm, keymap.List}
 	askingContexts = []keymap.Context{keymap.Prompt, keymap.ViewForm, keymap.List}
 	choiceContexts = []keymap.Context{keymap.Picker, keymap.List}
@@ -48,6 +50,9 @@ type Editor struct {
 	// choice is open while choosing what becomes of a deleted category's
 	// statuses.
 	choice *choice
+	// color is the open list of colors, if any, for the status colored.
+	color   *picker.Picker
+	colored todo.OptionID
 	// busy is set while a change is saved.
 	busy bool
 	// follow is the entry the cursor goes to once the change being saved
@@ -134,11 +139,15 @@ func (e *Editor) Contexts() []keymap.Context {
 		return askingContexts
 	case e.name != nil:
 		return namingContexts
-	case e.choice != nil:
+	case e.choice != nil, e.color != nil:
 		return choiceContexts
 	}
 	return browseContexts
 }
+
+// Colors is the open list of a status's colors, or nil. The host shows it in
+// place of the editor; its actions still go through [Editor.Action].
+func (e *Editor) Colors() *picker.Picker { return e.color }
 
 // Naming reports whether a text field is open.
 func (e *Editor) Naming() bool { return e.name != nil }
@@ -154,14 +163,17 @@ func (e *Editor) Hints() []Hint {
 	switch {
 	case e.name != nil:
 		return []Hint{{keymap.SaveEdit, "save"}, {keymap.CancelEdit, "cancel"}}
-	case e.choice != nil:
+	case e.choice != nil, e.color != nil:
 		return []Hint{{keymap.Select, "choose"}, {keymap.Cancel, "back"}}
 	}
-	if e.current().kind == newCategoryRow {
+	hints := []Hint{{keymap.Select, "rename"}, {keymap.AddItem, "add status"}}
+	switch e.current().kind {
+	case newCategoryRow:
 		return []Hint{{keymap.Select, "add category"}, {keymap.Cancel, "done"}}
+	case statusRow:
+		hints = append(hints, Hint{keymap.SetColor, "color"})
 	}
-	return []Hint{{keymap.Select, "rename"}, {keymap.AddItem, "add status"}, {keymap.DeleteItem, "delete"},
-		{keymap.MoveItemUp, "move"}, {keymap.Cancel, "done"}}
+	return append(hints, Hint{keymap.DeleteItem, "delete"}, Hint{keymap.MoveItemUp, "move"}, Hint{keymap.Cancel, "done"})
 }
 
 // Actions is Hints without their descriptions.
@@ -181,13 +193,19 @@ func (e *Editor) Action(a keymap.Action, count int) (tea.Cmd, bool) {
 		return e.namingAction(a)
 	case e.choice != nil:
 		return e.choiceAction(a, count)
+	case e.color != nil:
+		cmd, open, ok := e.color.Action(a, count)
+		if !open {
+			e.color = nil
+		}
+		return cmd, ok
 	}
 	if moved, ok := move(a, count, e.cursor, len(e.rows())); ok {
 		e.cursor = moved
 		return nil, true
 	}
 	switch a {
-	case keymap.Select, keymap.ToggleItem, keymap.AddItem, keymap.DeleteItem, keymap.MoveItemUp, keymap.MoveItemDown:
+	case keymap.Select, keymap.ToggleItem, keymap.AddItem, keymap.DeleteItem, keymap.MoveItemUp, keymap.MoveItemDown, keymap.SetColor:
 		if e.busy {
 			return nil, true
 		}
@@ -211,6 +229,11 @@ func (e *Editor) Action(a keymap.Action, count int) (tea.Cmd, bool) {
 			on = row{kind: categoryRow, cat: r.cat}
 		}
 		e.name = &naming{on: on, adding: true}
+	case keymap.SetColor:
+		if r.kind == statusRow {
+			s := e.col.Categories[r.cat].Statuses[r.status]
+			e.colored, e.color = s.ID, picker.Color(s, e.setColor)
+		}
 	case keymap.DeleteItem:
 		return e.delete(r), true
 	case keymap.MoveItemUp:
@@ -219,6 +242,18 @@ func (e *Editor) Action(a keymap.Action, count int) (tea.Cmd, bool) {
 		return e.move(r, 1), true
 	}
 	return nil, true
+}
+
+// setColor saves the color chosen for the status whose colors are listed.
+func (e *Editor) setColor(c todo.Color) tea.Cmd {
+	cats := e.cats()
+	for i := range cats {
+		if statuses, j, ok := picker.Recolor(cats[i].Statuses, e.colored, c); ok {
+			cats[i].Statuses = statuses
+			return e.commit(cats, followed{name: statuses[j].Label})
+		}
+	}
+	return nil
 }
 
 // move applies a cursor movement to cursor in a list of n entries,
@@ -493,7 +528,8 @@ func (e *Editor) is(r row, f followed) bool {
 
 // Reload takes the column as it now is, after a change made elsewhere,
 // keeping the cursor on its entry (by ID) when it is still there. A
-// field renaming an entry that has gone closes, and so does a choice.
+// field renaming an entry that has gone closes, and so do a choice and the
+// colors of a status that has gone.
 func (e *Editor) Reload(col todo.Column) {
 	old := e.current()
 	var catID todo.CategoryID
@@ -519,6 +555,9 @@ func (e *Editor) Reload(col todo.Column) {
 		e.name = nil
 	}
 	e.choice = nil
+	if _, ok := col.Option(e.colored); !ok {
+		e.color = nil
+	}
 }
 
 // View renders the editor as lines width wide, statuses indented under
@@ -552,7 +591,7 @@ func (e *Editor) View(width int) (lines []string, cursorLine int) {
 		case categoryRow:
 			text = widget.Bold.Render(e.col.Categories[r.cat].Name)
 		case statusRow:
-			text = "  " + e.col.Categories[r.cat].Statuses[r.status].Label
+			text = "  " + widget.OptionLabel(e.col.Categories[r.cat].Statuses[r.status])
 		case newCategoryRow:
 			text = widget.Faint.Render("+ New category…")
 			if f, ok := field(r, true); ok {

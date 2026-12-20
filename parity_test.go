@@ -115,6 +115,7 @@ var fieldParity = map[string]parity{
 	"Column.Categories":   tools("list_collections", "add_columns", "edit_options", "delete_options"),
 	"Option.ID":           out(byName),
 	"Option.Label":        tools("list_collections", "add_columns", "edit_options"),
+	"Option.Color":        tools("list_collections", "add_columns", "create_collection", "edit_options", "change_column_type"),
 	"Category.ID":         out(byName),
 	"Category.Name":       tools("list_collections", "add_columns", "edit_options"),
 	"Category.Statuses":   tools("list_collections", "add_columns", "edit_options", "delete_options"),

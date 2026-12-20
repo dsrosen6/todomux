@@ -28,6 +28,7 @@ func Run(t *testing.T, newService func(t *testing.T) todo.Service) {
 	t.Run("Values", func(t *testing.T) { testValues(t, newService) })
 	t.Run("Dates", func(t *testing.T) { testDates(t, newService) })
 	t.Run("Options", func(t *testing.T) { testOptions(t, newService) })
+	t.Run("Colors", func(t *testing.T) { testColors(t, newService) })
 	t.Run("Status", func(t *testing.T) { testStatus(t, newService) })
 	t.Run("UpdateTask", func(t *testing.T) { testUpdateTask(t, newService) })
 	t.Run("GetTask", func(t *testing.T) { testGetTask(t, newService) })

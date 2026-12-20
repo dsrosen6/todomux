@@ -2,17 +2,13 @@ package search
 
 import (
 	"slices"
-	"strings"
 	"unicode"
 
 	"charm.land/lipgloss/v2"
-	"github.com/charmbracelet/x/ansi"
 
+	"github.com/dsrosen6/todomux/internal/tui/textfield"
 	"github.com/dsrosen6/todomux/internal/tui/widget"
 )
-
-// ellipsis ends a value cut short.
-const ellipsis = '…'
 
 // Marks returns which runes of each of lines to highlight, where lines
 // are value as drawn: wrapped, cut short with …, or its first line only.
@@ -26,31 +22,19 @@ func (s *Search) Marks(value string, lines []string) [][]bool {
 	if matched == nil {
 		return nil
 	}
-	// Drawing drops or adds only spaces, line breaks and the …, so the
-	// other runes of the lines are the value's, in order.
 	text := []rune(value)
+	origins, cut := textfield.Origins(value, lines)
 	out := make([][]bool, len(lines))
-	at := 0
-	for i, l := range lines {
-		runes := []rune(l)
-		out[i] = make([]bool, len(runes))
-		for j, r := range runes {
-			if unicode.IsSpace(r) {
-				continue
-			}
-			for at < len(text) && unicode.IsSpace(text[at]) {
-				at++
-			}
-			last := i == len(lines)-1 && j == len(runes)-1
-			if last && r == ellipsis && strings.TrimSpace(string(text[at:])) != string(ellipsis) {
+	for i, line := range origins {
+		out[i] = make([]bool, len(line))
+		for j, at := range line {
+			switch {
+			case at < 0 || unicode.IsSpace(text[at]):
+			case cut && i == len(lines)-1 && j == len(line)-1:
 				out[i][j] = slices.Contains(matched[at:], true)
-				break
+			default:
+				out[i][j] = matched[at]
 			}
-			if at >= len(text) || text[at] != r {
-				return out // not drawn as it is: leave the rest plain
-			}
-			out[i][j] = matched[at]
-			at++
 		}
 	}
 	return out
@@ -67,45 +51,23 @@ func (s *Search) Match(style lipgloss.Style, at bool) lipgloss.Style {
 }
 
 // Paint renders line in style, with the runes marked (see
-// [Search.Marks]) in match. marks starts lead runes into the
-// line, past any padding before the text. A character made of several
-// runes is never split: it is highlighted whole.
-func Paint(line string, lead int, marks []bool, style, match lipgloss.Style) string {
+// [Search.Marks]) in match. A character made of several runes is never
+// split: it is highlighted whole.
+func Paint(line string, marks []bool, style, match lipgloss.Style) string {
 	if !slices.Contains(marks, true) {
 		return style.Render(line)
 	}
-	lit := func(i int) bool { return i >= lead && i-lead < len(marks) && marks[i-lead] }
-	var b, run strings.Builder
-	on := false
-	flush := func() {
-		if run.Len() == 0 {
-			return
-		}
-		st := style
+	return widget.PaintRunes(line, func(from, to int) bool { return Marked(marks, from, to) }, func(on bool) lipgloss.Style {
 		if on {
-			st = match
+			return match
 		}
-		b.WriteString(st.Render(run.String()))
-		run.Reset()
-	}
-	i := 0
-	for rest := line; rest != ""; {
-		c, _ := ansi.FirstGraphemeCluster(rest, ansi.GraphemeWidth)
-		if c == "" {
-			c = rest
-		}
-		rest = rest[len(c):]
-		hit := false
-		for range c {
-			hit = hit || lit(i)
-			i++
-		}
-		if hit != on {
-			flush()
-			on = hit
-		}
-		run.WriteString(c)
-	}
-	flush()
-	return b.String()
+		return style
+	})
+}
+
+// Marked reports whether any of the runes from to to (exclusive) of a line
+// is marked.
+func Marked(marks []bool, from, to int) bool {
+	to = min(len(marks), to)
+	return from < to && slices.Contains(marks[from:to], true)
 }

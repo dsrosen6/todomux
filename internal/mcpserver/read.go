@@ -6,6 +6,7 @@ import (
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -122,6 +123,9 @@ type columnResult struct {
 	Options []string        `json:"options,omitzero"`
 	// Categories are a Status column's, with the statuses of each.
 	Categories []categoryResult `json:"categories,omitzero"`
+	// Colors are those of every option or status, "none" included, so that
+	// the column can be added again as it is.
+	Colors fields `json:"colors,omitzero"`
 	// Default is a value, or the words for a day counted from when a
 	// task is added.
 	Default any `json:"default,omitzero"`
@@ -189,6 +193,9 @@ func (t table) columnResult(c todo.Column) columnResult {
 	}
 	for _, k := range c.Categories {
 		cr.Categories = append(cr.Categories, categoryResult{k.Name, labelsOf(k.Statuses)})
+	}
+	for _, o := range slices.Concat(c.Options, c.Statuses()) {
+		cr.Colors = append(cr.Colors, field{o.Label, o.Color})
 	}
 	if d := t.Defaults[c.ID]; d.Day != "" {
 		cr.Default = d.Day

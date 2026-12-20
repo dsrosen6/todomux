@@ -116,8 +116,13 @@ A color is a hex color or the number of a terminal color, from 0 to 255. The nam
 | `warning` | errors, and questions before something is deleted |
 | `selection` | the background of the row under the cursor |
 | `stripe` | the background of every second row, with striped tables |
+| `gray`, `red`, `orange`, `yellow`, `green`, `blue`, `purple`, `pink` | the options and statuses of that color |
 
 todomux never colors the background of your terminal, so a light theme needs a light terminal.
+
+Each option and status has one of eight colors, or none. New ones get a color by themselves. To choose
+another, put the cursor on the option or status, in Collection settings (`C`) or a table's column menu
+(`m`), and press `c`. Those made before todomux had colors stay plain until you do.
 
 ### Vim keys
 
@@ -171,8 +176,8 @@ todomux show -c Work          # print every task of a collection
 A checklist is printed as `[x] Title` lines, a table as aligned columns, and a number view as its
 number. Names are matched in full, ignoring case. In a terminal, long values are cut short and the
 last columns left out where they don't fit. Piped or redirected, every column is printed, without
-color. In a terminal the colors are those of the app's theme, and `NO_COLOR` turns them off. A title or
-text of several lines is cut to its first.
+color. In a terminal the colors are those of the app's theme, options and statuses in their own, and
+`NO_COLOR` turns them off. A title or text of several lines is cut to its first.
 
 Your shell can complete the names of views and collections: `todomux completion --help` says how to
 set that up.
@@ -254,8 +259,8 @@ An assistant can:
   or by words in them
 - add, edit, complete and delete tasks, several at a time
 - make a collection from a description, such as "a reading list with a status and a rating"
-- rename and delete collections and columns, add columns, change their types, options and statuses,
-  and set what new tasks start with
+- rename and delete collections and columns, add columns, change their types, options and statuses
+  with their colors, and set what new tasks start with
 - make a view from a description, such as "unread books sorted by rating", and change any of its
   settings: filter, sort, what counts as done, a table's columns, a number's sum and style
 - copy and delete views

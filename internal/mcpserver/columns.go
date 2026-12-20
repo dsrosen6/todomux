@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"reflect"
 	"slices"
 	"strings"
@@ -17,7 +18,7 @@ func (s *server) addColumnTools() {
 	addTool(s, tool{
 		name: "add_columns", title: "Add columns", effect: adds,
 		description: `Adds columns to a collection that exists, after its others; tasks already there start with them empty. ` +
-			`Example: {"collection":"Work","columns":[{"name":"Due","type":"date","default":"today"},{"name":"Tags","type":"multi_select","options":["Home","Errand"]}]}. ` + severalNote,
+			`Example: {"collection":"Work","columns":[{"name":"Due","type":"date","default":"today"},{"name":"Tags","type":"multi_select","options":["Home","Errand"],"colors":{"Errand":"red"}}]}. ` + severalNote,
 		refine: func(sc *jsonschema.Schema) { several(sc.Properties["columns"]) },
 	}, s.addColumns)
 	addTool(s, tool{
@@ -29,12 +30,12 @@ func (s *server) addColumnTools() {
 	}, s.editColumns)
 	addTool(s, tool{
 		name: "edit_options", title: "Edit options and statuses", effect: replaces,
-		description: `Adds, renames and moves the options of one select or multi_select column, or the statuses and categories of one status column. Name only those that change: the others stay, and nothing is deleted (delete_options does that). Tasks and views follow a rename. ` +
+		description: `Adds, renames, colors and moves the options of one select or multi_select column, or the statuses and categories of one status column. Name only those that change: the others stay, and nothing is deleted (delete_options does that). Tasks and views follow a rename. ` +
 			`The changes are made in order, and saved together or not at all. Example: {"collection":"Work","column":"Status","changes":[{"action":"add","option":"Blocked","to_category":"In progress"},` +
-			`{"action":"rename","option":"Doing","new_name":"Working"},{"action":"move","option":"Blocked","before":"Working"},{"action":"add","category":"Paused","before":"Complete"}]}.`,
+			`{"action":"rename","option":"Doing","new_name":"Working"},{"action":"color","option":"Blocked","color":"orange"},{"action":"move","option":"Blocked","before":"Working"},{"action":"add","category":"Paused","before":"Complete"}]}.`,
 		refine: func(sc *jsonschema.Schema) {
 			changes := several(sc.Properties["changes"])
-			changes.Items.Properties["action"].Enum = []any{actAdd, actRename, actMove}
+			changes.Items.Properties["action"].Enum = []any{actAdd, actRename, actMove, actColor}
 		},
 	}, s.editOptions)
 	addTool(s, tool{
@@ -60,6 +61,9 @@ type columnKind struct {
 	HasTime    *bool            `json:"has_time,omitzero" jsonschema:"for a date column: whether its dates can have a time of day; false if left out"`
 	Options    []string         `json:"options,omitzero" jsonschema:"for a select or multi_select column: its options, in order"`
 	Categories []categoryResult `json:"categories,omitzero" jsonschema:"for a status column: its statuses in their categories, in order; left out, it gets Not started (To do), In progress (Doing) and Complete (Done, Cancelled)"`
+	// Colors are the options' and statuses' by label, as their lists hold
+	// labels alone.
+	Colors map[string]todo.Color `json:"colors,omitzero" jsonschema:"the color of options or statuses, by name: none shows one as plain text. One left out gets a color by itself, so give one only if the user wants it"`
 }
 
 // column returns a column of kind k with the given name.
@@ -74,6 +78,8 @@ func (k columnKind) column(name string) (todo.Column, error) {
 		return c, fmt.Errorf("column %q: only a select or multi_select column has options", name)
 	case len(k.Categories) > 0 && k.Type != todo.TypeStatus:
 		return c, fmt.Errorf("column %q: only a status column has categories", name)
+	case len(k.Colors) > 0 && k.Type != todo.TypeSelect && k.Type != todo.TypeMultiSelect && k.Type != todo.TypeStatus:
+		return c, fmt.Errorf("column %q: only a select, multi_select or status column has colors", name)
 	}
 	for _, l := range k.Options {
 		c.Options = append(c.Options, todo.Option{Label: l})
@@ -85,7 +91,61 @@ func (k columnKind) column(name string) (todo.Column, error) {
 		}
 		c.Categories = append(c.Categories, cat)
 	}
-	return c, nil
+	return c, k.color(&c)
+}
+
+// color gives c's options and statuses their colors.
+func (k columnKind) color(c *todo.Column) error {
+	if len(k.Colors) > 0 && c.Type == todo.TypeStatus && len(c.Categories) == 0 {
+		c.Categories = todo.DefaultCategories()
+	}
+	given := map[todo.OptionID]string{}
+	of := numbered(*c) // the IDs are only to tell them apart
+	for _, name := range slices.Sorted(maps.Keys(k.Colors)) {
+		o, err := option(of, name)
+		if err != nil {
+			return fmt.Errorf("colors of column %q: %w", c.Name, err)
+		}
+		if given[o.ID] != "" {
+			return fmt.Errorf("colors of column %q: %q and %q are the same option", c.Name, given[o.ID], name)
+		}
+		given[o.ID] = name
+	}
+	set := func(to, numbered []todo.Option) {
+		for i, o := range numbered {
+			if name := given[o.ID]; name != "" {
+				to[i].Color = k.Colors[name]
+			}
+		}
+	}
+	set(c.Options, of.Options)
+	for i := range c.Categories {
+		set(c.Categories[i].Statuses, of.Categories[i].Statuses)
+	}
+	return nil
+}
+
+// withColors has the service make c, a column of kind k, with do. The service
+// fills in a status column's usual categories itself, and only then may the
+// column become what marks the collection's tasks done, so when k has colors
+// but no categories, the colors are given once the column is there.
+func (s *server) withColors(ctx context.Context, k columnKind, c todo.Column, do func(context.Context, todo.Column) (todo.Column, error)) (todo.Column, error) {
+	if k.Type != todo.TypeStatus || len(k.Categories) > 0 || len(k.Colors) == 0 {
+		return do(ctx, c)
+	}
+	c.Categories = nil
+	made, err := do(ctx, c)
+	if err != nil {
+		return made, err
+	}
+	colored := made
+	if err = k.color(&colored); err == nil {
+		colored, err = s.svc.UpdateColumn(ctx, colored)
+	}
+	if err != nil {
+		return made, fmt.Errorf("column %q is a status column now, but setting its colors failed: %w", made.Name, err)
+	}
+	return colored, nil
 }
 
 type columnArg struct {
@@ -142,7 +202,7 @@ func (s *server) addColumn(ctx context.Context, c todo.Collection, a columnArg) 
 		return columnResult{}, err
 	}
 	col.CollectionID = c.ID
-	if col, err = s.svc.AddColumn(ctx, col); err != nil {
+	if col, err = s.withColors(ctx, a.columnKind, col, s.svc.AddColumn); err != nil {
 		return columnResult{}, err
 	}
 	if a.Default.set {

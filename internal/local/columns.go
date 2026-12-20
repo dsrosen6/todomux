@@ -261,6 +261,7 @@ func cleanColumn(c *todo.Column, old todo.Column) error {
 		return err
 	}
 	c.Name = name
+	setColors(c, old)
 	if c.HasTime && c.Type != todo.TypeDate {
 		return fmt.Errorf("a %s column has no time: %w", c.Type, todo.ErrInvalid)
 	}
@@ -344,6 +345,48 @@ func nilIfNone[T any](s []T) []T {
 	return s
 }
 
+// setColors gives c's options and statuses that came without a color theirs,
+// by the rules of [todo.Service.AddColumn] and [todo.Service.UpdateColumn].
+// old is the column before the change. c's lists are copied, as they are the
+// caller's.
+func setColors(c *todo.Column, old todo.Column) {
+	c.Options = slices.Clone(c.Options)
+	c.Categories = slices.Clone(c.Categories)
+	for i := range c.Categories {
+		c.Categories[i].Statuses = slices.Clone(c.Categories[i].Statuses)
+	}
+	keep := func(opts []todo.Option) {
+		for i, o := range opts {
+			if was, ok := old.Option(o.ID); ok && o.Color == "" {
+				opts[i].Color = was.Color
+			}
+		}
+	}
+	keep(c.Options)
+	for _, k := range c.Categories {
+		keep(k.Statuses)
+	}
+	for i, o := range c.Options {
+		if o.Color == "" {
+			c.Options[i].Color = todo.LeastUsedColor(c.Options)
+		}
+	}
+	for _, k := range c.Categories {
+		// The first of those there were, however the new ones are placed.
+		first := max(0, slices.IndexFunc(k.Statuses, func(s todo.Option) bool { return s.ID != 0 }))
+		for i, s := range k.Statuses {
+			if s.Color != "" {
+				continue
+			}
+			color := k.Statuses[first].Color
+			if color == "" {
+				color = todo.LeastUsedColor(c.Statuses())
+			}
+			k.Statuses[i].Color = color
+		}
+	}
+}
+
 func hasOptions(t todo.ColumnType) bool {
 	return t == todo.TypeSelect || t == todo.TypeMultiSelect
 }
@@ -369,6 +412,9 @@ func cleanOptions(noun string, opts, old []todo.Option) ([]todo.Option, error) {
 		o.Label = strings.TrimSpace(o.Label)
 		if o.Label == "" {
 			return nil, fmt.Errorf("%s label is empty: %w", noun, todo.ErrInvalid)
+		}
+		if !o.Color.Valid() {
+			return nil, fmt.Errorf("%s %q: there is no color %q: %w", noun, o.Label, o.Color, todo.ErrInvalid)
 		}
 		for _, prev := range out {
 			if strings.EqualFold(prev.Label, o.Label) {

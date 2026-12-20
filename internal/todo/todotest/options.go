@@ -182,7 +182,7 @@ func testOptions(t *testing.T, newService func(t *testing.T) todo.Service) {
 		got := mustAddColumnWith(t, svc, todo.Column{CollectionID: c.ID, Name: "Priority", Type: todo.TypeSelect, Options: []todo.Option{
 			{ID: 7, Label: " Low "}, {ID: 7, Label: "Med"}, {Label: "High"},
 		}})
-		want := []todo.Option{{ID: 1, Label: "Low"}, {ID: 2, Label: "Med"}, {ID: 3, Label: "High"}}
+		want := []todo.Option{{ID: 1, Label: "Low", Color: todo.ColorBlue}, {ID: 2, Label: "Med", Color: todo.ColorGreen}, {ID: 3, Label: "High", Color: todo.ColorOrange}}
 		if !reflect.DeepEqual(got.Options, want) {
 			t.Errorf("AddColumn options = %+v, want %+v (given IDs ignored, labels trimmed)", got.Options, want)
 		}
@@ -221,7 +221,7 @@ func testOptions(t *testing.T, newService func(t *testing.T) todo.Service) {
 		if err != nil {
 			t.Fatalf("UpdateColumn: %v", err)
 		}
-		want := []todo.Option{high, low, {ID: med.ID, Label: "Medium"}, {ID: 4, Label: "Urgent"}}
+		want := []todo.Option{high, low, {ID: med.ID, Label: "Medium", Color: todo.ColorGreen}, {ID: 4, Label: "Urgent", Color: todo.ColorPurple}}
 		if !reflect.DeepEqual(got.Options, want) {
 			t.Errorf("UpdateColumn options = %+v, want %+v", got.Options, want)
 		}

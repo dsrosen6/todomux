@@ -207,6 +207,7 @@ func argumentSchemas() map[reflect.Type]*jsonschema.Schema {
 			Types: []string{"string", "number", "boolean", "array", "null"}, Items: &jsonschema.Schema{Type: "string"},
 		},
 		reflect.TypeFor[todo.ColumnType](): {Type: "string", Enum: enum(types)},
+		reflect.TypeFor[todo.Color]():      {Type: "string", Enum: enum(append(todo.Colors(), todo.ColorNone))},
 	}
 	maps.Copy(schemas, viewSchemas())
 	maps.Copy(schemas, canvasSchemas())

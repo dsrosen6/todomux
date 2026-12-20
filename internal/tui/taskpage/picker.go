@@ -84,6 +84,7 @@ func pickerLine(l optionpicker.Line, status bool, width int) string {
 	case optionpicker.CategoryLine, optionpicker.NoteLine, optionpicker.BlankLine:
 		return widget.Faint.Render(widget.Fit(s, width))
 	case optionpicker.OptionLine:
+		s = widget.OptionLook(l.Color).Render(s)
 		if l.Chosen {
 			s = widget.Accent.Render("✓ ") + s
 		} else {

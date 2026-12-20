@@ -37,12 +37,16 @@ The Checkbox column every new collection starts with. It is an ordinary custom c
 _Avoid_: Completed
 
 **Status**:
-A column type whose value is one of the column's own statuses, such as "Doing". Each status belongs to one category. A new Status column starts with Not started (To do), In progress (Doing) and Complete (Done, Cancelled); its categories and statuses can be added, renamed, reordered and deleted, and a status can move to another category. Status labels are unique across the whole column.
+A column type whose value is one of the column's own statuses, such as "Doing". Each status belongs to one category. A new Status column starts with Not started (To do), In progress (Doing) and Complete (Done, Cancelled); its categories and statuses can be added, renamed, reordered and deleted, and a status can move to another category. Status labels are unique across the whole column. Each has a Color.
 _Avoid_: State, stage, option (for a status)
 
 **Option picker**:
-The list of a Select, Multi-select or Status column's options that opens to choose a value, in a Table cell or on the task page. Typing in it filters the options by the rule a Search finds tasks by; nothing of that is saved, unlike a view's Filter. For a Select or Multi-select it can also add an option.
+The list of a Select, Multi-select or Status column's options that opens to choose a value, in a Table cell or on the task page. Typing in it filters the options by the rule a Search finds tasks by; nothing of that is saved, unlike a view's Filter. For a Select or Multi-select it can also add an option. It shows the options' Colors but doesn't change them.
 _Avoid_: Dropdown, menu, combo box
+
+**Color** (of an option or status):
+What an option of a Select or Multi-select column, or a status, has its label drawn in wherever a task's value or the list of options shows: gray, red, orange, yellow, green, blue, purple, pink or none. It is part of the column, so everyone who opens it sees the same one, in the shade their own Theme has for it. A new option gets one by itself; one made before there were colors has none until it is given one. Categories have none.
+_Avoid_: Colour, tag color, label color
 
 **Category**:
 One of a Status column's ordered groups of statuses, such as "Complete". Filters can test whether a task's status is in a category, sorts go by category then status, and a Done when can be a category. A Status column has at least one.
@@ -203,7 +207,7 @@ A choice about how todomux works on one machine, such as how dates are shown, ke
 _Avoid_: Option (which a Select column has), preference
 
 **Theme**:
-A complete, named set of the colors todomux is drawn in, one for each role, such as text, borders and the selection: only colors, never shapes, and never the terminal's background. A dark and a light one are chosen with a Setting each, and another says which of them is used: always the same, the one that suits the terminal's background, or neither, for the terminal's own colors. The user's own colors go on top of any.
+A complete, named set of the colors todomux is drawn in, one for each role, such as text, borders and the selection, and a shade of each Color an option can have: only colors, never shapes, and never the terminal's background. A dark and a light one are chosen with a Setting each, and another says which of them is used: always the same, the one that suits the terminal's background, or neither, for the terminal's own colors. The user's own colors go on top of any.
 _Avoid_: Color scheme, palette (which is the command palette), skin, appearance
 
 **Config problem**:

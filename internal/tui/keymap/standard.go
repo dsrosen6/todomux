@@ -108,6 +108,7 @@ var standardBindings = []entry{
 	{ViewForm, ColumnWrap, []string{"w"}},
 	{ViewForm, PrevChoice, []string{"left", "h"}},
 	{ViewForm, NextChoice, []string{"right", "l"}},
+	{OptionEditor, SetColor, []string{"c"}},
 	{Picker, ToggleItem, []string{"space"}},
 	{CollectionForm, ChangeType, []string{"t"}},
 	{CollectionForm, EditOptions, []string{"o"}},

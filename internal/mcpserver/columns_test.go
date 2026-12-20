@@ -47,14 +47,15 @@ func (a *assistant) columnNow(collection, name string) object {
 func TestCreateCollection(t *testing.T) {
 	everywhere(t, func(t *testing.T, a *assistant) {
 		status := object{"name": "Status", "type": "status", "default": "To read", "categories": []object{
-			{"name": "Not started", "statuses": []string{"To read"}}, {"name": "Complete", "statuses": []string{"Read", "Given up"}}}}
+			{"name": "Not started", "statuses": []string{"To read"}}, {"name": "Complete", "statuses": []string{"Read", "Given up"}}},
+			"colors": object{"To read": "pink", "Read": "none", "Given up": "green"}}
 		columns := []object{
 			{"name": "Author", "type": "text"}, status,
-			{"name": "Rating", "type": "select", "options": []string{"★", "★★"}},
+			{"name": "Rating", "type": "select", "options": []string{"★", "★★"}, "colors": object{"★": "gray", "★★": "yellow"}},
 			{"name": "Started", "type": "date", "default": "next week"},
 			{"name": "Back by", "type": "date", "has_time": true, "default": "2026-12-20T14:30"},
 			{"name": "Pages", "type": "number", "default": 200},
-			{"name": "Shelves", "type": "multi_select", "options": []string{"Work", "Home"}, "default": []string{"Home"}},
+			{"name": "Shelves", "type": "multi_select", "options": []string{"Work", "Home"}, "default": []string{"Home"}, "colors": object{"Work": "none", "Home": "none"}},
 		}
 		r := a.ask("create_collection", object{"name": " Reading ", "columns": columns,
 			"built_in_columns": object{"title": "Book", "body": "Review"}, "default_body": "Why I picked it:"})
@@ -172,7 +173,7 @@ func TestAddColumns(t *testing.T) {
 		r := a.ask("add_columns", object{"collection": "home", "columns": []object{
 			{"name": "Due", "type": "date", "default": " In 3 Days"}, {"name": "done", "type": "text"}, {"name": "Notes", "type": "text"},
 			{"name": "Size", "type": "select", "options": []string{"S", "L"}, "default": "l"}}})
-		wantJSON(t, "added", r["added"], []object{{"name": "Due", "type": "date", "default": "in 3 days"}, {"name": "Size", "type": "select", "options": []string{"S", "L"}, "default": "L"}})
+		wantJSON(t, "added", r["added"], []object{{"name": "Due", "type": "date", "default": "in 3 days"}, {"name": "Size", "type": "select", "options": []string{"S", "L"}, "default": "L", "colors": object{"S": "blue", "L": "green"}}})
 		if f := list(r, "failed"); len(f) != 2 || !strings.Contains(f[1]["error"].(string), "built in") || r["note"] != nil {
 			t.Errorf("add_columns = %v", r)
 		}
@@ -234,10 +235,12 @@ func TestEditOptions(t *testing.T) {
 			{"action": "move", "option": "Blocked", "to_category": "Paused"},
 			{"action": "rename", "category": "Complete", "new_name": "Finished"},
 			{"action": "move", "category": "Not started"},
+			{"action": "color", "option": "to do", "color": "purple"},
 		}})
 		want := object{"name": "Status", "type": "status", "categories": []object{
 			{"name": "In progress", "statuses": []string{"Working", "Review"}}, {"name": "Paused", "statuses": []string{"Blocked"}},
-			{"name": "Finished", "statuses": []string{"Cancelled", "Done"}}, {"name": "Not started", "statuses": []string{"To do"}}}}
+			{"name": "Finished", "statuses": []string{"Cancelled", "Done"}}, {"name": "Not started", "statuses": []string{"To do"}}},
+			"colors": object{"Working": "blue", "Review": "blue", "Blocked": "orange", "Cancelled": "red", "Done": "green", "To do": "purple"}}
 		wantJSON(t, "changed", r["changed"], []object{want})
 		wantJSON(t, "Status, listed", a.columnNow("Work", "Status"), want)
 		if got := a.ask("read_task", object{"id": w.proposal.ID})["values"].(object)["Status"]; got != "Working" {
@@ -254,6 +257,10 @@ func TestEditOptions(t *testing.T) {
 			t.Errorf("the task's tags = %v, want both", got)
 		}
 
+		a.ask("edit_options", object{"collection": "Work", "column": "Tags", "changes": []object{
+			{"action": "color", "option": "Errand", "color": "none"}, {"action": "add", "option": "Home", "color": "red"}, {"action": "add", "option": "Plain", "color": "none"}}})
+		wantJSON(t, "Tags' colors", a.columnNow("Work", "Tags")["colors"], object{"Call": "orange", "errand": "none", "Deep work": "blue", "Home": "red", "Plain": "none"})
+
 		for _, tt := range []struct {
 			column string
 			change object
@@ -268,6 +275,12 @@ func TestEditOptions(t *testing.T) {
 			{"Status", object{"action": "move", "option": "Done", "category": "Paused"}, "either an option"},
 			{"Status", object{"action": "move", "category": "Paused", "to_category": "Finished"}, "use before"},
 			{"Status", object{"action": "rename", "option": "Done"}, "needs it"},
+			{"Status", object{"action": "color", "option": "Done"}, "needs a color"},
+			{"Status", object{"action": "color", "category": "Paused", "color": "red"}, "not categories"},
+			{"Status", object{"action": "add", "category": "New", "color": "red"}, "not categories"},
+			{"Status", object{"action": "color", "option": "Done", "color": "red", "before": "Cancelled"}, "doesn't move"},
+			{"Status", object{"action": "move", "option": "Done", "color": "red"}, "another change"},
+			{"Status", object{"action": "color", "option": "Done", "color": "teal"}, "enum"},
 			{"Status", object{"action": "rename", "option": "Done", "new_name": "X", "before": "Cancelled"}, "doesn't move"},
 			{"Status", object{"action": "rename", "option": "Done", "new_name": "working"}, "listed twice"},
 			{"Size", object{"action": "add", "option": "M", "to_category": "x"}, "only a status column"},
@@ -280,6 +293,59 @@ func TestEditOptions(t *testing.T) {
 		// Together or not at all.
 		a.fails("edit_options", object{"collection": "Work", "column": "Size", "changes": []object{{"action": "add", "option": "Huge"}, {"action": "move", "option": "Nope"}}}, "change 2", "Nothing was changed")
 		wantJSON(t, "Size", a.columnNow("Work", "Size")["options"], []string{"Small", "Large"})
+	})
+}
+
+// TestColumnColors gives new columns colors: those left out get theirs, a
+// status column's usual categories can have others, and names are found as
+// they are everywhere.
+func TestColumnColors(t *testing.T) {
+	everywhere(t, func(t *testing.T, a *assistant) {
+		newWork(t, a.svc)
+		add := func(c object) object { return object{"collection": "Work", "columns": []object{c}} }
+		a.ask("add_columns", add(object{"name": "State", "type": "status", "colors": object{"doing": "purple"}}))
+		wantJSON(t, "State's colors", a.columnNow("Work", "State")["colors"], object{"To do": "gray", "Doing": "purple", "Done": "green", "Cancelled": "red"})
+		a.ask("add_columns", add(object{"name": "Area", "type": "select", "options": []string{"A", "B", "C"}, "colors": object{"B": "blue"}}))
+		wantJSON(t, "Area's colors", a.columnNow("Work", "Area")["colors"], object{"A": "green", "B": "blue", "C": "orange"})
+
+		for _, tt := range []struct {
+			column object
+			want   string
+		}{
+			{object{"name": "X", "type": "select", "options": []string{"A"}, "colors": object{"B": "blue"}}, `no option in X called "B"`},
+			{object{"name": "X", "type": "select", "options": []string{"A"}, "colors": object{"A": "blue", "a": "red"}}, "the same option"},
+			{object{"name": "X", "type": "select", "options": []string{"A"}, "colors": object{"A": "#FF0000"}}, "enum"},
+			{object{"name": "X", "type": "text", "colors": object{"A": "red"}}, "only a select, multi_select or status column"},
+		} {
+			a.fails("add_columns", add(tt.column), tt.want)
+		}
+	})
+}
+
+// TestColorsKeepDoneWhen gives colors to a status column's usual categories,
+// which still marks the collection's tasks done.
+func TestColorsKeepDoneWhen(t *testing.T) {
+	everywhere(t, func(t *testing.T, a *assistant) {
+		status := object{"name": "Status", "type": "status", "colors": object{"Doing": "orange"}}
+		complete := object{"column": "Status", "category": "Complete"}
+		colors := object{"To do": "gray", "Doing": "orange", "Done": "green", "Cancelled": "red"}
+		check := func(name string) {
+			t.Helper()
+			wantJSON(t, name+"'s done_when", a.collectionNow(name)["done_when"], complete)
+			wantJSON(t, name+"'s colors", a.columnNow(name, "Status")["colors"], colors)
+		}
+		a.ask("create_collection", object{"name": "New", "columns": []object{status}})
+		check("New")
+
+		a.ask("create_collection", object{"name": "Added", "done_checkbox": false})
+		a.ask("add_columns", object{"collection": "Added", "columns": []object{status}})
+		check("Added")
+
+		a.ask("create_collection", object{"name": "Retyped", "done_checkbox": false, "columns": []object{{"name": "Status", "type": "text"}}})
+		retype := object{"collection": "Retyped", "column": "Status", "type": "status", "colors": object{"Doing": "orange"}}
+		retype["code"] = a.ask("change_column_type", retype)["code"]
+		a.ask("change_column_type", retype)
+		check("Retyped")
 	})
 }
 
@@ -321,7 +387,7 @@ func TestChangeColumnType(t *testing.T) {
 		a.ask("edit_options", object{"collection": "Work", "column": "Size", "changes": []object{{"action": "add", "option": "Huge"}}})
 		a.fails(tool, args("Size", "multi_select", "options", []string{"S", "M"}, "code", code), "changed since")
 		r = a.ask(tool, args("Size", "multi_select", "options", []string{"S", "M"}, "code", again()))
-		want := object{"name": "Size", "type": "multi_select", "options": []string{"S", "M"}}
+		want := object{"name": "Size", "type": "multi_select", "options": []string{"S", "M"}, "colors": object{"S": "blue", "M": "green"}}
 		wantJSON(t, "changed", r["changed"], []object{want})
 		wantJSON(t, "Size, listed", a.columnNow("Work", "Size"), want)
 
@@ -402,7 +468,7 @@ func TestDeleteOptions(t *testing.T) {
 		// Named otherwise, they are the same.
 		args = object{"collection": "work", "column": "status", "options": []string{"Doing", "To do", "To do"}, "categories": []string{"in progress"}, "code": code}
 		r = a.ask(tool, args)
-		want := object{"name": "Status", "type": "status", "categories": []object{{"name": "Not started", "statuses": []string{}}, {"name": "Complete", "statuses": []string{"Done", "Cancelled"}}}}
+		want := object{"name": "Status", "type": "status", "categories": []object{{"name": "Not started", "statuses": []string{}}, {"name": "Complete", "statuses": []string{"Done", "Cancelled"}}}, "colors": object{"Done": "green", "Cancelled": "red"}}
 		wantJSON(t, "changed", r["changed"], []object{want})
 		wantJSON(t, "Status, listed", a.columnNow("Work", "Status"), want)
 		if _, has := get(t, a.svc, w.proposal.ID).Values[w.status.ID]; has {

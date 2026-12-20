@@ -103,6 +103,16 @@ func (c column) full(t todo.Task) string {
 	return values.Show(c.custom.Column, v, c.dates)
 }
 
+// colors returns the colors of the labels in task t's cell, drawn as lines:
+// see [values.LineColors].
+func (c column) colors(t todo.Task, lines []string) [][]todo.Color {
+	if !c.picked() {
+		return nil
+	}
+	v, _ := c.custom.Value(t)
+	return values.LineColors(c.custom.Column, v, c.full(t), lines)
+}
+
 // lines reports whether task t's cell is edited on the task page rather
 // than in the cell: it holds more than one line, or it is the body,
 // whose home is the page.

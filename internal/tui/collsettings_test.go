@@ -254,7 +254,7 @@ func TestCollectionSettingsAddSelectColumn(t *testing.T) {
 			t.Fatalf("columns = %+v, want 4", cols)
 		}
 		want := todo.Column{ID: cols[3].ID, CollectionID: s.groceries.ID, Name: "Aisle", Type: todo.TypeSelect,
-			Options: []todo.Option{{ID: 2, Label: "Bakery"}, {ID: 1, Label: "Dairy"}}}
+			Options: []todo.Option{{ID: 2, Label: "Bakery", Color: todo.ColorGreen}, {ID: 1, Label: "Dairy", Color: todo.ColorBlue}}}
 		if !reflect.DeepEqual(cols[3], want) {
 			t.Errorf("new column = %+v, want %+v", cols[3], want)
 		}
@@ -264,7 +264,7 @@ func TestCollectionSettingsAddSelectColumn(t *testing.T) {
 		h.press("o", "d")
 		h.wantConfirm(`Delete option "Bakery"? No task has it.`)
 		h.press("y")
-		if got := h.columns(s.groceries.ID)[3].Options; !reflect.DeepEqual(got, []todo.Option{{ID: 1, Label: "Dairy"}}) {
+		if got := h.columns(s.groceries.ID)[3].Options; !reflect.DeepEqual(got, []todo.Option{{ID: 1, Label: "Dairy", Color: todo.ColorBlue}}) {
 			t.Errorf("options = %+v, want Dairy", got)
 		}
 	})

@@ -206,7 +206,7 @@ func decodeValue(typ todo.ColumnType, msg json.RawMessage) (todo.Value, error) {
 // settings of a column.
 //
 // A Status column's categories are
-// {"categories": [{"id": n, "name": "...", "statuses": [{"id": n, "label": "..."}]}]}.
+// {"categories": [{"id": n, "name": "...", "statuses": [{"id": n, "label": "...", "color": "red"}]}]}.
 type columnConfig struct {
 	HasTime    bool             `json:"has_time,omitzero"`
 	Options    []optionConfig   `json:"options,omitempty"`
@@ -222,17 +222,32 @@ type categoryConfig struct {
 type optionConfig struct {
 	ID    todo.OptionID `json:"id"`
 	Label string        `json:"label"`
+	// Color is left out for [todo.ColorNone], as it is missing from columns
+	// stored before options had colors.
+	Color todo.Color `json:"color,omitzero"`
+}
+
+func encodeOption(o todo.Option) optionConfig {
+	if o.Color == todo.ColorNone {
+		o.Color = ""
+	}
+	return optionConfig(o)
+}
+
+func decodeOption(o optionConfig) todo.Option {
+	o.Color = o.Color.OrNone()
+	return todo.Option(o)
 }
 
 func encodeConfig(c todo.Column) (string, error) {
 	cfg := columnConfig{HasTime: c.HasTime}
 	for _, o := range c.Options {
-		cfg.Options = append(cfg.Options, optionConfig(o))
+		cfg.Options = append(cfg.Options, encodeOption(o))
 	}
 	for _, k := range c.Categories {
 		kc := categoryConfig{ID: k.ID, Name: k.Name}
 		for _, o := range k.Statuses {
-			kc.Statuses = append(kc.Statuses, optionConfig(o))
+			kc.Statuses = append(kc.Statuses, encodeOption(o))
 		}
 		cfg.Categories = append(cfg.Categories, kc)
 	}
@@ -257,12 +272,12 @@ func decodeColumn(r sqlcgen.Column) (todo.Column, error) {
 		HasTime:      cfg.HasTime,
 	}
 	for _, o := range cfg.Options {
-		c.Options = append(c.Options, todo.Option(o))
+		c.Options = append(c.Options, decodeOption(o))
 	}
 	for _, kc := range cfg.Categories {
 		k := todo.Category{ID: kc.ID, Name: kc.Name}
 		for _, o := range kc.Statuses {
-			k.Statuses = append(k.Statuses, todo.Option(o))
+			k.Statuses = append(k.Statuses, decodeOption(o))
 		}
 		c.Categories = append(c.Categories, k)
 	}

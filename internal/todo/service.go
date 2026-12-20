@@ -103,6 +103,15 @@ type Service interface {
 	// and status IDs are assigned like option IDs. A Status column given
 	// no categories may become the collection's check (see
 	// [Service.SetCheck]). A missing collection is [ErrNotFound].
+	//
+	// An option or status keeps the [Color] it is given, [ColorNone]
+	// included; another that isn't [Color.Valid] is [ErrInvalid]. One given
+	// none, the zero Color, gets its color here, so that every client's
+	// new options have the same. An option gets the [LeastUsedColor] of its
+	// column: of the options that have a color, then of those before it
+	// too. A status gets the color of its category's first status,
+	// ColorNone included, or in an empty category the column's
+	// LeastUsedColor; several new ones count as added one after the other.
 	AddColumn(ctx context.Context, c Column) (Column, error)
 	// UpdateColumn changes the column with c.ID to match c and returns it
 	// as it now is: renaming it touches no values. The name and option
@@ -126,6 +135,12 @@ type Service interface {
 	// categories and lose deleted ones (a condition left with none goes),
 	// and a view, or the collection itself, checking with a deleted status
 	// or category checks with none.
+	//
+	// A new option or status gets its color by AddColumn's rules. One there
+	// is takes the color given with it, and keeps its own when that is the
+	// zero Color. So a client that has no say in colors never changes one,
+	// and only ColorNone takes a color away. A color is no part of any
+	// task's value.
 	UpdateColumn(ctx context.Context, c Column) (Column, error)
 	// DeleteColumn moves the column with the given ID to the Trash, with
 	// its value in every task, its default and the collection's check if it
@@ -138,7 +153,8 @@ type Service interface {
 	DeleteColumn(ctx context.Context, id ColumnID) error
 	// ChangeColumnType gives the column with c.ID the type c.Type, with
 	// c's type-specific settings (HasTime, Options, Categories) under
-	// AddColumn's rules: the given IDs are ignored and new ones assigned. It
+	// AddColumn's rules, colors included: the given IDs are ignored and new
+	// ones assigned. It
 	// returns the column as it now is. The column keeps its ID, name and
 	// collection; c.Name and c.CollectionID are ignored. Values are not
 	// converted: in the same transaction the column's value is cleared

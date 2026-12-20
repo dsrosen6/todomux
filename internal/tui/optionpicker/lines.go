@@ -3,6 +3,7 @@ package optionpicker
 import (
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/dsrosen6/todomux/internal/todo"
 	"github.com/dsrosen6/todomux/internal/tui/widget"
 )
 
@@ -26,6 +27,8 @@ type Line struct {
 	Kind LineKind
 	// Text is the option's label, or the line's words.
 	Text string
+	// Color is the option's, or [todo.ColorNone].
+	Color todo.Color
 	// Chosen is set on an option in the choice, and Cursor on the entry
 	// under the cursor.
 	Chosen, Cursor bool
@@ -54,18 +57,22 @@ const (
 func (p *Picker) Lines(width int) []Line {
 	var lines []Line
 	entry := 0
-	add := func(k LineKind, text string, chosen bool) {
-		lines = append(lines, Line{Kind: k, Text: text, Chosen: chosen, Cursor: entry == p.cursor})
+	add := func(l Line) {
+		l.Cursor = entry == p.cursor
+		lines = append(lines, l)
 		entry++
+	}
+	option := func(o todo.Option) {
+		add(Line{Kind: OptionLine, Text: o.Label, Color: o.Color, Chosen: p.Chosen(o.ID)})
 	}
 	opts := p.matches()
 	full := len(p.Options()) + 1
 	if !p.Status() {
 		for _, o := range opts {
-			add(OptionLine, o.Label, p.Chosen(o.ID))
+			option(o)
 		}
 		if p.hasNew() {
-			add(AddLine, p.newLabel(width), false)
+			add(Line{Kind: AddLine, Text: p.newLabel(width), Color: todo.ColorNone})
 		}
 	} else {
 		full = len(p.Column.Categories) + max(1, len(p.Options()))
@@ -74,7 +81,7 @@ func (p *Picker) Lines(width int) []Line {
 			lines = append(lines, Line{Kind: CategoryLine, Text: k.Name})
 			for _, s := range k.Statuses {
 				if entry < len(opts) && opts[entry].ID == s.ID {
-					add(OptionLine, s.Label, p.Chosen(s.ID))
+					option(s)
 				}
 			}
 			if p.typed() && len(lines) == heading+1 {

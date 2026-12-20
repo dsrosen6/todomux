@@ -36,7 +36,7 @@ func testChangeColumnType(t *testing.T, newService func(t *testing.T) todo.Servi
 			t.Fatalf("ChangeColumnType: %v", err)
 		}
 		want := todo.Column{ID: store.ID, CollectionID: c.ID, Name: "Store", Type: todo.TypeSelect,
-			Options: []todo.Option{{ID: 1, Label: "Aldi"}, {ID: 2, Label: "Lidl"}}}
+			Options: []todo.Option{{ID: 1, Label: "Aldi", Color: todo.ColorBlue}, {ID: 2, Label: "Lidl", Color: todo.ColorGreen}}}
 		if !reflect.DeepEqual(got, want) {
 			t.Errorf("ChangeColumnType = %+v, want %+v", got, want)
 		}

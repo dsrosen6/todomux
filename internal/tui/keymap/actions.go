@@ -162,6 +162,8 @@ const (
 	ToggleItem   Action = "item.toggle"
 	MoveItemUp   Action = "item.move-up"
 	MoveItemDown Action = "item.move-down"
+	// SetColor chooses the color of an option or status.
+	SetColor     Action = "option.color"
 	CycleSetting Action = "setting.cycle"
 	// PrevChoice and NextChoice step a row that picks one of several
 	// choices, such as View settings' Show as or a Settings value, to the
@@ -296,6 +298,7 @@ var actions = []struct {
 	{PrevMatch, "previous match"},
 	{MoveItemUp, "move up"},
 	{MoveItemDown, "move down"},
+	{SetColor, "color"},
 	{CycleSetting, "change value"},
 	{PrevChoice, "previous choice"},
 	{NextChoice, "next choice"},

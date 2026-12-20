@@ -70,10 +70,10 @@ func (s *seeder) work() {
 	s.renameBuiltIn(c.ID, todo.TitleColumnID, "Task")
 	s.deleteColumn(s.done(c.ID).ID) // Status says when a task is done
 	cats := todo.DefaultCategories()
-	cats[1].Statuses = append(cats[1].Statuses, todo.Option{Label: "In review"})
+	cats[1].Statuses = append(cats[1].Statuses, colored("In review", todo.ColorPurple))
 	status := s.column(c.ID, todo.Column{Name: "Status", Type: todo.TypeStatus, Categories: cats})
 	priority := s.column(c.ID, todo.Column{Name: "Priority", Type: todo.TypeSelect,
-		Options: options("Urgent", "High", "Medium", "Low")})
+		Options: []todo.Option{colored("Urgent", todo.ColorRed), colored("High", todo.ColorOrange), colored("Medium", todo.ColorYellow), colored("Low", todo.ColorGray)}})
 	tags := s.column(c.ID, todo.Column{Name: "Tags", Type: todo.TypeMultiSelect,
 		Options: options("Backend", "Frontend", "Docs", "Ops", "Design", "Bug", "Meeting")})
 	due := s.column(c.ID, todo.Column{Name: "Due", Type: todo.TypeDate})
@@ -352,9 +352,9 @@ func (s *seeder) reading() {
 	s.renameBuiltIn(c.ID, todo.TitleColumnID, "Book")
 	s.deleteColumn(s.done(c.ID).ID)
 	shelf := s.column(c.ID, todo.Column{Name: "Shelf", Type: todo.TypeStatus, Categories: []todo.Category{
-		{Name: "Want to read", Statuses: options("Queued")},
-		{Name: "Reading", Statuses: options("Reading")},
-		{Name: "Finished", Statuses: options("Read", "Abandoned")},
+		{Name: "Want to read", Statuses: []todo.Option{colored("Queued", todo.ColorGray)}},
+		{Name: "Reading", Statuses: []todo.Option{colored("Reading", todo.ColorBlue)}},
+		{Name: "Finished", Statuses: []todo.Option{colored("Read", todo.ColorGreen), colored("Abandoned", todo.ColorRed)}},
 	}})
 	author := s.column(c.ID, todo.Column{Name: "Author", Type: todo.TypeText})
 	genre := s.column(c.ID, todo.Column{Name: "Genre", Type: todo.TypeMultiSelect,
@@ -445,7 +445,8 @@ func (s *seeder) groceries() {
 	c := s.collection("Groceries")
 	done := s.done(c.ID)
 	aisle := s.column(c.ID, todo.Column{Name: "Aisle", Type: todo.TypeSelect,
-		Options: options("Produce", "Bakery", "Dairy", "Pantry", "Frozen", "Household")})
+		Options: []todo.Option{colored("Produce", todo.ColorGreen), colored("Bakery", todo.ColorOrange), colored("Dairy", todo.ColorBlue),
+			colored("Pantry", todo.ColorYellow), colored("Frozen", todo.ColorPurple), colored("Household", todo.ColorNone)}})
 	qty := s.column(c.ID, todo.Column{Name: "Qty", Type: todo.TypeNumber})
 
 	for _, g := range []struct {

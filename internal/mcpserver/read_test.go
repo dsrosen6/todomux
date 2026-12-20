@@ -24,11 +24,11 @@ func TestListCollections(t *testing.T) {
 			"columns": []object{
 				{"name": "Done", "type": "checkbox"}, {"name": "Client", "type": "text"}, {"name": "Est", "type": "number"},
 				{"name": "Due", "type": "date", "default": "in 3 days"}, {"name": "Meeting", "type": "date", "has_time": true},
-				{"name": "Size", "type": "select", "options": []string{"Small", "Large"}, "default": "Small"},
-				{"name": "Tags", "type": "multi_select", "options": []string{"Deep work", "Errand"}},
+				{"name": "Size", "type": "select", "options": []string{"Small", "Large"}, "default": "Small", "colors": object{"Small": "blue", "Large": "green"}},
+				{"name": "Tags", "type": "multi_select", "options": []string{"Deep work", "Errand"}, "colors": object{"Deep work": "blue", "Errand": "green"}},
 				{"name": "Status", "type": "status", "categories": []object{
 					{"name": "Not started", "statuses": []string{"To do"}}, {"name": "In progress", "statuses": []string{"Doing"}},
-					{"name": "Complete", "statuses": []string{"Done", "Cancelled"}}}},
+					{"name": "Complete", "statuses": []string{"Done", "Cancelled"}}}, "colors": object{"To do": "gray", "Doing": "blue", "Done": "green", "Cancelled": "red"}},
 			},
 		})
 	})

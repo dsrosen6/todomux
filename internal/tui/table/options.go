@@ -8,6 +8,7 @@ import (
 
 	"github.com/dsrosen6/todomux/internal/todo"
 	"github.com/dsrosen6/todomux/internal/tui/keymap"
+	colors "github.com/dsrosen6/todomux/internal/tui/picker"
 	"github.com/dsrosen6/todomux/internal/tui/statusedit"
 	"github.com/dsrosen6/todomux/internal/tui/widget"
 )
@@ -21,7 +22,7 @@ type optionsSavedMsg struct {
 	err    error
 }
 
-// optionAction handles add, delete and move in the menu's option list.
+// optionAction handles add, color, delete and move in the menu's option list.
 // Every change is saved at once.
 func (m *Model) optionAction(a keymap.Action) tea.Cmd {
 	mu := m.menu
@@ -37,6 +38,8 @@ func (m *Model) optionAction(a keymap.Action) tea.Cmd {
 	}
 	opts, i := slices.Clone(mu.member.Options), mu.cursor
 	switch a {
+	case keymap.SetColor:
+		mu.stage, mu.option, mu.color = coloring, opts[i].ID, colors.Color(opts[i], m.setColor)
 	case keymap.DeleteItem:
 		o := opts[i]
 		prompt := func(n int) string { return widget.DeleteOptionPrompt(fmt.Sprintf("option %q", o.Label), n) }
@@ -55,6 +58,15 @@ func (m *Model) optionAction(a keymap.Action) tea.Cmd {
 		return m.saveOptions(opts, i+1)
 	}
 	return nil
+}
+
+// setColor saves the color chosen for the option whose colors are listed.
+func (m *Model) setColor(c todo.Color) tea.Cmd {
+	opts, i, ok := colors.Recolor(m.menu.member.Options, m.menu.option, c)
+	if !ok {
+		return nil
+	}
+	return m.saveOptions(opts, i)
 }
 
 // saveOptions stores opts as the menu column's options; the cursor then
@@ -173,6 +185,9 @@ func (m *Model) reloadMenu() {
 	}
 	if mu.stage == naming && mu.purpose == optionName && mu.cursor >= len(mu.member.Options) {
 		mu.stage = options
+	}
+	if _, ok := mu.member.Option(mu.option); mu.stage == coloring && !ok {
+		mu.stage, mu.color = options, nil
 	}
 	if mu.stage == options || mu.stage == choosing {
 		mu.cursor = min(mu.cursor, mu.size()-1)

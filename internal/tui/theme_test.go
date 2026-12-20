@@ -25,6 +25,9 @@ import (
 func (h *harness) wantTheme(where string, th theme.Theme) {
 	h.t.Helper()
 	fgs := []string{sgr(th.Accent), sgr(th.Border), sgr(th.Text), sgr(th.Muted), sgr(th.Faint), sgr(th.Done), sgr(th.Warning), sgr(th.Selection)}
+	for _, c := range todo.Colors() {
+		fgs = append(fgs, sgr(th.Option(string(c))))
+	}
 	bgs := []string{"", sgr(th.Accent), sgr(th.Selection), sgr(th.Stripe), sgr(th.Cell)}
 	for y := range strings.Count(h.m.View().Content, "\n") + 1 {
 		for x, c := range cells(h.rawLine(y)) {
@@ -62,6 +65,10 @@ var themedScreens = []struct {
 	{"manager", false, func(h *harness) { h.press("M") }},
 	{"confirm", false, func(h *harness) { h.press("M", "d") }},
 	{"collection settings", false, func(h *harness) { h.press("M", "enter") }},
+	{"options", false, func(h *harness) { h.press("tab"); h.openOptions("Priority") }},
+	{"option colors", false, func(h *harness) { h.press("tab"); h.openOptions("Priority"); h.press("c") }},
+	{"statuses", false, func(h *harness) { h.press("tab"); h.openOptions("Status"); h.press("down") }},
+	{"status colors", false, func(h *harness) { h.press("tab"); h.openOptions("Status"); h.press("down", "c") }},
 	{"browser", false, func(h *harness) { h.press("M", "enter", "down", "enter", "right") }},
 	{"column menu", false, func(h *harness) { h.press("M", "enter", "down", "enter", "m") }},
 	{"view settings", false, func(h *harness) { h.press("v") }},

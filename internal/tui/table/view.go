@@ -139,7 +139,7 @@ func (m *Model) body(width, height int, focused bool) string {
 	var col, by int
 	switch {
 	case m.menu != nil:
-		box, col, by = m.menu.view(), m.col, headerRows
+		box, col, by = m.menu.view(height-headerRows), m.col, headerRows
 	case m.picker != nil:
 		// Below the cell being picked, or above it when there's no room.
 		box, col = m.picker.view(width, height), m.picker.col
@@ -152,8 +152,11 @@ func (m *Model) body(width, height int, focused bool) string {
 		return body
 	}
 	bx := max(0, min(p.spans[col].start, width-lipgloss.Width(box)))
-	if m.picker != nil {
-		m.picker.box = widget.Box{X: bx, Y: by, W: lipgloss.Width(box), H: lipgloss.Height(box)}
+	at := widget.Box{X: bx, Y: by, W: lipgloss.Width(box), H: lipgloss.Height(box)}
+	if m.menu != nil {
+		m.menu.box = at
+	} else {
+		m.picker.box = at
 	}
 	return lipgloss.NewCompositor(
 		lipgloss.NewLayer(body),
@@ -306,16 +309,21 @@ func (m *Model) height(r row, p placement) int {
 // row is marked with a faint ›. Rows the view's check marks done are
 // faint, with the title struck through. A cell being edited shows the
 // field on the row's first line. Letters the search matched are
-// highlighted.
+// highlighted, and labels are in their options' colors, but for a done
+// row's and the cursor cell's.
 func (m *Model) rowLines(r row, p placement, lines int, cursor, focused bool) []string {
 	checked := m.checks().Checked(r.task)
 	cells := make([][]string, len(m.columns))
 	marks := make([][][]bool, len(m.columns))
+	colors := make([][][]todo.Color, len(m.columns))
 	for i, c := range m.columns {
 		if !m.editingCell(r, i) && p.widths[i] > 0 {
 			cells[i] = m.cellLines(c, r.task, p.widths[i])
 			if !c.toggled() { // searches don't read checkboxes
 				marks[i] = m.search.Marks(c.full(r.task), cells[i])
+			}
+			if !checked {
+				colors[i] = c.colors(r.task, cells[i])
 			}
 		}
 	}
@@ -350,7 +358,7 @@ func (m *Model) rowLines(r row, p placement, lines int, cursor, focused bool) []
 			lead = widget.Faint.Render("›")
 		}
 		out[k] = m.cells(p, lead, func(i int, c column) string {
-			s := m.cellLine(r, i, k, cells[i], marks[i], checked, under(i))
+			s := m.cellLine(r, i, k, cellText{cells[i], marks[i], colors[i]}, checked, under(i))
 			if under(i) {
 				s = widget.CursorCell(s, p.widths[i])
 			}
@@ -360,11 +368,19 @@ func (m *Model) rowLines(r row, p placement, lines int, cursor, focused bool) []
 	return out
 }
 
-// cellLine renders line k of row r's cell in column i, whose text is
-// lines with the letters marked in marks highlighted. checked is set on a
+// cellText is what a cell shows: its lines, which of their runes to
+// highlight, if any, and what color each has, if any has one.
+type cellText struct {
+	lines  []string
+	marks  [][]bool
+	colors [][]todo.Color
+}
+
+// cellLine renders line k of row r's cell in column i, which shows
+// t. checked is set on a
 // done task's row, and under for the cell under the cursor, whose
 // background the caller paints.
-func (m *Model) cellLine(r row, i, k int, lines []string, marks [][]bool, checked, under bool) string {
+func (m *Model) cellLine(r row, i, k int, t cellText, checked, under bool) string {
 	c, width := m.columns[i], m.placed.widths[i]
 	if k == 0 && m.editingCell(r, i) {
 		if pv := m.datePreview(); pv != "" && width > ansi.StringWidth(pv)+1 {
@@ -374,10 +390,14 @@ func (m *Model) cellLine(r row, i, k int, lines []string, marks [][]bool, checke
 	}
 	text := ""
 	var lit []bool
-	if k < len(lines) {
-		text = lines[k]
-		if marks != nil {
-			lit = marks[k]
+	var colors []todo.Color
+	if k < len(t.lines) {
+		text = t.lines[k]
+		if t.marks != nil {
+			lit = t.marks[k]
+		}
+		if t.colors != nil && !under {
+			colors = t.colors[k]
 		}
 	}
 	style, mark := lipgloss.NewStyle(), widget.Faint.Style()
@@ -393,15 +413,38 @@ func (m *Model) cellLine(r row, i, k int, lines []string, marks [][]bool, checke
 	match := m.search.Match(style, under)
 	blank := style.Strikethrough(false) // only text is struck through
 	// Style each part on its own: a style inside another breaks.
-	if k == len(lines)-1 && c.marked(r.task) && width > widget.BodyMarkWidth {
+	if k == len(t.lines)-1 && c.marked(r.task) && width > widget.BodyMarkWidth {
 		rest := max(0, width-ansi.StringWidth(text)-widget.BodyMarkWidth)
-		return search.Paint(text, 0, lit, style, match) + mark.Render(widget.BodyMark) + blank.Render(strings.Repeat(" ", rest))
+		return search.Paint(text, lit, style, match) + mark.Render(widget.BodyMark) + blank.Render(strings.Repeat(" ", rest))
 	}
 	pad := blank.Render(strings.Repeat(" ", max(0, width-ansi.StringWidth(text))))
 	if c.rightAligned() {
-		return pad + search.Paint(text, 0, lit, style, match)
+		return pad + search.Paint(text, lit, style, match)
 	}
-	return search.Paint(text, 0, lit, style, match) + pad
+	if colors == nil {
+		return search.Paint(text, lit, style, match) + pad
+	}
+	type look struct {
+		color todo.Color
+		lit   bool
+	}
+	return widget.PaintRunes(text, func(from, to int) look {
+		l := look{color: todo.ColorNone, lit: search.Marked(lit, from, to)}
+		if from < len(colors) {
+			l.color = colors[from]
+		}
+		return l
+	}, func(l look) lipgloss.Style {
+		switch {
+		case l.lit && l.color == todo.ColorNone:
+			return match
+		case l.lit:
+			return widget.LabelMatch(l.color)
+		case l.color == todo.ColorNone:
+			return style
+		}
+		return widget.OptionStyle(l.color)
+	}) + pad
 }
 
 // cells lays out one line: lead in the margin, then the pinned columns

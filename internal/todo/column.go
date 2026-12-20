@@ -41,6 +41,9 @@ type Column struct {
 type Option struct {
 	ID    OptionID `json:"id,omitzero"`
 	Label string   `json:"label"`
+	// Color is never the zero Color in what the service returns. Given to
+	// it, the zero Color leaves the color to the service.
+	Color Color `json:"color,omitzero"`
 }
 
 // Option returns the column's option with the given ID: one of a Select

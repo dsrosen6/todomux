@@ -284,6 +284,8 @@ func (s *seeder) status(c todo.Column, label string) todo.Value {
 	return todo.Status(s.opt(c, label))
 }
 
+// options are options with the given labels, in the colors todomux gives new
+// ones.
 func options(labels ...string) []todo.Option {
 	out := make([]todo.Option, len(labels))
 	for i, l := range labels {
@@ -291,6 +293,9 @@ func options(labels ...string) []todo.Option {
 	}
 	return out
 }
+
+// colored is an option in a color of its own.
+func colored(label string, c todo.Color) todo.Option { return todo.Option{Label: label, Color: c} }
 
 // hide lists column entries that hide each of the given columns.
 func hide(cols ...todo.Column) []todo.ColumnEntry {

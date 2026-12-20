@@ -1,7 +1,8 @@
 // Package picker is a list to choose one entry from, shown in place of a
 // settings page while it is open: in View settings a new sort's column, a
 // column's wrapping or the view's collection, and there and in Collection
-// settings what marks tasks done (see [DoneWhen]).
+// settings what marks tasks done (see [DoneWhen]). It is also the list of
+// colors an option or status can have (see [Color]).
 package picker
 
 import (
@@ -18,6 +19,8 @@ var Contexts = []keymap.Context{keymap.Picker, keymap.List}
 type Picker struct {
 	Title   string
 	Choices []string
+	// Looks are what each of Choices is drawn in, if they aren't plain.
+	Looks []widget.Look
 	// Cursor is the index of the entry under the cursor.
 	Cursor int
 	// Chosen is called with the index of the entry chosen, as the picker
@@ -66,6 +69,9 @@ func (p *Picker) View(width, maxHeight int) string {
 	lines := []string{widget.Bold.Render(widget.Fit(p.Title, width))}
 	first := p.viewport.Place(p.Cursor, len(p.Choices), maxHeight-1, len(lines))
 	for i, c := range p.Choices[first : first+p.viewport.Scroll().Shown] {
+		if p.Looks != nil {
+			c = p.Looks[first+i].Render(c)
+		}
 		s := "  " + c
 		if first+i == p.Cursor {
 			s = widget.Highlight(widget.Accent.Render("›")+" "+c, width)

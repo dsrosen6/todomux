@@ -384,6 +384,57 @@ func TestShowColors(t *testing.T) {
 	}
 }
 
+// TestShowOptionColors shows labels in their colors, cut short or not, and
+// those of a done task plain.
+func TestShowOptionColors(t *testing.T) {
+	s := newShowing(t)
+	coll := must[todo.Collection](t)(s.svc.CreateCollection(t.Context(), "Colors"))
+	col := func(c todo.Column) todo.Column {
+		c.CollectionID = coll.ID
+		return must[todo.Column](t)(s.svc.AddColumn(t.Context(), c))
+	}
+	status := col(todo.Column{Name: "Status", Type: todo.TypeStatus})
+	tags := col(todo.Column{Name: "Tags", Type: todo.TypeMultiSelect, Options: []todo.Option{
+		{Label: "Bug", Color: todo.ColorRed}, {Label: "Lo\x1b[31mw", Color: todo.ColorNone}, {Label: "Writing docs", Color: todo.ColorPink}}})
+	for i, title := range []string{"One", "Two"} {
+		must[todo.Task](t)(s.svc.CreateTask(t.Context(), todo.Task{CollectionID: coll.ID, Title: title, Values: map[todo.ColumnID]todo.Value{
+			status.ID: todo.Status(status.Statuses()[1+i].ID), tags.ID: todo.MultiSelect{1, 2, 3},
+		}}, todo.QueryOptions{}))
+	}
+	var hide []todo.ColumnEntry
+	for _, c := range must[[]todo.Column](t)(s.svc.ListColumns(t.Context(), coll.ID)) {
+		if c.Name == "Done" {
+			hide = append(hide, todo.ColumnEntry{Column: c.ID, Hidden: true})
+		}
+	}
+	must[todo.View](t)(s.svc.SaveView(t.Context(), todo.View{Name: "Colorful", Type: todo.ViewTable, Collection: coll.ID, Columns: hide,
+		Check: todo.Check{Column: status.ID, Status: status.Statuses()[2].ID}}))
+
+	const text, red, pink, blue, muted, off = "\x1b[38;2;205;214;244m", "\x1b[38;2;237;135;150m", "\x1b[38;2;245;189;230m", "\x1b[38;2;138;173;244m", "\x1b[38;2;127;132;156m", "\x1b[m"
+	for _, tt := range []struct {
+		width int
+		docs  string
+		plain string
+	}{
+		{80, "Writing docs", "Writing docs"}, {31, "Writi…", "Writi…"},
+	} {
+		s.terminal = &cli.Terminal{Width: tt.width, Colors: colorprofile.TrueColor}
+		r := s.run("show", "Colorful")
+		wantSuccess(t, r)
+		got := strings.Split(r.stdout, "\n")
+		if want := text + "One" + off + "    " + blue + "Doing" + off + "   " + red + "Bug" + off + text + ", Low, " + off + pink + tt.docs + off; got[1] != want {
+			t.Errorf("at width %d, the first task is\n%q, want\n%q", tt.width, got[1], want)
+		}
+		if want := muted + "Done" + off + "    " + muted + "Bug, Low, " + tt.plain + off; !strings.HasSuffix(got[2], want) {
+			t.Errorf("at width %d, the done task is\n%q, want it to end in\n%q", tt.width, got[2], want)
+		}
+	}
+	s.terminal = nil
+	if got := s.run("show", "Colorful", "--json").stdout; strings.Contains(got, "color") || !strings.Contains(got, `"Bug"`) {
+		t.Errorf("JSON = %s, want labels and no colors", got)
+	}
+}
+
 // TestShowPrintsNoControlSequences shows that what the user typed or
 // pasted can't drive the terminal, wherever it is printed.
 func TestShowPrintsNoControlSequences(t *testing.T) {

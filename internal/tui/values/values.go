@@ -7,13 +7,22 @@ import (
 	"fmt"
 	"math"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
+
+	"charm.land/lipgloss/v2"
 
 	"github.com/dsrosen6/todomux/internal/todo"
 	"github.com/dsrosen6/todomux/internal/tui/datefmt"
+	"github.com/dsrosen6/todomux/internal/tui/textfield"
+	"github.com/dsrosen6/todomux/internal/tui/widget"
 )
+
+// separator goes between the labels of a Multi-select value.
+const separator = ", "
 
 // Show returns column c's value v as text, the way it is typed: "" when
 // empty, but a Checkbox shows its box either way. A Text value keeps its
@@ -39,9 +48,77 @@ func Show(c todo.Column, v todo.Value, dates datefmt.Format) string {
 		for i, id := range v {
 			labels[i] = Label(c, id)
 		}
-		return strings.Join(labels, ", ")
+		return strings.Join(labels, separator)
 	}
 	return ""
+}
+
+// Colors returns the color of each rune of column c's value v as [Show] has
+// it: those of the labels of a Select, Multi-select or Status value, whose
+// commas are plain. It is nil when there are none.
+func Colors(c todo.Column, v todo.Value) []todo.Color {
+	var ids []todo.OptionID
+	switch v := v.(type) {
+	case todo.Select:
+		ids = []todo.OptionID{todo.OptionID(v)}
+	case todo.Status:
+		ids = []todo.OptionID{todo.OptionID(v)}
+	case todo.MultiSelect:
+		ids = v
+	}
+	var out []todo.Color
+	colored := false
+	for i, id := range ids {
+		if i > 0 {
+			out = append(out, slices.Repeat([]todo.Color{todo.ColorNone}, len(separator))...)
+		}
+		o, _ := c.Option(id)
+		color := o.Color.OrNone()
+		colored = colored || color != todo.ColorNone
+		out = append(out, slices.Repeat([]todo.Color{color}, utf8.RuneCountInString(Label(c, id)))...)
+	}
+	if !colored {
+		return nil
+	}
+	return out
+}
+
+// LineColors is [Colors] for value v as drawn on lines (see
+// [textfield.Origins]): the colors of each line's runes. It is nil when there
+// are none.
+func LineColors(c todo.Column, v todo.Value, shown string, lines []string) [][]todo.Color {
+	colors := Colors(c, v)
+	if colors == nil {
+		return nil
+	}
+	origins, _ := textfield.Origins(shown, lines)
+	out := make([][]todo.Color, len(lines))
+	for i, line := range origins {
+		out[i] = make([]todo.Color, len(line))
+		for j, at := range line {
+			out[i][j] = todo.ColorNone
+			if at >= 0 && at < len(colors) {
+				out[i][j] = colors[at]
+			}
+		}
+	}
+	return out
+}
+
+// Paint draws lines, which are column c's value v as drawn (shown, wrapped
+// or cut short), each label in the look of its color and the rest in that of
+// [todo.ColorNone].
+func Paint(c todo.Column, v todo.Value, shown string, lines []string, look func(todo.Color) lipgloss.Style) []string {
+	colors := LineColors(c, v, shown, lines)
+	out := make([]string, len(lines))
+	for i, l := range lines {
+		if colors == nil {
+			out[i] = look(todo.ColorNone).Render(l)
+			continue
+		}
+		out[i] = widget.PaintRunes(l, func(from, _ int) todo.Color { return colors[i][from] }, look)
+	}
+	return out
 }
 
 // Box is a Checkbox as text: "[x]" checked, "[ ]" not.

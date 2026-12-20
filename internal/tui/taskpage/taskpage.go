@@ -823,7 +823,7 @@ func (m *Model) shown(c todo.Column, width int) []string {
 	if c.Type == todo.TypeCheckbox && v == nil {
 		return []string{widget.Fainter.Render(s)}
 	}
-	return textfield.Wrap(s, width)
+	return values.Paint(c, v, s, textfield.Wrap(s, width), widget.OptionStyle)
 }
 
 // pad pads s with spaces to width cells.

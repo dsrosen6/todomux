@@ -31,13 +31,13 @@ const (
 )
 
 // DefaultCategories returns the categories a new Status column starts
-// with: Not started (To do), In progress (Doing) and Complete (Done,
-// Cancelled). Their IDs are 0, to be assigned by the service.
+// with, in gray, blue, green and red: Not started (To do), In progress
+// (Doing) and Complete (Done, Cancelled). Their IDs are 0, to be assigned by the service.
 func DefaultCategories() []Category {
 	return []Category{
-		{Name: CategoryNotStarted, Statuses: []Option{{Label: "To do"}}},
-		{Name: CategoryInProgress, Statuses: []Option{{Label: "Doing"}}},
-		{Name: CategoryComplete, Statuses: []Option{{Label: "Done"}, {Label: "Cancelled"}}},
+		{Name: CategoryNotStarted, Statuses: []Option{{Label: "To do", Color: ColorGray}}},
+		{Name: CategoryInProgress, Statuses: []Option{{Label: "Doing", Color: ColorBlue}}},
+		{Name: CategoryComplete, Statuses: []Option{{Label: "Done", Color: ColorGreen}, {Label: "Cancelled", Color: ColorRed}}},
 	}
 }
 

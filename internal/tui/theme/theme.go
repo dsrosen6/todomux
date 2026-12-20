@@ -26,6 +26,9 @@ type Theme struct {
 	Text, Muted, Faint color.Color
 	// Done is for ticked boxes and good news, Warning for errors.
 	Done, Warning color.Color
+	// Gray to Pink are the colors options and statuses have: see
+	// [Theme.Option].
+	Gray, Red, Orange, Yellow, Green, Blue, Purple, Pink color.Color
 	// Selection is the background of the row under the cursor, and Stripe
 	// that of every other row of a striped Table.
 	Selection, Stripe color.Color
@@ -43,7 +46,9 @@ type slot struct {
 	of   func(*Theme) *color.Color
 }
 
-var slots = []slot{
+// roles are the colors of the app's parts, and options those that options and
+// statuses have.
+var roles = []slot{
 	{"accent", func(t *Theme) *color.Color { return &t.Accent }},
 	{"border", func(t *Theme) *color.Color { return &t.Border }},
 	{"text", func(t *Theme) *color.Color { return &t.Text }},
@@ -53,6 +58,30 @@ var slots = []slot{
 	{"warning", func(t *Theme) *color.Color { return &t.Warning }},
 	{"selection", func(t *Theme) *color.Color { return &t.Selection }},
 	{"stripe", func(t *Theme) *color.Color { return &t.Stripe }},
+}
+
+var options = []slot{
+	{"gray", func(t *Theme) *color.Color { return &t.Gray }},
+	{"red", func(t *Theme) *color.Color { return &t.Red }},
+	{"orange", func(t *Theme) *color.Color { return &t.Orange }},
+	{"yellow", func(t *Theme) *color.Color { return &t.Yellow }},
+	{"green", func(t *Theme) *color.Color { return &t.Green }},
+	{"blue", func(t *Theme) *color.Color { return &t.Blue }},
+	{"purple", func(t *Theme) *color.Color { return &t.Purple }},
+	{"pink", func(t *Theme) *color.Color { return &t.Pink }},
+}
+
+// slots are all of them.
+var slots = slices.Concat(roles, options)
+
+// Option is the theme's shade of the color an option or status has, such as
+// "red", or nil for any other name, such as "none".
+func (t Theme) Option(name string) color.Color {
+	i := slices.IndexFunc(options, func(s slot) bool { return s.name == name })
+	if i < 0 {
+		return nil
+	}
+	return *options[i].of(&t)
 }
 
 // ColorNames lists the names of the colors that can be changed one by one.

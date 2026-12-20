@@ -164,7 +164,7 @@ var changing = []keymap.Action{
 	keymap.ColumnNarrow, keymap.ColumnWiden, keymap.ColumnNarrowMore, keymap.ColumnWidenMore,
 	keymap.ColumnAutoWidth, keymap.ColumnResize, keymap.ColumnPin, keymap.ColumnWrap,
 	keymap.ChangeType, keymap.EditOptions,
-	keymap.RenameItem, keymap.DeleteItem, keymap.AddItem, keymap.MoveItemUp, keymap.MoveItemDown,
+	keymap.RenameItem, keymap.DeleteItem, keymap.AddItem, keymap.MoveItemUp, keymap.MoveItemDown, keymap.SetColor,
 	keymap.SplitRight, keymap.SplitBelow, keymap.CloseWidget,
 	keymap.ResizeLeft, keymap.ResizeRight, keymap.ResizeUp, keymap.ResizeDown,
 	keymap.NarrowWidget, keymap.WidenWidget, keymap.ShortenWidget, keymap.HeightenWidget,

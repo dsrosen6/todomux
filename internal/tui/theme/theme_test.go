@@ -3,12 +3,16 @@ package theme_test
 import (
 	"fmt"
 	"image/color"
+	"maps"
 	"math"
 	"slices"
 	"testing"
 
 	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/colorprofile"
+	"github.com/charmbracelet/x/ansi"
 
+	"github.com/dsrosen6/todomux/internal/todo"
 	"github.com/dsrosen6/todomux/internal/tui/theme"
 )
 
@@ -35,6 +39,10 @@ var floors = map[string]float64{
 	"border on background": 1.4, "selection on background": 1.15, "stripe on background": 1.04, "cell on selection": 1.1,
 }
 
+// optionFloors are the floors of the colors of options and statuses, which
+// are text but short and beside what names them.
+var optionFloors = map[string]float64{"background": 3, "selection": 2.5, "stripe": 2.9}
+
 // weaker are the floors of a theme whose official palette has nothing
 // better, and ownFloors those of todomux's own light one, which is free to
 // do better.
@@ -42,6 +50,13 @@ var (
 	weaker = map[string]float64{
 		"light tokyo-night-day: text on selection": 3.5, "light tokyo-night-day: text on stripe": 3.9,
 		"dark tokyo-night-storm: muted on selection": 2.5,
+
+		"dark nord: red on selection": 2.1, "dark nord: red on stripe": 2.4,
+		"light catppuccin-latte: orange on background": 2.6, "light catppuccin-latte: orange on selection": 1.9, "light catppuccin-latte: orange on stripe": 2.4,
+		"light catppuccin-latte: yellow on background": 2.2, "light catppuccin-latte: yellow on selection": 1.6, "light catppuccin-latte: yellow on stripe": 2.1,
+		"light catppuccin-latte: green on background": 2.9, "light catppuccin-latte: green on selection": 2.1, "light catppuccin-latte: green on stripe": 2.6,
+		"light catppuccin-latte: pink on background": 2.2, "light catppuccin-latte: pink on selection": 1.6, "light catppuccin-latte: pink on stripe": 2.1,
+		"light tokyo-night-day: blue on selection": 2.3, "light tokyo-night-day: blue on stripe": 2.6,
 	}
 	ownFloors = map[string]float64{
 		"text on background": 7, "text on selection": 7, "text on stripe": 7,
@@ -49,7 +64,17 @@ var (
 		"faint on background": 2.8, "accent on background": 4.5, "accent on selection": 4.5,
 		"accent on stripe": 4.5, "accent on cell": 4.5, "done on background": 4.5, "warning on background": 4.5,
 	}
+	ownOptionFloors = map[string]float64{"background": 5, "selection": 3.8, "stripe": 4.5}
 )
+
+// optionColors are th's colors of options, by name.
+func optionColors(th theme.Theme) map[string]color.Color {
+	out := map[string]color.Color{}
+	for _, c := range todo.Colors() {
+		out[string(c)] = th.Option(string(c))
+	}
+	return out
+}
 
 func TestContrast(t *testing.T) {
 	for _, light := range []bool{false, true} {
@@ -68,7 +93,14 @@ func TestContrast(t *testing.T) {
 				"background": bg, "text": th.Text, "muted": th.Muted, "faint": th.Faint, "accent": th.Accent, "done": th.Done,
 				"warning": th.Warning, "border": th.Border, "selection": th.Selection, "stripe": th.Stripe, "cell": th.Cell,
 			}
-			for pair, floor := range floors {
+			all, own := maps.Clone(floors), maps.Clone(ownFloors)
+			maps.Copy(colors, optionColors(th))
+			for name := range optionColors(th) {
+				for on, floor := range optionFloors {
+					all[name+" on "+on], own[name+" on "+on] = floor, ownOptionFloors[on]
+				}
+			}
+			for pair, floor := range all {
 				var a, b string
 				if _, err := fmt.Sscanf(pair, "%s on %s", &a, &b); err != nil {
 					t.Fatal(err)
@@ -76,7 +108,7 @@ func TestContrast(t *testing.T) {
 				if w, ok := weaker[full+": "+pair]; ok {
 					floor = w
 				}
-				if own := ownFloors[pair]; full == "light todomux" && own > 0 {
+				if own := own[pair]; full == "light todomux" && own > 0 {
 					floor = own
 				}
 				got := contrast(colors[a], colors[b])
@@ -87,6 +119,126 @@ func TestContrast(t *testing.T) {
 			}
 		}
 	}
+}
+
+// distinct is how far apart, as distance measures it, two colors of options
+// are in every theme. Around 2 is the least that can be seen side by side,
+// and 5 is told apart from memory. closer are the ones whose official palette
+// has them nearer.
+const distinct = 5.5
+
+var closer = map[string]float64{
+	"dark tokyo-night: orange yellow": 5, "dark tokyo-night-storm: orange yellow": 5,
+}
+
+// likeAccent are the colors that are the theme's accent color too, or close
+// to it: what a search matches is underlined in a label for that (see
+// widget.LabelMatch).
+var likeAccent = map[string]bool{"blue": true, "gray": true, "purple": true, "green": true}
+
+func TestOptionColorsAreDistinct(t *testing.T) {
+	for _, light := range []bool{false, true} {
+		kind, list := "dark ", theme.DarkNames()
+		if light {
+			kind, list = "light ", theme.LightNames()
+		}
+		for _, name := range list {
+			th := (theme.Choice{}).Named(light, name)
+			names, colors := todo.Colors(), optionColors(th)
+			for i, a := range names {
+				for _, b := range names[i+1:] {
+					floor := float64(distinct)
+					pair := fmt.Sprintf("%s%s: %s %s", kind, name, a, b)
+					if f, ok := closer[pair]; ok {
+						floor = f
+					}
+					if d := distance(colors[string(a)], colors[string(b)]); d < floor {
+						t.Errorf("%s are %.1f apart, want at least %.1f", pair, d, floor)
+					}
+				}
+				if d := distance(colors[string(a)], th.Accent); d < 10 {
+					t.Logf("%s%s: %s is %.1f from the accent", kind, name, a, d)
+					if !likeAccent[string(a)] {
+						t.Errorf("%s%s: %s is %.1f from the accent, want at least 10", kind, name, a, d)
+					}
+				}
+			}
+		}
+	}
+
+	seen := map[color.Color]todo.Color{}
+	term := (theme.Choice{Mode: theme.Terminal}).Theme(false)
+	for _, c := range todo.Colors() {
+		shade := term.Option(string(c))
+		if _, ok := shade.(ansi.BasicColor); !ok || shade == term.Accent || seen[shade] != "" {
+			t.Errorf("terminal has %v for %s, want one of the 16 colors that is neither the accent nor %s", shade, c, seen[shade])
+		}
+		seen[shade] = c
+	}
+}
+
+// TestOwnOptionColorsIn256 keeps the own themes' colors apart on a terminal
+// with 256 colors, where a red can turn gray.
+func TestOwnOptionColorsIn256(t *testing.T) {
+	for _, light := range []bool{false, true} {
+		th := (theme.Choice{}).Named(light, "todomux")
+		seen := map[color.Color]todo.Color{}
+		for _, c := range todo.Colors() {
+			shade := colorprofile.ANSI256.Convert(th.Option(string(c)))
+			if r, g, b, _ := shade.RGBA(); r == g && g == b && c != todo.ColorGray {
+				t.Errorf("light %v: %s is gray in 256 colors", light, c)
+			}
+			if seen[shade] != "" {
+				t.Errorf("light %v: %s and %s are the same in 256 colors", light, c, seen[shade])
+			}
+			seen[shade] = c
+		}
+	}
+}
+
+// TestOption has every color of an option in the config file's names and in
+// the theme, and nothing else.
+func TestOption(t *testing.T) {
+	th := (theme.Choice{Colors: map[string]string{"red": "#FF5555", "pink": "13"}}).Theme(false)
+	for _, c := range todo.Colors() {
+		if !slices.Contains(theme.ColorNames(), string(c)) || th.Option(string(c)) == nil {
+			t.Errorf("themes have no %s", c)
+		}
+	}
+	if th.Option("red") != lipgloss.Color("#FF5555") || th.Option("pink") != lipgloss.BrightMagenta {
+		t.Errorf("red and pink are %v and %v, want the user's own", th.Option("red"), th.Option("pink"))
+	}
+	for _, s := range []string{"", "none", "accent", "stripe", "teal"} {
+		if got := th.Option(s); got != nil {
+			t.Errorf("Option(%q) = %v, want nil", s, got)
+		}
+	}
+}
+
+// distance is how different two colors look: 100 times their distance in the
+// OKLab color space.
+func distance(a, b color.Color) float64 {
+	lab := func(c color.Color) [3]float64 {
+		linear := func(v uint32) float64 {
+			f := float64(v) / 0xffff
+			if f <= 0.04045 {
+				return f / 12.92
+			}
+			return math.Pow((f+0.055)/1.055, 2.4)
+		}
+		ri, gi, bi, _ := c.RGBA()
+		r, g, b := linear(ri), linear(gi), linear(bi)
+		l := math.Cbrt(0.4122214708*r + 0.5363325363*g + 0.0514459929*b)
+		m := math.Cbrt(0.2119034982*r + 0.6806995451*g + 0.1073969566*b)
+		s := math.Cbrt(0.0883024619*r + 0.2817188376*g + 0.6299787005*b)
+		return [3]float64{
+			0.2104542553*l + 0.7936177850*m - 0.0040720468*s,
+			1.9779984951*l - 2.4285922050*m + 0.4505937099*s,
+			0.0259040371*l + 0.7827717662*m - 0.8086757660*s,
+		}
+	}
+	x, y := lab(a), lab(b)
+	return 100 * math.Sqrt((x[0]-y[0])*(x[0]-y[0])+(x[1]-y[1])*(x[1]-y[1])+(x[2]-y[2])*(x[2]-y[2]))
 }
 
 // contrast is the WCAG contrast ratio of two colors.
@@ -106,7 +258,8 @@ func contrast(a, b color.Color) float64 {
 	return (max(la, lb) + 0.05) / (min(la, lb) + 0.05)
 }
 
-// TestNordLight holds nord-light to Nord's sixteen colors.
+// TestNordLight holds nord-light to Nord's sixteen colors, but for those of
+// options, most of which Nord has too light.
 func TestNordLight(t *testing.T) {
 	nord := []string{
 		"#2E3440", "#3B4252", "#434C5E", "#4C566A", "#D8DEE9", "#E5E9F0", "#ECEFF4", "#8FBCBB",

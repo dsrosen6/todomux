@@ -10,6 +10,7 @@ import (
 
 	"github.com/dsrosen6/todomux/internal/todo"
 	"github.com/dsrosen6/todomux/internal/tui/keymap"
+	colors "github.com/dsrosen6/todomux/internal/tui/picker"
 	"github.com/dsrosen6/todomux/internal/tui/statusedit"
 	"github.com/dsrosen6/todomux/internal/tui/textfield"
 	"github.com/dsrosen6/todomux/internal/tui/widget"
@@ -20,7 +21,7 @@ import (
 // type, and adds it to the view's collection; renaming asks for the new
 // name; deleting asks to confirm. A Date column can turn its time of day
 // on and off, a Select or Multi-select column opens its option list,
-// where options are added, renamed, moved and deleted, and a Status
+// where options are added, renamed, colored, moved and deleted, and a Status
 // column opens its status editor (see [statusedit]). A Title, Text or
 // Multi-select column chooses how it wraps: off, full, or up to a number
 // of lines, typed.
@@ -50,6 +51,12 @@ type menu struct {
 	wrap todo.Wrap
 	// status edits a Status column's statuses, in the statuses stage.
 	status *statusedit.Editor
+	// color is the list of an option's colors, in the coloring stage, and
+	// option the option's ID.
+	color  *colors.Picker
+	option todo.OptionID
+	// box is where the menu was last drawn over the body.
+	box widget.Box
 	// fixed leaves out the items that change the view, in the
 	// collection browser: only the collection's own remain.
 	fixed bool
@@ -64,6 +71,7 @@ const (
 	options               // the column's options
 	statuses              // a Status column's categories and statuses
 	wrapping              // how the column wraps
+	coloring              // an option's color
 )
 
 type purpose int
@@ -170,7 +178,7 @@ var (
 	menuContexts    = []keymap.Context{keymap.Picker, keymap.List}
 	namingContexts  = []keymap.Context{keymap.Editing, keymap.Picker, keymap.List}
 	askingContexts  = []keymap.Context{keymap.Prompt, keymap.Picker, keymap.List}
-	optionsContexts = []keymap.Context{keymap.ViewForm, keymap.List}
+	optionsContexts = []keymap.Context{keymap.OptionEditor, keymap.ViewForm, keymap.List}
 )
 
 func newMenu(c column) *menu {
@@ -201,7 +209,10 @@ func (mu *menu) hints() []keymap.Action {
 	case naming:
 		return []keymap.Action{keymap.SaveEdit, keymap.CancelEdit}
 	case options:
-		return []keymap.Action{keymap.AddItem, keymap.Select, keymap.DeleteItem, keymap.MoveItemUp, keymap.Cancel}
+		if mu.onNewOption() {
+			return []keymap.Action{keymap.AddItem, keymap.Cancel}
+		}
+		return []keymap.Action{keymap.AddItem, keymap.Select, keymap.SetColor, keymap.DeleteItem, keymap.MoveItemUp, keymap.Cancel}
 	}
 	return []keymap.Action{keymap.Select, keymap.Cancel}
 }
@@ -290,6 +301,13 @@ func (m *Model) menuAction(a keymap.Action, count int) (tea.Cmd, bool) {
 		}
 		return nil, false
 	}
+	if mu.stage == coloring {
+		cmd, open, ok := mu.color.Action(a, count)
+		if !open {
+			mu.stage, mu.color = options, nil
+		}
+		return cmd, ok
+	}
 	if mu.naming() {
 		switch a = widget.LeaveNamed(a, mu.field.Value()); a {
 		case keymap.SaveEdit, keymap.SaveEditNext:
@@ -321,7 +339,7 @@ func (m *Model) menuAction(a keymap.Action, count int) (tea.Cmd, bool) {
 		mu.move(mu.size(), -1)
 	case keymap.Select, keymap.ToggleItem:
 		return m.choose(), true
-	case keymap.AddItem, keymap.DeleteItem, keymap.MoveItemUp, keymap.MoveItemDown:
+	case keymap.AddItem, keymap.DeleteItem, keymap.MoveItemUp, keymap.MoveItemDown, keymap.SetColor:
 		if mu.stage != options {
 			return nil, false
 		}
@@ -534,8 +552,20 @@ func menuStyle() lipgloss.Style {
 // menuWidth is the width inside the menu's frame.
 const menuWidth = 22
 
-// view renders the menu: a framed box of lines.
-func (mu *menu) view() string {
+// colors is the list of colors open in place of the menu, or nil.
+func (mu *menu) colors() *colors.Picker {
+	if mu.stage == statuses {
+		return mu.status.Colors()
+	}
+	return mu.color
+}
+
+// view renders the menu: a framed box of lines. Only the list of colors
+// keeps to height lines, scrolling, as it is the one with a [colors.Picker].
+func (mu *menu) view(height int) string {
+	if list := mu.colors(); list != nil {
+		return menuStyle().Render(list.View(menuWidth, max(2, height-menuStyle().GetVerticalFrameSize())))
+	}
 	var title string
 	var entries []string
 	switch mu.stage {
@@ -571,7 +601,7 @@ func (mu *menu) view() string {
 	case options:
 		title = fmt.Sprintf("Options of %q", mu.col.name())
 		for _, o := range mu.member.Options {
-			entries = append(entries, o.Label)
+			entries = append(entries, widget.OptionLabel(o))
 		}
 		entries = append(entries, "+ New option…")
 	}

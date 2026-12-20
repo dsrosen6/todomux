@@ -61,6 +61,10 @@ const (
 	// TrashList is the Trash.
 	TrashList Context = "trash"
 	ViewForm  Context = "view-settings"
+	// OptionEditor is the list of a column's options, or of its categories
+	// and statuses, being edited. It is above ViewForm, whose keys for
+	// lists it shares.
+	OptionEditor Context = "option-editor"
 	// CollectionForm is the collection settings page.
 	CollectionForm Context = "collection-settings"
 	Picker         Context = "picker"
@@ -95,7 +99,7 @@ const (
 )
 
 var contexts = []Context{
-	Editing, Prompt, EditingLines, CommandPalette, Searching, OptionFilter, ServerForm, AssistantSetup, ConfigProblems, Confirm, SettingsMenu, ThemeList, ManagerList, CanvasList, TrashList, ViewForm, CollectionForm, Picker, TaskPage, Browser, HelpPage,
+	Editing, Prompt, EditingLines, CommandPalette, Searching, OptionFilter, ServerForm, AssistantSetup, ConfigProblems, Confirm, SettingsMenu, ThemeList, ManagerList, CanvasList, TrashList, ViewForm, OptionEditor, CollectionForm, Picker, TaskPage, Browser, HelpPage,
 	Checklist, Table, Number, ColumnResizing, List, Widget, Canvas, Global,
 }
 

@@ -122,14 +122,14 @@ func TestPaintKeepsCharactersWhole(t *testing.T) {
 		for i := range n {
 			marks := make([]bool, n)
 			marks[i] = true
-			got := search.Paint(line, 0, marks, lipgloss.NewStyle(), widget.Match(lipgloss.NewStyle()))
+			got := search.Paint(line, marks, lipgloss.NewStyle(), widget.Match(lipgloss.NewStyle()))
 			if ansi.Strip(got) != line || ansi.StringWidth(got) != ansi.StringWidth(line) {
 				t.Errorf("Paint(%q) with rune %d marked = %q", line, i, got)
 			}
 		}
 	}
 	marks := []bool{false, false, false, true} // the e, not its accent
-	if got := search.Paint("cafe\u0301", 0, marks, lipgloss.NewStyle(), widget.Match(lipgloss.NewStyle())); !strings.Contains(got, "e\u0301") {
+	if got := search.Paint("cafe\u0301", marks, lipgloss.NewStyle(), widget.Match(lipgloss.NewStyle())); !strings.Contains(got, "e\u0301") {
 		t.Errorf("Paint split an accent from its letter: %q", got)
 	}
 }

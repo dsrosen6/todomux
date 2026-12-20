@@ -224,6 +224,54 @@ func FirstLine(s string) string {
 	return first + " …"
 }
 
+// ellipsis ends a value cut short.
+const ellipsis = '…'
+
+// Origins says which rune of value each rune of lines is, where lines are
+// value as drawn: wrapped, cut short with …, or its first line only (see
+// [WrapUpTo] and [FirstLine]). A … that isn't value's own is the first rune
+// of what was cut off, and cut is set. A rune that is none of value's, such as
+// a space added, is -1, and so is all that follows one value doesn't have.
+func Origins(value string, lines []string) (origins [][]int, cut bool) {
+	// Drawing drops or adds only spaces, line breaks and the …, so the
+	// other runes of the lines are the value's, in order.
+	text := []rune(value)
+	origins = make([][]int, len(lines))
+	at, lost := 0, false
+	for i, l := range lines {
+		runes := []rune(l)
+		origins[i] = slices.Repeat([]int{-1}, len(runes))
+		for j, r := range runes {
+			if lost {
+				continue
+			}
+			if unicode.IsSpace(r) {
+				if at < len(text) && unicode.IsSpace(text[at]) {
+					origins[i][j] = at
+					at++
+				}
+				continue
+			}
+			for at < len(text) && unicode.IsSpace(text[at]) {
+				at++
+			}
+			last := i == len(lines)-1 && j == len(runes)-1
+			switch {
+			case last && r == ellipsis && strings.TrimSpace(string(text[at:])) != string(ellipsis):
+				if at < len(text) {
+					origins[i][j], cut = at, true
+				}
+			case at >= len(text) || text[at] != r:
+				lost = true // not drawn as it is
+			default:
+				origins[i][j] = at
+				at++
+			}
+		}
+	}
+	return origins, cut
+}
+
 // row is one row of wrapped text: text[start:end], without a line break.
 // last is set on the last row of its line.
 type row struct {

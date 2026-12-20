@@ -5,11 +5,13 @@ import (
 	"image/color"
 	"strings"
 	"sync/atomic"
+	"unicode/utf8"
 
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/colorprofile"
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/dsrosen6/todomux/internal/todo"
 	"github.com/dsrosen6/todomux/internal/tui/theme"
 )
 
@@ -90,6 +92,27 @@ func (l Look) Bold() Look {
 	return func(s *Styles) lipgloss.Style { return l(s).Bold(true) }
 }
 
+// Option is text in the theme's shade of an option's color, as labels of
+// options and statuses are drawn, or plain for [todo.ColorNone].
+func (s *Styles) Option(c todo.Color) lipgloss.Style {
+	fg := s.theme.Option(string(c))
+	if fg == nil {
+		return lipgloss.NewStyle()
+	}
+	return lipgloss.NewStyle().Foreground(fg)
+}
+
+// OptionLook is [Styles.Option] as a [Look].
+func OptionLook(c todo.Color) Look {
+	return func(s *Styles) lipgloss.Style { return s.Option(c) }
+}
+
+// OptionStyle is [Styles.Option] as it is now.
+func OptionStyle(c todo.Color) lipgloss.Style { return OptionLook(c).Style() }
+
+// OptionLabel is o's label in its color.
+func OptionLabel(o todo.Option) string { return OptionLook(o.Color).Render(o.Label) }
+
 // Looks shared by widget bodies, overlays and the chrome: see [Styles].
 // Golden snapshots strip them.
 var (
@@ -154,6 +177,18 @@ func Match(style lipgloss.Style) lipgloss.Style {
 		return style.Underline(true).UnderlineColor(t.Accent)
 	}
 	return style.Foreground(t.Accent)
+}
+
+// LabelMatch is [Match] in an option's label of color c. The accent color
+// is close to one or another of those in most themes, and the same as blue in
+// some, so there a match is always underlined in it too.
+func LabelMatch(c todo.Color) lipgloss.Style {
+	style := OptionStyle(c)
+	if c == todo.ColorNone {
+		return Match(style)
+	}
+	accent := current.Load().theme.Accent
+	return style.Foreground(accent).Underline(true).UnderlineColor(accent)
 }
 
 // sameColor reports whether a and b look the same. What the terminal's
@@ -294,6 +329,38 @@ func sgrColor(kind int, c color.Color) string {
 	}
 	r, g, b, _ := c.RGBA()
 	return fmt.Sprintf("\x1b[%d;2;%d;%d;%dm", kind, r>>8, g>>8, b>>8)
+}
+
+// PaintRunes renders line in runs of one look each: kind says which that of
+// the runes from to to (exclusive) is, and style what it looks like. It is
+// asked about one character at a time, so that one made of several runes is
+// never split.
+func PaintRunes[K comparable](line string, kind func(from, to int) K, style func(K) lipgloss.Style) string {
+	var b, run strings.Builder
+	var on K
+	flush := func() {
+		if run.Len() > 0 {
+			b.WriteString(style(on).Render(run.String()))
+			run.Reset()
+		}
+	}
+	i := 0
+	for rest := line; rest != ""; {
+		c, _ := ansi.FirstGraphemeCluster(rest, ansi.GraphemeWidth)
+		if c == "" {
+			c = rest
+		}
+		rest = rest[len(c):]
+		from := i
+		i += utf8.RuneCountInString(c)
+		if k := kind(from, i); k != on {
+			flush()
+			on = k
+		}
+		run.WriteString(c)
+	}
+	flush()
+	return b.String()
 }
 
 // selectionOn is the SGR sequence that turns the selection on.

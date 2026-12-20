@@ -17,8 +17,8 @@
 // custom columns (name, then
 // type, then a Date's time of day or a Select's options); renames,
 // retypes and deletes them, warning before values are lost; edits a
-// Select or Multi-select column's options and a Status column's
-// categories and statuses (see [statusedit]).
+// Select or Multi-select column's options, their colors included, and a
+// Status column's categories and statuses (see [statusedit]).
 //
 // A last section, "New tasks start with", sets the collection's default
 // task: what each custom column starts as in a new task, edited as a
@@ -60,7 +60,7 @@ var (
 	editingContexts = []keymap.Context{keymap.Editing, keymap.CollectionForm, keymap.List}
 	askingContexts  = []keymap.Context{keymap.Prompt, keymap.CollectionForm, keymap.List}
 	areaContexts    = []keymap.Context{keymap.EditingLines, keymap.CollectionForm, keymap.List}
-	optionContexts  = []keymap.Context{keymap.ViewForm, keymap.List}
+	optionContexts  = []keymap.Context{keymap.OptionEditor, keymap.ViewForm, keymap.List}
 )
 
 // columnTypes are the types a column can have, in the order offered.
@@ -289,6 +289,9 @@ func (p *typePicker) size() int {
 type optionList struct {
 	col    todo.Column
 	cursor int // len(col.Options) is "+ New option…"
+	// color is the open list of colors, if any, for the option colored.
+	color   *picker.Picker
+	colored todo.OptionID
 }
 
 // collectionMsg carries the collection of the view the page was opened
@@ -405,6 +408,8 @@ func (m *Model) Contexts() []keymap.Context {
 		return areaContexts
 	case m.pick != nil, m.newView != nil, m.doneWhen != nil:
 		return picker.Contexts
+	case m.opts != nil && m.opts.color != nil:
+		return picker.Contexts
 	case m.opts != nil:
 		return optionContexts
 	case m.choose != nil:
@@ -434,19 +439,31 @@ func (m *Model) Action(a keymap.Action, count int) (tea.Cmd, bool) {
 	return cmd, ok
 }
 
-// Scroll implements [widget.Scroller]: the list's of what marks tasks done
-// while it is open, or the page's.
+// list is the list shown in place of the page, if one is open: what can mark
+// tasks done, or the colors of an option or status.
+func (m *Model) list() *picker.Picker {
+	switch {
+	case m.status != nil:
+		return m.status.Colors()
+	case m.opts != nil:
+		return m.opts.color
+	}
+	return m.doneWhen
+}
+
+// Scroll implements [widget.Scroller]: that of the list shown in place of
+// the page while one is open, or the page's.
 func (m *Model) Scroll() widget.Scroll {
-	if m.doneWhen != nil {
-		return m.doneWhen.Scroll()
+	if l := m.list(); l != nil {
+		return l.Scroll()
 	}
 	return m.viewport.Scroll()
 }
 
 // ScrollTo implements [widget.Scroller].
 func (m *Model) ScrollTo(first int) {
-	if m.doneWhen != nil {
-		m.doneWhen.ScrollTo(first)
+	if l := m.list(); l != nil {
+		l.ScrollTo(first)
 		return
 	}
 	m.viewport.ScrollTo(first)
@@ -941,6 +958,13 @@ func (m *Model) askDelete(c todo.Column) tea.Cmd {
 // Every change is saved at once.
 func (m *Model) optionAction(a keymap.Action, count int) (tea.Cmd, bool) {
 	o := m.opts
+	if o.color != nil {
+		cmd, open, ok := o.color.Action(a, count)
+		if !open {
+			o.color = nil
+		}
+		return cmd, ok
+	}
 	opts := o.col.Options
 	if moved, ok := move(a, count, o.cursor, len(opts)+1); ok {
 		o.cursor = moved
@@ -955,6 +979,10 @@ func (m *Model) optionAction(a keymap.Action, count int) (tea.Cmd, bool) {
 			return nil, true
 		}
 		m.newOption()
+	case keymap.SetColor:
+		if onOption {
+			o.colored, o.color = opts[o.cursor].ID, picker.Color(opts[o.cursor], m.setColor)
+		}
 	case keymap.AddItem:
 		o.cursor = len(opts)
 		m.newOption()
@@ -984,6 +1012,15 @@ func (m *Model) optionAction(a keymap.Action, count int) (tea.Cmd, bool) {
 		return nil, false
 	}
 	return nil, true
+}
+
+// setColor saves the color chosen for the option whose colors are listed.
+func (m *Model) setColor(c todo.Color) tea.Cmd {
+	opts, i, ok := picker.Recolor(m.opts.col.Options, m.opts.colored, c)
+	if !ok {
+		return nil
+	}
+	return m.saveOptions(opts, i)
 }
 
 // newOption opens the name field of a new option.
@@ -1199,6 +1236,9 @@ func (m *Model) show(msg loadedMsg) {
 		if c, _, ok := find(m.opts.col.ID); ok && hasOptions(c.Type) {
 			m.opts.col = c
 			m.opts.cursor = min(m.opts.cursor, len(c.Options))
+			if _, ok := c.Option(m.opts.colored); !ok {
+				m.opts.color = nil
+			}
 		} else {
 			m.opts = nil
 		}
@@ -1276,8 +1316,12 @@ func (m *Model) hints() []hint {
 		return []hint{{keymap.Cancel, "close"}}
 	case m.pick != nil, m.newView != nil, m.doneWhen != nil:
 		return []hint{{keymap.Select, "choose"}, {keymap.Cancel, "back"}}
+	case m.opts != nil && m.opts.color != nil:
+		return []hint{{keymap.Select, "choose"}, {keymap.Cancel, "back"}}
+	case m.opts != nil && m.opts.cursor == len(m.opts.col.Options):
+		return []hint{{keymap.AddItem, "add"}, {keymap.Cancel, "done"}}
 	case m.opts != nil:
-		return []hint{{keymap.AddItem, "add"}, {keymap.Select, "rename"}, {keymap.DeleteItem, "delete"},
+		return []hint{{keymap.AddItem, "add"}, {keymap.Select, "rename"}, {keymap.SetColor, "color"}, {keymap.DeleteItem, "delete"},
 			{keymap.MoveItemUp, "move"}, {keymap.Cancel, "done"}}
 	case m.choose != nil && m.choose.multi():
 		return []hint{{keymap.ToggleItem, "toggle"}, {keymap.Select, "save"}, {keymap.Cancel, "back"}}
@@ -1372,8 +1416,8 @@ var heading = widget.Faint.Bold()
 
 // View renders the page, scrolled so that the cursor row shows.
 func (m *Model) View(width, maxHeight int) string {
-	if m.doneWhen != nil {
-		return m.doneWhen.View(width, maxHeight)
+	if l := m.list(); l != nil {
+		return l.View(width, maxHeight)
 	}
 	var lines []string
 	cursorLine := 0
@@ -1479,11 +1523,10 @@ func (m *Model) page(width int) ([]string, int) {
 			lines = append(lines, m.optionsView(o, width)...)
 		}
 		if s := m.status; s != nil && s.Column().ID == c.ID {
-			const indent = "      "
-			ls, at := s.View(width - len(indent))
+			ls, at := s.View(width - len(listIndent))
 			cursorLine = len(lines) + at
 			for _, l := range ls {
-				lines = append(lines, indent+l)
+				lines = append(lines, listIndent+l)
 			}
 		}
 	}
@@ -1580,7 +1623,7 @@ func (m *Model) optionsView(o *optionList, width int) []string {
 			entries = append(entries, f)
 			continue
 		}
-		entries = append(entries, opt.Label)
+		entries = append(entries, widget.OptionLabel(opt))
 	}
 	add := widget.Faint.Render("+ New option…")
 	if f, ok := m.optionField(o, -1); ok {
@@ -1607,17 +1650,19 @@ func (m *Model) optionField(o *optionList, i int) (string, bool) {
 	return e.field.View(24), true
 }
 
+// listIndent is how far a nested list is from its row's start.
+const listIndent = "      "
+
 // listView renders a nested list, indented under the row it belongs to,
 // its cursor entry marked and highlighted.
 func listView(entries []string, cursor, width int) []string {
-	const indent = "      "
 	out := make([]string, len(entries))
 	for i, e := range entries {
 		if i == cursor {
-			out[i] = indent + widget.Highlight("› "+e, width-len(indent))
+			out[i] = listIndent + widget.Highlight("› "+e, width-len(listIndent))
 			continue
 		}
-		out[i] = indent + "  " + e
+		out[i] = listIndent + "  " + e
 	}
 	return out
 }

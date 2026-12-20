@@ -315,14 +315,22 @@ func (m *Model) Scroll() widget.Scroll { return m.search.Scroll(m.viewport.Scrol
 // ScrollTo implements [widget.Scroller].
 func (m *Model) ScrollTo(first int) { m.viewport.ScrollTo(first) }
 
-// PopupScroll implements [widget.PopupScroller]: an open picker's options.
+// PopupScroll implements [widget.PopupScroller]: an open picker's options, or
+// the colors open in the column menu.
 func (m *Model) PopupScroll() (widget.Scroller, widget.Box, bool) {
-	if m.picker == nil || !m.picker.viewport.Scroll().Overflows() {
+	var list widget.Scroller
+	var box widget.Box
+	switch {
+	case m.menu != nil && m.menu.colors() != nil:
+		list, box = m.menu.colors(), m.menu.box
+	case m.menu == nil && m.picker != nil:
+		list, box = &m.picker.viewport, m.picker.box
+	}
+	if list == nil || !list.Scroll().Overflows() {
 		return nil, widget.Box{}, false
 	}
-	box := m.picker.box
 	box.Y += m.search.Top()
-	return &m.picker.viewport, box, true
+	return list, box, true
 }
 
 // SideScroll implements [widget.SideScroller]: the columns,

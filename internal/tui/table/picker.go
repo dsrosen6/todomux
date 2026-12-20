@@ -133,7 +133,7 @@ func (p *picker) line(l optionpicker.Line, width int) string {
 	case optionpicker.CategoryLine, optionpicker.NoteLine:
 		return widget.Faint.Render(widget.Fit(s, width))
 	case optionpicker.OptionLine:
-		s = p.mark(l.Chosen) + s
+		s = p.mark(l.Chosen) + widget.OptionLook(l.Color).Render(s)
 		if p.Status() {
 			s = "  " + s
 		}
