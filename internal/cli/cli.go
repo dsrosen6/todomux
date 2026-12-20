@@ -9,6 +9,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"regexp"
+	"runtime/debug"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -17,9 +19,40 @@ import (
 	"github.com/dsrosen6/todomux/internal/todo"
 )
 
-// version is set at build time with
-// -ldflags "-X github.com/dsrosen6/todomux/internal/cli.version=…".
-var version = "dev"
+// version, when a build sets it with
+// -ldflags "-X github.com/dsrosen6/todomux/internal/cli.version=…",
+// overrides the version Go records in the build info.
+var version string
+
+// appVersion is the version todomux reports: see [versionFrom].
+func appVersion() string {
+	info, ok := debug.ReadBuildInfo()
+	return versionFrom(version, info, ok)
+}
+
+// pseudoVersion matches the end of a Go pseudo-version, which Go records
+// for a build from a commit no tag names: "-<14-digit time>-<12-hex commit>",
+// or ".<time>-<commit>" after a tag, maybe with "+dirty" for local changes.
+var pseudoVersion = regexp.MustCompile(`[-.][0-9]{14}-[0-9a-f]{12}(\+[0-9A-Za-z.-]+)?$`)
+
+// versionFrom is the version a build reports: override if the build set
+// one, else the module version in info (as `go install …@v0.1.0` records
+// it), else "dev". A build from no tag is "dev" too: one without version
+// control says "(devel)", and one from a commit gets a pseudo-version. So
+// is one with local changes, "+dirty" even at a tag, which no release is.
+func versionFrom(override string, info *debug.BuildInfo, ok bool) string {
+	if override != "" {
+		return override
+	}
+	if !ok || info == nil {
+		return "dev"
+	}
+	v := info.Main.Version
+	if v == "" || v == "(devel)" || pseudoVersion.MatchString(v) || strings.HasSuffix(v, "+dirty") {
+		return "dev"
+	}
+	return v
+}
 
 // Environment is what the command line receives from the process. Tests
 // supply their own.
@@ -82,7 +115,7 @@ func NewRootCmd(env Environment, runTUI TUIRunner) *cobra.Command {
 	root := &cobra.Command{
 		Use:           "todomux",
 		Short:         "Tasks in collections you design, shown as live views on a canvas",
-		Version:       version,
+		Version:       appVersion(),
 		Args:          cobra.NoArgs,
 		SilenceUsage:  true,
 		SilenceErrors: true,

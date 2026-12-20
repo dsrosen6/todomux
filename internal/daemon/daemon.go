@@ -235,7 +235,7 @@ func (h *Host) temporary(path string) bool {
 }
 
 // Replaced reports whether process pid runs another build than the one at
-// path. Version strings can't tell, as every build so far says "dev", so it
+// path. Version strings can't tell, as every untagged build says "dev", so it
 // compares the files themselves: the system keeps a running process's file
 // readable even once another has taken its place.
 func (h *Host) Replaced(pid int, path string) (bool, error) {

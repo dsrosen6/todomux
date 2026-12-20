@@ -63,7 +63,7 @@ running as a service, without a login.`,
 				log := slog.New(slog.NewTextHandler(cmd.ErrOrStderr(), nil))
 				h, err := httpserver.New(svc, httpserver.Options{
 					Token:   string(l.cfg.Token),
-					Version: version,
+					Version: appVersion(),
 					Log:     log,
 
 					Certificate: cert,
@@ -77,7 +77,7 @@ running as a service, without a login.`,
 					_, port, _ := net.SplitHostPort(at)
 					at = showListen(net.JoinHostPort(privateHost, port))
 				}
-				started := fmt.Sprintf("todomux %s serving %s on %s (API version %d)\n", version, l.cfg.DB, at, wire.APIVersion)
+				started := fmt.Sprintf("todomux %s serving %s on %s (API version %d)\n", appVersion(), l.cfg.DB, at, wire.APIVersion)
 				if !onlyHere(listen) {
 					started += "The code that connects other machines: todomux serve code --listen " + listen + "\n"
 				}

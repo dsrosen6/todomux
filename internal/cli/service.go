@@ -470,7 +470,7 @@ func answers(ctx context.Context, listen, certFile, token string, timeout time.D
 				Addresses:   []string{localAddress(listen)},
 				Fingerprint: fingerprint,
 				Token:       token,
-			}, httpclient.Options{Version: version})
+			}, httpclient.Options{Version: appVersion()})
 			if err == nil {
 				c.Close()
 				return nil

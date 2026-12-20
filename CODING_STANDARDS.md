@@ -31,8 +31,10 @@ here updates the rule in the same commit, or doesn't break it.
   `local` only because `InTx`'s signature names it. Don't move it into a package of its own.
 - **Later seams stay open, not built:** Postgres is a second `local.Store` adapter with its own
   goose migration set. Don't add code for it until it is the task.
-- **No version tags until Danny says so**; the first is 0.1.0, and `--version` reports `dev` until
-  then.
+- **Version tags are allowed from 0.1.0, and Danny tags.** The version comes from the build info
+  (`go install …@v0.1.0` reports `v0.1.0`), with the ldflags `cli.version` as an override; a
+  build from no tag (`(devel)`, empty, or a pseudo-version from a commit), or with local changes
+  (`+dirty`, even at a tag), reports `dev`.
 - **Before a commit, `go vet ./...` and `go test -race ./...` pass.** There is no CI to catch it.
 
 ## Domain and service contract
@@ -141,7 +143,7 @@ here updates the rule in the same commit, or doesn't break it.
   (`daemon.Ready`): that the installed service is the one answering follows from it. It retries
   for ever, every 5 seconds, since an address it is to listen on can come up long after boot.
 - **"Older than the installed binary" compares the files**, `/proc/<pid>/exe` with the unit's
-  binary, because every build's version is `dev`.
+  binary, because two builds can share a version: every untagged build is `dev`.
 - **A service installed by any older todomux goes on working after `serve restart`** alone, with its
   unit, address and token as they were.
 - **Install changes nothing until everything it can check is right**, replaces a unit todomux didn't
@@ -299,9 +301,10 @@ here updates the rule in the same commit, or doesn't break it.
   with a `TestMigrate…` test, and don't build long-term upgrade paths for pre-release data. Danny
   squashes them into one `00001` at the first release; from then on a shipped migration is never
   edited.
-- **`sqlite.Open` is the data-safety gate**: it refuses a database newer than the binary, and
-  before upgrading one that has data writes `<db>.bak-v<old>` with `VACUUM INTO`, keeping only the
-  latest. Restoring that file is the rollback. A test needing another schema uses
+- **`sqlite.Open` is the data-safety gate**: before writing anything it refuses a database that
+  records a migration the binary doesn't have (made by a newer todomux, or by a pre-release one
+  whose migrations were squashed), and before upgrading one that has data writes `<db>.bak-v<old>`
+  with `VACUUM INTO`, keeping only the latest. Restoring that file is the rollback. A test needing another schema uses
   `sqlite.OpenWithMigrations` (`export_test.go`); close a Store before reopening its file.
 
 ## Events and sync

@@ -40,7 +40,7 @@ database's.`,
 				}
 				settings := &Settings{l: l}
 				return mcpserver.Serve(cmd.Context(), svc, mcpserver.Options{
-					Version: version,
+					Version: appVersion(),
 					Query: func() todo.QueryOptions {
 						_ = settings.Refresh() // list_settings says what is wrong
 						return settings.Config().QueryOptions()

@@ -379,7 +379,7 @@ func withDatabase(cmd *cobra.Command, l *loaded, fn func(todo.Service) error) (e
 
 // openServer connects to the server that code is for.
 func openServer(ctx context.Context, code wire.ConnectionCode) (opened, error) {
-	client, err := httpclient.Connect(ctx, code, httpclient.Options{Version: version})
+	client, err := httpclient.Connect(ctx, code, httpclient.Options{Version: appVersion()})
 	if err == nil {
 		return opened{Service: client, close: func() error { client.Close(); return nil }}, nil
 	}

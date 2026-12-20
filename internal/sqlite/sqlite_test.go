@@ -1,6 +1,7 @@
 package sqlite_test
 
 import (
+	"bytes"
 	"database/sql"
 	"errors"
 	"fmt"
@@ -214,19 +215,68 @@ func TestOpenRefusesNewerDatabase(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "todomux.db")
 	// One version past the embedded migrations.
-	latest := latest(t)
 	openWith(t, path, migrationSet(t, 1)).Close()
 
-	s, err := sqlite.Open(t.Context(), path)
-	if err == nil {
-		s.Close()
-		t.Fatalf("Open of a v%d database by a v%d binary succeeded, want refusal", latest+1, latest)
+	assertRefused(t, path, func() error {
+		s, err := sqlite.Open(t.Context(), path)
+		if err == nil {
+			s.Close()
+		}
+		return err
+	}, latest(t)+1)
+}
+
+// TestOpenRefusesUnknownMigration checks that a database recording a
+// migration the binary doesn't have is refused even when the binary's
+// newest migration is above it: a database migrated by pre-release
+// migrations that were later squashed into one.
+func TestOpenRefusesUnknownMigration(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "todomux.db")
+	v := latest(t)
+	// The database applied v+1 and v+2; the binary has neither, but has v+3.
+	openWith(t, path, migrationSet(t, 2)).Close()
+	binary := realMigrations(t, v)
+	binary[fmt.Sprintf("%05d_extra.sql", v+3)] = &fstest.MapFile{
+		Data: fmt.Appendf(nil, "-- +goose Up\nCREATE TABLE extra%d (id INTEGER PRIMARY KEY);\n", v+3),
 	}
-	want := fmt.Sprintf("database is schema v%d; this todomux knows up to v%d. Upgrade todomux.", latest+1, latest)
+
+	assertRefused(t, path, func() error {
+		s, err := sqlite.OpenWithMigrations(t.Context(), path, binary)
+		if err == nil {
+			s.Close()
+		}
+		return err
+	}, v+1)
+}
+
+// assertRefused checks that open fails, naming the database, the first
+// migration it has that the binary doesn't, and where the database came
+// from, and that the database file is unchanged and no backup was taken.
+func assertRefused(t *testing.T, path string, open func() error, unknown int) {
+	t.Helper()
+	before, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = open()
+	if err == nil {
+		t.Fatalf("Open of a database with migration v%d succeeded, want refusal", unknown)
+	}
+	want := fmt.Sprintf("database %s was made by a pre-release or newer todomux: "+
+		"it has migration v%d, which this todomux doesn't know. "+
+		"Update todomux, or move the database aside to start a new one.", path, unknown)
 	if err.Error() != want {
 		t.Errorf("error = %q, want %q", err, want)
 	}
-	if got := backups(t, dir); len(got) != 0 {
+	after, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(before, after) {
+		t.Error("refused database file changed")
+	}
+	if got := backups(t, filepath.Dir(path)); len(got) != 0 {
 		t.Errorf("backups = %v, want none", got)
 	}
 }

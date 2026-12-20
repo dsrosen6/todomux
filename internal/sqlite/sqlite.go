@@ -67,10 +67,11 @@ func (s *Store) InTx(ctx context.Context, fn func(local.Store) error) error {
 // Open opens the database at path, creating the file and its directories if
 // they are missing, and applies any pending migrations.
 //
-// A database written by a newer todomux (its schema version is above the
-// highest embedded migration) is refused. Before migrating a database that
-// already has a schema, Open writes a backup next to it named
-// "<path>.bak-v<old version>" and removes older backups. A new database, or
+// A database that records a migration this binary doesn't have is refused
+// before anything is written to it: one written by a newer todomux, or by a
+// pre-release todomux whose migrations were later squashed. Before
+// migrating a database that already has a schema, Open writes a backup next
+// to it named "<path>.bak-v<old version>" and removes older backups. A new database, or
 // one at version 0, gets no backup.
 func Open(ctx context.Context, path string) (*Store, error) {
 	return open(ctx, path, migrations)
@@ -102,23 +103,28 @@ func open(ctx context.Context, path string, migrations fs.FS) (*Store, error) {
 }
 
 // migrate brings the database at path up to the newest migration in
-// migrations, refusing a database that is ahead and backing up one with a
-// schema before changing it.
+// migrations, refusing a database that records a migration not among them
+// and backing up one with a schema before changing it.
 func migrate(ctx context.Context, db *sql.DB, path string, migrations fs.FS) error {
 	p, err := goose.NewProvider(goose.DialectSQLite3, db, migrations,
 		goose.WithDisableGlobalRegistry(true))
 	if err != nil {
 		return fmt.Errorf("loading migrations: %w", err)
 	}
-	current, err := dbVersion(ctx, db, p)
+	applied, err := appliedVersions(ctx, db)
 	if err != nil {
-		return fmt.Errorf("reading schema version of %s: %w", path, err)
+		return fmt.Errorf("reading applied migrations of %s: %w", path, err)
 	}
 	sources := p.ListSources()
+	if err := refuseUnknown(path, applied, sources); err != nil {
+		return err
+	}
+	var current int64
+	if len(applied) > 0 {
+		current = applied[len(applied)-1]
+	}
 	latest := sources[len(sources)-1].Version
 	switch {
-	case current > latest:
-		return fmt.Errorf("database is schema v%d; this todomux knows up to v%d. Upgrade todomux.", current, latest)
 	case current == latest:
 		return nil
 	case current > 0:
@@ -132,16 +138,53 @@ func migrate(ctx context.Context, db *sql.DB, path string, migrations fs.FS) err
 	return nil
 }
 
-// dbVersion returns the database's goose schema version, 0 for a database
-// goose has never touched.
-func dbVersion(ctx context.Context, db *sql.DB, p *goose.Provider) (int64, error) {
+// refuseUnknown fails if the database at path has applied a migration that
+// isn't among sources.
+func refuseUnknown(path string, applied []int64, sources []*goose.Source) error {
+	known := map[int64]bool{}
+	for _, src := range sources {
+		known[src.Version] = true
+	}
+	for _, v := range applied {
+		if !known[v] {
+			return fmt.Errorf("database %s was made by a pre-release or newer todomux: "+
+				"it has migration v%d, which this todomux doesn't know. "+
+				"Update todomux, or move the database aside to start a new one.", path, v)
+		}
+	}
+	return nil
+}
+
+// appliedVersions returns the migrations goose records as applied, lowest
+// first: those whose latest row says so (an old goose rolled back by adding
+// a row). goose's own version 0 is left out, and a database goose has never
+// touched has none. It only reads, so a database migrate refuses is left as
+// it was, and goose creates its table only once migrating.
+func appliedVersions(ctx context.Context, db *sql.DB) ([]int64, error) {
 	var n int
 	err := db.QueryRowContext(ctx,
 		`SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = 'goose_db_version'`).Scan(&n)
 	if err != nil || n == 0 {
-		return 0, err
+		return nil, err
 	}
-	return p.GetDBVersion(ctx)
+	rows, err := db.QueryContext(ctx, `
+		SELECT g.version_id FROM goose_db_version g
+		WHERE g.version_id > 0 AND g.is_applied
+		  AND g.id = (SELECT max(id) FROM goose_db_version WHERE version_id = g.version_id)
+		ORDER BY g.version_id`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var vs []int64
+	for rows.Next() {
+		var v int64
+		if err := rows.Scan(&v); err != nil {
+			return nil, err
+		}
+		vs = append(vs, v)
+	}
+	return vs, rows.Err()
 }
 
 // backupPrefix is the name, minus the version, of the backups of the
