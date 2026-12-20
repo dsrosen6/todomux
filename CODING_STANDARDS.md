@@ -926,3 +926,18 @@ Product rules Danny chose or approved. Change one only with his say-so.
   others to 10, the last columns are left out with a note. Piped, nothing is cut or left out.
 - **`todomux add` takes exactly one title argument**; `-c` is optional only when exactly one
   collection exists. No custom values from the CLI.
+
+## The machine todomux is developed on
+
+Danny's Linux machine, where agents work, is also where his real todomux server runs, with his real
+tasks: a systemd user service running `~/go/bin/todomux` on port 8636, with the default config,
+data and state dirs. On it, agents never:
+
+- **run `go install`**: it replaces `~/go/bin/todomux`, the binary the real service runs.
+- **run `todomux serve install`, `serve restart` or `serve uninstall`, or `todomux update`**: they
+  change or restart the real service.
+- **use the default config, data or state dirs, or port 8636**: they are the real install's.
+
+Dev testing happens with `./todomux` on throwaway dirs (`make try`, `make demo`), or in the lab
+of LXD containers (`make lab-up`, [docs/agents/lab.md](docs/agents/lab.md)), where anything goes.
+Only Danny installs releases on this machine.
