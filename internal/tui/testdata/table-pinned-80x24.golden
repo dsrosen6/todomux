@@ -1,8 +1,8 @@
 ╭─ Wide ───────────────────────────────────────────────────────────── 2 tasks ─╮
-│  Title            │ Col A           ┃ ‹1 Col C        │ Col D           │ 2› │
-│ ──────────────────┼─────────────────╂─────────────────┼─────────────────┼─── │
-│  First            │ A value here... ┃ C value here... ▐ D value here... ▌ E  │
-│  Second           │ A value here... ┃ C value here... │ D value here... │ E  │
+│  Title            ▏ Col A          ▕▏ ‹1 Col C        ▏ Col D           ▏ 2› │
+│ ▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁🭼▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁🭿🭼▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁🭼▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁🭼▁▁▁ │
+│  First            ▏ A value here...▕▏ C value here... ▏ D value here... ▏ E  │
+│  Second           ▏ A value here...▕▏ C value here... ▏ D value here... ▏ E  │
 │                                                                              │
 │                                                                              │
 │                                                                              │

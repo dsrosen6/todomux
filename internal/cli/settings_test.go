@@ -45,6 +45,7 @@ func TestConfigShow(t *testing.T) {
 					"scroll_indicator  both  (default)\n" +
 					"column_markers  true  (default)\n" +
 					"table_dividers  full  (default)\n" +
+					"table_lines  fitted  (default)\n" +
 					"done_linger  2  (default)\n" +
 					"task_page_size  centered  (default)\n" +
 					"browser_size  large  (default)\n"
@@ -86,6 +87,7 @@ func TestConfigShow(t *testing.T) {
 					"scroll_indicator  position            (file)\n" +
 					"column_markers    false               (env TODOMUX_COLUMN_MARKERS)\n" +
 					"table_dividers    grid                (file)\n" +
+					"table_lines       fitted              (default)\n" +
 					"done_linger       5                   (file)\n" +
 					"task_page_size    side                (file)\n" +
 					"browser_size      full                (env TODOMUX_BROWSER_SIZE)\n"
@@ -116,6 +118,7 @@ func TestConfigShow(t *testing.T) {
 					"scroll_indicator  both        (default)\n" +
 					"column_markers    true        (default)\n" +
 					"table_dividers    full        (default)\n" +
+					"table_lines       fitted      (default)\n" +
 					"done_linger       0           (env TODOMUX_DONE_LINGER)\n" +
 					"task_page_size    centered    (default)\n" +
 					"browser_size      large       (default)\n"
@@ -186,6 +189,7 @@ func TestSettingsList(t *testing.T) {
 		{Key: "scroll_indicator", Value: "both", Values: []string{"both", "scrollbar", "position"}},
 		{Key: "column_markers", Value: "true", Values: []string{"true", "false"}},
 		{Key: "table_dividers", Value: "full", Values: []string{"full", "header", "grid", "underline", "stripes"}},
+		{Key: "table_lines", Value: "fitted", Values: []string{"fitted", "plain"}},
 		{Key: "done_linger", Value: "2", Values: []string{"0", "1", "2", "3", "5", "10"}},
 		{Key: "task_page_size", Value: "centered", Values: []string{"centered", "side", "full"}},
 		{Key: "browser_size", Value: "large", Values: []string{"large", "full"}},

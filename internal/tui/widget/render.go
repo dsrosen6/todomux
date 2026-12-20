@@ -35,6 +35,8 @@ type Styles struct {
 	Warning lipgloss.Style
 	// Divider is a line between a Table's cells, or a frame.
 	Divider lipgloss.Style
+	// CellDivider is Divider beside the cell under a Table's cursor.
+	CellDivider lipgloss.Style
 
 	theme theme.Theme
 }
@@ -48,6 +50,10 @@ func StylesOf(t theme.Theme) *Styles {
 		}
 		return lipgloss.NewStyle().Foreground(c)
 	}
+	beside := t.Border
+	if hardToTell(t.Border, t.Cell) {
+		beside = t.Faint
+	}
 	return &Styles{
 		Primary: in(t.Text),
 		Faint:   in(t.Muted),
@@ -57,8 +63,22 @@ func StylesOf(t theme.Theme) *Styles {
 		Good:    in(t.Done),
 		Warning: in(t.Warning),
 		Divider: in(t.Border),
-		theme:   t,
+
+		CellDivider: in(beside),
+		theme:       t,
 	}
+}
+
+// hardToTell reports whether a line in color a would be lost on a background
+// of color b.
+func hardToTell(a, b color.Color) bool {
+	if a == nil || b == nil {
+		return false
+	}
+	ar, ag, ab, _ := a.RGBA()
+	br, bg, bb, _ := b.RGBA()
+	near := func(x, y uint32) bool { return max(x, y)-min(x, y) < 0x2000 }
+	return near(ar, br) && near(ag, bg) && near(ab, bb)
 }
 
 // current is what the app is drawn in. It is a pointer swapped whole, so
@@ -124,6 +144,8 @@ var (
 	Good    Look = func(s *Styles) lipgloss.Style { return s.Good }
 	Warning Look = func(s *Styles) lipgloss.Style { return s.Warning }
 	Divider Look = func(s *Styles) lipgloss.Style { return s.Divider }
+
+	CellDivider Look = func(s *Styles) lipgloss.Style { return s.CellDivider }
 )
 
 // Styles without a color, the same in every theme.
@@ -242,23 +264,6 @@ func CursorCell(s string, width int) string {
 		return paint(s, width, "\x1b[27;49m")
 	}
 	return paint(s, width, sgrColor(48, cell))
-}
-
-// CursorCellEdge is divider, next to the cell under a Table's cursor, as
-// the half of it on the cell's side, in the cell's background: a line drawn
-// in the middle would leave a gap between the two. before is set for the
-// divider before the cell. Where the cell has no background of its own (see
-// [CursorCell]) the line stays.
-func CursorCellEdge(divider string, before bool) string {
-	cell := current.Load().theme.Cell
-	if basicColor.Load() || cell == nil {
-		return divider
-	}
-	half := "▌"
-	if before {
-		half = "▐"
-	}
-	return lipgloss.NewStyle().Foreground(cell).Render(half)
 }
 
 // BodyMark follows a task's title in a Checklist or Table when the task

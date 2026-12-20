@@ -97,7 +97,7 @@ In a view, its boxes show in a Checklist, space toggles it, and a task it counts
 _Avoid_: Check column, Check with, Done column (Done is only the default)
 
 **Divider**:
-The line between two of a Table's columns, which the mouse drags to resize the column on its left. The `table_dividers` setting chooses how a Table divides its cells: full-height dividers, dividers in the header only, a full grid, or dividers with underlined or striped rows.
+The line between two of a Table's columns, which the mouse drags to resize the column on its left. The `table_dividers` setting chooses how a Table divides its cells: full-height dividers, dividers in the header only, a full grid, or dividers with underlined or striped rows. The `table_lines` setting chooses what they are drawn with.
 _Avoid_: Border, separator, gridline
 
 **Pinned columns**:

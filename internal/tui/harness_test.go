@@ -12,6 +12,7 @@ import (
 	"github.com/dsrosen6/todomux/internal/todo"
 	"github.com/dsrosen6/todomux/internal/tui"
 	"github.com/dsrosen6/todomux/internal/tui/tuitest"
+	"github.com/dsrosen6/todomux/internal/tui/widget"
 )
 
 // harness drives the root model the way Bubble Tea does, without a
@@ -51,9 +52,11 @@ func test(t *testing.T, fn func(t *testing.T)) {
 }
 
 // start starts the app over svc in a width × height terminal and waits for
-// it to load.
+// it to load. Its tables have plain lines, which are easier to write, unless
+// opts say otherwise; snapshots have the default ones.
 func start(t *testing.T, svc todo.Service, width, height int, opts ...tui.Option) *harness {
 	t.Helper()
+	opts = append([]tui.Option{tui.WithTableLines(widget.LinesPlain)}, opts...)
 	h := &harness{t: t, svc: svc, m: tui.New(t.Context(), svc, opts...), results: make(chan tea.Msg)}
 	h.run(h.m.Init())
 	h.send(tea.WindowSizeMsg{Width: width, Height: height})

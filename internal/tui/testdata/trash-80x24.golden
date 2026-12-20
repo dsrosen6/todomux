@@ -1,6 +1,6 @@
 ╭─ Groceries ───────────────── 1 task ─╮╭─ Everything ──────────────── 1 task ─╮
-│  [ ] Milk                            ││  Title                │ Done │   Qty │
-│       ╭─ Trash ──────────────────────────────────────────────────────╮────── │
+│  [ ] Milk                            ││  Title                ▏ Done ▏   Qty │
+│       ╭─ Trash ──────────────────────────────────────────────────────╮▁▁▁▁▁▁ │
 │       │ / search                                                     │     2 │
 │       │   Store                     column · Groceries  30 days left │       │
 │       │ › Old                       canvas              30 days left │       │

@@ -16,7 +16,7 @@ import (
 
 // menuKeys are the settings the in-app Settings menu shows, in order.
 func menuKeys() []string {
-	return []string{"week_start", "keymap", "mouse", "date_format", "time_format", "theme", "dark_theme", "light_theme", "dim_unfocused", "number_style", "scrollbar_size", "scroll_indicator", "column_markers", "table_dividers", "done_linger", "task_page_size", "browser_size"}
+	return []string{"week_start", "keymap", "mouse", "date_format", "time_format", "theme", "dark_theme", "light_theme", "dim_unfocused", "number_style", "scrollbar_size", "scroll_indicator", "column_markers", "table_dividers", "table_lines", "done_linger", "task_page_size", "browser_size"}
 }
 
 // Settings is the access to the configuration that the in-app Settings menu

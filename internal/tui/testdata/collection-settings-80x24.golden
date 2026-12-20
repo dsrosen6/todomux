@@ -1,6 +1,6 @@
 ╭─ Groceries ───────────────── 1 task ─╮╭─ Everything ──────────────── 1 task ─╮
-│  [ ] Milk                            ││  Title                │ Done │ St 1› │
-│       ╭─ Groceries · collection settings ─────────────── 1–17 of 27 ─╮────── │
+│  [ ] Milk                            ││  Title                ▏ Done ▏ St 1› │
+│       ╭─ Groceries · collection settings ─────────────── 1–17 of 27 ─╮▁▁▁▁▁▁ │
 │       │                                                              ┃ Aldi  │
 │       │   Name        Groceries                                      ┃       │
 │       │ › Tasks       Browse tasks ›                                 ┃       │

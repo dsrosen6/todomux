@@ -28,28 +28,38 @@ func (h *harness) cellSpan(y int, name string) (start, end int) {
 		h.t.Fatalf("no column %q on row %d: %q", name, y, line.String())
 	}
 	start = len([]rune(line.String()[:at]))
-	for name != "Title" && !strings.Contains("│┃", cs[start-2].text) {
+	for name != "Title" && !strings.Contains("│┃▏", cs[start-2].text) {
 		start-- // a right-aligned name
 	}
-	for end = start; !strings.Contains("│┃", cs[end].text); end++ {
+	for end = start; !strings.Contains("│┃▏▕", cs[end].text); end++ {
+	}
+	if cs[end].text == "▕" {
+		return start, end // which takes the space's place
 	}
 	return start, end - 1
 }
 
 // wantCursorCell fails the test unless, inside the body's columns from
 // left to right (exclusive) of row y, exactly the columns from start to
-// end (exclusive), and the space each side of them, look like the cell
-// under the cursor: text bold and in the accent color, on a background of
-// their own, or on 16-color terminals out of the row's reverse video. Of
-// the dividers beside it, the near halves have its background too, but on
-// 16-color terminals.
+// end (exclusive), the space each side of them, and the dividers there that a
+// background can't end at, look like the cell under the cursor: text bold and
+// in the accent color, on a background of their own, or on 16-color terminals
+// out of the row's reverse video.
 func (h *harness) wantCursorCell(y, left, right, start, end int, basic bool) {
 	h.t.Helper()
+	const dividers = "│┃▏▕"
+	row := cells(h.rawLine(y))
 	start, end = start-1, min(end+1, right) // no divider after the last column
-	for x, c := range cells(h.rawLine(y))[left:right] {
+	if start > left && strings.Contains("│┃▏", row[start-1].text) {
+		start--
+	}
+	if end < right && strings.Contains("│┃", row[end].text) {
+		end++
+	}
+	for x, c := range row[left:right] {
 		x += left
 		in := x >= start && x < end
-		text := c.text == " " || c.bold && c.fg == accentFg
+		text := c.text == " " || c.bold && c.fg == accentFg || strings.Contains(dividers, c.text) && c.fg != "" && c.fg != cursorCellBg
 		ok := false
 		switch {
 		case in && basic:
@@ -60,9 +70,6 @@ func (h *harness) wantCursorCell(y, left, right, start, end int, basic bool) {
 			ok = !c.bold && c.reversed && c.bg == ""
 		default:
 			ok = !c.bold && c.bg == selectionBg
-			if edge := map[int]string{start - 1: "▐", end: "▌"}[x]; edge != "" && c.text != " " {
-				ok = ok && c.text == edge && c.fg == cursorCellBg
-			}
 		}
 		if !ok {
 			h.t.Errorf("row %d, column %d (%q): %+v; the cursor's cell is columns %d to %d\n%q", y, x, c.text, c, start, end, h.rawLine(y))
@@ -75,17 +82,23 @@ func (h *harness) wantCursorCell(y, left, right, start, end int, basic bool) {
 // row, done or not and striped or not, and only in a highlighted row.
 func TestTableCursorCell(t *testing.T) {
 	for _, d := range []widget.Dividers{widget.DividersFull, widget.DividersHeader, widget.DividersUnderline, widget.DividersStripes} {
-		for _, basic := range []bool{false, true} {
-			name := string(d)
-			if basic {
-				name += "/16 colors"
-			}
+		for _, look := range []struct {
+			name  string
+			lines widget.Lines
+			basic bool
+		}{
+			{"", widget.LinesFitted, false},
+			{"/16 colors", widget.LinesFitted, true},
+			{"/plain", widget.LinesPlain, false},
+			{"/plain/16 colors", widget.LinesPlain, true},
+		} {
+			name, basic := string(d)+look.name, look.basic
 			t.Run(name, func(t *testing.T) {
 				test(t, func(t *testing.T) {
 					t.Cleanup(func() { widget.SetColorProfile(colorprofile.TrueColor) })
 					svc := localtest.New(t)
 					arrangeTable(t, svc, groceries...)
-					h := start(t, svc, 80, 24, tui.WithTableDividers(d))
+					h := start(t, svc, 80, 24, tui.WithTableDividers(d), tui.WithTableLines(look.lines))
 					if basic {
 						h.send(tea.ColorProfileMsg{Profile: colorprofile.ANSI})
 					}
@@ -132,18 +145,20 @@ func TestTableCursorCellWrapped(t *testing.T) {
 // The cell reaches the dividers beside pinned columns too, and the body's
 // left edge where a table is scrolled.
 func TestTableCursorCellPinnedAndScrolled(t *testing.T) {
-	test(t, func(t *testing.T) {
-		svc := localtest.New(t)
-		arrangeWide(t, svc)
-		h := start(t, svc, 80, 24)
-		h.pinColA()
-		h.press("left")
-		for _, column := range []string{"Title", "Col A", "Col B", "Col C"} {
-			from, to := h.cellSpan(1, column)
-			h.wantCursorCell(3, 2, 78, from, to, false)
-			h.press("right")
-		}
-	})
+	for _, lines := range []widget.Lines{widget.LinesFitted, widget.LinesPlain} {
+		test(t, func(t *testing.T) {
+			svc := localtest.New(t)
+			arrangeWide(t, svc)
+			h := start(t, svc, 80, 24, tui.WithTableLines(lines))
+			h.pinColA()
+			h.press("left")
+			for _, column := range []string{"Title", "Col A", "Col B", "Col C"} {
+				from, to := h.cellSpan(1, column)
+				h.wantCursorCell(3, 2, 78, from, to, false)
+				h.press("right")
+			}
+		})
+	}
 	test(t, func(t *testing.T) {
 		svc := localtest.New(t)
 		arrangeWide(t, svc)
@@ -244,7 +259,7 @@ func TestTableCursorCellEditing(t *testing.T) {
 		caret := from + len("Milk")
 		for x, c := range cells(h.rawLine(3))[2:78] {
 			want := selectionBg
-			if x += 2; x >= from-1 && x < to+1 {
+			if x += 2; x >= from-1 && x < to+2 { // the divider too
 				want = cursorCellBg
 			}
 			if c.bg != want || c.reversed != (x == caret) {

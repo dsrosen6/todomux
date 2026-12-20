@@ -64,7 +64,7 @@ func TestCollectionBrowserShowsEveryTask(t *testing.T) {
 		// Created and Updated, but not Notes.
 		h.wantScreen("╭─ Groceries · all tasks ", " 2 tasks ─╮",
 			"│  Title                │ Done │ Store │ Qty │ Created          │ Updated ",
-			"│  Milk                 ▌ [ ]  │ Aldi  │   2 │ ",
+			"│  Milk                 │ [ ]  │ Aldi  │   2 │ ",
 			"│  Bread                │ [ ]  │       │     │ ",
 			"esc back")
 		h.noScreen("Notes")

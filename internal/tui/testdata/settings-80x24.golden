@@ -14,9 +14,9 @@
 │       │ Scroll indicator         both                                │       │
 │       │ Column markers           true                                │       │
 │       │ Table dividers           full                                │       │
+│       │ Table lines              fitted                              │       │
 │       │ Task page size           centered                            │       │
 │       │ Collection browser size  large                               │       │
-│       │                                                              │       │
 │       │                                                              │       │
 │       ╰──────────────────────────────────────────────────────────────╯       │
 │                                                                              │

@@ -76,6 +76,9 @@ type Config struct {
 	// TableDividers is how a Table divides its cells: full, header, grid,
 	// underline or stripes.
 	TableDividers string `mapstructure:"table_dividers"`
+	// TableLines is what a Table draws its lines with: fitted, or plain for
+	// terminals that can't draw those.
+	TableLines string `mapstructure:"table_lines"`
 	// DoneLinger is how many seconds a task whose check was just toggled
 	// stays on screen after its view's filter drops it: 0 drops it at
 	// once.
@@ -207,6 +210,7 @@ var settings = []setting{
 	oneOf("scroll_indicator", "both", "scrollbar", "position").named("Scroll indicator"),
 	boolean("column_markers", true).named("Column markers"),
 	oneOf("table_dividers", "full", "header", "grid", "underline", "stripes").named("Table dividers"),
+	oneOf("table_lines", "fitted", "plain").named("Table lines"),
 	seconds("done_linger", 2, 60, "0", "1", "2", "3", "5", "10").named("Checked tasks linger (seconds)"),
 	oneOf("task_page_size", "centered", "side", "full").named("Task page size"),
 	oneOf("browser_size", "large", "full").named("Collection browser size"),

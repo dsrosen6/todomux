@@ -222,6 +222,22 @@ func sum(ns []int) int {
 // shown reports whether column i is on screen.
 func (p placement) shown(i int) bool { return p.spans[i].end > p.spans[i].start }
 
+// leftmost is the first column drawn, next to the margin.
+func (p placement) leftmost() int {
+	if p.edge >= 0 {
+		return 0
+	}
+	return p.first
+}
+
+// next is the column drawn after column i.
+func (p placement) next(i int) int {
+	if i == p.edge {
+		return p.first
+	}
+	return i + 1
+}
+
 // nearest returns the scrolling column whose start is nearest cell x,
 // as counted in p.side, within how far the table scrolls.
 func (p placement) nearest(x int) int {

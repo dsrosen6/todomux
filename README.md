@@ -124,6 +124,14 @@ Each option and status has one of eight colors, or none. New ones get a color by
 another, put the cursor on the option or status, in Collection settings (`C`) or a table's column menu
 (`m`), and press `c`. Those made before todomux had colors stay plain until you do.
 
+### Table lines
+
+Where a table's lines cross, todomux uses characters (such as `🭼`) that not every terminal can draw. If
+you see boxes or question marks under a table's header, press `,` and set **Table lines** to `plain`,
+or put `"table_lines": "plain"` in the config file. Recent versions of Ghostty, kitty, WezTerm, foot,
+GNOME Terminal, Konsole and Windows Terminal draw them; in Alacritty and iTerm2 it depends on your
+font.
+
 ### Vim keys
 
 If you have Vim habits, press `,` and set **Keymap** to `vim`, or put `"keymap": "vim"` in the config

@@ -10,6 +10,7 @@ import (
 	"github.com/dsrosen6/todomux/internal/todo"
 	"github.com/dsrosen6/todomux/internal/tui"
 	"github.com/dsrosen6/todomux/internal/tui/tuitest"
+	"github.com/dsrosen6/todomux/internal/tui/widget"
 )
 
 // sizes are the terminal sizes golden snapshots are taken at.
@@ -32,7 +33,7 @@ func goldenWith(t *testing.T, name string, opts []tui.Option, arrange func(t *te
 				if arrange != nil {
 					arrange(t, svc)
 				}
-				h := start(t, svc, size.w, size.h, opts...)
+				h := start(t, svc, size.w, size.h, append([]tui.Option{tui.WithTableLines(widget.LinesFitted)}, opts...)...)
 				if act != nil {
 					act(h)
 				}

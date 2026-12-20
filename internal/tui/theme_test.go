@@ -32,8 +32,7 @@ func (h *harness) wantTheme(where string, th theme.Theme) {
 	for y := range strings.Count(h.m.View().Content, "\n") + 1 {
 		for x, c := range cells(h.rawLine(y)) {
 			plain := c.fg == "" && c.text == " " && !c.reversed && !c.underlined
-			edge := strings.Contains("▌▐", c.text) && c.fg == sgr(th.Cell) // a divider beside the cursor's cell
-			if !plain && !edge && !slices.Contains(fgs, c.fg) || !slices.Contains(bgs, c.bg) || c.ul != "" && c.ul != sgr(th.Border) && c.ul != sgr(th.Accent) {
+			if !plain && !slices.Contains(fgs, c.fg) || !slices.Contains(bgs, c.bg) || c.ul != "" && c.ul != sgr(th.Border) && c.ul != sgr(th.Accent) {
 				h.t.Errorf("%s: the cell at %d, %d isn't in the theme's colors: %+v\n%s", where, x, y, c, h.screen())
 				return
 			}
@@ -421,10 +420,10 @@ func TestTerminalTheme(t *testing.T) {
 					}
 				}
 				start, end := h.cellSpan(1, "Title")
-				start, end = start-1, end+1 // the space each side of it
+				start, end = start-1, end+2 // the space each side of it, and the divider
 				for x, c := range cells(h.rawLine(3))[2:118] {
 					x += 2
-					if in := x >= start && x < end; c.reversed == in || in && c.text != " " && c.fg != sgr(tt.accent) {
+					if in := x >= start && x < end; c.reversed == in || in && !strings.Contains(" │", c.text) && c.fg != sgr(tt.accent) {
 						t.Fatalf("column %d of the cursor's row is %+v", x, c)
 					}
 				}

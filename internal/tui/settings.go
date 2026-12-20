@@ -178,10 +178,11 @@ func (m *Model) reconfigure() bool {
 	m.env.NumberStyle = m.opts.numberStyle
 	m.env.ColumnMarkers = m.opts.markers
 	m.env.Dividers = m.opts.dividers
+	m.env.Lines = m.opts.lines
 	m.env.DoneLinger = m.opts.doneLinger
 	return rebound || m.env.QueryOptions != before.QueryOptions ||
 		m.env.Dates != before.Dates || m.env.NumberStyle != before.NumberStyle ||
-		m.env.ColumnMarkers != before.ColumnMarkers || m.env.Dividers != before.Dividers ||
+		m.env.ColumnMarkers != before.ColumnMarkers || m.env.Dividers != before.Dividers || m.env.Lines != before.Lines ||
 		m.env.DoneLinger != before.DoneLinger
 }
 

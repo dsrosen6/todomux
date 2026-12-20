@@ -402,7 +402,7 @@ here updates the rule in the same commit, or doesn't break it.
   `FirstAt` and `scrollbar_size` glyphs, and the canvas scrolls it with sideways (or shifted)
   wheel and that bar, the widget snapping to where it stops (a Table's column starts).
 - **Client settings are copied into `widget.Env` when widgets are built** (dates, number style,
-  query options, a Table's `column_markers` and `table_dividers`, `done_linger`), so a Settings change rebuilds
+  query options, a Table's `column_markers`, `table_dividers` and `table_lines`, `done_linger`), so a Settings change rebuilds
   every widget (`settings.go`), or hands it the new `Env` in place (`widget.Reconfigurer`) while a
   server can't be reached. A new client setting joins that path, unless only the chrome draws
   it (`scrollbar_size`, `scroll_indicator`): those live in the chrome, rebuilt by `reconfigure`
@@ -452,11 +452,12 @@ here updates the rule in the same commit, or doesn't break it.
   reverse video. A whole-row underline or shade is `widget.Underline` or `widget.Stripe`, which
   re-apply themselves after every reset the same way.
 - **The cell under a Table's cursor is bold and in the accent color on every row**, done or not, on
-  a background of its own (the theme's `Cell`), up to the lines of the dividers (each drawn as the
-  half block nearest the cell) and over its full height; on 16-color terminals it is the one part
-  of the row not in reverse video. `widget.CursorCellText`, `widget.CursorCell` and
-  `widget.CursorCellEdge` are the only places that say so. A cell being edited has the background
-  alone. A done title's strikethrough runs over its text only, not the space after it.
+  a background of its own (the theme's `Cell`), up to the lines of the dividers and over its full
+  height; on 16-color terminals it is the one part of the row not in reverse video.
+  `widget.CursorCellText` and `widget.CursorCell` are the only places that say so. The lines beside
+  it are `widget.CellDivider`, which still shows where the theme's `Border` would be lost on its
+  `Cell`. A cell being edited has the background alone. A done title's strikethrough runs over its
+  text only, not the space after it.
 - **Chrome drawing and hit-testing sit behind the `chrome` interface** (`roundedChrome`), and
   `internal/tui/layout` is pure geometry, so a new chrome style never touches layout.
 
@@ -845,7 +846,7 @@ Product rules Danny chose or approved. Change one only with his say-so.
   Columns (`p`) pins it and every column to its left, pinning a pinned one unpins them all, and
   column order never changes for it. New views pin nothing. Deleting the pinned column moves the
   pin to the column before it; the last column shown always scrolls. Pinned columns stay at the
-  left edge with a heavier divider (`┃`) after them in every `table_dividers` style, and take at
+  left edge with a heavier divider after them in every `table_dividers` style, and take at
   most half the pane, so at least half is left to scroll in: beyond that the widest of them is
   cut short with `…` first, a cell at a time, down to 12 cells, and only then are they left out
   from the right (the first one alone is cut to what there is). The other columns scroll sideways a whole column at a time, at most one column per
@@ -856,7 +857,13 @@ Product rules Danny chose or approved. Change one only with his say-so.
   end, not hidden; with nothing pinned it takes the margin too), and `N›` at the header's right
   end count those out of view on each side, per `column_markers` (default on). `table_dividers`
   is `full` (default: bars the full height, a line under the header only), `header`, `grid`,
-  `underline` or `stripes`.
+  `underline` or `stripes`. `table_lines` is `fitted` (default) or `plain`, below.
+- **A Table's lines are at the edges of their cells** (`lineSet` in `table/view.go`): dividers at
+  the left edge, the rule at the bottom edge, so that the highlight of the cell under the cursor ends
+  at them without covering them. Where they cross they are Symbols for Legacy Computing, which some
+  terminals can't draw: for those, `table_lines` `plain` has ordinary box-drawing lines, which the
+  highlight runs past by half a cell. The `grid` style always has those, as a rule at the edge is too
+  heavy between every two rows.
 - **Wrapping**: a Title, Text or Multi-select column can wrap its long values, per view (its
   column entry's `Wrap`, `todo.ColumnType.Wraps`): Off (the default, cut short with `…`), Full,
   or Up to N lines (N typed, 2–20, the last line cut short with `…`). It is chosen from the

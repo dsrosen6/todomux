@@ -390,6 +390,10 @@ func TestTableSettingsLive(t *testing.T) {
 		h.noScreen("3›")
 		h.openSettings(f, "table_dividers")
 		h.press("enter", "esc") // header
+		h.wantScreen("▏ Col A", "▁▁▁▁▁")
+		h.noScreen("\U0001FB7C")
+		h.openSettings(f, "table_lines")
+		h.press("enter", "esc") // plain
 		h.wantScreen("──┴──")
 	})
 }

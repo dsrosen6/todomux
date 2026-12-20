@@ -211,50 +211,116 @@ func (m *Model) header(p placement) string {
 			return widget.Accent.Render(l) + " " + widget.Bold.Render(align(c.name(), w-lw-1, c.rightAligned()))
 		}
 		return widget.Bold.Render(align(c.name(), w, c.rightAligned()))
-	}, m.gapOn(false), m.env.ColumnMarkers)
+	}, func(i int, edge bool) string { return m.between(i, edge, false, false, false) }, m.env.ColumnMarkers)
+}
+
+// lineSet is the characters a table's lines are drawn with. Between two
+// columns there are three cells, which each of the arrays fills, and the
+// background of the cell under the cursor takes those before the line, or
+// after it.
+type lineSet struct {
+	divider, heavy [3]string
+	// rule is the line under the header and between the grid style's rows;
+	// the rest are how it crosses the dividers, and foot how it ends them.
+	rule                         string
+	cross, heavyCross, lit, foot [3]string
+	// fitted is set when the lines are at the edges of their cells, so that
+	// a background can end at them. A line through the middle of its cell has
+	// the same background on both sides.
+	fitted bool
+}
+
+var (
+	// fittedLines are at the left edge of the cell after the cell before,
+	// and the bottom edge of the rule's row. A heavy one has the right edge of
+	// the cell before it too. The crossings are from Symbols for Legacy
+	// Computing, which not every terminal can draw.
+	fittedLines = lineSet{
+		divider: [3]string{" ", "▏", " "}, heavy: [3]string{"▕", "▏", " "},
+		rule:  "▁",
+		cross: [3]string{"▁", "🭼", "▁"}, heavyCross: [3]string{"🭿", "🭼", "▁"},
+		lit: [3]string{"🭿", "🭼", "▁"}, foot: [3]string{"▁", "▁", "▁"},
+		fitted: true,
+	}
+	plainLines = lineSet{
+		divider: [3]string{" ", "│", " "}, heavy: [3]string{" ", "┃", " "},
+		rule:  "─",
+		cross: [3]string{"─", "┼", "─"}, heavyCross: [3]string{"─", "╂", "─"},
+		lit: [3]string{"─", "╋", "─"}, foot: [3]string{"─", "┴", "─"},
+	}
+)
+
+// lines returns the characters to draw lines with, as the table_lines
+// setting has it. The grid style's are always plain: a fitted rule is an
+// eighth of a row thick, too heavy between every two rows.
+func (m *Model) lines() lineSet {
+	if m.env.Lines == widget.LinesPlain || m.env.Dividers == widget.DividersGrid {
+		return plainLines
+	}
+	return fittedLines
 }
 
 // rule renders the line under the header (head set) or, in the grid
 // style, between two rows: a line across the cells, crossing each
 // divider.
 func (m *Model) rule(p placement, head bool) string {
-	cross := "┼"
-	if head && m.env.Dividers == widget.DividersHeader {
-		cross = "┴" // no dividers below
-	}
-	return m.cells(p, widget.Divider.Render("─"), func(i int, _ column) string {
-		return widget.Divider.Render(strings.Repeat("─", p.widths[i]))
+	ls := m.lines()
+	return m.cells(p, widget.Divider.Render(ls.rule), func(i int, _ column) string {
+		return widget.Divider.Render(strings.Repeat(ls.rule, p.widths[i]))
 	}, func(i int, edge bool) string {
 		switch {
 		case m.lit(i):
-			return widget.Divider.Render("─") + widget.Accent.Render("╋") + widget.Divider.Render("─")
-		case edge:
-			return widget.Divider.Render("─╂─") // the pinned columns' edge runs on down
+			return m.join(ls.lit, i, false, false)
+		case edge: // the pinned columns' edge runs on down
+			return m.join(ls.heavyCross, i, false, false)
+		case head && m.env.Dividers == widget.DividersHeader:
+			return m.join(ls.foot, i, false, false) // no dividers below
 		}
-		return widget.Divider.Render("─" + cross + "─")
+		return m.join(ls.cross, i, false, false)
 	}, false)
 }
 
-// gapOn returns what goes between column i and the next on a header
-// (body unset) or row (body set) line: the divider with a space each side.
-func (m *Model) gapOn(body bool) func(i int, edge bool) string {
-	return func(i int, edge bool) string { return " " + m.divider(i, edge, body) + " " }
+// between returns what goes between column i and the next on a header
+// (body unset) or row (body set) line: the divider, lit while it is hovered,
+// dragged or resized. Lit, or at the pinned columns' edge, it is heavier, in
+// every style. The header style draws no other divider in the rows. before
+// and after are set when the cell on that side is the one under the cursor.
+func (m *Model) between(i int, edge, body, before, after bool) string {
+	parts := m.lines().divider
+	switch {
+	case m.lit(i) || edge:
+		parts = m.lines().heavy
+	case body && m.env.Dividers == widget.DividersHeader:
+		parts = [3]string{" ", " ", " "}
+	}
+	return m.join(parts, i, before, after)
 }
 
-// divider is the divider after column i on a header (body unset) or row
-// (body set) line, lit while it is hovered, dragged or resized. The one at
-// the pinned columns' edge is heavier, in every style. The header style
-// draws no other divider in the rows.
-func (m *Model) divider(i int, edge, body bool) string {
-	switch {
-	case m.lit(i):
-		return widget.Accent.Render("┃")
-	case edge:
-		return widget.Divider.Render("┃")
-	case body && m.env.Dividers == widget.DividersHeader:
-		return " "
+// join renders the three cells between column i and the next, on the
+// background of the cell under the cursor where that is before or after.
+func (m *Model) join(parts [3]string, i int, before, after bool) string {
+	ls := m.lines()
+	on := [3]bool{before, after, after}
+	if parts[1] == " " {
+		on[1] = false // nothing to reach
+	} else if !ls.fitted {
+		on[1] = before || after
 	}
-	return widget.Divider.Render("│")
+	var b strings.Builder
+	for k, s := range parts {
+		look := widget.Divider
+		switch {
+		case m.lit(i) && s != ls.rule:
+			look = widget.Accent
+		case before || after:
+			look = widget.CellDivider
+		}
+		if s = look.Render(s); on[k] {
+			s = widget.CursorCell(s, 1)
+		}
+		b.WriteString(s)
+	}
+	return b.String()
 }
 
 // lit reports whether the divider after column i is lit: being dragged,
@@ -327,33 +393,16 @@ func (m *Model) rowLines(r row, p placement, lines int, cursor, focused bool) []
 			}
 		}
 	}
-	// The cell under the cursor takes the space each side of it too, up to
-	// the middle of the dividers, where their lines are drawn.
 	under := func(i int) bool { return cursor && focused && i == m.col }
-	space := func(i int) string {
-		if under(i) {
-			return widget.CursorCell(" ", 1)
-		}
-		return " "
-	}
-	leftmost := p.first
-	if p.edge >= 0 {
-		leftmost = 0
-	}
 	between := func(i int, edge bool) string {
-		next := i + 1
-		if edge {
-			next = p.first
-		}
-		d := m.divider(i, edge, true)
-		if d != " " && !m.lit(i) && (under(i) || under(next)) {
-			d = widget.CursorCellEdge(d, under(next))
-		}
-		return space(i) + d + space(next)
+		return m.between(i, edge, true, under(i), under(p.next(i)))
 	}
 	out := make([]string, lines)
 	for k := range out {
-		lead := space(leftmost)
+		lead := " "
+		if under(p.leftmost()) {
+			lead = widget.CursorCell(lead, 1)
+		}
 		if k == 0 && cursor && !focused {
 			lead = widget.Faint.Render("›")
 		}

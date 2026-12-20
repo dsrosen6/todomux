@@ -57,6 +57,8 @@ type Env struct {
 	ColumnMarkers bool
 	// Dividers is how a Table divides its cells.
 	Dividers Dividers
+	// Lines is what a Table draws its lines with.
+	Lines Lines
 	// DoneLinger is how long a task whose check was just toggled stays
 	// on screen after the view's filter drops it (see [Linger]).
 	DoneLinger time.Duration
@@ -80,6 +82,20 @@ const (
 	DividersUnderline Dividers = "underline"
 	// DividersStripes draws the bars and shades every other row.
 	DividersStripes Dividers = "stripes"
+)
+
+// Lines is what a Table draws its lines with; the zero value is
+// [LinesFitted].
+type Lines string
+
+const (
+	// LinesFitted has the lines at the edges of their cells, so that the
+	// highlight of the cell under the cursor ends at them. Some terminals
+	// can't draw where they cross.
+	LinesFitted Lines = "fitted"
+	// LinesPlain has ordinary box-drawing lines, which every terminal draws.
+	// The highlight runs past them by half a cell.
+	LinesPlain Lines = "plain"
 )
 
 // A Widget is the content of one widget on a canvas. Widgets are used

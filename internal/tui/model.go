@@ -162,6 +162,7 @@ func newModel(ctx context.Context, svc todo.Service, o options) *Model {
 			NumberStyle:   o.numberStyle,
 			ColumnMarkers: o.markers,
 			Dividers:      o.dividers,
+			Lines:         o.lines,
 			DoneLinger:    o.doneLinger,
 		},
 		pageSize:     o.pageSize,

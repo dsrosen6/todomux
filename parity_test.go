@@ -244,6 +244,7 @@ var settingParity = map[string]parity{
 	"scroll_indicator": tools("list_settings", "edit_settings"),
 	"column_markers":   tools("list_settings", "edit_settings"),
 	"table_dividers":   tools("list_settings", "edit_settings"),
+	"table_lines":      tools("list_settings", "edit_settings"),
 	"done_linger":      tools("list_settings", "edit_settings"),
 	"task_page_size":   tools("list_settings", "edit_settings"),
 	"browser_size":     tools("list_settings", "edit_settings"),

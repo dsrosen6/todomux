@@ -37,6 +37,7 @@ type options struct {
 	indicator    ScrollIndicator
 	markers      bool
 	dividers     widget.Dividers
+	lines        widget.Lines
 	doneLinger   time.Duration
 	pageSize     TaskPageSize
 	browserSize  BrowserSize
@@ -120,6 +121,12 @@ func WithColumnMarkers(on bool) Option {
 // [widget.DividersFull].
 func WithTableDividers(d widget.Dividers) Option {
 	return func(o *options) { o.dividers = d }
+}
+
+// WithTableLines sets what Tables draw their lines with. The default is
+// [widget.LinesFitted].
+func WithTableLines(l widget.Lines) Option {
+	return func(o *options) { o.lines = l }
 }
 
 // WithDoneLinger sets how long a task whose check was just toggled stays
@@ -377,6 +384,7 @@ func defaultOptions() options {
 		indicator:   ScrollBoth,
 		markers:     true,
 		dividers:    widget.DividersFull,
+		lines:       widget.LinesFitted,
 		doneLinger:  2 * time.Second,
 		pageSize:    TaskPageCentered,
 		browserSize: BrowserLarge,
