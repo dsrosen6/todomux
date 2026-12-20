@@ -36,7 +36,7 @@ func TestColors(t *testing.T) {
 	const allowed = `(a hex color such as "#FF9E64", or a terminal color number from 0 to 255), using the theme's own`
 	want := []string{
 		`dark_theme: "nrod" isn't valid (todomux, catppuccin-frappe, catppuccin-macchiato, catppuccin-mocha, tokyo-night, tokyo-night-storm, tokyo-night-moon, gruvbox-dark or nord), using todomux`,
-		"colors: bordr: not a color todomux knows (accent, border, text, muted, faint, done, warning, selection, stripe, gray, red, orange, yellow, green, blue, purple or pink)",
+		"colors: bordr: not a color todomux knows (background, accent, border, text, muted, faint, done, warning, selection, stripe, gray, red, orange, yellow, green, blue, purple or pink)",
 		`colors: text: "red" isn't valid ` + allowed,
 		`colors: faint: "256" isn't valid ` + allowed,
 		`colors: muted: null isn't valid ` + allowed,

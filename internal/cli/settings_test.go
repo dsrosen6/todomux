@@ -39,6 +39,7 @@ func TestConfigShow(t *testing.T) {
 					"dark_theme  todomux  (default)\n" +
 					"light_theme  todomux  (default)\n" +
 					"colors  {}  (default)\n" +
+					"paint_background  false  (default)\n" +
 					"dim_unfocused  false  (default)\n" +
 					"number_style   solid  (default)\n" +
 					"scrollbar_size  thin  (default)\n" +
@@ -81,6 +82,7 @@ func TestConfigShow(t *testing.T) {
 					"dark_theme        nord                (env TODOMUX_DARK_THEME)\n" +
 					"light_theme       todomux             (default)\n" +
 					"colors            {\"border\":\"8\"}      (file)\n" +
+					"paint_background  false               (default)\n" +
 					"dim_unfocused     false               (default)\n" +
 					"number_style      solid               (env TODOMUX_NUMBER_STYLE)\n" +
 					"scrollbar_size    large               (env TODOMUX_SCROLLBAR_SIZE)\n" +
@@ -112,6 +114,7 @@ func TestConfigShow(t *testing.T) {
 					"dark_theme        todomux     (default)\n" +
 					"light_theme       todomux     (default)\n" +
 					"colors            {}          (default)\n" +
+					"paint_background  false       (default)\n" +
 					"dim_unfocused     true        (file)\n" +
 					"number_style      solid       (default)\n" +
 					"scrollbar_size    thin        (default)\n" +
@@ -183,6 +186,7 @@ func TestSettingsList(t *testing.T) {
 			"todomux", "catppuccin-frappe", "catppuccin-macchiato", "catppuccin-mocha", "tokyo-night", "tokyo-night-storm", "tokyo-night-moon", "gruvbox-dark", "nord",
 		}},
 		{Key: "light_theme", Value: "todomux", Values: []string{"todomux", "catppuccin-latte", "tokyo-night-day", "gruvbox-light", "nord-light"}},
+		{Key: "paint_background", Value: "false", Values: []string{"true", "false"}},
 		{Key: "dim_unfocused", Value: "false", Values: []string{"true", "false"}},
 		{Key: "number_style", Value: "plain", Values: []string{"solid", "thin", "plain"}},
 		{Key: "scrollbar_size", Value: "thin", Values: []string{"thin", "large"}},

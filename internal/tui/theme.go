@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"image/color"
 	"slices"
 
 	tea "charm.land/bubbletea/v2"
@@ -27,6 +28,28 @@ func (m *Model) theme() theme.Theme {
 		return m.opts.theme.OnTerminal(m.background, m.foreground)
 	}
 	return m.opts.theme.Theme(m.light)
+}
+
+// paint returns the background to give the terminal, or nil to leave it its
+// own: the theme's while a list of themes is open, so that each shows as it
+// is meant to, and with the paint_background setting always. Where the
+// theme depends on the terminal's background, that waits for the terminal
+// to say what it is, as once painted it would only say the painted one.
+func (m *Model) paint() color.Color {
+	switch {
+	case m.choosingTheme():
+		return m.theme().Background
+	case m.opts.theme.Paint && (m.answered || !m.opts.theme.FollowsBackground()):
+		return m.theme().Background
+	}
+	return nil
+}
+
+// sameColor reports whether a and b are the same color.
+func sameColor(a, b color.Color) bool {
+	ar, ag, ab, _ := a.RGBA()
+	br, bg, bb, _ := b.RGBA()
+	return ar>>8 == br>>8 && ag>>8 == bg>>8 && ab>>8 == bb>>8
 }
 
 // choosingTheme reports whether a list of themes is open.

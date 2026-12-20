@@ -207,7 +207,7 @@ A choice about how todomux works on one machine, such as how dates are shown, ke
 _Avoid_: Option (which a Select column has), preference
 
 **Theme**:
-A complete, named set of the colors todomux is drawn in, one for each role, such as text, borders and the selection, and a shade of each Color an option can have: only colors, never shapes, and never the terminal's background. A dark and a light one are chosen with a Setting each, and another says which of them is used: always the same, the one that suits the terminal's background, or neither, for the terminal's own colors. The user's own colors go on top of any.
+A complete, named set of the colors todomux is drawn in, one for each role, such as text, borders and the selection, and a shade of each Color an option can have: only colors, never shapes. Its background is given to the terminal only with a Setting that asks for it, or while a list of themes shows each. A dark and a light one are chosen with a Setting each, and another says which of them is used: always the same, the one that suits the terminal's background, or neither, for the terminal's own colors. The user's own colors go on top of any.
 _Avoid_: Color scheme, palette (which is the command palette), skin, appearance
 
 **Config problem**:

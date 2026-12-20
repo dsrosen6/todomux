@@ -83,13 +83,18 @@ Press `,` to choose them. The app changes at once:
   highlight is a shade of your terminal's background, if the terminal tells todomux what that is,
   and the terminal's gray if it doesn't.
 - **Dark theme** and **Light theme**: the two to use. `enter` opens the list, where moving shows each
-  theme on the whole app, `enter` saves it and `esc` goes back.
+  theme on the whole app, in its own background, `enter` saves it and `esc` goes back.
+- **Paint background**: off, todomux leaves your terminal's background alone, so a theme looks
+  right when your terminal's color scheme matches it, and a see-through terminal stays see-through.
+  On, todomux gives the terminal the theme's own background while it runs, and puts yours back when
+  it quits. Not every terminal lets an app change its background.
 
 | In the config file | Values |
 |---|---|
 | `theme` | `auto`, `dark`, `light`, `terminal` |
 | `dark_theme` | `todomux`, `catppuccin-frappe`, `catppuccin-macchiato`, `catppuccin-mocha`, `tokyo-night`, `tokyo-night-storm`, `tokyo-night-moon`, `gruvbox-dark`, `nord` |
 | `light_theme` | `todomux`, `catppuccin-latte`, `tokyo-night-day`, `gruvbox-light`, `nord-light` |
+| `paint_background` | `false`, `true` |
 
 To change single colors, add `colors` to the config file. They go on top of whichever theme is in use,
 and what you leave out stays the theme's:
@@ -109,6 +114,7 @@ A color is a hex color or the number of a terminal color, from 0 to 255. The nam
 
 | Name | Colors |
 |---|---|
+| `background` | the background, with Paint background |
 | `accent` | the focused widget's border, the cell under the cursor, search matches |
 | `border` | other borders, dividers |
 | `text` | plain text |
@@ -120,7 +126,8 @@ A color is a hex color or the number of a terminal color, from 0 to 255. The nam
 | `stripe` | the background of every second row, with striped tables |
 | `gray`, `red`, `orange`, `yellow`, `green`, `blue`, `purple`, `pink` | the options and statuses of that color |
 
-todomux never colors the background of your terminal, so a light theme needs a light terminal.
+Unless Paint background is on, todomux leaves the background to your terminal, so a light theme
+needs a light terminal.
 
 Each option and status has one of eight colors, or none. New ones get a color by themselves. To choose
 another, put the cursor on the option or status, in Collection settings (`C`) or a table's column menu

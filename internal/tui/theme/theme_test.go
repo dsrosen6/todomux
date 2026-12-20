@@ -16,16 +16,6 @@ import (
 	"github.com/dsrosen6/todomux/internal/tui/theme"
 )
 
-// backgrounds are what each theme's terminal usually has behind it: the
-// palette's own background.
-var backgrounds = map[string]string{
-	"dark todomux": "#1E1E2E", "dark catppuccin-frappe": "#303446", "dark catppuccin-macchiato": "#24273A",
-	"dark catppuccin-mocha": "#1E1E2E", "dark tokyo-night": "#1A1B26", "dark tokyo-night-storm": "#24283B",
-	"dark tokyo-night-moon": "#222436", "dark gruvbox-dark": "#282828", "dark nord": "#2E3440",
-	"light todomux": "#FFFFFF", "light catppuccin-latte": "#EFF1F5", "light tokyo-night-day": "#E1E2E7",
-	"light gruvbox-light": "#FBF1C7", "light nord-light": "#ECEFF4",
-}
-
 // floors are the contrast ratios every theme keeps, by what is drawn on
 // what. (WCAG asks for 4.5 for body text and 3 for what is large or less
 // important.) Faint text is meant to recede, so it has the lowest.
@@ -84,9 +74,9 @@ func TestContrast(t *testing.T) {
 		}
 		for _, name := range list {
 			th, full := (theme.Choice{}).Named(light, name), kind+name
-			bg, ok := theme.ParseColor(backgrounds[full])
-			if !ok {
-				t.Errorf("%s: no usual background is given", full)
+			bg := th.Background
+			if bg == nil {
+				t.Errorf("%s has no background", full)
 				continue
 			}
 			colors := map[string]color.Color{

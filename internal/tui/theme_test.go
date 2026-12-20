@@ -238,6 +238,59 @@ func TestGoldenThemes(t *testing.T) {
 	})
 }
 
+// TestPaintBackground gives the terminal the theme's background while a list
+// of themes is open, and with the paint_background setting always, but in
+// auto mode only once the terminal has said what its own is, which an echo
+// of the painted one doesn't change.
+func TestPaintBackground(t *testing.T) {
+	bg := func(name string, light bool) color.Color { return theme.Choice{}.Named(light, name).Background }
+	painted := func(h *harness) color.Color { return h.m.View().BackgroundColor }
+	same := func(a, b color.Color) bool {
+		if a == nil || b == nil {
+			return a == b
+		}
+		ar, ag, ab, _ := a.RGBA()
+		br, bgr, bb, _ := b.RGBA()
+		return ar == br && ag == bgr && ab == bb
+	}
+	test(t, func(t *testing.T) {
+		f := newFakeSettings()
+		h := startTrips(t, f)
+		if got := painted(h); got != nil {
+			t.Fatalf("without the setting the background is %v, want the terminal's own", got)
+		}
+		h.openSettings(f, "light_theme")
+		h.press("enter", "down")
+		if got, want := painted(h), bg("catppuccin-latte", true); !same(got, want) {
+			t.Errorf("while catppuccin-latte is previewed the background is %v, want %v", got, want)
+		}
+		h.send(background("#EFF1F5")) // the echo, on getting the focus
+		h.press("esc")
+		if got := painted(h); got != nil {
+			t.Errorf("once the list closes the background is %v, want the terminal's own", got)
+		}
+		h.wantTheme("after the echo, on a dark terminal", theme.Choice{}.Named(false, "todomux"))
+	})
+	test(t, func(t *testing.T) {
+		f := newFakeSettings()
+		h := startTrips(t, f)
+		f.elsewhere("paint_background", "true")
+		h.later()
+		if got := painted(h); got != nil {
+			t.Fatalf("before the terminal says what its background is, it is %v, want the terminal's own", got)
+		}
+		h.send(background("#FFFFFF"))
+		if got, want := painted(h), bg("todomux", true); !same(got, want) {
+			t.Errorf("on a light terminal the background is %v, want %v", got, want)
+		}
+		f.elsewhere("theme", "dark")
+		h.later()
+		if got, want := painted(h), bg("todomux", false); !same(got, want) {
+			t.Errorf("in dark mode the background is %v, want %v", got, want)
+		}
+	})
+}
+
 func TestChooseTheme(t *testing.T) {
 	for _, vim := range []bool{false, true} {
 		test(t, func(t *testing.T) {

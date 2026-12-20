@@ -16,6 +16,9 @@ import (
 // own: its default text color for Text, reverse video for Selection, no
 // shade for Stripe and no background for Cell.
 type Theme struct {
+	// Background is the palette's own background, which the terminal's is
+	// meant to be. The app paints it only when asked: see [Choice.Paint].
+	Background color.Color
 	// Accent marks keys, what is active and what a search matched.
 	Accent color.Color
 	// Border is the frame of a widget that isn't focused, and the lines
@@ -49,6 +52,7 @@ type slot struct {
 // roles are the colors of the app's parts, and options those that options and
 // statuses have.
 var roles = []slot{
+	{"background", func(t *Theme) *color.Color { return &t.Background }},
 	{"accent", func(t *Theme) *color.Color { return &t.Accent }},
 	{"border", func(t *Theme) *color.Color { return &t.Border }},
 	{"text", func(t *Theme) *color.Color { return &t.Text }},
@@ -138,6 +142,10 @@ type Choice struct {
 	// [ParseColor] reads them, in place of the theme's, whichever it is.
 	// What can't be read is left out.
 	Colors map[string]string
+	// Paint is set when the app gives the terminal the theme's background
+	// while it runs (the paint_background setting), and not only while a
+	// list of themes shows each on the app.
+	Paint bool
 }
 
 // FollowsBackground reports whether the theme depends on whether the

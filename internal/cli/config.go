@@ -62,6 +62,9 @@ type Config struct {
 	// Mouse turns mouse support on. Off leaves the mouse to the terminal,
 	// for its own text selection.
 	Mouse bool `mapstructure:"mouse"`
+	// PaintBackground gives the terminal the theme's background while the
+	// app runs.
+	PaintBackground bool `mapstructure:"paint_background"`
 	// DimUnfocused dims the content of every widget but the focused one.
 	DimUnfocused bool `mapstructure:"dim_unfocused"`
 	// ScrollbarSize is how thick every scrollbar's thumb is: thin or
@@ -142,7 +145,7 @@ func (c Config) Dates() datefmt.Format {
 
 // Theme is what the settings say about colors.
 func (c Config) Theme() theme.Choice {
-	return theme.Choice{Mode: theme.Mode(c.ThemeMode), Dark: c.DarkTheme, Light: c.LightTheme, Colors: c.Colors}
+	return theme.Choice{Mode: theme.Mode(c.ThemeMode), Dark: c.DarkTheme, Light: c.LightTheme, Colors: c.Colors, Paint: c.PaintBackground}
 }
 
 // Paths are the files todomux reads and writes.
@@ -204,6 +207,7 @@ var settings = []setting{
 	oneOf("dark_theme", theme.DarkNames()...).named("Dark theme"),
 	oneOf("light_theme", theme.LightNames()...).named("Light theme"),
 	{key: "colors", label: "Colors", def: map[string]any{}, noEnv: true, want: `names of colors with colors, such as {"accent": "#FF9E64", "border": "8"}`, valid: isObject},
+	boolean("paint_background", false).named("Paint background"),
 	boolean("dim_unfocused", false).named("Dim unfocused widgets"),
 	oneOf("number_style", "solid", "thin", "plain").named("Number style"),
 	oneOf("scrollbar_size", "thin", "large").named("Scrollbar size"),

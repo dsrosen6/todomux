@@ -8,6 +8,7 @@
 │       │ Theme                    auto                                │       │
 │       │ Dark theme               todomux ▾                           │       │
 │       │ Light theme              todomux ▾                           │       │
+│       │ Paint background         false                               │       │
 │       │ Dim unfocused widgets    false                               │       │
 │       │ Number style             solid                               │       │
 │       │ Scrollbar size           thin                                │       │
@@ -17,7 +18,6 @@
 │       │ Table lines              fitted                              │       │
 │       │ Task page size           centered                            │       │
 │       │ Collection browser size  large                               │       │
-│       │                                                              │       │
 │       ╰──────────────────────────────────────────────────────────────╯       │
 │                                                                              │
 ╰──────────────────────────────────────────────────────────────────────────────╯

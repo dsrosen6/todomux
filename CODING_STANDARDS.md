@@ -432,7 +432,10 @@ here updates the rule in the same commit, or doesn't break it.
   for each frame (`Model.theme`), so a preview has nothing to put back.
 - **A theme is colors only.** Bold, strikethrough and the shape of borders are the same in all of
   them, and only the selection, the cell under a Table's cursor and stripes have a background: the
-  app never paints the terminal's own. What has no color of its own gets the theme's text color on
+  app never paints cells in the terminal's own. A theme's `Background` goes to the terminal itself
+  (`tea.View.BackgroundColor`, which Bubble Tea puts back when the app quits), and only while a list
+  of themes is open or with `paint_background`; in auto mode that waits for the terminal to say what
+  its own is, and an answer that echoes the painted one is no answer (`Model.paint`). What has no color of its own gets the theme's text color on
   the way to the screen (`widget.PaintText`). A nil color is the terminal's own, and a nil selection
   reverse video, so a style for either can't take a color for granted. A row in reverse video loses
   its colors (`widget.Highlight`), as each would be a block of its own, so it is one even bar: only
