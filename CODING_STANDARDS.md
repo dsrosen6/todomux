@@ -434,7 +434,10 @@ here updates the rule in the same commit, or doesn't break it.
   them, and only the selection, the cell under a Table's cursor and stripes have a background: the
   app never paints the terminal's own. What has no color of its own gets the theme's text color on
   the way to the screen (`widget.PaintText`). A nil color is the terminal's own, and a nil selection
-  reverse video, so a style for either can't take a color for granted.
+  reverse video, so a style for either can't take a color for granted. A row in reverse video loses
+  its colors (`widget.Highlight`), as each would be a block of its own, so it is one even bar: only
+  the accent color, which marks a search's matches, stays, and the cell under a Table's cursor, left
+  out of the reverse video, keeps them all.
 - **A theme's colors are its project's official ones**, with where they come from beside them. A new
   theme or role goes through `TestContrast`, which has floors for how readable each role is on the
   background, the selection and a stripe; an exception says what the official palette lacks.

@@ -240,8 +240,8 @@ func TestMatchesShowInLabels(t *testing.T) {
 				at := strings.Index(strings.Join(text, ""), "Big")
 				at = len([]rune(strings.Join(text, "")[:at]))
 				label, match := sgr(th.Option(string(c))), row[at+1]
-				if c == todo.ColorNone {
-					label = sgr(th.Text)
+				if c == todo.ColorNone || th.Selection == nil {
+					label = sgr(th.Text) // a reversed row has no colors but the accent
 				}
 				if got := row[at]; got.fg != label || got.underlined {
 					t.Errorf("%s, %s: B is %+v, want it in %s", mode, c, got, label)

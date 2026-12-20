@@ -399,10 +399,11 @@ func TestTerminalTheme(t *testing.T) {
 		choice  theme.Choice
 		profile colorprofile.Profile
 		accent  color.Color
+		text    string // the row's one color, as the theme has text
 	}{
-		{"terminal", theme.Choice{Mode: theme.Terminal}, colorprofile.TrueColor, lipgloss.Cyan},
-		{"nord-light on 16 colors", theme.Choice{Mode: theme.Light, Light: "nord-light"}, colorprofile.ANSI, lipgloss.Color("#5E81AC")},
-		{"terminal with a selection on 16 colors", theme.Choice{Mode: theme.Terminal, Colors: map[string]string{"selection": "4", "stripe": "5"}}, colorprofile.ANSI, lipgloss.Cyan},
+		{"terminal", theme.Choice{Mode: theme.Terminal}, colorprofile.TrueColor, lipgloss.Cyan, ""},
+		{"nord-light on 16 colors", theme.Choice{Mode: theme.Light, Light: "nord-light"}, colorprofile.ANSI, lipgloss.Color("#5E81AC"), sgr(lipgloss.Color("#2E3440"))},
+		{"terminal with a selection on 16 colors", theme.Choice{Mode: theme.Terminal, Colors: map[string]string{"selection": "4", "stripe": "5"}}, colorprofile.ANSI, lipgloss.Cyan, ""},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			test(t, func(t *testing.T) {
@@ -423,7 +424,9 @@ func TestTerminalTheme(t *testing.T) {
 				start, end = start-1, end+2 // the space each side of it, and the divider
 				for x, c := range cells(h.rawLine(3))[2:118] {
 					x += 2
-					if in := x >= start && x < end; c.reversed == in || in && !strings.Contains(" │", c.text) && c.fg != sgr(tt.accent) {
+					// Outside the cell the row is one even bar: any other
+					// color would be a block of its own in reverse video.
+					if in := x >= start && x < end; c.reversed == in || in && !strings.Contains(" │", c.text) && c.fg != sgr(tt.accent) || !in && c.fg != tt.text {
 						t.Fatalf("column %d of the cursor's row is %+v", x, c)
 					}
 				}

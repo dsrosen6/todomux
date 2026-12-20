@@ -3,6 +3,7 @@ package widget
 import (
 	"fmt"
 	"image/color"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"unicode/utf8"
@@ -261,7 +262,7 @@ func CursorCellText(style lipgloss.Style) lipgloss.Style {
 func CursorCell(s string, width int) string {
 	cell := current.Load().theme.Cell
 	if basicColor.Load() || cell == nil {
-		return paint(s, width, "\x1b[27;49m")
+		return paint(s, width, cellOn)
 	}
 	return paint(s, width, sgrColor(48, cell))
 }
@@ -289,7 +290,102 @@ func SetColorProfile(p colorprofile.Profile) {
 // without one. It is put back after every reset inside s, so inner styles
 // don't cut it short.
 func Highlight(s string, width int) string {
-	return paint(s, width, selectionOn())
+	on := selectionOn()
+	if on == reverseOn {
+		s = plain(s)
+	}
+	return paint(s, width, on)
+}
+
+// reverseOn turns on reverse video, the selection where there is no
+// selection background. cellOn is where [CursorCell] turns it back off.
+const (
+	reverseOn = "\x1b[7m"
+	cellOn    = "\x1b[27;49m"
+)
+
+// plain takes the colors out of s, a line about to be put in reverse video,
+// so that it is one even bar: in reverse video each color would be a block
+// of its own. The accent color stays, as it marks what a search matched.
+// The cell under a Table's cursor keeps all of its colors, as it is left
+// out of the reverse video. It runs from cellOn to the first reset after
+// it that cellOn doesn't follow.
+func plain(s string) string {
+	accent := colorKey(strings.Split(strings.TrimSuffix(strings.TrimPrefix(sgrColor(38, current.Load().theme.Accent), "\x1b["), "m"), ";"))
+	var b strings.Builder
+	inCell := false
+	for s != "" {
+		i := strings.Index(s, "\x1b[")
+		if i < 0 {
+			b.WriteString(s)
+			break
+		}
+		b.WriteString(s[:i])
+		s = s[i:]
+		end := strings.IndexFunc(s[2:], func(r rune) bool { return r < '0' || r > ';' })
+		if end < 0 || s[2+end] != 'm' {
+			b.WriteString(s[:2])
+			s = s[2:]
+			continue
+		}
+		seq, params := s[:3+end], s[2:2+end]
+		s = s[3+end:]
+		switch {
+		case seq == cellOn:
+			inCell = true
+		case params == "" || params == "0":
+			inCell = inCell && strings.HasPrefix(s, cellOn)
+		}
+		if inCell {
+			b.WriteString(seq)
+		} else if kept := uncolored(params, accent); kept != "" || params == "" {
+			b.WriteString("\x1b[" + kept + "m")
+		}
+	}
+	return b.String()
+}
+
+// uncolored is the SGR parameters params without those setting the text
+// or background color, but for text in the color whose [colorKey] is
+// accent. Underline colors stay.
+func uncolored(params, accent string) string {
+	ps := strings.Split(params, ";")
+	var kept []string
+	for i := 0; i < len(ps); {
+		n, _ := strconv.Atoi(ps[i])
+		span := 1 // the parameters of this one setting
+		if (n == 38 || n == 48 || n == 58) && i+1 < len(ps) {
+			span = map[string]int{"5": 3, "2": 5}[ps[i+1]]
+			span = max(1, min(span, len(ps)-i))
+		}
+		one := ps[i : i+span]
+		switch {
+		case (n >= 30 && n <= 38 || n >= 90 && n <= 97) && colorKey(one) == accent:
+			kept = append(kept, one...)
+		case n >= 30 && n <= 49, n >= 90 && n <= 97, n >= 100 && n <= 107:
+		default:
+			kept = append(kept, one...)
+		}
+		i += span
+	}
+	return strings.Join(kept, ";")
+}
+
+// colorKey names the text color that the SGR parameters of one setting
+// give, the same however it is written: "" if they give none.
+func colorKey(ps []string) string {
+	n, _ := strconv.Atoi(ps[0])
+	switch {
+	case n >= 30 && n <= 37:
+		return strconv.Itoa(n - 30)
+	case n >= 90 && n <= 97:
+		return strconv.Itoa(n - 90 + 8)
+	case n == 38 && len(ps) == 3 && ps[1] == "5":
+		return ps[2]
+	case n == 38 && len(ps) == 5 && ps[1] == "2":
+		return strings.Join(ps[2:], ",")
+	}
+	return ""
 }
 
 // Underline fits s (which may hold ANSI styles) to width cells and
@@ -372,7 +468,7 @@ func PaintRunes[K comparable](line string, kind func(from, to int) K, style func
 func selectionOn() string {
 	selection := current.Load().theme.Selection
 	if basicColor.Load() || selection == nil {
-		return "\x1b[7m"
+		return reverseOn
 	}
 	return sgrColor(48, selection)
 }
