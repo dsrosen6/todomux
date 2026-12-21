@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 	"testing/fstest"
 	"time"
@@ -799,5 +800,37 @@ func TestOptionColors(t *testing.T) {
 	want := []todo.Option{{ID: 1, Label: "S", Color: todo.ColorNone}, {ID: 2, Label: "L", Color: todo.ColorNone}, {ID: 3, Label: "M", Color: todo.ColorRed}}
 	if got, err := s.ListColumns(t.Context(), coll.ID); err != nil || len(got) != 1 || !reflect.DeepEqual(got[0].Options, want) {
 		t.Errorf("ListColumns = %+v, %v; want the options %+v", got, err, want)
+	}
+}
+
+// TestOpenSaysWhatIsWrongWithTheFile words what can't be opened for the
+// user: no SQLite codes, and what to look at.
+func TestOpenSaysWhatIsWrongWithTheFile(t *testing.T) {
+	dir := t.TempDir()
+	text := filepath.Join(dir, "notes.txt")
+	if err := os.WriteFile(text, []byte(strings.Repeat("not a database ", 100)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	locked := filepath.Join(dir, "locked.db")
+	if err := os.WriteFile(locked, nil, 0o000); err != nil {
+		t.Fatal(err)
+	}
+	for path, want := range map[string]string{
+		dir:    dir + " is a directory, not a database file",
+		text:   text + " isn't a todomux database",
+		locked: "can't open the database " + locked + ": check that you may read and change the file and the directory it is in",
+	} {
+		if path == locked && os.Getuid() == 0 {
+			continue // root may open anything
+		}
+		store, err := sqlite.Open(t.Context(), path)
+		if err == nil {
+			store.Close()
+			t.Errorf("Open(%s) succeeded", path)
+			continue
+		}
+		if err.Error() != want {
+			t.Errorf("Open(%s) = %q, want %q", path, err, want)
+		}
 	}
 }

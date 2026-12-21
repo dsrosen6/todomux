@@ -102,6 +102,23 @@ func open(ctx context.Context, path string, migrations fs.FS) (*Store, error) {
 	return &Store{db: db, q: sqlcgen.New(db)}, nil
 }
 
+// unreadable words err, the failure of the first read of the database at
+// path, which is when SQLite opens the file: what is wrong with it, for the
+// user, where that can be told.
+func unreadable(path string, err error) error {
+	e, ok := errors.AsType[*sqlite.Error](err)
+	switch {
+	case ok && e.Code()&0xff == sqlite3.SQLITE_NOTADB:
+		return fmt.Errorf("%s isn't a todomux database", path)
+	case ok && e.Code()&0xff == sqlite3.SQLITE_CANTOPEN:
+		if info, serr := os.Stat(path); serr == nil && info.IsDir() {
+			return fmt.Errorf("%s is a directory, not a database file", path)
+		}
+		return fmt.Errorf("can't open the database %s: check that you may read and change the file and the directory it is in", path)
+	}
+	return fmt.Errorf("reading applied migrations of %s: %w", path, err)
+}
+
 // migrate brings the database at path up to the newest migration in
 // migrations, refusing a database that records a migration not among them
 // and backing up one with a schema before changing it.
@@ -113,7 +130,7 @@ func migrate(ctx context.Context, db *sql.DB, path string, migrations fs.FS) err
 	}
 	applied, err := appliedVersions(ctx, db)
 	if err != nil {
-		return fmt.Errorf("reading applied migrations of %s: %w", path, err)
+		return unreadable(path, err)
 	}
 	sources := p.ListSources()
 	if err := refuseUnknown(path, applied, sources); err != nil {
