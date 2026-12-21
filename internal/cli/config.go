@@ -529,6 +529,20 @@ type fileError struct {
 func (e *fileError) Error() string { return "config file " + e.path + ": " + e.err.Error() }
 func (e *fileError) Unwrap() error { return e.err }
 
+// notJSON words err, Viper's failure to parse the config file's data, for
+// the user: what the file should hold, without the library's own words.
+func notJSON(data []byte, err error) error {
+	data = bytes.TrimSpace(data)
+	switch {
+	case len(data) == 0:
+		return errors.New("the file is empty: put {} in it, or delete it")
+	case data[0] != '{':
+		return errors.New(`it must be a JSON object, such as {"week_start": "sunday"}`)
+	}
+	why := strings.TrimPrefix(strings.TrimPrefix(err.Error(), "While parsing config: "), "json: ")
+	return fmt.Errorf("it isn't valid JSON (%s)", why)
+}
+
 // merge puts the effective configuration together from defaults, file,
 // environment variables and flags, leaving out what can't be used: where a
 // value is bad, the next one that would count does.
@@ -552,7 +566,7 @@ func merge(env Environment, cmd *cobra.Command, paths Paths, file configFile) (*
 	if !file.missing {
 		// Viper says whether it is JSON, and then gets only what is good.
 		if err := v.ReadConfig(bytes.NewReader(file.data)); err != nil {
-			return nil, &fileError{paths.Config, err}
+			return nil, &fileError{paths.Config, notJSON(file.data, err)}
 		}
 		entries, err := file.entries()
 		if err != nil {

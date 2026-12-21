@@ -384,10 +384,10 @@ func TestConfigThatStopsTodomux(t *testing.T) {
 		{"empty env value", `{}`, map[string]string{"TODOMUX_DB": ""}, []string{"environment variable TODOMUX_DB", `key "db"`, "want a file path"}},
 		{"bad token", `{"token": "hunter2 hunter2"}`, nil, []string{"config file ", `key "token": want a string of printable ASCII`}},
 		{"bad token from env", `{}`, map[string]string{"TODOMUX_TOKEN": "hunter2 hunter2"}, []string{"environment variable TODOMUX_TOKEN", `key "token"`}},
-		{"malformed JSON", `{"db": `, nil, []string{"config file "}},
-		{"not an object", `["db"]`, nil, []string{"config file "}},
-		{"more after the object", `{"mouse": true} {}`, nil, []string{"config file "}},
-		{"empty file", ``, nil, []string{"config file "}},
+		{"malformed JSON", `{"db": `, nil, []string{"config file ", "config.json: it isn't valid JSON (unexpected end of JSON input)"}},
+		{"not an object", `["db"]`, nil, []string{"config file ", `config.json: it must be a JSON object, such as {"week_start": "sunday"}`}},
+		{"more after the object", `{"mouse": true} {}`, nil, []string{"config file ", "it isn't valid JSON (invalid character '{' after top-level value)"}},
+		{"empty file", ``, nil, []string{"config file ", "config.json: the file is empty: put {} in it, or delete it"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
