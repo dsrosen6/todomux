@@ -454,6 +454,9 @@ func (p *palette) View(width, maxHeight int) string {
 	return widget.Block(lines, width, min(maxHeight, 2+room))
 }
 
+// minPaletteDetail is the least of an entry's detail worth drawing.
+const minPaletteDetail = 4
+
 // paletteLine draws one entry width cells wide, the cursor's marked and
 // highlighted as the manager's is.
 func paletteLine(e paletteEntry, width int, cursor bool) string {
@@ -462,10 +465,15 @@ func paletteLine(e paletteEntry, width int, cursor bool) string {
 		marker = "› "
 	}
 	room := max(1, width-ansi.StringWidth(marker))
+	// The label comes first: a detail too long for what the label leaves
+	// is cut, and left out where hardly any of it would show.
 	detailW := ansi.StringWidth(e.detail)
 	labelW := room
 	if detailW > 0 {
-		labelW = max(1, room-detailW-2)
+		labelW = max(min(ansi.StringWidth(e.label), room), room-detailW-2)
+		if room-labelW-2 < min(detailW, minPaletteDetail) {
+			labelW, detailW = room, 0
+		}
 	}
 	text := marker + widget.Fit(e.label, labelW)
 	detail := ""

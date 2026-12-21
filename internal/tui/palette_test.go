@@ -231,3 +231,17 @@ func TestPaletteInATinyTerminal(t *testing.T) {
 		h.wantScreen("Command palette")
 	})
 }
+
+// TestPaletteKeepsLabelsBesideLongNames shows what an entry does in full
+// where its detail, a long collection name, would take the row.
+func TestPaletteKeepsLabelsBesideLongNames(t *testing.T) {
+	test(t, func(t *testing.T) {
+		svc := localtest.New(t)
+		c := mustCreateCollection(t, svc, strings.Repeat("é", 96))
+		mustSaveView(t, svc, todo.View{Name: "Weekly", Type: todo.ViewChecklist, Collection: c.ID})
+		h := start(t, svc, 80, 24)
+		h.press(":")
+		h.typeText("Weekly")
+		h.wantScreen("Show view: Weekly  Checklist · ééé")
+	})
+}
