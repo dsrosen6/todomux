@@ -140,7 +140,7 @@ type statusSavedMsg struct {
 // statusEditor returns the status editor of Status column c.
 func (m *Model) statusEditor(c todo.Column) *statusedit.Editor {
 	env := m.env
-	return statusedit.New(env, m.collection.ID, c, func(c todo.Column) tea.Cmd {
+	return statusedit.New(env, c, func(c todo.Column) tea.Cmd {
 		return func() tea.Msg {
 			col, err := env.Service.UpdateColumn(env.Ctx, c)
 			return statusSavedMsg{col: col, err: err}

@@ -136,7 +136,7 @@ func relabel(ctx context.Context, tx Store, old, c todo.Column) ([]todo.ViewID, 
 			return cond, len(labels) > 0
 		})
 		v.Filter = f
-		if v.Check.Column == c.ID && !v.Check.Fits(c) {
+		if v.Check.LostBy(c) {
 			v.Check, ch = todo.Check{}, true
 		}
 		return v, ch

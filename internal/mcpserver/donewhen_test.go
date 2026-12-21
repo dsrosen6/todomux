@@ -168,3 +168,63 @@ func TestDoneWhenFollowsColumns(t *testing.T) {
 		now(object{"column": "Progress", "category": "Complete"})
 	})
 }
+
+// TestDoneWhenLostWithStatuses checks that every way to delete a status or
+// category that a Done when names says first what is turned off, the
+// collection's own and its views', and that moving statuses says nothing.
+func TestDoneWhenLostWithStatuses(t *testing.T) {
+	status, category := object{"column": "Status", "status": "Done"}, object{"column": "Status", "category": "Complete"}
+	const lostViews, lostOwn = "views_losing_a_filter_sort_or_done_when", "collection_done_when_lost"
+	for name, tt := range map[string]struct {
+		done  object
+		moves []object // made first
+		del   object
+		lost  bool
+	}{
+		"its status":             {done: status, del: object{"options": []string{"Done"}}, lost: true},
+		"its category":           {done: category, del: object{"categories": []string{"Complete"}}, lost: true},
+		"its status's category":  {done: status, del: object{"categories": []string{"Complete"}}, lost: true},
+		"a status in its categ.": {done: category, del: object{"options": []string{"Done"}}},
+		"another category":       {done: category, del: object{"categories": []string{"In progress"}}},
+		"its category, merged": {done: category, moves: []object{
+			{"action": "move", "option": "Done", "to_category": "In progress"},
+			{"action": "move", "option": "Cancelled", "to_category": "In progress"},
+		}, del: object{"categories": []string{"Complete"}}, lost: true},
+		"its status, moved": {done: status, moves: []object{
+			{"action": "move", "option": "Done", "to_category": "In progress"},
+			{"action": "move", "option": "Cancelled", "to_category": "In progress"},
+		}, del: object{"categories": []string{"Complete"}}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			everywhere(t, func(t *testing.T, a *assistant) {
+				a.ask("create_collection", object{"name": "Home", "columns": []object{{"name": "Status", "type": "status"}}, "done_when": tt.done})
+				a.ask("create_views", object{"views": []object{
+					{"name": "One", "type": "checklist", "collection": "Home", "done_when": tt.done},
+					{"name": "Two", "type": "table", "collection": "Home", "done_when": tt.done},
+					{"name": "None", "type": "table", "collection": "Home", "done_when": nil},
+				}})
+				if tt.moves != nil {
+					a.ask("edit_options", object{"collection": "Home", "column": "Status", "changes": tt.moves})
+					wantJSON(t, "done_when after moving", a.collectionNow("Home")["done_when"], tt.done)
+				}
+				del := object{"collection": "Home", "column": "Status"}
+				for k, v := range tt.del {
+					del[k] = v
+				}
+				first := a.ask("delete_options", del)
+				var after any = tt.done
+				if tt.lost {
+					after = nil
+					wantJSON(t, "the collection's", first[lostOwn], tt.done)
+					wantJSON(t, "views", first[lostViews], []string{"One", "Two"})
+				} else if first[lostOwn] != nil || first[lostViews] != nil {
+					t.Errorf("first step = %v, want no Done when lost", first)
+				}
+				wantJSON(t, "done_when before the second step", a.collectionNow("Home")["done_when"], tt.done)
+				del["code"] = first["code"]
+				a.ask("delete_options", del)
+				wantJSON(t, "done_when", a.collectionNow("Home")["done_when"], after)
+			})
+		})
+	}
+}

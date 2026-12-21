@@ -52,6 +52,11 @@ func (c Check) Fits(col Column) bool {
 	return false
 }
 
+// LostBy reports whether changing c's column to col leaves c nothing to
+// check with: c names col, and no longer fits it. The service then makes it
+// none.
+func (c Check) LostBy(col Column) bool { return c.Column == col.ID && !c.Fits(col) }
+
 // Label returns what c checks with, given its column col: the column's
 // name for a Checkbox, else the status's label or the category's name,
 // as in "toggle Done".

@@ -57,7 +57,7 @@ func checkComplete(ctx context.Context, tx Store, c todo.Column) error {
 // doesn't fit it any more, inside tx.
 func dropCheck(ctx context.Context, tx Store, c todo.Column) error {
 	coll, err := collection(ctx, tx, c.CollectionID)
-	if err != nil || coll.Check.Column != c.ID || coll.Check.Fits(c) {
+	if err != nil || !coll.Check.LostBy(c) {
 		return err
 	}
 	return tx.SetCheck(ctx, coll.ID, todo.Check{})

@@ -9,7 +9,8 @@
 // status past the first or last place in its category moves it into the
 // neighbouring category, so a status can change category. Deleting a
 // category that still has statuses first asks whether to move them to
-// another category or delete them too. Every change is saved at once,
+// another category or delete them too. What a delete takes from tasks, and
+// whose Done when it turns off, is confirmed. Every change is saved at once,
 // through the host's save function.
 package statusedit
 
@@ -40,7 +41,6 @@ var (
 // Editor is the list of a Status column's categories and statuses.
 type Editor struct {
 	env  widget.Env
-	coll todo.CollectionID
 	col  todo.Column
 	save func(todo.Column) tea.Cmd
 
@@ -62,13 +62,13 @@ type Editor struct {
 	follow followed
 }
 
-// New returns an editor of Status column col of collection coll. save
+// New returns an editor of Status column col. save
 // stores a changed column (with [todo.Service.UpdateColumn]); the host
 // reports how that went with [Editor.Saved] or [Editor.Failed]. env
-// reads the collection's tasks to count those a delete takes a status
-// from.
-func New(env widget.Env, coll todo.CollectionID, col todo.Column, save func(todo.Column) tea.Cmd) *Editor {
-	return &Editor{env: env, coll: coll, col: col, save: save}
+// reads the collection's tasks and views to count what a delete takes from
+// them.
+func New(env widget.Env, col todo.Column, save func(todo.Column) tea.Cmd) *Editor {
+	return &Editor{env: env, col: col, save: save}
 }
 
 // Column is the column being edited, as last saved or loaded.
@@ -368,10 +368,15 @@ func (e *Editor) submit() tea.Cmd {
 // commit saves cats as the column's categories; the cursor then goes to
 // f.
 func (e *Editor) commit(cats []todo.Category, f followed) tea.Cmd {
+	e.busy, e.follow = true, f
+	return e.save(e.with(cats))
+}
+
+// with is the column with cats as its categories.
+func (e *Editor) with(cats []todo.Category) todo.Column {
 	col := e.col
 	col.Categories = cats
-	e.busy, e.follow = true, f
-	return e.save(col)
+	return col
 }
 
 // delete deletes the entry under the cursor, after a warning. Deleting a
@@ -385,16 +390,17 @@ func (e *Editor) delete(r row) tea.Cmd {
 		k := &cats[r.cat]
 		s := k.Statuses[r.status]
 		k.Statuses = slices.Delete(k.Statuses, r.status, r.status+1)
-		prompt := func(n int) string { return widget.DeleteOptionPrompt(fmt.Sprintf("status %q", s.Label), n) }
-		return widget.ConfirmLoss(e.env, e.coll, e.col.ID, widget.HasOption(s.ID), prompt, e.commitLater(cats, e.near(r)))
+		prompt := func(n int, done widget.DoneWhenLoss) string { return widget.DeleteStatusPrompt(s.Label, n, done) }
+		return widget.ConfirmStatusLoss(e.env, e.with(cats), []todo.OptionID{s.ID}, prompt, e.commitLater(cats, e.near(r)))
 	case categoryRow:
 		if len(cats) == 1 {
 			return widget.ErrorCmd(errors.New("a Status column needs at least one category"))
 		}
 		k := cats[r.cat]
 		if len(k.Statuses) == 0 {
-			return widget.Confirm(fmt.Sprintf("Delete category %q?", k.Name),
-				e.commitLater(slices.Delete(cats, r.cat, r.cat+1), e.near(r)))
+			cats = slices.Delete(cats, r.cat, r.cat+1)
+			prompt := func(_ int, done widget.DoneWhenLoss) string { return widget.DeleteEmptyCategoryPrompt(k.Name, done) }
+			return widget.ConfirmStatusLoss(e.env, e.with(cats), nil, prompt, e.commitLater(cats, e.near(r)))
 		}
 		c := &choice{cat: r.cat}
 		for i := range cats {
@@ -437,14 +443,60 @@ type commitMsg struct {
 	follow followed
 }
 
+// merge deletes category from, its statuses moved to category to, both
+// indexes. It first reads whose Done when that turns off (see
+// [Editor.merged]).
+func (e *Editor) merge(from, to int) tea.Cmd {
+	cats := e.cats()
+	k, name := cats[from], cats[to].Name
+	cats[to].Statuses = append(cats[to].Statuses, k.Statuses...)
+	m := mergeMsg{commitMsg: commitMsg{editor: e, cats: slices.Delete(cats, from, from+1), follow: followed{category: true, name: name}}}
+	env, changed := e.env, e.with(m.cats)
+	e.busy = true
+	return func() tea.Msg {
+		var done widget.DoneWhenLoss
+		done, m.err = widget.LosesDoneWhen(env, changed)
+		if !done.IsZero() {
+			m.prompt = widget.MergeCategoryPrompt(k.Name, len(k.Statuses), name, done)
+		}
+		return m
+	}
+}
+
+// mergeMsg is a merge of categories ready to be saved, once prompt is
+// answered yes if it isn't "".
+type mergeMsg struct {
+	commitMsg
+	prompt string
+	err    error
+}
+
+// merged goes on with a merge: it asks only when a Done when goes.
+func (e *Editor) merged(m mergeMsg) tea.Cmd {
+	e.busy = false
+	switch {
+	case m.err != nil:
+		return widget.ErrorCmd(m.err)
+	case m.prompt != "":
+		return widget.Confirm(m.prompt, e.commitLater(m.cats, m.follow))
+	}
+	return e.commit(m.cats, m.follow)
+}
+
 // Update handles the editor's own messages, reporting whether msg was
 // one.
 func (e *Editor) Update(msg tea.Msg) (tea.Cmd, bool) {
-	m, ok := msg.(commitMsg)
-	if !ok || m.editor != e {
-		return nil, false
+	switch m := msg.(type) {
+	case commitMsg:
+		if m.editor == e {
+			return e.commit(m.cats, m.follow), true
+		}
+	case mergeMsg:
+		if m.editor == e {
+			return e.merged(m), true
+		}
 	}
-	return e.commit(m.cats, m.follow), true
+	return nil, false
 }
 
 func (e *Editor) choiceAction(a keymap.Action, count int) (tea.Cmd, bool) {
@@ -455,22 +507,22 @@ func (e *Editor) choiceAction(a keymap.Action, count int) (tea.Cmd, bool) {
 	}
 	switch a {
 	case keymap.Select, keymap.ToggleItem:
+		if e.busy {
+			return nil, true
+		}
 		e.choice = nil
-		cats := e.cats()
-		k := cats[c.cat]
 		if c.cursor == len(c.targets) {
+			cats := e.cats()
+			k := cats[c.cat]
 			var ids []todo.OptionID
 			for _, s := range k.Statuses {
 				ids = append(ids, s.ID)
 			}
-			prompt := func(n int) string { return widget.DeleteCategoryPrompt(k.Name, n) }
-			f := e.near(row{kind: categoryRow, cat: c.cat})
-			return widget.ConfirmLoss(e.env, e.coll, e.col.ID, widget.HasOption(ids...), prompt, e.commitLater(slices.Delete(cats, c.cat, c.cat+1), f)), true
+			cats = slices.Delete(cats, c.cat, c.cat+1)
+			prompt := func(n int, done widget.DoneWhenLoss) string { return widget.DeleteCategoryPrompt(k.Name, n, done) }
+			return widget.ConfirmStatusLoss(e.env, e.with(cats), ids, prompt, e.commitLater(cats, e.near(row{kind: categoryRow, cat: c.cat}))), true
 		}
-		to := c.targets[c.cursor]
-		cats[to].Statuses = append(cats[to].Statuses, k.Statuses...)
-		name := cats[to].Name
-		return e.commit(slices.Delete(cats, c.cat, c.cat+1), followed{category: true, name: name}), true
+		return e.merge(c.cat, c.targets[c.cursor]), true
 	case keymap.Cancel:
 		e.choice = nil
 		return nil, true
@@ -647,10 +699,7 @@ func (e *Editor) View(width int) (lines []string, cursorLine int) {
 func (e *Editor) choiceView(width int) ([]string, int) {
 	c := e.choice
 	k := e.col.Categories[c.cat]
-	what := "its status"
-	if n := len(k.Statuses); n > 1 {
-		what = fmt.Sprintf("its %d statuses", n)
-	}
+	what := widget.ItsStatuses(len(k.Statuses))
 	lines := []string{widget.Bold.Render(widget.Fit(fmt.Sprintf("Delete %q:", k.Name), width))}
 	var entries []string
 	for _, t := range c.targets {

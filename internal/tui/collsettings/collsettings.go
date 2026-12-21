@@ -922,7 +922,7 @@ func (m *Model) openOptions(c todo.Column) {
 		m.opts = &optionList{col: c}
 	case c.Type == todo.TypeStatus:
 		env := m.env
-		m.status = statusedit.New(env, m.id, c, func(c todo.Column) tea.Cmd {
+		m.status = statusedit.New(env, c, func(c todo.Column) tea.Cmd {
 			return func() tea.Msg {
 				col, err := env.Service.UpdateColumn(env.Ctx, c)
 				return statusSavedMsg{col: col, err: err}

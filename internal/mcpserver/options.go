@@ -551,7 +551,7 @@ func losesOptions(c, changed todo.Column) func(todo.View) bool {
 	options := gone(labelsOf(slices.Concat(c.Options, c.Statuses())), labelsOf(slices.Concat(changed.Options, changed.Statuses())))
 	categories := gone(categoryNames(c.Categories), categoryNames(changed.Categories))
 	return func(v todo.View) bool {
-		loses := v.Check.Column == c.ID && !v.Check.Fits(changed)
+		loses := v.Check.LostBy(changed)
 		v.Filter.Rewrite(func(cond todo.Condition) (todo.Condition, bool) {
 			names := options
 			if cond.Op.Categorical() {

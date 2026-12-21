@@ -677,7 +677,9 @@ Product rules the maintainer chose or approved. Change one only with their say-s
 - **What can't be restored confirms**, stating consequences with counts of what is actually lost:
   retyping a column, turning off its time of day, and deleting an option, status or category count
   the tasks of the whole collection, not only the view's, that lose a value, time or status
-  (`widget.ConfirmLoss`, which counts a deleted column's too). Turning off a time of day no date has
+  (`widget.ConfirmLoss`, which counts a deleted column's too). Deleting a status or category that a
+  Done when names also says that it turns off "Done when", for the collection and for how many views,
+  and that alone makes merging a category into another ask. Turning off a time of day no date has
   asks nothing. During a y/n confirm only yes, no, cancel and quit act.
 - **First launch makes an `Inbox` collection, an `Inbox` Checklist view and a `Main` canvas showing
   it**, with no sample tasks. If collections exist but no canvas does, `Main` opens with an empty
