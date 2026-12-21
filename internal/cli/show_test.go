@@ -15,6 +15,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/dsrosen6/todomux/internal/cli"
+	"github.com/dsrosen6/todomux/internal/sqlite"
 	"github.com/dsrosen6/todomux/internal/todo"
 )
 
@@ -441,14 +442,20 @@ func TestShowPrintsNoControlSequences(t *testing.T) {
 	s := newShowing(t)
 	const evil = "\x1b[31mred\x1b]0;owned\a\u009b2J\x07\x7f\tend"
 	ctx := t.Context()
-	must[todo.Column](t)(s.svc.AddColumn(ctx, todo.Column{CollectionID: s.work.ID, Name: "Col" + evil, Type: todo.TypeText}))
-	for _, c := range must[[]todo.Column](t)(s.svc.ListColumns(ctx, s.work.ID)) {
-		s.cols[c.Name] = c
+	// The service takes these out of what it stores now, so they are written
+	// as a database from before that has them: straight into it.
+	raw := must[*sqlite.Store](t)(sqlite.Open(ctx, s.defaultDB()))
+	defer raw.Close()
+	col := must[todo.Column](t)(raw.CreateColumn(ctx, todo.Column{CollectionID: s.work.ID, Name: "Col" + evil, Type: todo.TypeText}))
+	must[todo.Task](t)(raw.CreateTask(ctx, todo.Task{CollectionID: s.work.ID, Title: evil + "\r\nmore", Body: evil,
+		Values: map[todo.ColumnID]todo.Value{s.cols["Memo"].ID: todo.Text(evil), col.ID: todo.Text(evil)}}, time.Now()))
+	list := s.view(todo.View{Name: "List", Type: todo.ViewChecklist})
+	list.Name += evil
+	if err := raw.UpdateView(ctx, list); err != nil {
+		t.Fatal(err)
 	}
-	s.task(evil+"\r\nmore", evil, map[string]todo.Value{"Memo": todo.Text(evil), "Col" + evil: todo.Text(evil)})
-	s.view(todo.View{Name: "List" + evil, Type: todo.ViewChecklist})
-	s.view(todo.View{Name: "Sum", Type: todo.ViewNumber, Number: todo.NumberSettings{Prefix: evil, Suffix: evil}})
-	createCollections(t, s.svc, "Coll"+evil)
+	must[todo.View](t)(raw.CreateView(ctx, todo.View{Collection: s.work.ID, Name: "Sum", Type: todo.ViewNumber, Number: todo.NumberSettings{Prefix: evil, Suffix: evil}}))
+	must[todo.Collection](t)(raw.CreateCollection(ctx, "Coll"+evil))
 
 	for _, terminal := range []*cli.Terminal{nil, {Width: 300, Colors: colorprofile.NoTTY}} {
 		s.terminal = terminal

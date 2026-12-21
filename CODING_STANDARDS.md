@@ -50,6 +50,11 @@ here updates the rule in the same commit, or doesn't break it.
 - **Names are unique ignoring case and trimmed spaces** (collections, views, and a collection's
   columns including its built-in names). `local` checks with `strings.EqualFold` under
   `Service.mu`; the schema's `UNIQUE COLLATE NOCASE` is a backstop mapped to `ErrConflict`.
+- **No control character reaches a terminal from stored text**: the service takes them out of
+  everything it stores, with `oneLine` for what shows on one line (names, titles, labels, a Number view's texts, a
+  filter's text, a widget's title) and `lines` for Text values, bodies and their defaults, which
+  keep line breaks and tabs (`local/clean.go`). The app draws what it is given, so a new text
+  field of a `todo` type goes through one of them, and `todotest/control.go`.
 - **The service reads time only from its clock** (`local.WithClock`); timestamps are stored as RFC
   3339 UTC text. What day it is belongs to the client: "now" for relative dates and defaults, and
   how Created and Updated read, is that instant in the call's `todo.QueryOptions.Zone` (the clock's

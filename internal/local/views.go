@@ -17,6 +17,8 @@ func (s *Service) SaveView(ctx context.Context, v todo.View) (todo.View, error) 
 		return todo.View{}, err
 	}
 	v.Name = name
+	v.Number.Title, v.Number.Prefix, v.Number.Suffix = oneLine(v.Number.Title), oneLine(v.Number.Prefix), oneLine(v.Number.Suffix)
+	v.Filter = cleanFilter(v.Filter)
 	if !v.Type.Valid() {
 		return todo.View{}, fmt.Errorf("view type %q: %w", v.Type, todo.ErrInvalid)
 	}
@@ -314,4 +316,26 @@ func uniq[T comparable](ids []T) []T {
 		}
 	}
 	return out
+}
+
+// cleanFilter is f with the text and labels of its conditions as they show on
+// one line (see [oneLine]), in its groups too. A label is trimmed as an
+// option's is, so that it still names the option.
+func cleanFilter(f todo.Filter) todo.Filter {
+	f.Conditions = slices.Clone(f.Conditions)
+	for i, c := range f.Conditions {
+		c.Text = oneLine(c.Text)
+		c.Labels = slices.Clone(c.Labels)
+		for j, l := range c.Labels {
+			if clean := oneLine(l); clean != l {
+				c.Labels[j] = strings.TrimSpace(clean)
+			}
+		}
+		if c.Group != nil {
+			g := cleanFilter(*c.Group)
+			c.Group = &g
+		}
+		f.Conditions[i] = c
+	}
+	return f
 }

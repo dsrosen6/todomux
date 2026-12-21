@@ -310,7 +310,7 @@ func cleanCategories(cats, old []todo.Category) ([]todo.Category, error) {
 	}
 	out := make([]todo.Category, 0, len(cats))
 	for _, k := range cats {
-		k.Name = strings.TrimSpace(k.Name)
+		k.Name = strings.TrimSpace(oneLine(k.Name))
 		if k.Name == "" {
 			return nil, fmt.Errorf("category name is empty: %w", todo.ErrInvalid)
 		}
@@ -409,7 +409,7 @@ func cleanOptions(noun string, opts, old []todo.Option) ([]todo.Option, error) {
 	}
 	out := make([]todo.Option, 0, len(opts))
 	for _, o := range opts {
-		o.Label = strings.TrimSpace(o.Label)
+		o.Label = strings.TrimSpace(oneLine(o.Label))
 		if o.Label == "" {
 			return nil, fmt.Errorf("%s label is empty: %w", noun, todo.ErrInvalid)
 		}
@@ -498,6 +498,8 @@ func cleanValue(c todo.Column, v todo.Value) (todo.Value, error) {
 		return nil, fmt.Errorf("column %q holds %s values, not %T: %w", c.Name, c.Type, v, todo.ErrInvalid)
 	}
 	switch v := v.(type) {
+	case todo.Text:
+		return todo.Text(lines(string(v))), nil
 	case todo.Number:
 		if math.IsNaN(float64(v)) || math.IsInf(float64(v), 0) {
 			return nil, fmt.Errorf("column %q: %v is not a number that can be stored: %w", c.Name, v, todo.ErrInvalid)

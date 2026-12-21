@@ -14,6 +14,14 @@ import "context"
 // While it is there no other method finds it: lists and counts leave it
 // out, and its ID is [ErrNotFound]. Its name is free for something else.
 // Deleting and restoring change no task's Created or Updated.
+//
+// Nothing a terminal would obey is stored: escape sequences are taken out of
+// all text before anything else, so a title of escapes alone is empty. In
+// what shows on one line (a name, a title, a label, a Number view's title,
+// prefix and suffix, a filter's text and a widget's title) each run of other
+// control characters, line breaks and tabs included, becomes a space. A Text
+// value, a body and their defaults keep their line breaks, each as "\n", and
+// tabs, and lose the rest.
 type Service interface {
 	// CreateCollection creates a collection with no tasks. The name is
 	// trimmed, must not be empty, and must be unique ignoring case. Its
@@ -174,8 +182,8 @@ type Service interface {
 	// empty. Each custom value must belong to a column of the collection
 	// and match its type ([ErrInvalid]); empty values (an empty Text, an
 	// unchecked Checkbox, a zero Date, Select or Status, an empty MultiSelect) are
-	// dropped, and a Number must be finite. A Text is stored exactly as
-	// given, line breaks included. A Date has no time unless its
+	// dropped, and a Number must be finite. A Text is stored as given, spaces,
+	// line breaks and tabs included, without other control characters. A Date has no time unless its
 	// column has HasTime, and is stored to the minute. A Select or
 	// MultiSelect must name options of its column, and a Status one of
 	// its column's statuses; a MultiSelect is stored
@@ -185,7 +193,7 @@ type Service interface {
 	// [Default], resolved at the time of creation; a column t.Values
 	// gives an empty value (nil included) starts empty instead.
 	//
-	// The body, like a Text, is stored exactly as given. An empty body
+	// The body is stored as a Text is. An empty body
 	// starts as the collection's [Collection.BodyDefault]. A value for a
 	// built-in column in t.Values is [ErrInvalid]: Title and the body
 	// have fields of their own.

@@ -195,7 +195,8 @@ func (s *Service) ListCollections(ctx context.Context) ([]todo.Collection, error
 
 // CreateTask implements [todo.Service].
 func (s *Service) CreateTask(ctx context.Context, t todo.Task, opts todo.QueryOptions) (todo.Task, error) {
-	t.Title = strings.TrimSpace(t.Title)
+	t.Title = strings.TrimSpace(oneLine(t.Title))
+	t.Body = lines(t.Body)
 	if t.Title == "" {
 		return todo.Task{}, fmt.Errorf("task title is empty: %w", todo.ErrInvalid)
 	}
@@ -243,7 +244,7 @@ func (s *Service) CreateTask(ctx context.Context, t todo.Task, opts todo.QueryOp
 func (s *Service) UpdateTask(ctx context.Context, id todo.TaskID, p todo.TaskPatch, opts todo.QueryOptions) (todo.Task, error) {
 	var title string
 	if p.Title != nil {
-		title = strings.TrimSpace(*p.Title)
+		title = strings.TrimSpace(oneLine(*p.Title))
 		if title == "" {
 			return todo.Task{}, fmt.Errorf("task title is empty: %w", todo.ErrInvalid)
 		}
@@ -280,7 +281,7 @@ func (s *Service) UpdateTask(ctx context.Context, id todo.TaskID, p todo.TaskPat
 		t.Title = title
 	}
 	if p.Body != nil {
-		t.Body = *p.Body
+		t.Body = lines(*p.Body)
 	}
 	now := s.nowFor(opts)
 	if err := s.store.UpdateTask(ctx, t, now); err != nil {
@@ -342,7 +343,7 @@ func taskEvent(kind todo.EventKind, t todo.Task) todo.Event {
 // cleanName trims a user-supplied name and rejects an empty one. what names
 // the kind of thing being named, for the error.
 func cleanName(what, name string) (string, error) {
-	name = strings.TrimSpace(name)
+	name = strings.TrimSpace(oneLine(name))
 	if name == "" {
 		return "", fmt.Errorf("%s name is empty: %w", what, todo.ErrInvalid)
 	}

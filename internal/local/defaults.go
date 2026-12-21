@@ -39,6 +39,7 @@ func (s *Service) SetDefault(ctx context.Context, id todo.ColumnID, d todo.Defau
 
 // SetBodyDefault implements [todo.Service].
 func (s *Service) SetBodyDefault(ctx context.Context, id todo.CollectionID, body string) (todo.Collection, error) {
+	body = lines(body)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 

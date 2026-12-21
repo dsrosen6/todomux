@@ -16,6 +16,10 @@ func (s *Service) SaveCanvas(ctx context.Context, c todo.Canvas) (todo.Canvas, e
 		return todo.Canvas{}, err
 	}
 	c.Name = name
+	c.Root, _ = todo.MapWidgets(c.Root, func(w todo.WidgetNode) todo.WidgetNode {
+		w.TitleOverride = oneLine(w.TitleOverride)
+		return w
+	})
 
 	s.mu.Lock()
 	defer s.mu.Unlock()
