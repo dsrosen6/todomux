@@ -666,8 +666,11 @@ func merge(env Environment, cmd *cobra.Command, paths Paths, file configFile) (*
 	if err := v.UnmarshalExact(&cfg); err != nil {
 		return nil, &fileError{paths.Config, err}
 	}
-	paths.DB = cfg.DB
 	home, _ := env.LookupEnv("HOME")
+	if rest, ok := strings.CutPrefix(cfg.DB, "~/"); ok && home != "" {
+		cfg.DB = filepath.Join(home, rest)
+	}
+	paths.DB = cfg.DB
 	l := &loaded{
 		merge: again, file: file, used: file, ignored: append(says.all(), badEnv...),
 		cfg: cfg, paths: paths, home: home, v: v, origins: origins, badServer: badServer,

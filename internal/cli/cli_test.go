@@ -368,6 +368,16 @@ func TestConfigFileBeatsDefaultAndEnvBeatsFile(t *testing.T) {
 	if !strings.Contains(r.stdout, "database: /env/my.db\n") {
 		t.Errorf("stdout = %q, want the database from the env var", r.stdout)
 	}
+
+	// A ~ that no shell saw is the home directory still, not a directory
+	// called ~ in the current one.
+	delete(h.env, "TODOMUX_DB")
+	h.writeConfig(cfg, `{"db": "~/tasks/my.db"}`)
+	r = h.run("config", "path", "--config", cfg)
+	wantSuccess(t, r)
+	if want := "database: " + filepath.Join(h.home, "tasks", "my.db") + "\n"; !strings.Contains(r.stdout, want) {
+		t.Errorf("stdout = %q, want %q", r.stdout, want)
+	}
 }
 
 // TestConfigThatStopsTodomux is what is too wrong to go on without: which
