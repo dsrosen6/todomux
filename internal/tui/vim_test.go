@@ -467,6 +467,15 @@ func TestVimCanvasKeys(t *testing.T) {
 		h.wantTabs("◆ Main  Work")
 		h.keys("][")
 		h.wantTabs("◆ Main  Work")
+		// With a count, gt goes to that canvas and gT that many back.
+		h.keys("2gt")
+		h.wantTabs("Main  ◆ Work")
+		h.keys("2gt")
+		h.wantTabs("Main  ◆ Work")
+		h.keys("9gt")
+		h.wantTabs("Main  ◆ Work")
+		h.keys("3gT")
+		h.wantTabs("◆ Main  Work")
 
 		w("v")
 		h.wantScreen("─ Empty widget ─")

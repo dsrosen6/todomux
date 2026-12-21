@@ -529,8 +529,18 @@ func (m *Model) action(a keymap.Action, count int) tea.Cmd {
 	case keymap.NewCanvas:
 		return m.askNewCanvas()
 	case keymap.NextCanvas:
+		// As vim's gt and gT take a count: to that canvas, and that many
+		// back.
+		if vim := m.env.Keymap.LikeVim(); vim && count > len(m.canvases) {
+			return nil
+		} else if vim && count > 0 {
+			return m.switchTo(m.canvases[count-1].id)
+		}
 		return m.cycleCanvas(1)
 	case keymap.PrevCanvas:
+		if m.env.Keymap.LikeVim() && count > 1 {
+			return m.cycleCanvas(-(count % max(1, len(m.canvases))))
+		}
 		return m.cycleCanvas(-1)
 	case keymap.CanvasPicker:
 		return m.openOverlay(newCanvasPicker(m.canvasList), 0)
