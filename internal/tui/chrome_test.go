@@ -12,6 +12,8 @@ import (
 	"github.com/charmbracelet/colorprofile"
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/dsrosen6/todomux/internal/local/localtest"
+	"github.com/dsrosen6/todomux/internal/todo"
 	"github.com/dsrosen6/todomux/internal/tui/theme"
 	"github.com/dsrosen6/todomux/internal/tui/widget"
 )
@@ -287,5 +289,52 @@ func TestFooterColorsCommands(t *testing.T) {
 			t.Errorf("footer = %q, want it to end with %q a cell from the edge", ansi.Strip(footer), want)
 		}
 		wantCommand(t, footer, "todomux serve restart")
+	})
+}
+
+// TestFooterKeepsWhatMattersWithManyCanvases shows a message whole, a
+// question's answers and the way to help when the canvases' names would
+// fill the footer: the others' tabs give up their room, then the open one's.
+func TestFooterKeepsWhatMattersWithManyCanvases(t *testing.T) {
+	test(t, func(t *testing.T) {
+		svc := localtest.New(t)
+		arrangeChecklist(t, svc, "Milk", "Eggs")
+		for _, name := range []string{"Planning", "Home", "Reading list", "Next quarter", "Someday", "Errands in town", "Archive"} {
+			mustSaveCanvas(t, svc, todo.Canvas{Name: name})
+		}
+		h := start(t, svc, 80, 24)
+		if got := h.footer(); !strings.HasPrefix(got, " ◆ Main ") || !strings.HasSuffix(strings.TrimSpace(got), "? help") || strings.Contains(got, "Planning") {
+			t.Errorf("footer = %q, want the open canvas and the way to help", got)
+		}
+		h.press("d")
+		h.wantFooter(`Deleted "Milk" · u to undo`)
+		h.press("ctrl+w", "x")
+		h.wantFooter("y yes · n no")
+		h.press("n")
+
+		// A name as long as the footer gives way too.
+		h.press("ctrl+w", "r")
+		h.typeText(strings.Repeat("L", 100))
+		h.press("enter")
+		if got := h.footer(); !strings.HasPrefix(got, " ◆ MainLLLL") || !strings.HasSuffix(strings.TrimSpace(got), "… ? help") {
+			t.Errorf("footer = %q, want the name cut short for the way to help", got)
+		}
+		h.press("d")
+		h.wantFooter(`Deleted "Eggs" · u to undo`)
+	})
+
+	// While they fit, every tab shows, and a click on one opens it.
+	test(t, func(t *testing.T) {
+		svc := localtest.New(t)
+		arrangeChecklist(t, svc, "Milk")
+		mustSaveCanvas(t, svc, todo.Canvas{Name: "Planning"})
+		h := start(t, svc, 80, 24)
+		if got := h.footer(); !strings.HasPrefix(got, " ◆ Main  Planning ") {
+			t.Errorf("footer = %q, want both tabs", got)
+		}
+		h.click(12, 23)
+		if got := h.footer(); !strings.HasPrefix(got, " Main  ◆ Planning ") {
+			t.Errorf("footer = %q, want Planning open after a click on its tab", got)
+		}
 	})
 }

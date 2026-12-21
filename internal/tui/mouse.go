@@ -48,7 +48,7 @@ func (m *Model) click(ms tea.Mouse) tea.Cmd {
 		return nil
 	}
 	if ms.Y == m.height-1 {
-		if i, ok := m.chrome.tabAt(m.statusLine(), ms.X); ok {
+		if i, ok := m.chrome.tabAt(m.width, m.statusLine(), ms.X); ok {
 			return m.switchTo(m.canvases[i].id)
 		}
 		return nil

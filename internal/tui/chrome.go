@@ -29,7 +29,7 @@ type chrome interface {
 	footer(width int, s status) string
 	// tabAt returns the index of the canvas tab drawn at column x of the
 	// footer.
-	tabAt(s status, x int) (int, bool)
+	tabAt(width int, s status, x int) (int, bool)
 	// modal draws a modal's box, width cells wide, around its body: a
 	// border with the title in its top edge and one cell of padding on
 	// each side, so the body is width-4 cells wide. Like a widget's frame,
@@ -83,8 +83,13 @@ type status struct {
 	good    bool
 	// pending is the key sequence waiting for its next key.
 	pending string
-	// hints are the contextual key hints, "? help" last.
+	// hints are the contextual key hints, "? help" last. The last must of
+	// them have to show: a question's answers, or else the way to help.
 	hints []hint
+	must  int
+	// solo is set by fitTabs when only the open canvas's tab is drawn, to
+	// the cells its name gets.
+	solo int
 	// disconnected is set while the server can't be reached, and refusal
 	// is then why it never will be, or "" while todomux keeps trying.
 	disconnected bool
@@ -291,7 +296,10 @@ func tabText(s status, i int) string {
 // tabGap separates canvas tabs.
 const tabGap = "  "
 
-func (roundedChrome) tabAt(s status, x int) (int, bool) {
+func (c roundedChrome) tabAt(width int, s status, x int) (int, bool) {
+	if s = c.fitTabs(width, s); s.solo > 0 {
+		return 0, false // only the open one, which a click wouldn't change
+	}
 	start := 1
 	for i := range s.tabs {
 		// Each tab owns the gap after it.
@@ -303,6 +311,39 @@ func (roundedChrome) tabAt(s status, x int) (int, bool) {
 	}
 	return 0, false
 }
+
+// fitTabs decides which tabs the footer draws in width cells. What its right
+// end has to say comes first: a message in full, a pending sequence, a
+// question's answers or the way to help. When the tabs would leave no room
+// for that, only the open canvas's is drawn (s.solo), its name cut short if
+// it must be, and none at all when even that leaves too little.
+func (roundedChrome) fitTabs(width int, s status) status {
+	need := 0
+	switch {
+	case s.message != "":
+		need = ansi.StringWidth(widget.Unmarked(s.message))
+	case s.pending != "":
+		need = ansi.StringWidth(s.pending + " …")
+	case len(s.hints) > 0:
+		need = ansi.StringWidth(hintText(s.hints[len(s.hints)-max(1, min(s.must, len(s.hints))):]))
+	}
+	all := 1
+	for i := range s.tabs {
+		all += ansi.StringWidth(tabText(s, i) + tabGap)
+	}
+	room := width - need - 3 // a space before the tabs, and one each side of the rest
+	switch {
+	case len(s.tabs) == 0 || all-1 <= room+1:
+	case s.active >= 0 && room >= minSoloTab:
+		s.solo = min(room-2, ansi.StringWidth(s.tabs[s.active]))
+	default:
+		s.tabs = nil
+	}
+	return s
+}
+
+// minSoloTab is the least room worth drawing the open canvas's tab in.
+const minSoloTab = 8
 
 // footer draws the canvas tabs at the left and, at the right, the message,
 // the pending sequence or the hints. While the server can't be reached its
@@ -335,12 +376,18 @@ func (c roundedChrome) footer(width int, s status) string {
 		mw := ansi.StringWidth(mark)
 		return widget.Fit(c.footer(width-mw, s)+mark, width)
 	}
+	s = c.fitTabs(width, s)
 	left := " "
 	for i := range s.tabs {
-		if i > 0 {
+		if s.solo > 0 && i != s.active {
+			continue
+		}
+		if i > 0 && s.solo == 0 {
 			left += tabGap
 		}
-		if i == s.active {
+		if s.solo > 0 {
+			left += widget.Accent.Bold().Render("◆") + " " + focusedTitleStyle.Render(widget.Fit(s.tabs[i], s.solo))
+		} else if i == s.active {
 			left += widget.Accent.Bold().Render("◆") + " " + focusedTitleStyle.Render(s.tabs[i])
 		} else {
 			left += widget.Faint.Render(s.tabs[i])

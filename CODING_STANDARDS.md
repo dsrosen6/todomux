@@ -646,6 +646,9 @@ Product rules the maintainer chose or approved. Change one only with their say-s
   A field already open stays open and can be typed in, and saved once the server is back; a text
   area with changes doesn't close until then, or `esc` would lose them. A server that refuses
   todomux (its token or version) shows `✕` and the reason instead, and is not retried.
+- **What the footer has to say comes before the canvas tabs**: a message in full, a pending
+  sequence, a question's answers, or else `? help`. When the tabs would leave no room for it, only
+  the open canvas's tab is drawn, its name cut short if it must be, and then none (`fitTabs`).
 - **A server that can't be used at launch opens the Server connection dialog** over an empty screen
   with the reason, and the app never falls back to this machine's tasks by itself. Quitting there
   leaves the config alone and exits 1 with the error. Without a terminal, and for commands such as

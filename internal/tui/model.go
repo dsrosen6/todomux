@@ -686,7 +686,10 @@ func (m *Model) statusLine() status {
 		}
 		s.tabs = append(s.tabs, c.name)
 	}
-	s.hints = m.hints()
+	s.hints, s.must = m.hints(), 1
+	if m.confirm != nil {
+		s.must = len(s.hints)
+	}
 	s.disconnected = m.lost != nil
 	if errors.Is(m.lost, todo.ErrRefused) {
 		s.refusal = m.lost.Error()
