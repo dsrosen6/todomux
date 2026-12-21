@@ -18,6 +18,7 @@ import (
 	"github.com/dsrosen6/todomux/internal/tui"
 	"github.com/dsrosen6/todomux/internal/tui/keymap"
 	"github.com/dsrosen6/todomux/internal/tui/theme"
+	"github.com/dsrosen6/todomux/internal/tui/widget"
 )
 
 // wantTheme fails the test unless everything on screen is in a color of th,
@@ -576,4 +577,26 @@ func TestMatchesShowInEqualColors(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestBackgroundsIn256Colors draws the selection, the stripes and the cursor's
+// cell in the terminal's nearest grays where it has 256 colors, not in the
+// navy that the dark theme's stripes would otherwise become.
+func TestBackgroundsIn256Colors(t *testing.T) {
+	test(t, func(t *testing.T) {
+		h := startTrips(t, newFakeSettings(), tui.WithTableDividers("stripes"), tui.WithTheme(theme.Choice{Mode: theme.Dark}))
+		h.send(tea.ColorProfileMsg{Profile: colorprofile.ANSI256})
+		t.Cleanup(func() { widget.SetColorProfile(colorprofile.TrueColor) })
+		h.wantScreen("Flight")
+		start, _ := h.cellSpan(1, "Title")
+		if c := cells(h.rawLine(3))[100]; c.bg != "5;237" {
+			t.Errorf("the row under the cursor is %+v, want background 237", c)
+		}
+		if c := cells(h.rawLine(3))[start]; c.bg != "5;239" {
+			t.Errorf("the cell under the cursor is %+v, want background 239", c)
+		}
+		if c := cells(h.rawLine(4))[100]; c.bg != "5;236" {
+			t.Errorf("the second row is %+v, want background 236", c)
+		}
+	})
 }

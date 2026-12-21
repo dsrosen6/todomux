@@ -10,6 +10,7 @@ import (
 	"strconv"
 
 	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
 )
 
 // A Theme is the colors the app is drawn in. A nil one is the terminal's
@@ -231,4 +232,36 @@ func names(list []named) []string {
 		out[i] = n.name
 	}
 	return out
+}
+
+// In256 is the theme for a terminal with 256 colors: its selection, stripes
+// and the cell under a Table's cursor as the nearest of those colors. Left to
+// the terminal library, which matches hues first, shades this close to the
+// background turn navy or teal (the dark todomux theme's stripes, Tokyo
+// Night's selection), where the nearest color is a gray that is as quiet as
+// the theme's own. The first 16 are left out, as every terminal has its own.
+func (t Theme) In256() Theme {
+	for _, c := range []*color.Color{&t.Selection, &t.Stripe, &t.Cell} {
+		if _, numbered := (*c).(ansi.IndexedColor); *c != nil && !numbered {
+			if _, basic := (*c).(ansi.BasicColor); !basic {
+				*c = nearest256(*c)
+			}
+		}
+	}
+	return t
+}
+
+// nearest256 is the color of the 256, past the first 16, that is nearest to
+// c in red, green and blue.
+func nearest256(c color.Color) color.Color {
+	r, g, b, _ := c.RGBA()
+	best, least := 16, -1
+	for i := 16; i < 256; i++ {
+		pr, pg, pb, _ := ansi.IndexedColor(i).RGBA()
+		d := func(x, y uint32) int { return (int(x>>8) - int(y>>8)) * (int(x>>8) - int(y>>8)) }
+		if dist := d(r, pr) + d(g, pg) + d(b, pb); least < 0 || dist < least {
+			best, least = i, dist
+		}
+	}
+	return ansi.IndexedColor(best)
 }

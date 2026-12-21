@@ -462,6 +462,9 @@ here updates the rule in the same commit, or doesn't break it.
   out of the reverse video, keeps them all. The `terminal` theme has no colors of its own for the
   selection, stripes and cell: they are shades between the background and text colors the terminal
   reports (`theme.Choice.OnTerminal`), or its gray for the selection if it reports none.
+- **On a terminal with 256 colors the selection, stripes and cursor cell are the nearest of those
+  colors in red, green and blue** (`theme.Theme.In256`, which `widget.SetTheme` applies): the
+  terminal library matches hues first, which turns shades this close to the background navy or teal.
 - **A theme's colors are its project's official ones**, with where they come from beside them. A new
   theme or role goes through `TestContrast`, which has floors for how readable each role is on the
   background, the selection and a stripe; an exception says what the official palette lacks.

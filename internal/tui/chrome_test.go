@@ -185,8 +185,9 @@ func TestHighlightOnSixteenColours(t *testing.T) {
 		h.send(tea.ColorProfileMsg{Profile: colorprofile.ANSI})
 		h.wantHighlight(1, 2, 78, func(c cell) bool { return c.reversed })
 
+		// With 256 colors it is the nearest of those.
 		h.send(tea.ColorProfileMsg{Profile: colorprofile.ANSI256})
-		h.wantHighlight(1, 2, 78, hasSelectionBg)
+		h.wantHighlight(1, 2, 78, func(c cell) bool { return c.bg == "5;237" })
 	})
 }
 

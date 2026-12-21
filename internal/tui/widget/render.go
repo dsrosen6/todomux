@@ -92,6 +92,9 @@ func init() { SetTheme(theme.Choice{}.Theme(false)) }
 // SetTheme has everything drawn from now on in t. The app sets it each time
 // it draws.
 func SetTheme(t theme.Theme) {
+	if in256.Load() {
+		t = t.In256()
+	}
 	if s := current.Load(); s == nil || s.theme != t {
 		current.Store(StylesOf(t))
 	}
@@ -278,11 +281,17 @@ const (
 // selection background would downsample to the terminal's own background.
 var basicColor atomic.Bool
 
+// in256 is set on terminals with 256 colors, where [SetTheme] takes the
+// theme's backgrounds from those colors itself ([theme.Theme.In256]).
+var in256 atomic.Bool
+
 // SetColorProfile tells the renderer the terminal's color profile, which
 // Bubble Tea reports at startup. On 16-color terminals [Highlight] uses
-// reverse video instead of the selection background, in every theme.
+// reverse video instead of the selection background, in every theme, and
+// with 256 colors the backgrounds are the nearest of those.
 func SetColorProfile(p colorprofile.Profile) {
 	basicColor.Store(p < colorprofile.ANSI256)
+	in256.Store(p == colorprofile.ANSI256)
 }
 
 // Highlight fits s (which may hold ANSI styles) to width cells and paints

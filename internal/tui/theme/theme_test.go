@@ -339,3 +339,39 @@ func TestParseColor(t *testing.T) {
 		}
 	}
 }
+
+// TestBackgroundsIn256 keeps every theme's selection, stripes and cursor
+// cell as quiet on a terminal with 256 colors as they are in full color: a
+// shade the terminal has, and no more colorful than the theme's own, where
+// the dark todomux theme's stripes used to turn navy.
+func TestBackgroundsIn256(t *testing.T) {
+	colorful := func(c color.Color) int {
+		r, g, b, _ := c.RGBA()
+		return int(max(r, g, b)>>8) - int(min(r, g, b)>>8)
+	}
+	for _, light := range []bool{false, true} {
+		names := theme.DarkNames()
+		if light {
+			names = theme.LightNames()
+		}
+		for _, name := range names {
+			full := (theme.Choice{}).Named(light, name)
+			th := full.In256()
+			for _, c := range []struct {
+				role     string
+				in, full color.Color
+			}{{"selection", th.Selection, full.Selection}, {"stripe", th.Stripe, full.Stripe}, {"cell", th.Cell, full.Cell}} {
+				if colorprofile.ANSI256.Convert(c.in) != c.in {
+					t.Errorf("%s: the %s, %v, isn't one of the 256 colors", name, c.role, c.in)
+				}
+				if got, was := colorful(c.in), colorful(c.full); got > was+32 {
+					t.Errorf("%s: the %s is more colorful in 256 colors (%d between its channels) than in full (%d)", name, c.role, got, was)
+				}
+			}
+		}
+	}
+	own := (theme.Choice{Colors: map[string]string{"selection": "4", "stripe": "235"}}).Theme(false).In256()
+	if own.Selection != lipgloss.Color("4") || own.Stripe != lipgloss.Color("235") {
+		t.Errorf("the user's numbered colors became %v and %v", own.Selection, own.Stripe)
+	}
+}
