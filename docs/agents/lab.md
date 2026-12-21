@@ -1,6 +1,6 @@
 # The dev lab
 
-The machine todomux is developed on also runs Danny's real todomux server, so nothing that installs,
+The machine todomux is developed on also runs the maintainer's real todomux server, so nothing that installs,
 restarts or serves todomux is tried there (see "The machine todomux is developed on" in
 `CODING_STANDARDS.md`). The lab is where it is tried instead: two LXD system containers on LXD's
 bridge, each with its own IP, standing in for a server and a client.
@@ -59,7 +59,7 @@ client has no database of its own.
 On this machine Docker is installed too, and its firewall drops traffic forwarded between other
 interfaces, `lxdbr0`'s included: the containers reach each other and the host, but not the internet,
 so `apt` and `go install` in them fail. Nothing above needs the internet. When something does, LXD's
-documented fix lets the bridge's traffic through Docker's chain (root, so Danny runs it):
+documented fix lets the bridge's traffic through Docker's chain (root, so the maintainer runs it):
 
 ```sh
 sudo iptables -I DOCKER-USER -i lxdbr0 -j ACCEPT

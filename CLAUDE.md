@@ -1,6 +1,6 @@
 ## Coding standards
 
-Read `CODING_STANDARDS.md` before the first change in a session: the conventions the code is held to, and product behaviour not to change without Danny's say-so.
+Read `CODING_STANDARDS.md` before the first change in a session: the conventions the code is held to, and product behaviour not to change without the maintainer's say-so.
 
 ## Agent skills
 

@@ -11,7 +11,7 @@ here updates the rule in the same commit, or doesn't break it.
 
 ## Repo and dependencies
 
-- **No new dependency without Danny's approval.** Allowed: Charm (`charm.land/*`,
+- **No new dependency without the maintainer's approval.** Allowed: Charm (`charm.land/*`,
   `github.com/charmbracelet/*`), cobra, viper, sqlc (a tool, not a module), goose and the SQLite
   driver (`modernc.org/sqlite`, pure Go, no cgo), and the MCP SDK
   (`github.com/modelcontextprotocol/go-sdk`) with the `github.com/google/jsonschema-go` its tools'
@@ -31,7 +31,7 @@ here updates the rule in the same commit, or doesn't break it.
   `local` only because `InTx`'s signature names it. Don't move it into a package of its own.
 - **Later seams stay open, not built:** Postgres is a second `local.Store` adapter with its own
   goose migration set. Don't add code for it until it is the task.
-- **Version tags are allowed from 0.1.0, and Danny tags.** The version comes from the build info
+- **Version tags are allowed from 0.1.0, and the maintainer tags.** The version comes from the build info
   (`go install …@v0.1.0` reports `v0.1.0`), with the ldflags `cli.version` as an override; a
   build from no tag (`(devel)`, empty, or a pseudo-version from a commit), or with local changes
   (`+dirty`, even at a tag), reports `dev`.
@@ -314,7 +314,7 @@ here updates the rule in the same commit, or doesn't break it.
   in JSON, so a new view field needs no migration.
 - **Migrations are goose SQL files in `internal/sqlite/migrations`, which are also sqlc's schema.**
   Until the first release, add small incremental migrations (dev databases rely on them), each
-  with a `TestMigrate…` test, and don't build long-term upgrade paths for pre-release data. Danny
+  with a `TestMigrate…` test, and don't build long-term upgrade paths for pre-release data. The maintainer
   squashes them into one `00001` at the first release; from then on a shipped migration is never
   edited.
 - **`sqlite.Open` is the data-safety gate**: before writing anything it refuses a database that
@@ -519,7 +519,7 @@ here updates the rule in the same commit, or doesn't break it.
   every widget and stop at a text field, as undoing a delete (`u`, Global, so overlays have it too)
   does; split, resize, close widget, new and rename canvas, the canvas picker and the server
   connection (`S`) stay prefixed. Each action has one default. Never `alt`+arrows or
-  `ctrl`+`h`/`j`/`k`/`l`: Danny's multiplexer owns them. A mode or overlay that binds one of these
+  `ctrl`+`h`/`j`/`k`/`l`: the maintainer's multiplexer owns them. A mode or overlay that binds one of these
   keys keeps it (resize mode's `shift+left`/`right`, View settings' `shift+up`/`down`, the task
   page's and the browser's `z` for their size).
 - **The command palette offers every action of the focused widget's stack** (`Keymap.ActionsIn`,
@@ -625,7 +625,7 @@ here updates the rule in the same commit, or doesn't break it.
 
 ## Behaviour decisions
 
-Product rules Danny chose or approved. Change one only with his say-so.
+Product rules the maintainer chose or approved. Change one only with their say-so.
 
 - **Nothing asks before quitting.** Everything saves as it happens: `q` and `ctrl+c` quit at once
   (but for `ctrl+c` in a field in the vim keymap, below), and `esc` cancels or closes but never quits.
@@ -956,9 +956,9 @@ Product rules Danny chose or approved. Change one only with his say-so.
 
 ## The machine todomux is developed on
 
-Danny's Linux machine, where agents work, is also where his real todomux server runs, with his real
-tasks: a systemd user service running `~/go/bin/todomux` on port 8636, with the default config,
-data and state dirs. On it, agents never:
+The maintainer's Linux machine, where agents work, is also where their real todomux server runs,
+with their real tasks: a systemd user service running `~/go/bin/todomux` on port 8636, with the
+default config, data and state dirs. On it, agents never:
 
 - **run `go install`**: it replaces `~/go/bin/todomux`, the binary the real service runs.
 - **run `todomux serve install`, `serve restart` or `serve uninstall`, or `todomux update`**: they
@@ -967,4 +967,4 @@ data and state dirs. On it, agents never:
 
 Dev testing happens with `./todomux` on throwaway dirs (`make try`, `make demo`), or in the lab
 of LXD containers (`make lab-up`, [docs/agents/lab.md](docs/agents/lab.md)), where anything goes.
-Only Danny installs releases on this machine.
+Only the maintainer installs releases on this machine.
