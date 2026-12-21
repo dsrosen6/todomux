@@ -79,13 +79,13 @@ func newService(cmd *cobra.Command, env Environment) (*service, error) {
 
 // findService is [newService] with the context of its own to check in.
 func findService(ctx context.Context, cmd *cobra.Command, env Environment) (*service, error) {
-	const instead = "run todomux serve yourself instead"
+	const instead = "run `todomux serve` yourself instead"
 	h := env.Host
 	if h == nil || h.OS != "linux" {
 		return nil, fmt.Errorf("%w: so far it knows only systemd, on Linux; %s", daemon.ErrUnsupported, instead)
 	}
 	if h.UID == 0 {
-		return nil, errors.New("run this as yourself, without sudo: the service runs as the user who installs it, on that user's tasks (to serve root's own, run todomux serve instead)")
+		return nil, errors.New("run this as yourself, without sudo: the service runs as the user who installs it, on that user's tasks (to serve root's own, run `todomux serve` instead)")
 	}
 	dirs, err := xdgDirs(env.LookupEnv)
 	if err != nil {
@@ -108,8 +108,9 @@ func findService(ctx context.Context, cmd *cobra.Command, env Environment) (*ser
 	return s, nil
 }
 
+// printf prints a message on standard output, its commands quoted.
 func (s *service) printf(format string, args ...any) {
-	fmt.Fprintf(s.cmd.OutOrStdout(), format, args...)
+	fmt.Fprint(s.cmd.OutOrStdout(), quoted(fmt.Sprintf(format, args...)))
 }
 
 func newInstallCmd(env Environment) *cobra.Command {
@@ -118,7 +119,7 @@ func newInstallCmd(env Environment) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "install",
 		Short: "Set the server up as a service that starts by itself (Linux)",
-		Long: `Set todomux serve up as a systemd service of your own user, which starts
+		Long: `Set 'todomux serve' up as a systemd service of your own user, which starts
 with the machine and again after a crash.
 
 It asks where other machines can reach the server, makes a token if there is
@@ -155,7 +156,7 @@ func newServiceCmd(env Environment, use, short, long string, run func(*service, 
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			for _, f := range []string{"config", "db"} {
 				if cmd.Flags().Changed(f) {
-					return fmt.Errorf("todomux serve %s takes no --%s: it is about the installed service, which has its own (todomux serve install changes them)", use, f)
+					return fmt.Errorf("`todomux serve %s` takes no --%s: it is about the installed service, which has its own (`todomux serve install` changes them)", use, f)
 				}
 			}
 			s, err := newService(cmd, env)
@@ -169,14 +170,14 @@ func newServiceCmd(env Environment, use, short, long string, run func(*service, 
 
 func newStatusCmd(env Environment) *cobra.Command {
 	return newServiceCmd(env, "status", "Say whether the installed service is running and answering",
-		`Say whether the service that todomux serve install set up is running and
+		`Say whether the service that 'todomux serve install' set up is running and
 answering, where, and whether todomux has been updated since it started.`,
 		(*service).status)
 }
 
 func newRestartCmd(env Environment) *cobra.Command {
 	return newServiceCmd(env, "restart", "Restart the installed service, such as after updating todomux",
-		`Restart the service that todomux serve install set up, and wait until it
+		`Restart the service that 'todomux serve install' set up, and wait until it
 answers. Do this after updating todomux or editing its config file: the
 service never restarts for either by itself.`,
 		(*service).restart)
@@ -184,7 +185,7 @@ service never restarts for either by itself.`,
 
 func newUninstallCmd(env Environment) *cobra.Command {
 	return newServiceCmd(env, "uninstall", "Stop and remove the installed service, keeping your tasks",
-		`Stop and remove the service that todomux serve install set up. The database
+		`Stop and remove the service that 'todomux serve install' set up. The database
 and the config file, with its token, stay as they are.`,
 		(*service).uninstall)
 }
@@ -294,39 +295,34 @@ func (s *service) install(ctx context.Context, listen string, force bool) error 
 		if errors.Is(err, todo.ErrRefused) {
 			return err // it runs, and won't change its mind
 		}
-		return fmt.Errorf("%w; it is installed and keeps trying: put that right, or remove it with todomux serve uninstall", err)
+		return fmt.Errorf("%w; it is installed and keeps trying: put that right, or remove it with `todomux serve uninstall`", err)
 	}
 	if noBoot == nil {
 		s.printf("\nThe server is running, and starts by itself with this machine.\n")
 	} else {
 		s.printf("\nThe server is running.\n")
-		fmt.Fprintf(s.cmd.ErrOrStderr(), "\nIt will NOT start at boot, and stops when you log out, until you run:\n\n  %s\n\n(Doing that for you failed: %v.)\n", noBoot.Fix, noBoot.Err)
+		fmt.Fprint(s.cmd.ErrOrStderr(), quoted(fmt.Sprintf("\nIt will NOT start at boot, and stops when you log out, until you run:\n\n  %s\n\n(Doing that for you failed: %v.)\n", noBoot.Fix, noBoot.Err)))
 	}
 	if l.cfg.Server != "" {
 		s.printf("\ntodomux on this machine doesn't use that database: \"server\" is set to %s.\n", serverDisplay(string(l.cfg.Server)))
 	}
 
 	if onlyHere(listen) {
-		s.printf("\nOnly this machine can reach it, at %s. To use it from others, run\ntodomux serve install again and choose another address.\n", listen)
+		s.printf("\nOnly this machine can reach it, at %s. To use it from others, run\n`todomux serve install` again and choose another address.\n", listen)
 		return nil
 	}
 	code, err := connectionCode(s.host, listen, l.paths.Certificate, string(token))
 	if errors.Is(err, errNoAddress) {
-		s.printf("\nThis machine is on no private network now. Once it is, todomux serve code\nprints the code that connects your other machines.\n")
+		s.printf("\nThis machine is on no private network now. Once it is, `todomux serve code`\nprints the code that connects your other machines.\n")
 		return nil
 	}
 	if err != nil {
 		return err
 	}
-	s.printf(`
-To connect another machine, open todomux there, press : for the command
-palette and choose "Connect to a server". Then paste this connection code:
-
-%s
-
-Whoever has the code can read and change all your tasks. To see it again, run
-todomux serve code.
-`, code.Encode())
+	s.printf("\nTo connect another machine, open todomux there, press : for the command\n"+
+		"palette and choose \"Connect to a server\". Then paste this connection code:\n\n%s\n\n"+
+		"Whoever has the code can read and change all your tasks. To see it again, run\n"+
+		"`todomux serve code`.\n", code.Encode())
 	return nil
 }
 
@@ -381,7 +377,7 @@ func (s *service) absoluteDB(l *loaded) (string, error) {
 // listens on.
 func (s *service) config(st daemon.State) (*loaded, string, error) {
 	if st.SpecErr != nil {
-		return nil, "", fmt.Errorf("%s can't be read (%w): run todomux serve install again", st.File, st.SpecErr)
+		return nil, "", fmt.Errorf("%s can't be read (%w): run `todomux serve install` again", st.File, st.SpecErr)
 	}
 	env := Environment{Args: st.Spec.Args, LookupEnv: func(k string) (string, bool) {
 		switch k {
@@ -422,9 +418,9 @@ func (s *service) checkFree(ctx context.Context, addr string, old daemon.State, 
 	case errors.Is(err, syscall.EADDRINUSE):
 		// Only one with this machine's certificate can be told.
 		if err := answers(ctx, addr, certFile, token, statusTimeout); err == nil || errors.Is(err, todo.ErrRefused) {
-			return fmt.Errorf("a todomux serve that isn't the service is already running on %s: stop it, then run this again", showListen(addr))
+			return fmt.Errorf("a `todomux serve` that isn't the service is already running on %s: stop it, then run this again", showListen(addr))
 		}
-		return fmt.Errorf("another program is already using %s: choose another port, or stop it if it is a todomux serve", showListen(addr))
+		return fmt.Errorf("another program is already using %s: choose another port, or stop it if it is a `todomux serve`", showListen(addr))
 	case errors.Is(err, syscall.EADDRNOTAVAIL):
 		return fmt.Errorf("this machine doesn't have the address %s now: choose another, or connect the network it belongs to", addr)
 	}
@@ -450,10 +446,10 @@ func (s *service) printLog(ctx context.Context, since time.Time, n int) {
 	w := s.cmd.ErrOrStderr()
 	lines := s.Log(ctx, since, n)
 	if len(lines) == 0 {
-		fmt.Fprintf(w, "\nTo see its log: %s\n\n", s.LogCommand())
+		fmt.Fprint(w, quoted(fmt.Sprintf("\nTo see its log: `%s`\n\n", s.LogCommand())))
 		return
 	}
-	fmt.Fprintf(w, "\nFrom its log (%s shows it all):\n\n", s.LogCommand())
+	fmt.Fprint(w, quoted(fmt.Sprintf("\nFrom its log (`%s` shows it all):\n\n", s.LogCommand())))
 	for _, line := range lines {
 		fmt.Fprintf(w, "  %s\n", line)
 	}
@@ -500,10 +496,10 @@ func (s *service) installed(ctx context.Context) (daemon.State, error) {
 		return st, err
 	}
 	if st.Foreign != "" {
-		return st, fmt.Errorf("todomux didn't write the service at %s, so it leaves it alone (todomux serve install can replace it)", st.Foreign)
+		return st, fmt.Errorf("todomux didn't write the service at %s, so it leaves it alone (`todomux serve install` can replace it)", st.Foreign)
 	}
 	if !st.Installed {
-		return st, errors.New("there is no todomux service: todomux serve install sets one up")
+		return st, errors.New("there is no todomux service: `todomux serve install` sets one up")
 	}
 	return st, nil
 }
@@ -519,7 +515,7 @@ func (s *service) restart(ctx context.Context) error {
 	}
 	s.printf("Restarted. The server answers at %s.\n", localAddress(listen))
 	if !onlyHere(listen) {
-		s.printf("To connect another machine, give it the code from todomux serve code.\n")
+		s.printf("To connect another machine, give it the code from `todomux serve code`.\n")
 	}
 	return nil
 }
@@ -534,10 +530,10 @@ func (s *service) reload(ctx context.Context, st daemon.State) (string, error) {
 	}
 	l.warn(s.cmd.ErrOrStderr())
 	if l.cfg.Token == "" {
-		return "", fmt.Errorf("%s has no token any more: run todomux serve install to make one", l.paths.Config)
+		return "", fmt.Errorf("%s has no token any more: run `todomux serve install` to make one", l.paths.Config)
 	}
 	if _, err := os.Stat(st.Spec.Binary); err != nil {
-		return "", fmt.Errorf("the service's todomux is gone: run todomux serve install again (%w)", err)
+		return "", fmt.Errorf("the service's todomux is gone: run `todomux serve install` again (%w)", err)
 	}
 	if err := s.start(ctx, listen, l.paths.Certificate, string(l.cfg.Token)); err != nil {
 		if errors.Is(err, todo.ErrRefused) {
@@ -575,12 +571,12 @@ func (s *service) status(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	tw := tabwriter.NewWriter(s.cmd.OutOrStdout(), 0, 0, 2, ' ', 0)
+	tw := tabwriter.NewWriter(quoting{s.cmd.OutOrStdout()}, 0, 0, 2, ' ', 0)
 	fmt.Fprintf(tw, "Installed:\tyes, %s\n", st.File)
 	if st.AtBoot {
 		fmt.Fprintf(tw, "At boot:\tstarts by itself\n")
 	} else {
-		fmt.Fprintf(tw, "At boot:\tdoesn't start until you log in (todomux serve install sets that up)\n")
+		fmt.Fprintf(tw, "At boot:\tdoesn't start until you log in (`todomux serve install` sets that up)\n")
 	}
 	if st.Running {
 		fmt.Fprintf(tw, "Running:\tyes, process %d\n", st.PID)
@@ -599,9 +595,9 @@ func (s *service) status(ctx context.Context) error {
 		case err == nil:
 			fmt.Fprintf(tw, "Answering:\tyes\n")
 		case errors.Is(err, fs.ErrNotExist):
-			fmt.Fprintf(tw, "Answering:\tonly to older todomuxes, as it has no certificate to encrypt with yet: run todomux serve restart\n")
+			fmt.Fprintf(tw, "Answering:\tonly to older todomuxes, as it has no certificate to encrypt with yet: run `todomux serve restart`\n")
 		case errors.Is(err, todo.ErrRefused):
-			fmt.Fprintf(tw, "Answering:\tyes, but not to this todomux (%v): if todomux or its config file changed since it started, run todomux serve restart\n", err)
+			fmt.Fprintf(tw, "Answering:\tyes, but not to this todomux (%v): if todomux or its config file changed since it started, run `todomux serve restart`\n", err)
 		default:
 			fmt.Fprintf(tw, "Answering:\tno, %v\n", err)
 		}
@@ -622,7 +618,7 @@ func (s *service) status(ctx context.Context) error {
 // versionStatus compares the running server with the installed todomux.
 func (s *service) versionStatus(st daemon.State) string {
 	if _, err := os.Stat(st.Spec.Binary); err != nil {
-		return st.Spec.Binary + " is gone: run todomux serve install again"
+		return st.Spec.Binary + " is gone: run `todomux serve install` again"
 	}
 	if !st.Running {
 		return "runs " + st.Spec.Binary
@@ -632,7 +628,7 @@ func (s *service) versionStatus(st daemon.State) string {
 	case err != nil:
 		return fmt.Sprintf("can't tell (%v)", err)
 	case replaced:
-		return "older than the installed " + st.Spec.Binary + ": run todomux serve restart"
+		return "older than the installed " + st.Spec.Binary + ": run `todomux serve restart`"
 	}
 	return "same as the installed " + st.Spec.Binary
 }

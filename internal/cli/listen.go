@@ -39,7 +39,7 @@ func listenOn(ctx context.Context, addr string) (net.Listener, error) {
 	}
 	ln, err := listen(ctx, addr)
 	if errors.Is(err, syscall.EADDRINUSE) {
-		return nil, fmt.Errorf("%s is already in use, perhaps by another todomux serve: stop that, or choose another address with --listen", addr)
+		return nil, fmt.Errorf("%s is already in use, perhaps by another `todomux serve`: stop that, or choose another address with --listen", addr)
 	}
 	if err != nil {
 		return nil, fmt.Errorf("--listen %s: %w", addr, err)

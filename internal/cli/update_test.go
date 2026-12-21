@@ -147,7 +147,7 @@ func TestUpdateLeavesAnotherService(t *testing.T) {
 	r := m.run("update")
 	wantSuccess(t, r)
 	wantIn(t, r.stdout, "Installed "+filepath.Join(m.goes.bin, "todomux")+".\n",
-		"The service runs "+m.binary()+", but the update went to "+filepath.Join(m.goes.bin, "todomux")+", so the service is still on the old version: run "+filepath.Join(m.goes.bin, "todomux")+" serve install to switch it.\n")
+		"The service runs "+m.binary()+", but the update went to "+filepath.Join(m.goes.bin, "todomux")+", so the service is still on the old version: run '"+filepath.Join(m.goes.bin, "todomux")+" serve install' to switch it.\n")
 	if m.pid != pid {
 		t.Error("the service was restarted")
 	}
@@ -158,7 +158,7 @@ func TestUpdateLeavesAnotherService(t *testing.T) {
 	m.halt()
 	r = m.run("update")
 	wantSuccess(t, r)
-	wantIn(t, r.stdout, "The service isn't running: todomux serve restart starts it.\n")
+	wantIn(t, r.stdout, "The service isn't running: 'todomux serve restart' starts it.\n")
 	if m.pid != 0 {
 		t.Error("the service was started")
 	}
@@ -196,10 +196,11 @@ func TestUpdateFromAnotherTodomux(t *testing.T) {
 			m.calls = nil
 			checkout := filepath.Join(m.home, "src", "todomux", "todomux")
 			m.harness.host.Executable = checkout
-			want := "this todomux runs from " + checkout + "; todomux update replaces " + m.binary() + ", so run that one to update it"
+			want := "this todomux runs from " + checkout + "; `todomux update` replaces " + m.binary() + ", so run that one to update it"
+			printed := "this todomux runs from " + checkout + "; 'todomux update' replaces " + m.binary() + ", so run that one to update it"
 
 			m.types("y")
-			wantFailure(t, m.run("update", "--yes"), want)
+			wantFailure(t, m.run("update", "--yes"), printed)
 			if len(m.calls) > 0 {
 				t.Errorf("commands were run: %v", m.calls)
 			}
@@ -222,7 +223,7 @@ func TestUpdateFromAnotherTodomux(t *testing.T) {
 
 			// Nor can it tell without knowing what runs.
 			m.harness.host.Executable = ""
-			wantFailure(t, m.run("update", "--yes"), "which file this todomux runs from can't be told; todomux update replaces "+m.binary())
+			wantFailure(t, m.run("update", "--yes"), "which file this todomux runs from can't be told; 'todomux update' replaces "+m.binary())
 		})
 	}
 }
@@ -274,7 +275,7 @@ func TestUpdateOnMacOS(t *testing.T) {
 
 func TestUpdateDevelopmentBuild(t *testing.T) {
 	m := newUpdatable(t, "dev", "v0.1.1")
-	wantFailure(t, m.run("update"), "this todomux is a development build: to replace it with v0.1.1, the latest release, run todomux update --yes")
+	wantFailure(t, m.run("update"), "this todomux is a development build: to replace it with v0.1.1, the latest release, run 'todomux update --yes'")
 	m.wantUntouched()
 
 	m.types("n")
@@ -311,7 +312,7 @@ func TestUpdateFailures(t *testing.T) {
 		{"can't fetch", func(m *machine) {
 			m.goes.listErr = errors.New("go: module github.com/dsrosen6/todomux: git ls-remote -q origin: exit status 128")
 		}, "asking Go for the latest todomux: go: module github.com/dsrosen6/todomux: git ls-remote -q origin: exit status 128; while the repository is private, Go needs the GOPRIVATE setup under Install in the README"},
-		{"can't build", func(m *machine) { m.goes.buildErr = errors.New("go: downloading failed") }, "go install github.com/dsrosen6/todomux@v0.1.1: go: downloading failed; while the repository is private"},
+		{"can't build", func(m *machine) { m.goes.buildErr = errors.New("go: downloading failed") }, "'go install github.com/dsrosen6/todomux@v0.1.1': go: downloading failed; while the repository is private"},
 		{"no version", func(m *machine) { m.goes.latest = "" }, "Go gave no version for github.com/dsrosen6/todomux@latest"},
 		{"no host", func(m *machine) { m.harness.host = nil }, "todomux can't update itself here"},
 		{"an argument", func(*machine) {}, "unknown command"},
@@ -430,7 +431,7 @@ func TestUpdateAheadOfTheServer(t *testing.T) {
 	const question = "The server runs v0.1.0, and this installs v0.1.1. Update the server first, or this machine may not be able to reach it until you do. Update anyway?"
 	m := newUpdatable(t, "v0.1.0", "v0.1.1")
 	m.onServer("v0.1.0")
-	wantFailure(t, m.run("update"), "the server runs v0.1.0, and this installs v0.1.1: update the server first, or this machine may not be able to reach it until you do; to update this machine anyway, run todomux update --yes")
+	wantFailure(t, m.run("update"), "the server runs v0.1.0, and this installs v0.1.1: update the server first, or this machine may not be able to reach it until you do; to update this machine anyway, run 'todomux update --yes'")
 	m.wantUntouched()
 
 	m.types("n")
@@ -459,7 +460,7 @@ func TestUpdateAheadOfTheServer(t *testing.T) {
 	// A development build asks once, about both.
 	m = newUpdatable(t, "dev", "v0.1.1")
 	m.onServer("v0.1.0")
-	wantFailure(t, m.run("update"), "this todomux is a development build, and the server runs v0.1.0: update the server first, or this machine may not be able to reach it until you do; to replace this build with v0.1.1 anyway, run todomux update --yes")
+	wantFailure(t, m.run("update"), "this todomux is a development build, and the server runs v0.1.0: update the server first, or this machine may not be able to reach it until you do; to replace this build with v0.1.1 anyway, run 'todomux update --yes'")
 	m.types("n")
 	r = m.run("update")
 	if want := "This replaces a development build of todomux with v0.1.1, the latest release, and the server runs v0.1.0. Update the server first, or this machine may not be able to reach it until you do. Update anyway? [y/N] "; r.stdout != want {

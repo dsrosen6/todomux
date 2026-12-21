@@ -327,7 +327,7 @@ palette and choose "Connect to a server". Then paste this connection code:
 ` + code + `
 
 Whoever has the code can read and change all your tasks. To see it again, run
-todomux serve code.
+'todomux serve code'.
 `
 	if r.stdout != want {
 		t.Errorf("stdout =\n%s\nwant\n%s", r.stdout, want)
@@ -415,7 +415,7 @@ func TestServeCode(t *testing.T) {
 	}
 	connects(r.stdout, "127.0.0.1:"+other)
 	r = m.run("serve", "code")
-	wantIn(t, r.stderr, "There is no todomux service here, so this is for a server started with\ntodomux serve --listen private:8636.", keepSecret)
+	wantIn(t, r.stderr, "There is no todomux service here, so this is for a server started with\n'todomux serve --listen private:8636'.", keepSecret)
 	r = m.run("serve", "code", "--listen", "nas.lan:8636")
 	if code, err := wire.ParseConnectionCode(r.stdout); err != nil || !slices.Equal(code.Addresses, []string{"nas.lan:8636"}) {
 		t.Errorf("for a name, the code is for %v, %v", code, err)
@@ -488,13 +488,13 @@ func TestServiceFromBeforeEncryption(t *testing.T) {
 
 	r := m.run("serve", "status")
 	wantSuccess(t, r)
-	wantIn(t, r.stdout, "Address:    0.0.0.0:"+port, "Answering:  only to older todomuxes", "run todomux serve restart")
-	wantFailure(t, m.run("serve", "code"), "run todomux serve restart")
+	wantIn(t, r.stdout, "Address:    0.0.0.0:"+port, "Answering:  only to older todomuxes", "run 'todomux serve restart'")
+	wantFailure(t, m.run("serve", "code"), "run 'todomux serve restart'")
 
 	m.instead = nil
 	r = m.run("serve", "restart")
 	wantSuccess(t, r)
-	wantIn(t, r.stdout, "todomux serve code")
+	wantIn(t, r.stdout, "'todomux serve code'")
 	wantIn(t, m.run("serve", "status").stdout, "Answering:  yes\n")
 	if readFile(t, m.unit()) != unit || readFile(t, m.configFile()) != config {
 		t.Error("restarting changed the service or the config file")
@@ -683,7 +683,7 @@ func TestInstallAddressTaken(t *testing.T) {
 		m := newMachine(t)
 		m.env["TODOMUX_TOKEN"] = token
 		addr := m.serve("--listen", "127.0.0.1:0").addr
-		wantFailure(t, m.run("serve", "install", "--listen", addr), "a todomux serve that isn't the service is already running on "+addr)
+		wantFailure(t, m.run("serve", "install", "--listen", addr), "a 'todomux serve' that isn't the service is already running on "+addr)
 		m.wantUntouched()
 	})
 	t.Run("by another program", func(t *testing.T) {
@@ -792,7 +792,7 @@ func TestInstallInterrupted(t *testing.T) {
 func TestServiceStatusAndRestart(t *testing.T) {
 	m, port := newMachine(t), freePort(t)
 	for _, sub := range []string{"status", "restart", "uninstall"} {
-		wantFailure(t, m.run("serve", sub), "there is no todomux service: todomux serve install sets one up")
+		wantFailure(t, m.run("serve", sub), "there is no todomux service: 'todomux serve install' sets one up")
 	}
 	wantSuccess(t, m.run("serve", "install", "--listen", "127.0.0.1:"+port))
 
@@ -814,10 +814,10 @@ func TestServiceStatusAndRestart(t *testing.T) {
 	if err := os.Remove(m.binary()); err != nil {
 		t.Fatal(err)
 	}
-	status(m.binary() + " is gone: run todomux serve install again")
+	status(m.binary() + " is gone: run 'todomux serve install' again")
 	wantFailure(t, m.run("serve", "restart"), "the service's todomux is gone")
 	m.build("build 2")
-	status("Version:    older than the installed " + m.binary() + ": run todomux serve restart")
+	status("Version:    older than the installed " + m.binary() + ": run 'todomux serve restart'")
 	r := m.run("serve", "restart")
 	wantSuccess(t, r)
 	wantIn(t, r.stdout, "The server answers at 127.0.0.1:"+port)
@@ -876,7 +876,7 @@ func TestServiceOfAnotherVersion(t *testing.T) {
 	wantIn(t, r.stderr, "\nupdate this todomux: the todomux server on this machine speaks")
 	r = m.run("serve", "status")
 	wantSuccess(t, r)
-	wantIn(t, r.stdout, "Answering:  yes, but not to this todomux (update this todomux: the todomux server on this machine ", "run todomux serve restart")
+	wantIn(t, r.stdout, "Answering:  yes, but not to this todomux (update this todomux: the todomux server on this machine ", "run 'todomux serve restart'")
 }
 
 func TestUninstall(t *testing.T) {
@@ -915,14 +915,14 @@ func TestServiceUnsupported(t *testing.T) {
 		setup func(m *machine)
 		want  string
 	}{
-		{"no host", func(m *machine) { m.harness.host = nil }, "run todomux serve yourself instead"},
-		{"macOS", func(m *machine) { m.harness.host.OS = "darwin" }, "only systemd, on Linux; run todomux serve yourself instead"},
+		{"no host", func(m *machine) { m.harness.host = nil }, "run 'todomux serve' yourself instead"},
+		{"macOS", func(m *machine) { m.harness.host.OS = "darwin" }, "only systemd, on Linux; run 'todomux serve' yourself instead"},
 		{"root", func(m *machine) { m.harness.host.UID = 0 }, "run this as yourself, without sudo"},
-		{"no systemctl", func(m *machine) { m.busErr = exec.ErrNotFound }, "this machine doesn't run systemd; run todomux serve yourself instead"},
+		{"no systemctl", func(m *machine) { m.busErr = exec.ErrNotFound }, "this machine doesn't run systemd; run 'todomux serve' yourself instead"},
 		{"another init", func(m *machine) {
 			m.busErr = errors.New("System has not been booted with systemd as init system (PID 1). Can't operate.")
 		}, "this machine doesn't run systemd; run"},
-		{"no session", func(m *machine) { m.busErr = errors.New("Failed to connect to bus: No medium found") }, "log in as me directly): Failed to connect to bus: No medium found; run todomux serve yourself"},
+		{"no session", func(m *machine) { m.busErr = errors.New("Failed to connect to bus: No medium found") }, "log in as me directly): Failed to connect to bus: No medium found; run 'todomux serve' yourself"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

@@ -70,15 +70,15 @@ On the other machine, open todomux, press : for the command palette, choose
 "Connect to a server" and paste it. Or put it in the config file there, as
 "server".
 
-It is for the service that todomux serve install set up. With --listen, or
-where there is no service, it is for a todomux serve started by hand with the
+It is for the service that 'todomux serve install' set up. With --listen, or
+where there is no service, it is for a 'todomux serve' started by hand with the
 same --listen and config file.`,
 		Example: `  todomux serve code
   todomux serve code --listen ` + privateListen,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if cmd.Flags().Changed("db") {
-				return errors.New("todomux serve code takes no --db: the code is the same whatever the server's database")
+				return errors.New("`todomux serve code` takes no --db: the code is the same whatever the server's database")
 			}
 			if env.Host == nil {
 				return errors.New("can't tell this machine's addresses")
@@ -86,7 +86,7 @@ same --listen and config file.`,
 			return printCode(cmd, env, listen)
 		},
 	}
-	cmd.Flags().StringVar(&listen, "listen", "", "what a todomux serve started by hand was given as --listen")
+	cmd.Flags().StringVar(&listen, "listen", "", "what a 'todomux serve' started by hand was given as --listen")
 	return cmd
 }
 
@@ -103,7 +103,7 @@ func printCode(cmd *cobra.Command, env Environment, listen string) error {
 			return err
 		}
 		if l != nil && cmd.Flags().Changed("config") {
-			return errors.New("the installed service has a config file of its own: for a todomux serve started by hand, give its --listen too")
+			return errors.New("the installed service has a config file of its own: for a `todomux serve` started by hand, give its --listen too")
 		}
 	}
 	if l == nil {
@@ -115,23 +115,23 @@ func printCode(cmd *cobra.Command, env Environment, listen string) error {
 	l.warn(cmd.ErrOrStderr())
 	if listen == "" {
 		listen = privateListen
-		note = fmt.Sprintf("There is no todomux service here, so this is for a server started with\ntodomux serve --listen %s. For another address, give this command the\nsame --listen.\n", listen)
+		note = fmt.Sprintf("There is no todomux service here, so this is for a server started with\n`todomux serve --listen %s`. For another address, give this command the\nsame --listen.\n", listen)
 	}
 
 	if l.cfg.Token == "" {
-		return fmt.Errorf(`the server has no token yet: todomux serve install makes one, or set "token" in %s to a long random string`, l.paths.Config)
+		return fmt.Errorf("the server has no token yet: `todomux serve install` makes one, or set \"token\" in %s to a long random string", l.paths.Config)
 	}
 	if onlyHere(listen) {
-		return fmt.Errorf("only this machine can reach the server, at %s: run todomux serve install again and choose another address, or give todomux serve one with --listen", listen)
+		return fmt.Errorf("only this machine can reach the server, at %s: run `todomux serve install` again and choose another address, or give `todomux serve` one with --listen", listen)
 	}
 	code, err := connectionCode(env.Host, listen, l.paths.Certificate, string(l.cfg.Token))
 	if errors.Is(err, fs.ErrNotExist) {
-		return errors.New("the server has made no certificate yet, which it does when it starts: run todomux serve restart if it is installed as a service, and otherwise todomux serve")
+		return errors.New("the server has made no certificate yet, which it does when it starts: run `todomux serve restart` if it is installed as a service, and otherwise `todomux serve`")
 	}
 	if err != nil {
 		return err
 	}
-	fmt.Fprintf(cmd.ErrOrStderr(), "%sFor %s. Whoever has this code can read and change all your tasks.\n", note, code)
+	fmt.Fprintf(cmd.ErrOrStderr(), "%sFor %s. Whoever has this code can read and change all your tasks.\n", quoted(note), code)
 	_, err = fmt.Fprintln(cmd.OutOrStdout(), code.Encode())
 	return err
 }

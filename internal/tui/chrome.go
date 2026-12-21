@@ -321,7 +321,7 @@ func (c roundedChrome) footer(width int, s status) string {
 		for i := range s.tabs {
 			tabs += ansi.StringWidth(tabText(s, i) + tabGap)
 		}
-		if tabs+ansi.StringWidth(s.message)+1 > width {
+		if tabs+ansi.StringWidth(widget.Unmarked(s.message))+1 > width {
 			s.tabs = nil
 		}
 	case s.refusal != "":
@@ -350,9 +350,9 @@ func (c roundedChrome) footer(width int, s status) string {
 	var right string
 	switch {
 	case s.message != "" && s.good:
-		right = widget.Good.Render(s.message)
+		right = widget.Message(widget.Good, s.message)
 	case s.message != "":
-		right = widget.Warning.Render(s.message)
+		right = widget.Message(widget.Warning, s.message)
 	case s.pending != "":
 		right = widget.Accent.Render(s.pending+" …") + "  " + hintText(s.hints)
 	default:

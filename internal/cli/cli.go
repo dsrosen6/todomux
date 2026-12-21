@@ -17,6 +17,7 @@ import (
 
 	"github.com/dsrosen6/todomux/internal/daemon"
 	"github.com/dsrosen6/todomux/internal/todo"
+	"github.com/dsrosen6/todomux/internal/tui/widget"
 )
 
 // version, when a build sets it with
@@ -107,10 +108,29 @@ type TUIOptions struct {
 // error is printed once to env.Stderr.
 func Execute(ctx context.Context, env Environment, runTUI TUIRunner) int {
 	if err := NewRootCmd(env, runTUI).ExecuteContext(ctx); err != nil {
-		fmt.Fprintln(env.Stderr, err)
+		fmt.Fprintln(env.Stderr, quoted(err.Error()))
 		return 1
 	}
 	return 0
+}
+
+// quoted is a message as the command line prints it: each command marked
+// in it with backticks between single quotes, so that what is between
+// them can be copied and run. Help text is the command line's alone, and
+// is written with the quotes.
+func quoted(s string) string {
+	return widget.Commands(s, func(c string) string { return "'" + c + "'" })
+}
+
+// quoting writes to w what it is given [quoted], a command at a time: each
+// write must hold its commands whole, as a tabwriter's cells do.
+type quoting struct{ w io.Writer }
+
+func (q quoting) Write(p []byte) (int, error) {
+	if _, err := io.WriteString(q.w, quoted(string(p))); err != nil {
+		return 0, err
+	}
+	return len(p), nil
 }
 
 // NewRootCmd builds the todomux command tree.
@@ -240,7 +260,7 @@ func findCanvas(ctx context.Context, svc todo.Service, name string) (todo.Canvas
 		names[i] = oneLine(c.Name)
 	}
 	if len(names) == 0 {
-		return todo.Canvas{}, fmt.Errorf("no canvas named %q: there are no canvases yet (run todomux to create one)", name)
+		return todo.Canvas{}, fmt.Errorf("no canvas named %q: there are no canvases yet (run `todomux` to create one)", name)
 	}
 	return todo.Canvas{}, fmt.Errorf("no canvas named %q (canvases: %s)", name, strings.Join(names, ", "))
 }

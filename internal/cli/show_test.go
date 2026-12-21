@@ -238,7 +238,7 @@ func TestShowEmpty(t *testing.T) {
 
 func TestShowWithNothingYet(t *testing.T) {
 	h := newHarness(t)
-	if r := h.run("show"); r != (result{0, "", "No collections yet: run todomux to create one\n"}) {
+	if r := h.run("show"); r != (result{0, "", "No collections yet: run 'todomux' to create one\n"}) {
 		t.Errorf("show = %+v", r)
 	}
 	if r := h.run("show", "--json"); r != (result{0, "{\n  \"collections\": []\n}\n", ""}) {

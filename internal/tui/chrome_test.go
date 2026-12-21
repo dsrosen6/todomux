@@ -1,6 +1,7 @@
 package tui_test
 
 import (
+	"errors"
 	"fmt"
 	"image/color"
 	"strconv"
@@ -226,5 +227,64 @@ func TestFocusedBorderIsAccent(t *testing.T) {
 		if accent(0, 0) || !accent(40, 0) {
 			t.Errorf("after tab, A's border is accent = %v, B's = %v; want only B's", accent(0, 0), accent(40, 0))
 		}
+	})
+}
+
+// wantCommand fails the test unless every line of content showing command
+// shows it in the accent color, the text before and after it in another,
+// and some line does; and unless no backtick that marked it is left.
+func wantCommand(t *testing.T, content, command string) {
+	t.Helper()
+	if strings.Contains(content, "`") {
+		t.Errorf("a mark is left on screen:\n%s", ansi.Strip(content))
+	}
+	const accent = "2;138;173;244"
+	found := false
+	for line := range strings.SplitSeq(content, "\n") {
+		cs := cells(line)
+		at := -1
+		for i := range len(cs) - len(command) + 1 {
+			var b strings.Builder
+			for _, c := range cs[i : i+len(command)] {
+				b.WriteString(c.text)
+			}
+			if b.String() == command {
+				at = i
+				break
+			}
+		}
+		if at < 0 {
+			continue
+		}
+		found = true
+		for i := at; i < at+len(command); i++ {
+			if cs[i].text != " " && cs[i].fg != accent {
+				t.Errorf("%q of %q isn't in the accent color: %q", cs[i].text, command, line)
+				return
+			}
+		}
+		if at >= 2 && cs[at-2].fg == accent {
+			t.Errorf("the text before %q is in the accent color: %q", command, line)
+		}
+		if end := at + len(command); end < len(cs) && cs[end].text != " " && cs[end].fg == accent {
+			t.Errorf("the text after %q is in the accent color: %q", command, line)
+		}
+	}
+	if !found {
+		t.Errorf("no line shows %q:\n%s", command, ansi.Strip(content))
+	}
+}
+
+func TestFooterColorsCommands(t *testing.T) {
+	test(t, func(t *testing.T) {
+		h, _ := checklistApp(t, "Milk")
+		h.send(widget.ErrorMsg{Err: errors.New("the server is older: run `todomux serve restart` on it")})
+		footer := h.rawLine(23)
+		// The message ends a cell from the right edge, measured without
+		// its marks.
+		if want := "the server is older: run todomux serve restart on it"; !strings.HasSuffix(ansi.Strip(footer), want) || ansi.StringWidth(footer) != 79 {
+			t.Errorf("footer = %q, want it to end with %q a cell from the edge", ansi.Strip(footer), want)
+		}
+		wantCommand(t, footer, "todomux serve restart")
 	})
 }

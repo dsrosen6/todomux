@@ -131,7 +131,7 @@ func (c *Connections) start(ctx context.Context) error {
 		return &ConnectionError{
 			err:     c.l.badServer,
 			problem: "The \"server\" in the config file isn't a whole connection code.",
-			advice:  "Get one on the server with todomux serve code. If that isn't a command there yet, update todomux on it, and then run todomux serve restart.",
+			advice:  "Get one on the server with `todomux serve code`. If that isn't a command there yet, update todomux on it, and then run `todomux serve restart`.",
 		}
 	}
 	if c.l.cfg.Server != "" {
@@ -218,7 +218,7 @@ func (c *Connections) Retry(ctx context.Context) error {
 	}
 	o, err := openServer(ctx, code)
 	if e, ok := errors.AsType[*ConnectionError](err); ok && errors.Is(err, wire.ErrUnauthorized) {
-		e.err = fmt.Errorf("%w in the connection code from %s: it has changed on the server, where todomux serve code prints the new code", e.err, from)
+		e.err = fmt.Errorf("%w in the connection code from %s: it has changed on the server, where `todomux serve code` prints the new code", e.err, from)
 	}
 	if err != nil {
 		return err
@@ -388,7 +388,7 @@ func openServer(ctx context.Context, code wire.ConnectionCode) (opened, error) {
 	switch {
 	case errors.Is(err, wire.ErrUnauthorized):
 		e.problem = fmt.Sprintf("%s refused the token in the code.", cmp.Or(code.Name, code.Addresses[0]))
-		e.advice = "It has changed there since. Get a new code with todomux serve code."
+		e.advice = "It has changed there since. Get a new code with `todomux serve code`."
 	case dial != nil:
 		e.problem, e.atAddress = sentence(dial), true
 		if errors.Is(err, httpclient.ErrDifferentServer) {

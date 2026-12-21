@@ -129,7 +129,7 @@ func (e *DialError) Error() string {
 	}
 	var parts []string
 	if old != nil {
-		parts = append(parts, "what answers at "+strings.Join(old, " and ")+" doesn't encrypt, so nothing was sent to it: if it is todomux, update it there and run todomux serve restart")
+		parts = append(parts, "what answers at "+strings.Join(old, " and ")+" doesn't encrypt, so nothing was sent to it: if it is todomux, update it there and run `todomux serve restart`")
 	}
 	if different != nil {
 		parts = append(parts, ErrDifferentServer.Error()+" at "+strings.Join(different, " and ")+", so nothing was sent to it")

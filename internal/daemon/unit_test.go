@@ -77,8 +77,8 @@ func TestParseEditedUnit(t *testing.T) {
 	for _, tt := range []struct{ name, unit, want string }{
 		{"specifier", "ExecStart=/todomux serve --config %h/c.json", "can't read"},
 		{"open quote", `ExecStart=/todomux serve "--config`, "isn't closed"},
-		{"something else", "ExecStart=/bin/true", "doesn't run todomux serve"},
-		{"nothing", "", "doesn't run todomux serve"},
+		{"something else", "ExecStart=/bin/true", "doesn't run `todomux serve`"},
+		{"nothing", "", "doesn't run `todomux serve`"},
 	} {
 		if _, err := parseUnit(tt.unit); err == nil || !strings.Contains(err.Error(), tt.want) {
 			t.Errorf("%s: error = %v, want %q in it", tt.name, err, tt.want)

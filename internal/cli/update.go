@@ -34,14 +34,14 @@ func newUpdateCmd(env Environment) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "update",
 		Short: "Install the latest release of todomux, and restart the service on it",
-		Long: `Install the latest release of todomux with go install, and restart the
-service that todomux serve install set up, if it runs the file just replaced.
+		Long: `Install the latest release of todomux with 'go install', and restart the
+service that 'todomux serve install' set up, if it runs the file just replaced.
 
-It works only from the todomux it replaces, the file go install writes: run
+It works only from the todomux it replaces, the file 'go install' writes: run
 another, such as ./todomux in a checkout, it says which to run instead.
 
 It says where it installed todomux, and what became of the servers on this
-machine: a service that runs another todomux, and a todomux serve started by
+machine: a service that runs another todomux, and a 'todomux serve' started by
 hand, are left for you to restart. On a client it updates only this machine,
 never the server, and asks first if the server runs an older todomux than
 the one it installs, as this machine may not reach the server until that is
@@ -188,7 +188,7 @@ func (u *Updater) Install(ctx context.Context, version string) (UpdateResult, er
 		if errors.Is(err, errNoGo) || ctx.Err() != nil {
 			return r, err
 		}
-		return r, fmt.Errorf("go install %s: %w; %s", pkg, err, fetchHelp)
+		return r, fmt.Errorf("`go install %s`: %w; %s", pkg, err, fetchHelp)
 	}
 	r.Path = target
 	r.Notes, err = u.servers(ctx, target, version)
@@ -214,10 +214,10 @@ func (u *Updater) replaced(ctx context.Context) (string, error) {
 		return "", err
 	}
 	if u.host.Executable == "" {
-		return "", fmt.Errorf("which file this todomux runs from can't be told; todomux update replaces %s, so run that one to update it", target)
+		return "", fmt.Errorf("which file this todomux runs from can't be told; `todomux update` replaces %s, so run that one to update it", target)
 	}
 	if !samePath(u.host.Executable, target) {
-		return "", fmt.Errorf("this todomux runs from %s; todomux update replaces %s, so run that one to update it", u.host.Executable, target)
+		return "", fmt.Errorf("this todomux runs from %s; `todomux update` replaces %s, so run that one to update it", u.host.Executable, target)
 	}
 	return target, nil
 }
@@ -292,11 +292,11 @@ func (u *Updater) restart(ctx context.Context, s *service, target, version strin
 	case !st.Installed:
 		return "", 0, nil
 	case st.SpecErr != nil:
-		return fmt.Sprintf("The service's %s can't be read (%v), so it wasn't restarted: run todomux serve install again.", st.File, st.SpecErr), st.PID, nil
+		return fmt.Sprintf("The service's %s can't be read (%v), so it wasn't restarted: run `todomux serve install` again.", st.File, st.SpecErr), st.PID, nil
 	case !samePath(st.Spec.Binary, target):
-		return fmt.Sprintf("The service runs %s, but the update went to %s, so the service is still on the old version: run %s serve install to switch it.", st.Spec.Binary, target, target), st.PID, nil
+		return fmt.Sprintf("The service runs %s, but the update went to %s, so the service is still on the old version: run `%s serve install` to switch it.", st.Spec.Binary, target, target), st.PID, nil
 	case !st.Running:
-		return "The service isn't running: todomux serve restart starts it.", 0, nil
+		return "The service isn't running: `todomux serve restart` starts it.", 0, nil
 	}
 	listen, err := s.reload(ctx, st)
 	if err != nil {
@@ -383,7 +383,7 @@ func servesItself(args []string) bool {
 // run is `todomux update`.
 func (u *Updater) run(cmd *cobra.Command, yes bool) error {
 	ctx := cmd.Context()
-	print := func(format string, args ...any) { fmt.Fprintf(cmd.OutOrStdout(), format, args...) }
+	print := func(format string, args ...any) { fmt.Fprint(cmd.OutOrStdout(), quoted(fmt.Sprintf(format, args...))) }
 	c, err := u.Check(ctx)
 	if err != nil {
 		return err
@@ -437,11 +437,11 @@ func updateQuestion(c UpdateCheck) string {
 func unasked(c UpdateCheck) error {
 	switch {
 	case c.ServerBehind == "":
-		return fmt.Errorf("this todomux is a development build: to replace it with %s, the latest release, run todomux update --yes", c.Latest)
+		return fmt.Errorf("this todomux is a development build: to replace it with %s, the latest release, run `todomux update --yes`", c.Latest)
 	case c.Dev:
-		return fmt.Errorf("this todomux is a development build, and the server runs %s: update the server first, or this machine may not be able to reach it until you do; to replace this build with %s anyway, run todomux update --yes", c.ServerBehind, c.Latest)
+		return fmt.Errorf("this todomux is a development build, and the server runs %s: update the server first, or this machine may not be able to reach it until you do; to replace this build with %s anyway, run `todomux update --yes`", c.ServerBehind, c.Latest)
 	}
-	return fmt.Errorf("the server runs %s, and this installs %s: update the server first, or this machine may not be able to reach it until you do; to update this machine anyway, run todomux update --yes", c.ServerBehind, c.Latest)
+	return fmt.Errorf("the server runs %s, and this installs %s: update the server first, or this machine may not be able to reach it until you do; to update this machine anyway, run `todomux update --yes`", c.ServerBehind, c.Latest)
 }
 
 // compareVersions orders two semantic versions ("v1.2.3-rc.1+meta"): it is

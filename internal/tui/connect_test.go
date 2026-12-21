@@ -855,3 +855,19 @@ func TestGoldenConnect(t *testing.T) {
 		})
 	})
 }
+
+func TestConnectDialogColorsCommands(t *testing.T) {
+	test(t, func(t *testing.T) {
+		m := startMachine(t)
+		m.open()
+		wantCommand(t, m.m.View().Content, "todomux serve code")
+	})
+	test(t, func(t *testing.T) {
+		m := newMachine(t, nil)
+		m.c.src, m.c.open = tui.Source{}, nil
+		m.start(t, tui.WithProblem(explained{"The server runs an older todomux: run `todomux serve restart` there.", "Or get a new code with `todomux serve code`.", false}))
+		m.wantModal(serverTitle, "run todomux serve restart there.", "Or get a new code with todomux serve code.")
+		wantCommand(t, m.m.View().Content, "todomux serve restart")
+		wantCommand(t, m.m.View().Content, "todomux serve code")
+	})
+}

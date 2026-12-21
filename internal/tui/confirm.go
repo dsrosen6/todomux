@@ -1,9 +1,10 @@
 package tui
 
 import (
+	"strings"
+
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
-	"github.com/charmbracelet/x/ansi"
 
 	"github.com/dsrosen6/todomux/internal/tui/keymap"
 	"github.com/dsrosen6/todomux/internal/tui/widget"
@@ -76,7 +77,7 @@ func (m *Model) confirmLayer() *lipgloss.Layer {
 	if w < 8 {
 		w = area.W
 	}
-	body := ansi.Wrap(m.confirm.prompt, max(1, w-4), "")
+	body := strings.Join(widget.MessageLines(nil, m.confirm.prompt, max(1, w-4)), "\n")
 	box := m.chrome.modal(confirmTitle, body, w, widget.Scroll{})
 	x := area.X + (area.W-w)/2
 	y := area.Y + max(0, (area.H-lipgloss.Height(box))/2)

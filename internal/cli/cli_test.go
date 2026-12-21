@@ -224,7 +224,7 @@ func TestAddErrors(t *testing.T) {
 		args        []string
 		want        string
 	}{
-		{"no collections", nil, []string{"add", "Milk"}, "no collections yet: run todomux to create one"},
+		{"no collections", nil, []string{"add", "Milk"}, "no collections yet: run 'todomux' to create one"},
 		{"several without -c", []string{"Groceries", "Work"}, []string{"add", "Milk"}, "choose one with -c: Groceries, Work"},
 		{"unknown -c", []string{"Groceries"}, []string{"add", "Milk", "-c", "Home"}, `no collection named "Home"; collections: Groceries`},
 		{"empty title", []string{"Groceries"}, []string{"add", "  "}, "task title is empty"},

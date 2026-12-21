@@ -185,7 +185,7 @@ func (s *Systemd) Remove(ctx context.Context) (note string, err error) {
 	// is an error, and fine.
 	_, _ = s.systemctl(ctx, "reset-failed", unitName)
 	if s.lingers(ctx) {
-		note = "Lingering, which starts your services at boot, is still on, as others may need it. To turn it off: loginctl disable-linger"
+		note = "Lingering, which starts your services at boot, is still on, as others may need it. To turn it off: `loginctl disable-linger`"
 	}
 	return note, nil
 }

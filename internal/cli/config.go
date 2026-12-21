@@ -340,7 +340,7 @@ func serverProblem(v any) string {
 		return ""
 	}
 	if strings.Contains(s, "://") {
-		return "this is now the server's connection code, not its URL: on the server, update todomux, then run todomux serve restart and todomux serve code, and put the code it prints here (this machine then needs no \"token\", unless it is a server too)"
+		return "this is now the server's connection code, not its URL: on the server, update todomux, then run `todomux serve restart` and `todomux serve code`, and put the code it prints here (this machine then needs no \"token\", unless it is a server too)"
 	}
 	return err.Error()
 }

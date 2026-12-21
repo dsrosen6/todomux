@@ -125,7 +125,7 @@ func TestServerErrors(t *testing.T) {
 	}{
 		{"unreachable", codeFor(t, real.home, nobody, token), []string{"can't reach the todomux server on nas: no answer from " + nobody, "connection refused"}},
 		{"another server there", codeFor(t, real.home, other.addr, token), []string{"can't reach the todomux server on nas: a different server answered at " + other.addr + ", so nothing was sent to it"}},
-		{"token changed", codeFor(t, real.home, real.addr, "hunter2"), []string{"the todomux server on nas refused the token in the connection code from SOURCE", "todomux serve code prints the new code"}},
+		{"token changed", codeFor(t, real.home, real.addr, "hunter2"), []string{"the todomux server on nas refused the token in the connection code from SOURCE", "'todomux serve code' prints the new code"}},
 		{"newer server", api(wire.APIVersion + 1), []string{"1.2.3", "update this todomux"}},
 		{"older server", api(-1), []string{"1.2.3", "update todomux on the server"}},
 		{"something else", api(0), []string{"something else seems to answer there"}},
@@ -168,7 +168,7 @@ func TestServerSettingErrors(t *testing.T) {
 		args            []string
 		want            string
 	}{
-		{"old URL in the file", `{"server": "http://me:hunter2@nas:8636", "token": "hunter2"}`, "", nil, "then run todomux serve restart and todomux serve code, and put the code it prints here"},
+		{"old URL in the file", `{"server": "http://me:hunter2@nas:8636", "token": "hunter2"}`, "", nil, "then run 'todomux serve restart' and 'todomux serve code', and put the code it prints here"},
 		{"old URL in the environment", `{}`, "http://nas:8636", nil, `environment variable TODOMUX_SERVER: key "server": this is now the server's connection code, not its URL`},
 		{"cut short", `{"server": "` + good[:len(good)-5] + `"}`, "", nil, `key "server": the connection code isn't complete, or has a mistake in it`},
 		{"mistyped", `{}`, good[:20] + "BBBB" + good[24:], nil, `environment variable TODOMUX_SERVER: key "server": the connection code isn't complete`},

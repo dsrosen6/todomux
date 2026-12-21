@@ -10,7 +10,7 @@ import (
 	"github.com/dsrosen6/todomux/internal/todo"
 )
 
-var errNoCollections = errors.New("no collections yet: run todomux to create one")
+var errNoCollections = errors.New("no collections yet: run `todomux` to create one")
 
 func newAddCmd(env Environment) *cobra.Command {
 	var collection string

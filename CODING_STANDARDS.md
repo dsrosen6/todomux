@@ -600,6 +600,15 @@ here updates the rule in the same commit, or doesn't break it.
   background, which would stop the process.
 - **No text of the user's reaches stdout or stderr unclean**: `oneLine` (or `clean`) takes terminal
   control sequences out, and `writeJSON` escapes them.
+- **A message marks each shell command it names with backticks** (``run `todomux serve restart` ``),
+  whichever surface shows it: shell commands only, never keys, config keys, paths or values, nor
+  "todomux" as the app's name. The CLI prints the command in single quotes (`cli.quoted`, where
+  errors and notes are printed, piped too); the app draws it in the accent color, the message's
+  own color going on after it, in the footer and every dialog (`widget.Message`, and
+  `widget.MessageLines`, which wraps and measures without the marks); MCP passes the backticks
+  through. Help text is the CLI's alone and is written with the single quotes: a raw string can't
+  hold backticks, and pflag takes them in a flag's usage to name its value. Messages from Go, goose
+  and cobra stay as they are. `TestCommandsInMessagesAreMarked` catches the usual unmarked ones.
 - **`show --json` is a format of its own**, documented in the README, never the network format. From
   0.1.0 on it only gains fields, except in a release marked as breaking.
 - **Completing a name never makes a database, prints an error or takes over 2 seconds**: it then

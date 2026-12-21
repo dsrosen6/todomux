@@ -184,7 +184,7 @@ func (l *loaded) warn(w io.Writer) {
 		if p.Line == "" {
 			where = "environment variable "
 		}
-		fmt.Fprintf(w, "Warning: %s%s\n", where, p)
+		fmt.Fprintln(w, quoted(fmt.Sprintf("Warning: %s%s", where, p)))
 	}
 }
 

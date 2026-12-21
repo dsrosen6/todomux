@@ -29,13 +29,13 @@ The server listens only on this machine until --listen says otherwise:
 those are at the time. It refuses connections from anywhere else. Keep the
 server off the internet.
 
-To connect your other machines, run todomux serve code with the same --listen
+To connect your other machines, run 'todomux serve code' with the same --listen
 and give them what it prints: one code that holds the server's addresses, its
 token, and what they know it by. Everything between them is encrypted.
 
 It always serves the local database, whatever "server" is set to.
 
-On Linux, todomux serve install makes a token, starts the server and keeps it
+On Linux, 'todomux serve install' makes a token, starts the server and keeps it
 running as a service, without a login.`,
 		Example: `  todomux serve --listen ` + privateListen + `
   todomux serve --listen 192.168.1.5:8636`,
@@ -79,7 +79,7 @@ running as a service, without a login.`,
 				}
 				started := fmt.Sprintf("todomux %s serving %s on %s (API version %d)\n", appVersion(), l.cfg.DB, at, wire.APIVersion)
 				if !onlyHere(listen) {
-					started += "The code that connects other machines: todomux serve code --listen " + listen + "\n"
+					started += quoted("The code that connects other machines: `todomux serve code --listen "+listen+"`") + "\n"
 				}
 				if _, err := io.WriteString(cmd.OutOrStdout(), started); err != nil {
 					return err

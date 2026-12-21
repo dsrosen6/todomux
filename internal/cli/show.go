@@ -121,7 +121,7 @@ func queryView(ctx context.Context, svc todo.Service, name string, opts todo.Que
 		names[i] = oneLine(v.Name)
 	}
 	if len(names) == 0 {
-		return todo.ViewResult{}, fmt.Errorf("no view named %q: there are no views yet (run todomux to create one)", name)
+		return todo.ViewResult{}, fmt.Errorf("no view named %q: there are no views yet (run `todomux` to create one)", name)
 	}
 	return todo.ViewResult{}, fmt.Errorf("no view named %q; views: %s", name, strings.Join(names, ", "))
 }
@@ -178,7 +178,7 @@ func showList(cmd *cobra.Command, env Environment, svc todo.Service, colors them
 		return writeJSON(cmd.OutOrStdout(), jsonList(list))
 	}
 	if len(list) == 0 {
-		_, err := fmt.Fprintln(cmd.ErrOrStderr(), "No collections yet: run todomux to create one")
+		_, err := fmt.Fprintln(cmd.ErrOrStderr(), quoted("No collections yet: run `todomux` to create one"))
 		return err
 	}
 	p := newPrinter(env, colors)

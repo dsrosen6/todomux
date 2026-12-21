@@ -2,7 +2,6 @@ package tui
 
 import (
 	"fmt"
-	"slices"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -223,8 +222,8 @@ func problemLines(list []ConfigProblem, names, width int) []string {
 	wrong, using := 0, 0
 	for _, p := range list {
 		if p.Using != "" {
-			wrong = max(wrong, ansi.StringWidth(p.Wrong), ansi.StringWidth(p.Allowed)+2)
-			using = max(using, ansi.StringWidth(usingText(p)))
+			wrong = max(wrong, ansi.StringWidth(widget.Unmarked(p.Wrong)), ansi.StringWidth(widget.Unmarked(p.Allowed))+2)
+			using = max(using, ansi.StringWidth(widget.Unmarked(usingText(p))))
 		}
 	}
 	beside := wrong+gap+using <= room
@@ -258,6 +257,7 @@ func problemLines(list []ConfigProblem, names, width int) []string {
 
 func usingText(p ConfigProblem) string { return "using " + p.Using }
 
+// wrapLines wraps s to width, any commands it names in the accent color.
 func wrapLines(s string, width int) []string {
-	return slices.Collect(strings.SplitSeq(ansi.Wrap(s, width, ""), "\n"))
+	return widget.MessageLines(nil, s, width)
 }

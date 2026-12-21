@@ -82,7 +82,7 @@ func (c ConnectionCode) Encode() string {
 }
 
 var (
-	errNotCode     = errors.New("a connection code starts with " + codePrefix + " (todomux serve code prints it on the server)")
+	errNotCode     = errors.New("a connection code starts with " + codePrefix + " (`todomux serve code` prints it on the server)")
 	errDamagedCode = errors.New("the connection code isn't complete, or has a mistake in it: copy all of it again")
 )
 

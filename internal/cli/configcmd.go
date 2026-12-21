@@ -55,14 +55,14 @@ A server is used instead of the local database, unless --db is given.`,
 				}
 				for _, p := range l.ignored {
 					if p.key == s.key && p.entry == "" {
-						from += "; ignored in " + p.where() + ": " + p.reason()
+						from += "; ignored in " + p.where() + ": " + quoted(p.reason())
 					}
 				}
 				fmt.Fprintf(tw, "%s\t%s\t(%s)\n", s.key, s.show(l.v.Get(s.key)), from)
 			}
 			for _, p := range l.ignored {
 				if p.key == "" || p.entry != "" {
-					fmt.Fprintf(tw, "%s\tignored\t(%s: %s)\n", p.Name, p.where(), p.reason())
+					fmt.Fprintf(tw, "%s\tignored\t(%s: %s)\n", p.Name, p.where(), quoted(p.reason()))
 				}
 			}
 			return tw.Flush()

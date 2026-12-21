@@ -26,7 +26,7 @@ func newMCPCmd(env Environment) *cobra.Command {
 Model Context Protocol (MCP).
 
 You don't run this yourself: the assistant does, and talks to it on standard
-input and output. Run todomux mcp setup for what to tell it. It uses the same
+input and output. Run 'todomux mcp setup' for what to tell it. It uses the same
 tasks as todomux run the same way: the configured server's, or else the local
 database's.`,
 		Args: cobra.NoArgs,
@@ -36,7 +36,7 @@ database's.`,
 			}
 			return withService(cmd, env, func(svc todo.Service, l *loaded) error {
 				if env.Host != nil && env.Host.Terminal {
-					fmt.Fprintln(cmd.ErrOrStderr(), "This waits for an AI assistant, which starts it by itself: see todomux mcp setup. Press ctrl+c to stop.")
+					fmt.Fprintln(cmd.ErrOrStderr(), quoted("This waits for an AI assistant, which starts it by itself: see `todomux mcp setup`. Press ctrl+c to stop."))
 				}
 				settings := &Settings{l: l}
 				return mcpserver.Serve(cmd.Context(), svc, mcpserver.Options{

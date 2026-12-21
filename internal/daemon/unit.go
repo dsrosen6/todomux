@@ -98,7 +98,7 @@ func parseUnit(unit string) (Spec, error) {
 		}
 	}
 	if len(s.Args) == 0 || s.Args[0] != "serve" {
-		return Spec{}, errors.New("it doesn't run todomux serve")
+		return Spec{}, errors.New("it doesn't run `todomux serve`")
 	}
 	return s, nil
 }

@@ -170,7 +170,7 @@ func TestOnlyTheServerIsTold(t *testing.T) {
 		{"nobody", "nothing", "silent", false, "no answer from 10.0.0.1:8636 (connection refused) or 10.0.0.2:8636 (it didn't answer in time)"},
 		{"hangs up", "hangup", "", false, "no answer from 10.0.0.1:8636 (it closed the connection)"},
 		{"other and nobody", "nothing", "other", false, "a different server answered at 10.0.0.2:8636, so nothing was sent to it; no answer from 10.0.0.1:8636 (connection refused)"},
-		{"older todomux", "plain", "", false, "what answers at 10.0.0.1:8636 doesn't encrypt, so nothing was sent to it: if it is todomux, update it there and run todomux serve restart"},
+		{"older todomux", "plain", "", false, "what answers at 10.0.0.1:8636 doesn't encrypt, so nothing was sent to it: if it is todomux, update it there and run `todomux serve restart`"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

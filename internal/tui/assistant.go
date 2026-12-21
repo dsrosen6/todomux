@@ -158,7 +158,7 @@ func (d *assistantDialog) lines(width int) (lines []string, head, end int) {
 		} else {
 			lines = append(lines, "  "+p.Name)
 		}
-		lines = append(lines, indented(ansi.Wrap(p.Steps, width-2, ""))...)
+		lines = append(lines, indented(strings.Join(widget.MessageLines(nil, p.Steps, width-2), "\n"))...)
 		lines = append(lines, "")
 		lines = append(lines, indented(ansi.Hardwrap(p.Copy, width-2, true))...)
 		if i == d.cursor {

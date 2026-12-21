@@ -70,7 +70,7 @@ type BootError struct {
 }
 
 func (e *BootError) Error() string {
-	return fmt.Sprintf("the service can't start at boot until you run %s: %v", e.Fix, e.Err)
+	return fmt.Sprintf("the service can't start at boot until you run `%s`: %v", e.Fix, e.Err)
 }
 
 func (e *BootError) Unwrap() error { return e.Err }
@@ -213,7 +213,7 @@ func (h *Host) Binary() (string, error) {
 		return "", fmt.Errorf("the running todomux binary is gone: %w", err)
 	}
 	if h.temporary(h.Executable) {
-		return "", fmt.Errorf("this todomux is %s, a temporary file: install todomux somewhere lasting first, such as with go install, and run that", h.Executable)
+		return "", fmt.Errorf("this todomux is %s, a temporary file: install todomux somewhere lasting first, such as with `go install`, and run that", h.Executable)
 	}
 	for _, name := range []string{h.Invoked, "todomux"} {
 		p, err := exec.LookPath(name)

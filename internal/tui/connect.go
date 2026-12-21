@@ -407,7 +407,7 @@ func (d *connectDialog) formLines(width int) []string {
 	case d.err != nil:
 		return append(lines, explain(d.err, width, connectHeight-len(lines))...)
 	case !d.whole:
-		return append(lines, faintLines("Paste the connection code from your server. To see it there, run todomux serve code.", width)...)
+		return append(lines, faintLines("Paste the connection code from your server. To see it there, run `todomux serve code`.", width)...)
 	case strings.Contains(d.address.Value(), ","):
 		return append(lines, faintLines("The addresses came with the code, and todomux uses whichever answers. Change them only if this machine reaches the server at another one.", width)...)
 	}
@@ -494,25 +494,20 @@ func explain(err error, width, height int) []string {
 	}
 	var after []string
 	if advice != "" {
-		after = strings.Split(ansi.Wrap(advice, width, ""), "\n")
+		after = widget.MessageLines(nil, advice, width)
 	}
-	lines := strings.Split(ansi.Wrap(problem, width, ""), "\n")
+	lines := widget.MessageLines(widget.Warning, problem, width)
 	if room := max(1, height-len(after)); len(lines) > room {
 		lines = lines[:room]
-		lines[room-1] = ansi.Truncate(lines[room-1], width-1, "") + "…"
-	}
-	for i, l := range lines {
-		lines[i] = widget.Warning.Render(l)
+		lines[room-1] = ansi.Truncate(lines[room-1], width-1, "") + widget.Warning.Render("…")
 	}
 	return append(lines, after...)
 }
 
+// faintLines wraps s to width, faint but for the commands it names, which
+// are in the accent color.
 func faintLines(s string, width int) []string {
-	lines := strings.Split(ansi.Wrap(s, width, ""), "\n")
-	for i, l := range lines {
-		lines[i] = widget.Faint.Render(l)
-	}
-	return lines
+	return widget.MessageLines(widget.Faint, s, width)
 }
 
 // addressLabel names a field or row holding address.
