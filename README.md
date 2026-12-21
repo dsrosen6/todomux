@@ -63,6 +63,8 @@ todomux add -c Work "Invoice" # the same, when there are several collections
 todomux show "Due this week"  # print a view without opening it
 ```
 
+`todomux add` needs a collection to add to: open the app once first, which makes one called Inbox.
+
 In the app, `?` lists every key, `:` finds any command, view or collection by name, and `,` opens
 the settings.
 
@@ -272,8 +274,9 @@ todomux show "Due this week" --json | jq -r '.tasks[] | select(.done | not) | .t
 }
 ```
 
-A view with no tasks prints `No tasks` to standard error and nothing to standard output, or with
-`--json` an empty `tasks`. The command then succeeds; it fails for a name that doesn't exist.
+A checklist or table with no tasks prints `No tasks` to standard error and nothing to standard
+output, or with `--json` an empty `tasks`; a number view prints its number all the same. The command
+then succeeds; it fails for a name that doesn't exist.
 
 The format may still change with any version until todomux 0.1.0. After that it only gains fields,
 unless a release is marked as breaking.
@@ -495,7 +498,8 @@ stay as they are, unused while `server` is set.
 
 While todomux or its server is running, don't copy the database file: recent changes may be in
 another file beside it, and the copy could be incomplete or damaged. Let SQLite make the copy, with
-its `sqlite3` command, which is safe at any time:
+its `sqlite3` command (a package of its own on most systems, such as `sqlite3` with apt or
+Homebrew), which is safe at any time:
 
 ```sh
 sqlite3 ~/.local/share/todomux/todomux.db ".backup 'todomux-backup.db'"
