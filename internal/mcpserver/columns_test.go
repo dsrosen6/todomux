@@ -274,6 +274,8 @@ func TestEditOptions(t *testing.T) {
 			{"Status", object{"action": "move", "option": "Done", "to_category": "Paused", "before": "To do"}, `isn't in category "Paused"`},
 			{"Status", object{"action": "move", "option": "Done", "category": "Paused"}, "either an option"},
 			{"Status", object{"action": "move", "category": "Paused", "to_category": "Finished"}, "use before"},
+			{"Status", object{"action": "move", "option": "Done", "before": "done"}, "can't go before itself"},
+			{"Status", object{"action": "move", "category": "Paused", "before": "Paused"}, "can't go before itself"},
 			{"Status", object{"action": "rename", "option": "Done"}, "needs it"},
 			{"Status", object{"action": "color", "option": "Done"}, "needs a color"},
 			{"Status", object{"action": "color", "category": "Paused", "color": "red"}, "not categories"},

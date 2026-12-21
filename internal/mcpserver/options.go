@@ -199,6 +199,11 @@ func (l *optionList) change(ch optionChange) error {
 		l.groups[g].Statuses[i].Color = ch.Color
 		return nil
 	}
+	if ch.Before != "" {
+		if bg, bi, err := l.find(ch.Before); err == nil && bg == g && bi == i {
+			return errors.New("it can't go before itself")
+		}
+	}
 	o := l.groups[g].Statuses[i]
 	l.groups[g].Statuses = slices.Delete(l.groups[g].Statuses, i, i+1)
 	return l.insert(o, ch.ToCategory, ch.Before, g)
@@ -218,6 +223,9 @@ func (l *optionList) changeCategory(ch optionChange) error {
 		l.groups[i].Name = strings.TrimSpace(ch.NewName)
 		return nil
 	default:
+		if at, err := l.group(ch.Before); ch.Before != "" && err == nil && at == i {
+			return errors.New("it can't go before itself")
+		}
 		k = l.groups[i]
 		l.groups = slices.Delete(l.groups, i, i+1)
 	}
