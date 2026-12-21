@@ -10,6 +10,7 @@ import (
 	"io"
 	"io/fs"
 	"net"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"slices"
@@ -407,9 +408,19 @@ func (s *service) config(st daemon.State) (*loaded, string, error) {
 // something else does or the machine doesn't have that address. old is the
 // service as it is now, listening on current.
 func (s *service) checkFree(ctx context.Context, addr string, old daemon.State, current, certFile, token string) error {
-	_, port, _ := strings.CutLast(addr, ":")
+	host, port, _ := strings.CutLast(addr, ":")
 	if _, oldPort, _ := strings.CutLast(current, ":"); old.Running && old.Installed && port == oldPort {
-		return nil // it would be in its own way
+		// It would be in its own way on that port, which is free for it:
+		// only the address is looked for, among the machine's.
+		ip, err := netip.ParseAddr(strings.Trim(host, "[]"))
+		if err != nil || ip.IsUnspecified() || ip.IsLoopback() {
+			return nil
+		}
+		addrs, err := s.host.Addrs()
+		if err != nil || slices.ContainsFunc(addrs, func(a daemon.Addr) bool { return a.IP.Unmap() == ip.Unmap() }) {
+			return nil
+		}
+		return fmt.Errorf("this machine doesn't have the address %s now: choose another, or connect the network it belongs to", addr)
 	}
 	ln, err := listen(ctx, addr)
 	switch {

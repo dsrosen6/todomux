@@ -552,7 +552,17 @@ func TestInstallAgain(t *testing.T) {
 	wantIn(t, r.stdout, "127.0.0.1:"+port+"         ", "this machine only, as now", "[5]")
 	m.answersAt(port, token)
 
+	// An address the machine doesn't have is refused, on the service's own
+	// port too, and the service goes on as it was.
 	m.types()
+	pid, unit := m.pid, readFile(t, m.unit())
+	r = m.run("serve", "install", "--listen", "203.0.113.77:"+port)
+	wantFailure(t, r, "doesn't have the address 203.0.113.77:"+port)
+	if m.pid != pid || readFile(t, m.unit()) != unit {
+		t.Error("the service was changed for an address the machine doesn't have")
+	}
+	m.answersAt(port, token)
+
 	wantSuccess(t, m.run("serve", "install", "--listen", "127.0.0.1:"+other, "--db", filepath.Join(m.home, "new.db")))
 	m.answersAt(other, token)
 	wantIn(t, readFile(t, m.unit()), "--db "+filepath.Join(m.home, "new.db"))
