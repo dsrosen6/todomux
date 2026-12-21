@@ -658,7 +658,7 @@ func (m *Model) page(width int) (lines []string, lead, cursorLine int) {
 	case m.field != nil && cur.ID == title.ID:
 		add(title, []string{m.field.View(width - 2)})
 	default:
-		wrapped := textfield.Wrap(m.task.Title, width-2)
+		wrapped := textfield.WrapUpTo(m.task.Title, width-2, 0)
 		for i, l := range wrapped {
 			wrapped[i] = widget.Bold.Render(l)
 		}
@@ -802,7 +802,7 @@ func (m *Model) bodyLines(c todo.Column, editing bool, width int) []string {
 	case m.task.Body == "":
 		return append(out, widget.Fainter.Render("empty"))
 	}
-	return append(out, textfield.Wrap(m.task.Body, width)...)
+	return append(out, textfield.WrapUpTo(m.task.Body, width, 0)...)
 }
 
 // sectionHeading is a section's heading, width cells wide: its name, faint,
@@ -823,7 +823,7 @@ func (m *Model) shown(c todo.Column, width int) []string {
 	if c.Type == todo.TypeCheckbox && v == nil {
 		return []string{widget.Fainter.Render(s)}
 	}
-	return values.Paint(c, v, s, textfield.Wrap(s, width), widget.OptionStyle)
+	return values.Paint(c, v, s, textfield.WrapUpTo(s, width, 0), widget.OptionStyle)
 }
 
 // pad pads s with spaces to width cells.

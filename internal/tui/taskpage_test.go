@@ -2,6 +2,7 @@ package tui_test
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -435,6 +436,44 @@ func TestTaskPageFollowsChanges(t *testing.T) {
 		h.settle()
 		if got := h.page(); got != "" {
 			t.Errorf("after the task was deleted, the page reads %q", got)
+		}
+	})
+}
+
+// TestTaskPageWrapsWithinItsWidth shows every line of a title, a Text value
+// and the body in full, read or being edited: a line whose last word ends at
+// the page's edge isn't cut short with … for the space after it.
+func TestTaskPageWrapsWithinItsWidth(t *testing.T) {
+	test(t, func(t *testing.T) {
+		svc := localtest.New(t)
+		v := arrangePage(t, svc)
+		// A paragraph for each word length, so that at any width some line
+		// ends on a word's last letter.
+		var text []string
+		for n := 1; n <= 10; n++ {
+			text = append(text, strings.TrimSpace(strings.Repeat(strings.Repeat("a", n)+" ", 300/(n+1))))
+		}
+		long := strings.Join(text, "\n")
+		report := taskTitled(t, svc, v, "Report")
+		cols, err := svc.ListColumns(t.Context(), v.Collection)
+		if err != nil {
+			t.Fatal(err)
+		}
+		memo := cols[slices.IndexFunc(cols, func(c todo.Column) bool { return c.Name == "Memo" })]
+		if _, err := svc.UpdateTask(t.Context(), report.ID, todo.TaskPatch{Title: new(strings.ReplaceAll(long, "\n", " ")), Body: &long,
+			Set: map[todo.ColumnID]todo.Value{memo.ID: todo.Text(long)}}, todo.QueryOptions{}); err != nil {
+			t.Fatal(err)
+		}
+		h := start(t, svc, 120, 100)
+		for _, size := range []string{"centered", "side", "full"} {
+			h.press("o")
+			for range 3 {
+				if strings.Contains(h.page(), "…") {
+					t.Errorf("the %s page cuts a line short:\n%s", size, h.screen())
+				}
+				h.press("end", "enter") // the body, then editing it
+			}
+			h.press("esc", "z", "esc")
 		}
 	})
 }

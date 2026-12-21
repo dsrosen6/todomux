@@ -130,6 +130,10 @@ func TestAreaView(t *testing.T) {
 		// The cursor after a full row starts a line of its own.
 		{"abcde", nil, 5, []string{"abcde", " "}},
 		{"", nil, 5, []string{" "}},
+		// The space a row breaks at hangs past the width and isn't drawn,
+		// on the cursor's row either.
+		{"the quick brown fox", nil, 9, []string{"the quick", "brown fox", " "}},
+		{"the quick brown fox", []string{"up", "up", "home"}, 9, []string{"the quick", "brown fox"}},
 	}
 	for _, tt := range tests {
 		a := textfield.NewArea(tt.start)

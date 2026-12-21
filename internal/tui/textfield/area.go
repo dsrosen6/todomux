@@ -139,8 +139,9 @@ func (a *Area) DeleteWord() {
 }
 
 // View renders the text wrapped to width cells, a line per row, as
-// [Wrap] wraps it, with the cursor in reverse video. It remembers width
-// for moving up and down.
+// [Wrap] wraps it, with the cursor in reverse video. A space that hangs
+// past the width is left out, unless the cursor is on it, so no line is
+// wider than width. It remembers width for moving up and down.
 func (a *Area) View(width int) []string {
 	a.width = width
 	rows := wrapRows(a.text, width)
@@ -150,7 +151,7 @@ func (a *Area) View(width int) []string {
 		s := string(a.text[row.start:row.end])
 		switch {
 		case i != r:
-			out = append(out, s)
+			out = append(out, a.fit(s))
 		case a.past(row):
 			// No room for the cursor at the row's end: it starts a line
 			// of its own.
@@ -159,11 +160,23 @@ func (a *Area) View(width int) []string {
 			under, after := " ", ""
 			if a.pos < row.end {
 				under, after = string(a.text[a.pos]), string(a.text[a.pos+1:row.end])
+				if a.fit(s) != s && after != "" {
+					after = after[:len(after)-1] // the space that hangs
+				}
 			}
 			out = append(out, string(a.text[row.start:a.pos])+widget.Cursor.Render(under)+after)
 		}
 	}
 	return out
+}
+
+// fit is the row s without the space that hangs past the width, if one
+// does (see wrapLine).
+func (a Area) fit(s string) string {
+	if a.width > 0 && strings.HasSuffix(s, " ") && ansi.StringWidth(s) > a.width {
+		return s[:len(s)-1]
+	}
+	return s
 }
 
 // past reports whether the cursor, on row, is at or past the width, so
