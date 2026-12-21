@@ -235,6 +235,13 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
+	case updateCheckedMsg:
+		return m, m.checked(msg)
+	case installMsg:
+		return m, m.install(msg.check)
+	case updatedMsg:
+		m.updated(msg)
+		return m, nil
 	case tea.WindowSizeMsg:
 		m.width, m.height = msg.Width, msg.Height
 	case tea.ColorProfileMsg:
@@ -515,6 +522,8 @@ func (m *Model) action(a keymap.Action, count int) tea.Cmd {
 		return m.openConnection()
 	case keymap.Assistant:
 		return m.openAssistant()
+	case keymap.Update:
+		return m.updateTodomux()
 	}
 	switch a {
 	case keymap.NewCanvas:

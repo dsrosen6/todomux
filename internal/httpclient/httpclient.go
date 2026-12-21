@@ -70,6 +70,9 @@ type Client struct {
 	// verified is set once the server's API version is known to fit, and
 	// unset when the connection drops: another server may come back.
 	verified bool
+	// app is the server's todomux version, as the last version check
+	// that fitted said.
+	app string
 	// refused is why the server will never do, once it has said so.
 	refused error
 	// subs are the open subscriptions, each true while its stream is up.
@@ -197,8 +200,8 @@ func (c *Client) ready(ctx context.Context) error {
 	ctx, cancel := context.WithTimeout(ctx, checkTimeout)
 	defer cancel()
 	b, err := c.do(ctx, http.MethodGet, wire.VersionPath, nil, false)
+	var v wire.Version
 	if err == nil {
-		var v wire.Version
 		if uerr := wire.Unmarshal(b, &v); uerr != nil || v.API == 0 {
 			err = c.notTodomux("it doesn't say which API version it speaks", false)
 		} else {
@@ -210,8 +213,23 @@ func (c *Client) ready(ctx context.Context) error {
 			c.refused = err
 		}
 		c.verified = err == nil
+		if err == nil {
+			c.app = v.App
+		}
 	})
 	return err
+}
+
+// ServerVersion is the server's todomux version, as --version prints it
+// there, which it said when its API version was last checked. It is empty
+// while the connection is down, as another server may come back.
+func (c *Client) ServerVersion() string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if !c.verified {
+		return ""
+	}
+	return c.app
 }
 
 // checkVersion fails unless v is the version this build speaks.

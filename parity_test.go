@@ -43,7 +43,11 @@ func (p parity) then(issue int) parity {
 	return p
 }
 
-// Reasons for what an assistant never gets.
+// Reasons for what an assistant never gets. What is none of a method, a
+// field or a setting is never listed here, and never a tool either: running
+// the server, connecting to one, driving an open app, and updating todomux
+// (`todomux update`), which replaces todomux's binary and restarts its
+// server. See "Assistants" in CODING_STANDARDS.md.
 const (
 	byName   = "an assistant names things; IDs are for programs"
 	internal = "it serves the app's own screen"

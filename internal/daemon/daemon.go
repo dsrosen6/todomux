@@ -20,6 +20,7 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+	"testing"
 
 	"github.com/charmbracelet/x/term"
 )
@@ -94,7 +95,8 @@ type Host struct {
 	TempDirs []string
 	// Terminal says that there is someone to answer questions.
 	Terminal bool
-	// Run runs a command and returns its standard output. An error holds
+	// Run runs a command, such as systemctl or go, and returns its
+	// standard output. The real one refuses to run in a test. An error holds
 	// what the command said on standard error, and wraps
 	// [exec.ErrNotFound] when there is no such command.
 	Run func(context.Context, Command) ([]byte, error)
@@ -142,6 +144,10 @@ func ThisMachine() *Host {
 }
 
 func run(ctx context.Context, c Command) ([]byte, error) {
+	if testing.Testing() {
+		// go install and systemctl restart would change the real install.
+		return nil, fmt.Errorf("a test ran %s on the real machine: give it a Host of its own", c.Name)
+	}
 	cmd := exec.CommandContext(ctx, c.Name, c.Args...)
 	if c.Interactive {
 		cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr

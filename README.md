@@ -27,6 +27,32 @@ go env -w GOPRIVATE='github.com/dsrosen6/*'
 git config --global url."git@github.com:dsrosen6/".insteadOf "https://github.com/dsrosen6/"
 ```
 
+### Updating
+
+```sh
+todomux update
+```
+
+This asks Go for the latest release and installs it with `go install`, where `go install` put the
+one before, so it needs Go and, while the repository is private, the setup above. It says
+`already up to date (v0.1.1)` when there is nothing newer, and `v0.1.0 → v0.1.1` when it installs.
+
+On the server, if the [service](#on-the-server) runs the file it just replaced, it restarts the
+service on the new version. A service that runs todomux from somewhere else, and a `todomux serve`
+you started yourself, it leaves running and says so: restart those yourself.
+
+It works only from the todomux it would replace: run from anywhere else, such as `./todomux` in a
+clone, it says which file to run instead and changes nothing. A development build there, such as
+one installed from a clone, is replaced only once you say so (`--yes` in a script).
+
+In the app, **Update todomux** in the `:` palette does the same in the background, then says to
+quit and reopen todomux to use the new version. On a client, both update only that machine, never
+the server: run `todomux update` on the server first, as a client may not be able to reach a server
+that runs an older todomux. When the server runs an older version than the one about to be
+installed, both say so and ask before going on (`--yes` in a script); a server that can't be
+reached, or runs a development build, isn't asked about. Updating the server from a client is
+planned.
+
 ## Use
 
 ```sh
@@ -328,7 +354,7 @@ permission install can't get, it prints the command to run.
 ```sh
 todomux serve code       # print the connection code again
 todomux serve status     # is it running and answering, where, and is it up to date
-todomux serve restart    # after updating todomux or editing the config file
+todomux serve restart    # after editing the config file (todomux update restarts it too)
 todomux serve uninstall  # stop and remove it, keeping your tasks and the token
 ```
 
@@ -407,9 +433,10 @@ If the server gets other addresses, or another token, run `todomux serve code` o
 To use this machine's own database for once, name its file with `--db`. The `TODOMUX_SERVER`
 environment variable takes a code too, over the config file's.
 
-Keep todomux at the same version everywhere. When a client and the server are too far apart to work
-together, the client says which of the two to update. An installed service goes on running the old
-version until you run `todomux serve restart`.
+Keep todomux at the same version everywhere, with `todomux update` on each machine. When a client
+and the server are too far apart to work together, the client says which of the two to update. A
+service updated some other way, such as with `go install`, goes on running the old version until
+you run `todomux serve restart`.
 
 #### From before the connection code
 

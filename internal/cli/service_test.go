@@ -50,6 +50,13 @@ type machine struct {
 	pid     int
 	stop    func()
 	running string // the file the service runs
+
+	// goes is the machine's Go: nil when there is none on the PATH.
+	goes *fakeGo
+	// processes are what ps lists besides the service, as it prints them.
+	processes []string
+	// restarted, if set, runs once systemd has restarted the service.
+	restarted func()
 }
 
 func newMachine(t *testing.T) *machine {
@@ -136,6 +143,21 @@ func (m *machine) command(_ context.Context, c daemon.Command) ([]byte, error) {
 		return []byte("no\n"), nil
 	case c.Name == "journalctl":
 		return []byte(m.log), nil
+	case line == "ps -axww -o pid=,uid=,args=":
+		out := strings.Join(m.processes, "\n")
+		if m.pid != 0 {
+			out = fmt.Sprintf("%d 1000 %s serve --listen x\n%s", m.pid, m.binary(), out)
+		}
+		return []byte(out), nil
+	case c.Name == "go" && m.goes == nil:
+		return nil, &exec.Error{Name: "go", Err: exec.ErrNotFound}
+	case line == "go env GOBIN GOPATH":
+		return fmt.Appendf(nil, "%s\n%s\n", m.goes.bin, m.home), nil
+	case line == "go list -m -json github.com/dsrosen6/todomux@latest":
+		if m.goes.listErr != nil {
+			return nil, m.goes.listErr
+		}
+		return fmt.Appendf(nil, "{\n\t\"Path\": \"github.com/dsrosen6/todomux\",\n\t\"Version\": %q,\n\t\"Time\": \"2026-12-20T00:00:00Z\"\n}\n", m.goes.latest), nil
 	}
 
 	m.calls = append(m.calls, line)
@@ -152,12 +174,17 @@ func (m *machine) command(_ context.Context, c daemon.Command) ([]byte, error) {
 	case "loginctl enable-linger", "loginctl --no-ask-password enable-linger":
 		m.linger = m.lingerErr == nil
 		return nil, m.lingerErr
+	case "go install github.com/dsrosen6/todomux@" + m.goesLatest():
+		return nil, m.goes.install(m)
 	case "systemctl --user restart todomux.service":
 		m.halt()
 		if m.startErr != nil {
 			return nil, m.startErr
 		}
 		m.start()
+		if m.restarted != nil {
+			m.restarted()
+		}
 		return nil, nil
 	}
 	m.t.Errorf("unexpected command: %s", line)

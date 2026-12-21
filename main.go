@@ -53,6 +53,9 @@ func runTUI(ctx context.Context, svc todo.Service, opts cli.TUIOptions) error {
 	if opts.Settings != nil {
 		tuiOpts = append(tuiOpts, tui.WithSettings(settings{opts.Settings}))
 	}
+	if opts.Update != nil {
+		tuiOpts = append(tuiOpts, tui.WithUpdater(updater{opts.Update}))
+	}
 	return tui.Run(ctx, svc, tuiOpts...)
 }
 
@@ -85,6 +88,21 @@ type connections struct {
 }
 
 func (c connections) Current() tui.Source { return tui.Source(c.Connections.Current()) }
+
+// updater gives the app the command line's way to update todomux.
+type updater struct {
+	u *cli.Updater
+}
+
+func (u updater) Check(ctx context.Context) (tui.UpdateCheck, error) {
+	c, err := u.u.Check(ctx)
+	return tui.UpdateCheck(c), err
+}
+
+func (u updater) Install(ctx context.Context, version string) (tui.UpdateResult, error) {
+	r, err := u.u.Install(ctx, version)
+	return tui.UpdateResult(r), err
+}
 
 // settings gives the app's Settings menu the command line's settings.
 type settings struct {

@@ -74,6 +74,11 @@ type service struct {
 // newService finds the machine's service manager for a subcommand of
 // serve.
 func newService(cmd *cobra.Command, env Environment) (*service, error) {
+	return findService(cmd.Context(), cmd, env)
+}
+
+// findService is [newService] with the context of its own to check in.
+func findService(ctx context.Context, cmd *cobra.Command, env Environment) (*service, error) {
 	const instead = "run todomux serve yourself instead"
 	h := env.Host
 	if h == nil || h.OS != "linux" {
@@ -94,7 +99,7 @@ func newService(cmd *cobra.Command, env Environment) (*service, error) {
 	if env.Stdin != nil {
 		s.in = bufio.NewReader(env.Stdin)
 	}
-	if err := s.Check(cmd.Context()); err != nil {
+	if err := s.Check(ctx); err != nil {
 		if errors.Is(err, daemon.ErrUnsupported) {
 			return nil, fmt.Errorf("%w; %s", err, instead)
 		}
@@ -508,29 +513,39 @@ func (s *service) restart(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	// Better found now than by a server that stops and can't come back.
-	l, listen, err := s.config(st)
+	listen, err := s.reload(ctx, st)
 	if err != nil {
 		return err
-	}
-	l.warn(s.cmd.ErrOrStderr())
-	if l.cfg.Token == "" {
-		return fmt.Errorf("%s has no token any more: run todomux serve install to make one", l.paths.Config)
-	}
-	if _, err := os.Stat(st.Spec.Binary); err != nil {
-		return fmt.Errorf("the service's todomux is gone: run todomux serve install again (%w)", err)
-	}
-	if err := s.start(ctx, listen, l.paths.Certificate, string(l.cfg.Token)); err != nil {
-		if errors.Is(err, todo.ErrRefused) {
-			return err // it runs, and won't change its mind
-		}
-		return fmt.Errorf("%w; the service keeps trying", err)
 	}
 	s.printf("Restarted. The server answers at %s.\n", localAddress(listen))
 	if !onlyHere(listen) {
 		s.printf("To connect another machine, give it the code from todomux serve code.\n")
 	}
 	return nil
+}
+
+// reload restarts the installed service st and waits until it answers on
+// the address it listens on, which it returns.
+func (s *service) reload(ctx context.Context, st daemon.State) (string, error) {
+	// Better found now than by a server that stops and can't come back.
+	l, listen, err := s.config(st)
+	if err != nil {
+		return "", err
+	}
+	l.warn(s.cmd.ErrOrStderr())
+	if l.cfg.Token == "" {
+		return "", fmt.Errorf("%s has no token any more: run todomux serve install to make one", l.paths.Config)
+	}
+	if _, err := os.Stat(st.Spec.Binary); err != nil {
+		return "", fmt.Errorf("the service's todomux is gone: run todomux serve install again (%w)", err)
+	}
+	if err := s.start(ctx, listen, l.paths.Certificate, string(l.cfg.Token)); err != nil {
+		if errors.Is(err, todo.ErrRefused) {
+			return "", err // it runs, and won't change its mind
+		}
+		return "", fmt.Errorf("%w; the service keeps trying", err)
+	}
+	return listen, nil
 }
 
 func (s *service) uninstall(ctx context.Context) error {

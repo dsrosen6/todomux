@@ -45,6 +45,7 @@ type options struct {
 	settings     Settings
 	connections  Connections
 	assistant    func() (AssistantSetup, error)
+	updater      Updater
 	problem      error
 }
 

@@ -132,8 +132,10 @@ here updates the rule in the same commit, or doesn't break it.
   far), and the CLI uses it through its own `serviceManager` interface, which another system's
   goes behind too.
 - **Everything asked of the machine goes through `daemon.Host`**: systemctl, loginctl, journalctl,
-  the address list, the terminal and the running binary. Only `main.go` makes the real one, and the
-  service commands refuse to work without one, so no test can reach the real service manager.
+  go, ps, the address list, the terminal and the running binary. Only `main.go` makes the real one,
+  the service commands and `todomux update` refuse to work without one, and the real one runs
+  nothing in a test binary (`testing.Testing`), so no test can reach the real service manager or
+  `go install`.
 - **The service must use the config and database that todomux run the same way uses**, though its
   environment isn't the shell's: what came from a flag or a variable goes into the unit as an
   argument, a `db` in the file stays the file's to change, and `service.plan` reads the result back
@@ -144,6 +146,18 @@ here updates the rule in the same commit, or doesn't break it.
   for ever, every 5 seconds, since an address it is to listen on can come up long after boot.
 - **"Older than the installed binary" compares the files**, `/proc/<pid>/exe` with the unit's
   binary, because two builds can share a version: every untagged build is `dev`.
+- **`todomux update` restarts the service only when its unit's binary is the file just replaced**:
+  where `go install` writes (`go env GOBIN`, else the first `GOPATH`'s `bin`), the two compared as
+  resolved paths, not files, as the new file isn't the old one. A service running another path, and
+  a `todomux serve` started by hand (found with `ps`), are named and left alone. It installs the
+  tag that `go list -m …@latest` named, not `@latest` again, so it installs what it said.
+- **A client asks before updating past its server**, which it learns from the version handshake
+  (`httpclient.Client.ServerVersion`), not a request of its own: the app from the connection it
+  has, `todomux update` by connecting to the configured server. A server that doesn't answer, or
+  says `dev` (no version to compare), isn't asked about; nor does `--db` look for one.
+- **`todomux update` works only from the file it replaces**: the running executable
+  (`Host.Executable`) must be that path, resolved, or it refuses before asking Go anything else.
+  Otherwise `./todomux` under `make try` would replace the real install and restart its service.
 - **A service installed by any older todomux goes on working after `serve restart`** alone, with its
   unit, address and token as they were.
 - **Install changes nothing until everything it can check is right**, replaces a unit todomux didn't
@@ -209,7 +223,9 @@ here updates the rule in the same commit, or doesn't break it.
 - **A feature isn't done until assistants have it.** `parity_test.go` fails for a `todo.Service`
   method, a field of a `todo` type or a Settings menu setting without an entry: name the tool, or
   the reason there is none. `later(…)` is only for what an open issue brings. Never open to an
-  assistant: running the server, connecting to one or disconnecting, and driving an open app.
+  assistant: running the server, connecting to one or disconnecting, driving an open app, and
+  updating todomux (`todomux update`, the app's Update todomux), a deliberate exception to parity:
+  an assistant doesn't replace todomux's binary or restart its server.
 - **A tool speaks in names** and takes back the values it gives. Look names up through `names.go`,
   whose errors list what would be valid, and put values through `values.go`. A wrong argument is
   an error that says what to send instead.
@@ -608,6 +624,8 @@ Product rules Danny chose or approved. Change one only with his say-so.
   footer's right end says `disconnected, retrying` for as long as it lasts; the rest of the
   footer gives up the room and nothing else moves. Moving, searching, zooming and the Settings menu
   work; an action that would change something, or open what has to be read first, says why it can't.
+  Update todomux is the one exception: it changes only this machine, so its question can still be
+  answered.
   A field already open stays open and can be typed in, and saved once the server is back; a text
   area with changes doesn't close until then, or `esc` would lose them. A server that refuses
   todomux (its token or version) shows `✕` and the reason instead, and is not retried.

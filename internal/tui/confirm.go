@@ -19,6 +19,9 @@ type confirmation struct {
 	yes tea.Cmd
 	// again, if set, is the action that asked: asking again is a yes.
 	again keymap.Action
+	// local says that it is about this machine alone, such as updating
+	// todomux, so that it is answered while the server is out of reach.
+	local bool
 }
 
 // confirmStack is the keymap context stack while a confirm is open.
@@ -44,7 +47,7 @@ func (m *Model) answer(a keymap.Action) tea.Cmd {
 	}
 	switch a {
 	case keymap.ConfirmYes:
-		if m.refuse(cantChange) {
+		if !m.confirm.local && m.refuse(cantChange) {
 			return nil
 		}
 		yes := m.confirm.yes

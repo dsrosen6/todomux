@@ -170,6 +170,10 @@ _Avoid_: LAN (which a VPN isn't), intranet, tailnet
 A server that the operating system keeps running, set up with `todomux serve install`: it starts with the machine and again after a crash, under its user's own account.
 _Avoid_: Daemon, unit, agent, background process
 
+**Update**:
+Installing the latest release of todomux on one machine, with `todomux update` or Update todomux in the app, and restarting the service if it runs the file replaced. On a client it is that machine alone, never the server, and it asks first when the server runs an older todomux than the one it installs. An assistant never updates todomux.
+_Avoid_: Upgrade, self-update, install (for the whole)
+
 ## Assistants
 
 **Assistant**:

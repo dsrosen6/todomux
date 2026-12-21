@@ -95,6 +95,9 @@ type TUIOptions struct {
 	// Assistant says how to connect an AI assistant to the tasks the app
 	// shows now, or why that can't be told.
 	Assistant func() (AssistantSetup, error)
+	// Update updates todomux on this machine, or is nil when it can't
+	// here.
+	Update *Updater
 	// Problem is why the configured server can't be used, for the app to
 	// ask what to do instead. If it isn't settled, the app returns it.
 	Problem error
@@ -127,7 +130,7 @@ func NewRootCmd(env Environment, runTUI TUIRunner) *cobra.Command {
 	root.PersistentFlags().String("config", "", "config file (default $XDG_CONFIG_HOME/todomux/config.json)")
 	root.PersistentFlags().String("db", "", "local database file to use, even if a server is configured (default $XDG_DATA_HOME/todomux/todomux.db)")
 
-	root.AddCommand(newAddCmd(env), newShowCmd(env), newConfigCmd(env), newServeCmd(env), newMCPCmd(env))
+	root.AddCommand(newAddCmd(env), newShowCmd(env), newConfigCmd(env), newServeCmd(env), newMCPCmd(env), newUpdateCmd(env))
 
 	// Cobra falls back to os.Args when args are nil.
 	args := env.Args
@@ -168,6 +171,12 @@ func runApp(cmd *cobra.Command, env Environment, runTUI TUIRunner) (err error) {
 		RememberCanvas: func(name string) error {
 			return updateState(l.paths.State, func(s *state) { s.LastCanvas = name })
 		},
+	}
+	// What restarting the service prints would draw over the app: its
+	// errors say what the app needs to.
+	if u, err := NewUpdater(env, io.Discard, io.Discard); err == nil {
+		u.server = func(context.Context) string { return serverVersion(conns.service()) }
+		opts.Update = u
 	}
 	if err := conns.start(ctx); err != nil {
 		_, aboutServer := errors.AsType[*ConnectionError](err)

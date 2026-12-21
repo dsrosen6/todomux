@@ -188,6 +188,13 @@ func wantConnection(t *testing.T, when string, c *httpclient.Client, want error)
 	}
 }
 
+func wantServerVersion(t *testing.T, when string, c *httpclient.Client, want string) {
+	t.Helper()
+	if got := c.ServerVersion(); got != want {
+		t.Errorf("%s: ServerVersion = %q, want %q", when, got, want)
+	}
+}
+
 func TestReconnects(t *testing.T) {
 	inBubble(t, func(t *testing.T, s *server) {
 		c := s.mustConnect(t, httpclient.Options{})
@@ -195,6 +202,7 @@ func TestReconnects(t *testing.T) {
 		changed, _ := c.Connection()
 		create(t, s.svc, "Before")
 		wantEvents(t, "connected", events, todo.CollectionCreated)
+		wantServerVersion(t, "connected", c, "v-server")
 
 		s.stop()
 		select {
@@ -203,6 +211,7 @@ func TestReconnects(t *testing.T) {
 			t.Error("nothing said that the connection was lost")
 		}
 		wantConnection(t, "stopped", c, todo.ErrUnreachable)
+		wantServerVersion(t, "stopped", c, "")
 		create(t, s.svc, "Meanwhile")
 
 		s.mu.Lock()
@@ -236,6 +245,7 @@ func TestReconnects(t *testing.T) {
 		}
 		wantConnection(t, "back", c, nil)
 		wantEvents(t, "back", events, todo.Resync)
+		wantServerVersion(t, "back", c, "v-server")
 		create(t, s.svc, "After")
 		wantEvents(t, "after reconnecting", events, todo.CollectionCreated)
 	})
