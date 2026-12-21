@@ -113,7 +113,8 @@ type connectChoice struct {
 func (d *connectDialog) choices() []connectChoice {
 	var out []connectChoice
 	atLaunch := d.problem != nil
-	if atLaunch && d.source.Server != "" {
+	// A server that refused the app isn't tried again until the user asks.
+	if (atLaunch || errors.Is(d.lost(), todo.ErrRefused)) && d.source.Server != "" {
 		out = append(out, connectChoice{"Try again", func(d *connectDialog) tea.Cmd {
 			return d.try("Connecting", d.conns.Retry)
 		}})
@@ -471,14 +472,18 @@ func (d *connectDialog) stateLines(width int) []string {
 	case lost != nil:
 		state = widget.Warning.Render("●") + " Disconnected from " + d.source.Server + ", retrying"
 	}
+	var why []string // nothing else says it once the footer has moved on
+	if lost := d.lost(); errors.Is(lost, todo.ErrRefused) {
+		why = explain(lost, width, 4)
+	}
 	address := "  " + d.source.Address
 	if d.source.Server == d.source.Address {
-		return []string{state}
+		return append([]string{state}, why...)
 	}
 	if ansi.StringWidth(state+address) <= width {
-		return []string{state + widget.Faint.Render(address)}
+		return append([]string{state + widget.Faint.Render(address)}, why...)
 	}
-	return []string{state, widget.Faint.Render(widget.Fit(address, width))}
+	return append([]string{state, widget.Faint.Render(widget.Fit(address, width))}, why...)
 }
 
 func (d *connectDialog) doingLine() string {

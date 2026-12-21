@@ -523,6 +523,25 @@ func TestDisconnect(t *testing.T) {
 	})
 }
 
+// A server that refused the app isn't tried again by itself, so the dialog
+// says why and offers to, once whatever was wrong is put right.
+func TestServerConnectionWhenRefused(t *testing.T) {
+	test(t, func(t *testing.T) {
+		m := startConnected(t)
+		m.r.drop(errToken)
+		m.settle()
+		m.press("a")
+		m.wantScreen("can't make changes until you connect again")
+		m.press("ctrl+w", "S")
+		m.wantModal(serverTitle, "✕ Disconnected from nas", "The todomux server at http://nas.test refused the token",
+			"› Try again", "Change the address", "Connect to another server")
+		m.r.drop(nil)
+		m.press("enter")
+		m.wantScreen("Report")
+		m.noScreen(serverTitle, "disconnected")
+	})
+}
+
 // The connection can be changed while it is down, which is when an address
 // may need it.
 func TestServerConnectionWhileDisconnected(t *testing.T) {

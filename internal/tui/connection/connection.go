@@ -36,7 +36,7 @@ func MaybeSaved(err error) bool { return errors.Is(err, todo.ErrMaybeSaved) }
 // what the [Source] says: it follows "can't save" and the like.
 func Suffix(err error) string {
 	if errors.Is(err, todo.ErrRefused) {
-		return " until you restart todomux"
+		return " until you connect again"
 	}
 	return " while disconnected"
 }

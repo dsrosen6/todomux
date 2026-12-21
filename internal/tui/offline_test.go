@@ -136,7 +136,7 @@ func TestRefusedSaysWhy(t *testing.T) {
 		o.noScreen(marker)
 		o.wantFooterHas("the todomux server at http://nas.test refused the token")
 		o.press("a")
-		o.wantFooterHas("can't make changes until you restart todomux", "✕ disconnected")
+		o.wantFooterHas("can't make changes until you connect again", "✕ disconnected")
 		o.press("up")
 		o.wantFooterHas("refused the token")
 	})
