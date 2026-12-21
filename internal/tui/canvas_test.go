@@ -604,3 +604,33 @@ func TestSingleKeysAreTextInFields(t *testing.T) {
 		h.noScreen("zoomed", "─ Collections ─")
 	})
 }
+
+// TestSplitRefusesTooSmall makes no widget that there is no room to draw:
+// the split is refused with what to do about it.
+func TestSplitRefusesTooSmall(t *testing.T) {
+	test(t, func(t *testing.T) {
+		svc := localtest.New(t)
+		arrangeChecklist(t, svc, "Milk")
+		h := start(t, svc, 80, 24)
+		widgets := func() int {
+			n := 0
+			todo.MapWidgets(h.root(), func(w todo.WidgetNode) todo.WidgetNode { n++; return w })
+			return n
+		}
+		for range 10 {
+			h.press("ctrl+w", "|")
+		}
+		across := widgets()
+		if across > 5 {
+			t.Errorf("%d widgets side by side in 80 columns, want those that can be drawn:\n%s", across, h.screen())
+		}
+		h.wantFooter("No room to split this widget: close one, or make it or the window larger")
+		for range 10 {
+			h.press("ctrl+w", "-")
+		}
+		if got := widgets() - across; got > 3 {
+			t.Errorf("%d more widgets below in 24 rows, want those that can be drawn:\n%s", got, h.screen())
+		}
+		h.wantFooter("No room to split this widget: close one, or make it or the window larger")
+	})
+}

@@ -66,11 +66,25 @@ func (m *Model) canvasAction(a keymap.Action, count int) tea.Cmd {
 	return nil
 }
 
+// The least a widget is split into: its frame and a little inside it. A
+// smaller one can't be drawn, and would be focused all the same.
+const (
+	minWidgetWidth  = 8
+	minWidgetHeight = 3
+)
+
 // split splits the focused widget in dir, placing a new empty widget
 // right of or below it and focusing that. On a canvas with no widgets it
-// adds the first one. The canvas is saved.
+// adds the first one. The canvas is saved. A widget too small for two is
+// left as it is, with a message.
 func (m *Model) split(dir todo.Dir) tea.Cmd {
 	c := m.canvas
+	if r, ok := layout.Tile(c.root, m.canvasArea(), m.chrome.gutter()).Leaves[c.focus]; ok && m.width > 0 {
+		if dir == todo.LeftRight && r.W < 2*minWidgetWidth || dir == todo.TopBottom && r.H < 2*minWidgetHeight {
+			m.status = "No room to split this widget: close one, or make it or the window larger"
+			return nil
+		}
+	}
 	m.lastLeaf++
 	id := m.lastLeaf
 	if c.root == nil {
