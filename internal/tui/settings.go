@@ -350,6 +350,9 @@ func (s *settingsMenu) Hints() []keymap.Action {
 	return []keymap.Action{keymap.CycleSetting, keymap.Cancel}
 }
 
+// minSettingLabel is the least of a setting's label that is shown.
+const minSettingLabel = 8
+
 // View lists the settings, each name on the left and its value beside
 // it, with what sets a read-only value after it, scrolled to keep the
 // cursor in view. The cursor row also names the setting's config key,
@@ -369,6 +372,8 @@ func (s *settingsMenu) View(width, maxHeight int) string {
 			valueWidth = max(valueWidth, ansi.StringWidth(v))
 		}
 	}
+	// Where the labels would leave the values no room, they are cut.
+	labelWidth = max(minSettingLabel, min(labelWidth, width-2-valueWidth))
 	top := s.viewport.Place(s.cursor, len(s.list), maxHeight, 0)
 	var lines []string
 	for i := top; i < top+s.viewport.Scroll().Shown; i++ {

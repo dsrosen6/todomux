@@ -459,7 +459,9 @@ func (h *help) View(width, maxHeight int) string {
 			}
 			parts[i] = widget.Fit(line, widths[i])
 		}
-		body = append(body, widget.Fit(strings.Join(parts, strings.Repeat(" ", l.gap)), width))
+		// Without the padding at its end, a row that fits gets no ….
+		row := strings.TrimRight(strings.Join(parts, strings.Repeat(" ", l.gap)), " ")
+		body = append(body, widget.Fit(row, width))
 	}
 	return widget.Block(append(head, body...), width, len(head)+room)
 }

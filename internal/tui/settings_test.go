@@ -359,3 +359,40 @@ func TestSettingsWithoutSettings(t *testing.T) {
 		h.wantScreen("No settings to change")
 	})
 }
+
+// TestSettingsInANarrowTerminal keeps each setting's value on screen where
+// the longest label alone would fill the row: the labels are cut instead.
+func TestSettingsInANarrowTerminal(t *testing.T) {
+	test(t, func(t *testing.T) {
+		svc := localtest.New(t)
+		arrangeHours(t, svc, hoursLeft, nil)
+		f := newFakeSettings()
+		f.list = append(f.list, tui.Setting{Key: "done_linger", Label: "Checked tasks linger (seconds)", Value: "3"})
+		h := start(t, svc, 36, 30, tui.WithSettings(f))
+		h.press(",")
+		for _, st := range f.list {
+			if st.Value != "" && !slices.ContainsFunc(strings.Split(h.screen(), "\n"), func(line string) bool {
+				label, _, _ := strings.Cut(st.Label, " ")
+				return strings.Contains(line, label) && strings.Contains(line, st.Value)
+			}) {
+				t.Errorf("no row shows %s with its value %q:\n%s", st.Label, st.Value, h.screen())
+				break
+			}
+		}
+	})
+}
+
+// TestHelpInANarrowTerminal draws no … after a row that fits.
+func TestHelpInANarrowTerminal(t *testing.T) {
+	test(t, func(t *testing.T) {
+		h, _ := checklistApp(t, "Milk")
+		h.send(tea.WindowSizeMsg{Width: 40, Height: 12})
+		h.press("?")
+		h.wantScreen("add task")
+		for _, line := range strings.Split(h.screen(), "\n") {
+			if strings.Contains(line, "add task") && strings.Contains(line, "…") {
+				t.Errorf("help row = %q, want no …", line)
+			}
+		}
+	})
+}
