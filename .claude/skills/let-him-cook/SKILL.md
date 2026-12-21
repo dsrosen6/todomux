@@ -25,7 +25,7 @@ Issues: $ARGUMENTS (when empty, every open issue labelled `ready-for-agent`).
 
 4. **Land on the cook branch.** Rebase the finished branch, check it against the issue point by point, and have its agent fix what falls short. It lands by fast-forward once `go vet ./...` and `go test -race ./...` pass on the rebased commit. Two issues that both raised `wire.APIVersion` or added a migration need new numbers, which git may not report as a conflict. Then remove its worktree and go back to step 3 for what is now ready. An issue that still fails after three attempts is skipped, its branch kept. Done when every issue has landed here or is skipped.
 
-5. **Review.** Run the `mattpocock-skills:code-review` skill on the cook branch since `main`. Fold each fix into the commit it belongs to, and run the vet and race tests again on the result.
+5. **Review.** Run the `mattpocock-skills:code-review` skill on the cook branch since `main`, with the issues built as its spec. Fold each fix into the commit it belongs to, and run the vet and race tests again on the result.
 
 6. **Report.** Open one Rex tab per item the maintainer must try, each built from the cook branch with its own demo data, labelled by what it shows. Then send one message: what was built, the review list in the order to go through it (tab, what to try, what to decide), the choices made, and what was skipped and why.
 
