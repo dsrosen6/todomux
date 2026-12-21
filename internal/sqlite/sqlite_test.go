@@ -834,3 +834,19 @@ func TestOpenSaysWhatIsWrongWithTheFile(t *testing.T) {
 		}
 	}
 }
+
+// TestNotFoundHasNoSQLInIt keeps the driver's words out of an error a user
+// reads when something has gone meanwhile.
+func TestNotFoundHasNoSQLInIt(t *testing.T) {
+	s, err := sqlite.Open(t.Context(), filepath.Join(t.TempDir(), "todomux.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	if _, err := s.GetTask(t.Context(), 99); !errors.Is(err, todo.ErrNotFound) || strings.Contains(err.Error(), "sql") {
+		t.Errorf("GetTask = %v, want only that it wasn't found", err)
+	}
+	if _, err := s.GetView(t.Context(), 99); !errors.Is(err, todo.ErrNotFound) || strings.Contains(err.Error(), "sql") {
+		t.Errorf("GetView = %v, want only that it wasn't found", err)
+	}
+}

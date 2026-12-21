@@ -178,7 +178,7 @@ func (s *Service) entry(ctx context.Context, store Store, ref todo.TrashRef) (to
 	}
 	i := slices.IndexFunc(entries, func(e todo.TrashEntry) bool { return e.TrashRef == ref })
 	if i < 0 {
-		return todo.TrashEntry{}, fmt.Errorf("%s %d is not in the trash: %w", ref.Kind, ref.ID, todo.ErrNotFound)
+		return todo.TrashEntry{}, fmt.Errorf("%s %d is not in the Trash: %w", ref.Kind, ref.ID, todo.ErrNotFound)
 	}
 	return entries[i], nil
 }
@@ -336,7 +336,7 @@ func (s *Service) DeleteForGood(ctx context.Context, ref todo.TrashRef) error {
 	}
 	return s.purge(ctx, func(trash []todo.Trashed, t todo.Trashed) bool {
 		return t.TrashRef == ref && listed(trash, t)
-	}, fmt.Errorf("%s %d is not in the trash: %w", ref.Kind, ref.ID, todo.ErrNotFound))
+	}, fmt.Errorf("%s %d is not in the Trash: %w", ref.Kind, ref.ID, todo.ErrNotFound))
 }
 
 // EmptyTrash implements [todo.Service].

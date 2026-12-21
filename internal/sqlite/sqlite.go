@@ -593,7 +593,7 @@ func (s *Store) DeleteTask(ctx context.Context, id todo.TaskID) error {
 // sentinel.
 func mapErr(err error) error {
 	if errors.Is(err, sql.ErrNoRows) {
-		return fmt.Errorf("%w: %w", todo.ErrNotFound, err)
+		return todo.ErrNotFound // "sql: no rows in result set" says nothing more
 	}
 	if e, ok := errors.AsType[*sqlite.Error](err); ok {
 		switch e.Code() {
