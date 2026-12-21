@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 
+	tea "charm.land/bubbletea/v2"
+
 	"github.com/dsrosen6/todomux/internal/local/localtest"
 	"github.com/dsrosen6/todomux/internal/todo"
 	"github.com/dsrosen6/todomux/internal/tui"
@@ -213,5 +215,19 @@ func TestPaletteMatchesLettersInOrder(t *testing.T) {
 		if canvas < 0 || action < 0 || canvas > action {
 			t.Errorf("palette reads %q, want Canvas: Main before New canvas", got)
 		}
+	})
+}
+
+// TestPaletteInATinyTerminal draws the palette in a terminal too narrow for
+// anything, where it used to end the app.
+func TestPaletteInATinyTerminal(t *testing.T) {
+	test(t, func(t *testing.T) {
+		h, _ := checklistApp(t, "Milk")
+		h.press(":")
+		for _, size := range [][2]int{{3, 3}, {2, 2}, {1, 1}, {80, 24}} {
+			h.send(tea.WindowSizeMsg{Width: size[0], Height: size[1]})
+			h.settle()
+		}
+		h.wantScreen("Command palette")
 	})
 }

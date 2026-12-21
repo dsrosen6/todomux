@@ -426,7 +426,7 @@ func (m *Model) overlayBox(o overlay) (string, layout.Rect) {
 	if w < 8 || maxBody < 1 {
 		w, maxBody = area.W, max(1, area.H-2) // tiny screens: use it all
 	}
-	body := o.View(w-4, maxBody) // before scrollOf: it places the list
+	body := o.View(max(0, w-4), maxBody) // before scrollOf: it places the list
 	_, wide := o.(wideOverlay)
 	if _, short := o.(shortOverlay); !wide && !short {
 		body = fill(body, maxBody)
