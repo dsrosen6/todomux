@@ -55,6 +55,9 @@ type menu struct {
 	// option the option's ID.
 	color  *colors.Picker
 	option todo.OptionID
+	// viewport is where the stage's list is scrolled to when it is longer
+	// than the table's body has room for.
+	viewport widget.Viewport
 	// box is where the menu was last drawn over the body.
 	box widget.Box
 	// fixed leaves out the items that change the view, in the
@@ -221,8 +224,11 @@ func (mu *menu) hints() []keymap.Action {
 // Title can be renamed but not deleted, moved or hidden, and Created and
 // Updated not deleted. A column at the edge can't move past it, and the
 // last column can't be pinned. Every column sorts.
-func (mu *menu) enabled(i int) bool {
-	switch mu.items()[i] {
+func (mu *menu) enabled(i int) bool { return mu.can(mu.items()[i]) }
+
+// can is [menu.enabled] for item it.
+func (mu *menu) can(it item) bool {
+	switch it {
 	case pinItem:
 		return mu.pinnable
 	case leftItem:
@@ -248,9 +254,11 @@ func (mu *menu) move(from, step int) {
 	}
 }
 
-// settle puts the cursor on entry i, or if that is disabled on the nearest
-// enabled one the way the cursor was going, else back the other way.
+// settle puts the cursor on entry i, within the list, or if that is disabled
+// on the nearest enabled one the way the cursor was going, else back the
+// other way.
 func (mu *menu) settle(i int) {
+	i = max(0, min(i, mu.size()-1))
 	step := 1
 	if i < mu.cursor {
 		step = -1
@@ -291,6 +299,7 @@ type columnSavedMsg struct {
 // menuAction handles an action while the column menu is open.
 func (m *Model) menuAction(a keymap.Action, count int) (tea.Cmd, bool) {
 	mu := m.menu
+	mu.viewport.Follow()
 	if mu.stage == statuses {
 		if cmd, ok := mu.status.Action(a, count); ok {
 			return cmd, true
@@ -328,11 +337,16 @@ func (m *Model) menuAction(a keymap.Action, count int) (tea.Cmd, bool) {
 		}
 		return nil, true
 	}
+	steps, page := max(1, count), max(1, mu.viewport.Scroll().Shown)
 	switch a {
 	case keymap.CursorUp:
-		mu.move(mu.cursor, -1)
+		mu.settle(mu.cursor - steps)
 	case keymap.CursorDown:
-		mu.move(mu.cursor, 1)
+		mu.settle(mu.cursor + steps)
+	case keymap.CursorPageUp:
+		mu.settle(mu.cursor - steps*page)
+	case keymap.CursorPageDown:
+		mu.settle(mu.cursor + steps*page)
 	case keymap.CursorTop:
 		mu.move(-1, 1)
 	case keymap.CursorBottom:
@@ -347,7 +361,7 @@ func (m *Model) menuAction(a keymap.Action, count int) (tea.Cmd, bool) {
 	case keymap.Cancel:
 		m.menu = nil
 	default:
-		i, ok := widget.Jump(a, count, mu.cursor, mu.size(), mu.size())
+		i, ok := widget.Jump(a, count, mu.cursor, mu.size(), page)
 		if ok {
 			mu.settle(i)
 		}
@@ -560,11 +574,48 @@ func (mu *menu) colors() *colors.Picker {
 	return mu.color
 }
 
-// view renders the menu: a framed box of lines. Only the list of colors
-// keeps to height lines, scrolling, as it is the one with a [colors.Picker].
+// menuHead is how many lines are above the list inside the menu's box: the
+// title.
+const menuHead = 1
+
+// minMenuHeight is the least the menu takes, in lines: its frame, its title
+// and one entry, or the field.
+const minMenuHeight = 4
+
+// list is what scrolls in the menu, or nil while it is a text field.
+func (mu *menu) list() widget.Scroller {
+	switch {
+	case mu.colors() != nil:
+		return mu.colors()
+	case mu.naming():
+		return nil
+	}
+	return &mu.viewport
+}
+
+// click puts the cursor on the entry drawn on line y of the table's body, if
+// there is one there that can be chosen.
+func (mu *menu) click(x, y int) {
+	y -= mu.box.Y + 1 + menuHead // below the top border
+	if x <= mu.box.X || x >= mu.box.X+mu.box.W-1 || y < 0 || y >= mu.viewport.Scroll().Shown ||
+		mu.busy || mu.naming() || mu.colors() != nil {
+		return
+	}
+	switch i := mu.viewport.First() + y; {
+	case mu.stage == statuses:
+		mu.status.Click(i)
+	case mu.stage != choosing || mu.enabled(i):
+		mu.cursor = i
+	}
+}
+
+// view renders the menu in height lines, or [minMenuHeight] if that is more:
+// a framed box of lines, the title above the list. A list too long for that
+// scrolls under the title.
 func (mu *menu) view(height int) string {
+	room := max(minMenuHeight, height) - menuStyle().GetVerticalFrameSize()
 	if list := mu.colors(); list != nil {
-		return menuStyle().Render(list.View(menuWidth, max(2, height-menuStyle().GetVerticalFrameSize())))
+		return menuStyle().Render(list.View(menuWidth, room))
 	}
 	var title string
 	var entries []string
@@ -597,7 +648,6 @@ func (mu *menu) view(height int) string {
 		entries, _ = widget.WrapChoices(mu.wrap)
 	case statuses:
 		title = fmt.Sprintf("Statuses of %q", mu.col.name())
-		entries = nil
 	case options:
 		title = fmt.Sprintf("Options of %q", mu.col.name())
 		for _, o := range mu.member.Options {
@@ -606,13 +656,18 @@ func (mu *menu) view(height int) string {
 		entries = append(entries, "+ New option…")
 	}
 
-	lines := []string{widget.Bold.Render(widget.Fit(title, menuWidth))}
-	if mu.stage == statuses {
-		ls, _ := mu.status.View(menuWidth)
-		lines = append(lines, ls...)
-	}
+	title = widget.Bold.Render(widget.Fit(title, menuWidth))
 	if mu.naming() {
-		lines = append(lines, mu.field.View(menuWidth))
+		return menuStyle().Render(title + "\n" + mu.field.View(menuWidth))
+	}
+	var list []string
+	lead, cursor := mu.cursor, mu.cursor
+	if mu.stage == statuses {
+		list, cursor = mu.status.View(menuWidth)
+		lead = cursor
+		if mu.status.Choosing() && cursor == 1 {
+			lead = 0 // the first choice shows with the question
+		}
 	}
 	for i, e := range entries {
 		s := widget.Fit(e, menuWidth)
@@ -622,7 +677,14 @@ func (mu *menu) view(height int) string {
 		case i == mu.cursor:
 			s = widget.Highlight(s, menuWidth)
 		}
-		lines = append(lines, s)
+		list = append(list, s)
 	}
+	if mu.stage == choosing && !slices.ContainsFunc(mu.items()[mu.cursor+1:], mu.can) {
+		// The cursor goes no further, so what can't be chosen after it shows
+		// with it.
+		cursor = min(len(list)-1, mu.cursor+room-menuHead-1)
+	}
+	first := mu.viewport.PlaceWith(lead, cursor, len(list), room-menuHead, menuHead)
+	lines := append([]string{title}, list[first:first+mu.viewport.Scroll().Shown]...)
 	return menuStyle().Render(strings.Join(lines, "\n"))
 }

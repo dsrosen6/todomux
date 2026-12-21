@@ -139,7 +139,10 @@ func (m *Model) body(width, height int, focused bool) string {
 	var col, by int
 	switch {
 	case m.menu != nil:
-		box, col, by = m.menu.view(height-headerRows), m.col, headerRows
+		// Under the header, or over it when there's no room for the least
+		// of the menu.
+		box, col = m.menu.view(height-headerRows), m.col
+		by = max(0, min(headerRows, height-lipgloss.Height(box)))
 	case m.picker != nil:
 		// Below the cell being picked, or above it when there's no room.
 		box, col = m.picker.view(width, height), m.picker.col

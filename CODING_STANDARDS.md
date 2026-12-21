@@ -415,7 +415,8 @@ here updates the rule in the same commit, or doesn't break it.
   scrollbar, position or scroll offset: the chrome draws both from its `widget.Scroll`, and the
   canvas scrolls it with the wheel and the scrollbar without moving the cursor. A list inside a
   list (a picker in an overlay) reports the open one's `Scroll`; one in a
-  bordered box over a widget's body (a Table's picker) is reported apart, by
+  bordered box over a widget's body (a Table's picker, or any list of its column menu) keeps the box
+  inside the body and is reported apart, by
   `widget.PopupScroller`, and the chrome draws its scrollbar and position in that box. A list whose rows can take more
   than a line (wrapped cells and titles, a grid Table's rules) places them with
   `Viewport.PlaceRows`: it scrolls and follows the cursor a row at a time while its `Scroll`

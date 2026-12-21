@@ -45,6 +45,8 @@ type Editor struct {
 	save func(todo.Column) tea.Cmd
 
 	cursor int
+	// rowAt is the entry on each line last drawn, or -1.
+	rowAt []int
 	// name is an open text field, if any.
 	name *naming
 	// choice is open while choosing what becomes of a deleted category's
@@ -148,6 +150,23 @@ func (e *Editor) Contexts() []keymap.Context {
 // Colors is the open list of a status's colors, or nil. The host shows it in
 // place of the editor; its actions still go through [Editor.Action].
 func (e *Editor) Colors() *picker.Picker { return e.color }
+
+// Choosing reports whether the editor asks what becomes of a deleted
+// category's statuses. The question is then the first line of its view.
+func (e *Editor) Choosing() bool { return e.choice != nil }
+
+// Click moves the cursor to the entry last drawn on line line of
+// [Editor.View], if there is one and no text field is open.
+func (e *Editor) Click(line int) {
+	if e.name != nil || line < 0 || line >= len(e.rowAt) || e.rowAt[line] < 0 {
+		return
+	}
+	if e.choice != nil {
+		e.choice.cursor = e.rowAt[line]
+		return
+	}
+	e.cursor = e.rowAt[line]
+}
 
 // Naming reports whether a text field is open.
 func (e *Editor) Naming() bool { return e.name != nil }
@@ -567,8 +586,10 @@ func (e *Editor) View(width int) (lines []string, cursorLine int) {
 	if e.choice != nil {
 		return e.choiceView(width)
 	}
+	e.rowAt = nil
 	fieldW := max(4, width-6)
 	line := func(i int, text string) {
+		e.rowAt = append(e.rowAt, i)
 		if i == e.cursor {
 			cursorLine = len(lines)
 			if e.name == nil {
@@ -615,6 +636,7 @@ func (e *Editor) View(width int) (lines []string, cursorLine int) {
 		if f, ok := field(row{kind: categoryRow, cat: r.cat}, true); ok && last {
 			cursorLine = len(lines)
 			lines = append(lines, "    "+f)
+			e.rowAt = append(e.rowAt, -1)
 		}
 	}
 	return lines, cursorLine
@@ -635,7 +657,9 @@ func (e *Editor) choiceView(width int) ([]string, int) {
 		entries = append(entries, fmt.Sprintf("Move %s to %s", what, e.col.Categories[t].Name))
 	}
 	entries = append(entries, fmt.Sprintf("Delete %s too", what))
+	e.rowAt = []int{-1}
 	for i, s := range entries {
+		e.rowAt = append(e.rowAt, i)
 		if i == c.cursor {
 			lines = append(lines, widget.Highlight("› "+s, width))
 			continue

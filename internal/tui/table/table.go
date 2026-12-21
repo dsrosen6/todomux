@@ -316,14 +316,14 @@ func (m *Model) Scroll() widget.Scroll { return m.search.Scroll(m.viewport.Scrol
 func (m *Model) ScrollTo(first int) { m.viewport.ScrollTo(first) }
 
 // PopupScroll implements [widget.PopupScroller]: an open picker's options, or
-// the colors open in the column menu.
+// the column menu's list.
 func (m *Model) PopupScroll() (widget.Scroller, widget.Box, bool) {
 	var list widget.Scroller
 	var box widget.Box
 	switch {
-	case m.menu != nil && m.menu.colors() != nil:
-		list, box = m.menu.colors(), m.menu.box
-	case m.menu == nil && m.picker != nil:
+	case m.menu != nil:
+		list, box = m.menu.list(), m.menu.box
+	case m.picker != nil:
 		list, box = &m.picker.viewport, m.picker.box
 	}
 	if list == nil || !list.Scroll().Overflows() {
@@ -556,6 +556,7 @@ func (m *Model) delete(n int) tea.Cmd {
 func (m *Model) Text(msg tea.KeyPressMsg) tea.Cmd {
 	switch {
 	case m.menu != nil && m.menu.stage == statuses:
+		m.menu.viewport.Follow()
 		m.menu.status.Text(msg)
 	case m.menu != nil && m.menu.naming():
 		m.menu.field.Key(msg)
@@ -575,12 +576,17 @@ func (m *Model) Text(msg tea.KeyPressMsg) tea.Cmd {
 // it; clicking a checkbox also toggles it, and double-clicking a title
 // opens its task. Pressing a divider starts
 // dragging it, and pressing it twice makes its column automatic: see
-// [Model.pressDivider]. Neither scrolls the table. Clicks are ignored
-// while a cell is being edited or the column menu or a picker is open, and
-// on the search line; they work on the rows while a search is typed.
+// [Model.pressDivider]. Neither scrolls the table. While the column menu is
+// open a click moves its cursor to the entry clicked. Clicks are ignored
+// while a cell is being edited or a picker is open, and on the search line;
+// they work on the rows while a search is typed.
 func (m *Model) Click(x, y int) tea.Cmd {
 	y -= m.search.Top()
-	if m.edit != nil || m.menu != nil || m.picker != nil || !m.loaded {
+	if m.menu != nil {
+		m.menu.click(x, y)
+		return nil
+	}
+	if m.edit != nil || m.picker != nil || !m.loaded {
 		return nil
 	}
 	if i, ok := m.dividerAt(x, y); ok && !m.fixed {
@@ -662,6 +668,7 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 	case tea.PasteMsg:
 		switch {
 		case m.menu != nil && m.menu.stage == statuses:
+			m.menu.viewport.Follow()
 			m.menu.status.Paste(msg.Content)
 		case m.menu != nil && m.menu.naming():
 			m.menu.field.Paste(msg.Content)
