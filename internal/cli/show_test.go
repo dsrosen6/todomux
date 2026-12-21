@@ -682,6 +682,11 @@ func TestCompleteNames(t *testing.T) {
 	s.wantCompletions([]string{"Work", "Home"}, "add", "Milk", "-c", "")
 	s.wantCompletions(nil, "show", "Today", "")
 	s.wantCompletions(nil, "show", "-c", "Work", "")
+	for _, name := range []string{"Main", "Planning"} {
+		must[todo.Canvas](t)(s.svc.SaveCanvas(t.Context(), todo.Canvas{Name: name}))
+	}
+	s.wantCompletions([]string{"Main", "Planning"}, "--canvas", "")
+	s.wantCompletions([]string{"Planning"}, "--canvas", "pl")
 
 	other := filepath.Join(t.TempDir(), "other.db")
 	createCollections(t, s.service(other), "Garden")

@@ -230,6 +230,15 @@ func viewNames(ctx context.Context, svc todo.Service) ([]string, error) {
 	return names, err
 }
 
+func canvasNames(ctx context.Context, svc todo.Service) ([]string, error) {
+	cs, err := svc.ListCanvases(ctx)
+	names := make([]string, len(cs))
+	for i, c := range cs {
+		names[i] = c.Name
+	}
+	return names, err
+}
+
 func collectionNames(ctx context.Context, svc todo.Service) ([]string, error) {
 	cs, err := svc.ListCollections(ctx)
 	names := make([]string, len(cs))

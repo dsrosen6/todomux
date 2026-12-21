@@ -222,8 +222,8 @@ last columns left out where they don't fit. Piped or redirected, every column is
 color. In a terminal the colors are those of the app's theme, options and statuses in their own, and
 `NO_COLOR` turns them off. A title or text of several lines is cut to its first.
 
-Your shell can complete the names of views and collections: `todomux completion --help` says how to
-set that up.
+Your shell can complete the names of views, collections and canvases: `todomux completion zsh --help`
+says how to set that up, and likewise for `bash` and `fish`.
 
 ### In scripts
 

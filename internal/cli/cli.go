@@ -147,6 +147,12 @@ func NewRootCmd(env Environment, runTUI TUIRunner) *cobra.Command {
 		},
 	}
 	root.Flags().String("canvas", "", "open the canvas with this name (default: the last one used)")
+	err := root.RegisterFlagCompletionFunc("canvas", func(cmd *cobra.Command, _ []string, typed string) ([]string, cobra.ShellCompDirective) {
+		return completions(cmd, env, typed, canvasNames)
+	})
+	if err != nil {
+		panic(err) // root has no such flag
+	}
 	root.PersistentFlags().String("config", "", "config file (default $XDG_CONFIG_HOME/todomux/config.json)")
 	root.PersistentFlags().String("db", "", "local database file to use, even if a server is configured (default $XDG_DATA_HOME/todomux/todomux.db)")
 
