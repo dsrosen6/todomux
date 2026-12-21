@@ -153,6 +153,9 @@ func TestFindTasks(t *testing.T) {
 		a.fails("find_tasks", in(cond("Tags", "any_of", nil)), "list of names")
 		a.fails("find_tasks", in(object{"sort": []object{{"column": "Tags"}}}), "can't be sorted", `"Due"`)
 		a.fails("find_tasks", in(object{"columns": []string{"Price"}}), `"Price"`, `"Est"`)
+		if got := a.ask("find_tasks", in(object{"columns": []string{"Est", "est", "Due"}})); len(titles(got)) == 0 {
+			t.Errorf("find_tasks with a column named twice = %v, want the tasks", got)
+		}
 		a.fails("find_tasks", in(object{"offset": 3}), "past the end")
 		a.fails("find_tasks", in(cond("Due", "equals", "today")), "enum")
 		if vs := must(a.svc.ListViews(t.Context()))(t); len(vs) != 0 {

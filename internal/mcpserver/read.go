@@ -462,7 +462,10 @@ func (s *server) tasks(r todo.ViewResult, args pageArgs, cols []todo.ViewColumn)
 			if err != nil {
 				return nil, err
 			}
-			cols = append(cols, todo.ViewColumn{Column: c})
+			// Named twice, it is still given once.
+			if !slices.ContainsFunc(cols, func(vc todo.ViewColumn) bool { return vc.ID == c.ID }) {
+				cols = append(cols, todo.ViewColumn{Column: c})
+			}
 		}
 	}
 	_, checks := r.CheckColumn()
