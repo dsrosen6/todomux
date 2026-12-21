@@ -228,7 +228,8 @@ func TestAddErrors(t *testing.T) {
 		{"several without -c", []string{"Groceries", "Work"}, []string{"add", "Milk"}, "choose one with -c: Groceries, Work"},
 		{"unknown -c", []string{"Groceries"}, []string{"add", "Milk", "-c", "Home"}, `no collection named "Home"; collections: Groceries`},
 		{"empty title", []string{"Groceries"}, []string{"add", "  "}, "task title is empty"},
-		{"no title", []string{"Groceries"}, []string{"add"}, "accepts 1 arg(s), received 0"},
+		{"no title", []string{"Groceries"}, []string{"add"}, `give the task's title, as in 'todomux add "Buy milk"'`},
+		{"title not quoted", []string{"Groceries"}, []string{"add", "Buy", "milk"}, `give the task's title as one argument, in quotes, as in 'todomux add "Buy milk"': got 2`},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

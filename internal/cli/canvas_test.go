@@ -38,7 +38,7 @@ func TestCanvasFlag(t *testing.T) {
 func TestCanvasFlagUnknown(t *testing.T) {
 	h := newHarness(t)
 	createCanvases(t, h.service(h.defaultDB()), "Main", "Work")
-	wantFailure(t, h.run("--canvas", "Home"), `no canvas named "Home" (canvases: Main, Work)`)
+	wantFailure(t, h.run("--canvas", "Home"), `no canvas named "Home"; canvases: Main, Work`)
 	if h.tuiRan {
 		t.Error("the TUI ran for an unknown canvas")
 	}

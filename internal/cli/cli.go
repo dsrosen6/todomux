@@ -268,5 +268,5 @@ func findCanvas(ctx context.Context, svc todo.Service, name string) (todo.Canvas
 	if len(names) == 0 {
 		return todo.Canvas{}, fmt.Errorf("no canvas named %q: there are no canvases yet (run `todomux` to create one)", name)
 	}
-	return todo.Canvas{}, fmt.Errorf("no canvas named %q (canvases: %s)", name, strings.Join(names, ", "))
+	return todo.Canvas{}, fmt.Errorf("no canvas named %q; canvases: %s", name, strings.Join(names, ", "))
 }

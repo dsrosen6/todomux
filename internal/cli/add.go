@@ -17,11 +17,19 @@ func newAddCmd(env Environment) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "add <title>",
 		Short: "Add a task to a collection",
-		Long: `Add a task to a collection without opening the TUI.
+		Long: `Add a task to a collection without opening the app.
 
 -c is optional when exactly one collection exists. Collection names are
 matched ignoring case.`,
-		Args: cobra.ExactArgs(1),
+		Args: func(_ *cobra.Command, args []string) error {
+			switch len(args) {
+			case 1:
+				return nil
+			case 0:
+				return errors.New("give the task's title, as in `todomux add \"Buy milk\"`")
+			}
+			return fmt.Errorf("give the task's title as one argument, in quotes, as in `todomux add \"Buy milk\"`: got %d", len(args))
+		},
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return withService(cmd, env, func(svc todo.Service, l *loaded) error {
 				cs, err := svc.ListCollections(cmd.Context())
