@@ -217,6 +217,84 @@ func TestAddAppliesDefaults(t *testing.T) {
 	}
 }
 
+// wantFirstStart checks that svc holds what the app's first launch makes,
+// with the titles in Inbox, and nothing else.
+func wantFirstStart(t *testing.T, svc todo.Service, titles ...string) {
+	t.Helper()
+	if got, want := taskCounts(t, svc), map[string]int{"Inbox": len(titles)}; !maps.Equal(got, want) {
+		t.Fatalf("task counts = %v, want %v", got, want)
+	}
+	views := must[[]todo.View](t)(svc.ListViews(t.Context()))
+	if len(views) != 1 || views[0].Name != "Inbox" || views[0].Type != todo.ViewChecklist {
+		t.Fatalf("views = %+v, want only a Checklist called Inbox", views)
+	}
+	canvases := must[[]todo.Canvas](t)(svc.ListCanvases(t.Context()))
+	if len(canvases) != 1 || canvases[0].Name != "Main" || canvases[0].Root != todo.Node(todo.WidgetNode{ViewID: views[0].ID}) {
+		t.Fatalf("canvases = %+v, want only Main showing Inbox", canvases)
+	}
+	shown := must[todo.ViewResult](t)(svc.QueryView(t.Context(), views[0].ID, todo.QueryOptions{}))
+	var got []string
+	for _, task := range shown.Tasks {
+		got = append(got, task.Title)
+	}
+	if !reflect.DeepEqual(got, titles) {
+		t.Errorf("Inbox shows %q, want %q", got, titles)
+	}
+}
+
+func TestFirstAddMakesInbox(t *testing.T) {
+	for _, args := range [][]string{nil, {"-c", "inbox"}, {"-c", " INBOX "}} {
+		t.Run(strings.Join(args, " "), func(t *testing.T) {
+			h := newHarness(t)
+			wantSuccess(t, h.run(append([]string{"add", "Buy milk"}, args...)...))
+			wantFirstStart(t, h.service(h.defaultDB()), "Buy milk")
+
+			wantSuccess(t, h.run(append([]string{"add", "Buy eggs"}, args...)...))
+			wantFirstStart(t, h.service(h.defaultDB()), "Buy milk", "Buy eggs")
+		})
+	}
+}
+
+func TestFirstAddOnAServer(t *testing.T) {
+	far := newHarness(t)
+	far.env["TODOMUX_TOKEN"] = token
+	server := far.serve("--listen", "127.0.0.1:0")
+	h := newHarness(t)
+	h.env["TODOMUX_SERVER"] = server.code()
+	if got := taskCounts(t, far.service(far.defaultDB())); len(got) != 0 {
+		t.Fatalf("serve made collections: %v", got)
+	}
+
+	wantFailure(t, h.run("add", "Report", "-c", "Work"), "no collections yet")
+	wantSuccess(t, h.run("add", "Buy milk"))
+	wantFirstStart(t, far.service(far.defaultDB()), "Buy milk")
+	h.wantNoDatabase()
+}
+
+// TestAddWithCollectionsInTrash shows that only what isn't in the Trash
+// counts, and that a canvas left from before stays as it is.
+func TestAddWithCollectionsInTrash(t *testing.T) {
+	h := newHarness(t)
+	wantSuccess(t, h.run("add", "Old"))
+	svc := h.service(h.defaultDB())
+	old := must[[]todo.Collection](t)(svc.ListCollections(t.Context()))[0]
+	if err := svc.DeleteCollection(t.Context(), old.ID); err != nil {
+		t.Fatal(err)
+	}
+	before := must[[]todo.Canvas](t)(svc.ListCanvases(t.Context()))
+
+	wantSuccess(t, h.run("add", "New"))
+	if got, want := taskCounts(t, svc), map[string]int{"Inbox": 1}; !maps.Equal(got, want) {
+		t.Errorf("task counts = %v, want %v", got, want)
+	}
+	if views := must[[]todo.View](t)(svc.ListViews(t.Context())); len(views) != 1 || views[0].Name != "Inbox" {
+		t.Errorf("views = %+v, want only Inbox", views)
+	}
+	if after := must[[]todo.Canvas](t)(svc.ListCanvases(t.Context())); !reflect.DeepEqual(after, before) {
+		t.Errorf("canvases = %+v, want them as they were: %+v", after, before)
+	}
+}
+
 func TestAddErrors(t *testing.T) {
 	tests := []struct {
 		name        string
@@ -224,7 +302,8 @@ func TestAddErrors(t *testing.T) {
 		args        []string
 		want        string
 	}{
-		{"no collections", nil, []string{"add", "Milk"}, "no collections yet: run 'todomux' to create one"},
+		{"no collections, -c", nil, []string{"add", "Milk", "-c", "Work"}, "no collections yet: 'todomux add' without -c creates one called Inbox"},
+		{"no collections, empty title", nil, []string{"add", "  "}, "task title is empty"},
 		{"several without -c", []string{"Groceries", "Work"}, []string{"add", "Milk"}, "choose one with -c: Groceries, Work"},
 		{"unknown -c", []string{"Groceries"}, []string{"add", "Milk", "-c", "Home"}, `no collection named "Home"; collections: Groceries`},
 		{"empty title", []string{"Groceries"}, []string{"add", "  "}, "task title is empty"},
@@ -238,7 +317,11 @@ func TestAddErrors(t *testing.T) {
 
 			wantFailure(t, h.run(tt.args...), tt.want)
 
-			for name, n := range taskCounts(t, h.service(h.defaultDB())) {
+			counts := taskCounts(t, h.service(h.defaultDB()))
+			if len(counts) != len(tt.collections) {
+				t.Errorf("collections after a failed add = %v, want only %q", counts, tt.collections)
+			}
+			for name, n := range counts {
 				if n != 0 {
 					t.Errorf("collection %s has %d tasks after a failed add, want 0", name, n)
 				}

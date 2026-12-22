@@ -178,7 +178,7 @@ func showList(cmd *cobra.Command, env Environment, svc todo.Service, colors them
 		return writeJSON(cmd.OutOrStdout(), jsonList(list))
 	}
 	if len(list) == 0 {
-		_, err := fmt.Fprintln(cmd.ErrOrStderr(), quoted("No collections yet: run `todomux` to create one"))
+		_, err := fmt.Fprintln(cmd.ErrOrStderr(), quoted("No collections yet: run `todomux` or `todomux add` to create one"))
 		return err
 	}
 	p := newPrinter(env, colors)

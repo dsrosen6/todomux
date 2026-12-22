@@ -284,14 +284,14 @@ func (m *Model) deleteCanvas(id todo.CanvasID) tea.Cmd {
 }
 
 // canvasesLeft lists the canvases left after a delete, creating Main when
-// none is (see [createFirstCanvas]), and returns its ID then as fresh.
+// none is (see [todo.CreateFirstCanvas]), and returns its ID then as fresh.
 func canvasesLeft(env widget.Env) (list []canvasRef, fresh todo.CanvasID, err error) {
 	canvases, err := env.Service.ListCanvases(env.Ctx)
 	if err != nil {
 		return nil, 0, fmt.Errorf("listing canvases: %w", err)
 	}
 	if len(canvases) == 0 {
-		c, err := createFirstCanvas(env)
+		c, err := todo.CreateFirstCanvas(env.Ctx, env.Service)
 		if err != nil {
 			return nil, 0, err
 		}

@@ -143,6 +143,27 @@ func TestFirstRunOpensInbox(t *testing.T) {
 	})
 }
 
+// TestFirstRunAfterAdd opens the app where `todomux add` made what a first
+// launch makes, and added a task.
+func TestFirstRunAfterAdd(t *testing.T) {
+	test(t, func(t *testing.T) {
+		svc := localtest.New(t)
+		if _, err := todo.CreateFirstCanvas(t.Context(), svc); err != nil {
+			t.Fatal(err)
+		}
+		inbox := mustListCollections(t, svc)[0]
+		if _, err := svc.CreateTask(t.Context(), todo.Task{CollectionID: inbox.ID, Title: "Buy milk"}, todo.QueryOptions{}); err != nil {
+			t.Fatal(err)
+		}
+		h := start(t, svc, 80, 24)
+
+		h.wantScreen("╭─ Inbox ─", "Buy milk", "◆ Main")
+		if c, v, n := len(mustListCollections(t, svc)), len(mustListViews(t, svc)), len(mustListCanvases(t, svc)); c != 1 || v != 1 || n != 1 {
+			t.Errorf("after opening the app there are %d collections, %d views and %d canvases, want one of each", c, v, n)
+		}
+	})
+}
+
 func TestFirstRunOnlyOnAFreshDatabase(t *testing.T) {
 	test(t, func(t *testing.T) {
 		// A collection made from the CLI, but no canvas yet: Main opens

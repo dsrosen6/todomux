@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"strings"
@@ -10,7 +11,11 @@ import (
 	"github.com/dsrosen6/todomux/internal/todo"
 )
 
-var errNoCollections = errors.New("no collections yet: run `todomux` to create one")
+var (
+	errNoCollections = errors.New("no collections yet: run `todomux` or `todomux add` to create one")
+	// errOnlyInbox is for an add that names another collection.
+	errOnlyInbox = errors.New("no collections yet: `todomux add` without -c creates one called " + todo.FirstCollection)
+)
 
 func newAddCmd(env Environment) *cobra.Command {
 	var collection string
@@ -19,8 +24,11 @@ func newAddCmd(env Environment) *cobra.Command {
 		Short: "Add a task to a collection",
 		Long: `Add a task to a collection without opening the app.
 
--c is optional when exactly one collection exists. Collection names are
-matched ignoring case.`,
+-c is optional when at most one collection exists. Collection names are
+matched ignoring case.
+
+When there are no collections yet, the first task makes one called Inbox,
+with the view and canvas that opening the app for the first time makes.`,
 		Args: func(_ *cobra.Command, args []string) error {
 			switch len(args) {
 			case 1:
@@ -32,11 +40,7 @@ matched ignoring case.`,
 		},
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return withService(cmd, env, func(svc todo.Service, l *loaded) error {
-				cs, err := svc.ListCollections(cmd.Context())
-				if err != nil {
-					return err
-				}
-				c, err := pickCollection(cs, collection)
+				c, err := collectionToAddTo(cmd.Context(), svc, collection, args[0])
 				if err != nil {
 					return err
 				}
@@ -48,6 +52,50 @@ matched ignoring case.`,
 	cmd.Flags().StringVarP(&collection, "collection", "c", "", "collection to add the task to")
 	completeCollections(cmd, env)
 	return cmd
+}
+
+// collectionToAddTo finds the collection named name for a task titled title
+// (see [pickCollection]). When there are no collections, and name is empty
+// or Inbox, it first makes what the app's first launch does.
+func collectionToAddTo(ctx context.Context, svc todo.Service, name, title string) (todo.Collection, error) {
+	cs, err := svc.ListCollections(ctx)
+	if err != nil {
+		return todo.Collection{}, err
+	}
+	if len(cs) == 0 {
+		if n := strings.TrimSpace(name); n != "" && !strings.EqualFold(n, todo.FirstCollection) {
+			return todo.Collection{}, errOnlyInbox
+		}
+		// The service refuses such a title too, but only after all this
+		// has been made.
+		if strings.TrimSpace(clean(title)) == "" {
+			return todo.Collection{}, errors.New("task title is empty")
+		}
+		if err := firstStart(ctx, svc); err != nil {
+			return todo.Collection{}, err
+		}
+		if cs, err = svc.ListCollections(ctx); err != nil {
+			return todo.Collection{}, err
+		}
+	}
+	return pickCollection(cs, name)
+}
+
+// firstStart makes what the app's first launch does where there are no
+// collections. Canvases can be left from collections now in the Trash:
+// they stay as they are, their widgets waiting for their views' return,
+// and only Inbox and its view are made.
+func firstStart(ctx context.Context, svc todo.Service) error {
+	canvases, err := svc.ListCanvases(ctx)
+	if err != nil {
+		return err
+	}
+	if len(canvases) > 0 {
+		_, err = todo.CreateInbox(ctx, svc)
+	} else {
+		_, err = todo.CreateFirstCanvas(ctx, svc)
+	}
+	return err
 }
 
 // pickCollection finds the collection named name, ignoring case. An empty

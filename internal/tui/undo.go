@@ -233,7 +233,7 @@ func restoreThings(env widget.Env, d *deletion) restoredMsg {
 // harmless.
 func replaceFresh(env widget.Env, d *deletion, restored todo.TrashEntry) string {
 	fresh, err := env.Service.GetCanvas(env.Ctx, d.fresh)
-	if err != nil || fresh.Name != firstCanvasName || fresh.Root != todo.Node(todo.WidgetNode{}) {
+	if err != nil || fresh.Name != todo.FirstCanvas || fresh.Root != todo.Node(todo.WidgetNode{}) {
 		return restored.Name
 	}
 	if err := env.Service.DeleteCanvas(env.Ctx, d.fresh); err != nil {

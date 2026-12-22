@@ -63,7 +63,8 @@ todomux add -c Work "Invoice" # the same, when there are several collections
 todomux show "Due this week"  # print a view without opening it
 ```
 
-`todomux add` needs a collection to add to: open the app once first, which makes one called Inbox.
+With no collections yet, `todomux add` makes one called Inbox, just as opening the app for the first
+time does.
 
 In the app, `?` lists every key, `:` finds any command, view or collection by name, and `,` opens
 the settings.

@@ -239,14 +239,17 @@ func TestShowEmpty(t *testing.T) {
 
 func TestShowWithNothingYet(t *testing.T) {
 	h := newHarness(t)
-	if r := h.run("show"); r != (result{0, "", "No collections yet: run 'todomux' to create one\n"}) {
+	if r := h.run("show"); r != (result{0, "", "No collections yet: run 'todomux' or 'todomux add' to create one\n"}) {
 		t.Errorf("show = %+v", r)
 	}
 	if r := h.run("show", "--json"); r != (result{0, "{\n  \"collections\": []\n}\n", ""}) {
 		t.Errorf("show --json = %+v", r)
 	}
 	wantFailure(t, h.run("show", "Today"), `no view named "Today": there are no views yet`)
-	wantFailure(t, h.run("show", "-c", "Work"), "no collections yet")
+	wantFailure(t, h.run("show", "-c", "Work"), "no collections yet: run 'todomux' or 'todomux add' to create one")
+	if got := taskCounts(t, h.service(h.defaultDB())); len(got) != 0 {
+		t.Errorf("show made collections: %v", got)
+	}
 }
 
 func TestShowErrors(t *testing.T) {

@@ -20,9 +20,6 @@ import (
 	"github.com/dsrosen6/todomux/internal/tui/widget"
 )
 
-// firstCanvasName is the canvas created when none exists.
-const firstCanvasName = "Main"
-
 // canvas is the open canvas: its split tree, the widget at each leaf and
 // which leaf has focus.
 type canvas struct {
@@ -170,7 +167,7 @@ type canvasSave struct {
 }
 
 // loadCanvas returns a command that loads the canvas target names,
-// creating Main when no canvas exists (see [createFirstCanvas]).
+// creating Main when no canvas exists (see [todo.CreateFirstCanvas]).
 func (m *Model) loadCanvas(target canvasTarget) tea.Cmd {
 	env := m.env
 	fail := func(err error) tea.Msg { return canvasLoadFailedMsg{target: target, err: err} }
@@ -180,7 +177,7 @@ func (m *Model) loadCanvas(target canvasTarget) tea.Cmd {
 			return fail(fmt.Errorf("loading canvases: %w", err))
 		}
 		if len(canvases) == 0 {
-			c, err := createFirstCanvas(env)
+			c, err := todo.CreateFirstCanvas(env.Ctx, env.Service)
 			if err != nil {
 				return fail(err)
 			}
@@ -210,48 +207,6 @@ func loadViews(env widget.Env, root todo.Node) (map[todo.ViewID]todo.View, error
 		views[id] = v
 	}
 	return views, nil
-}
-
-// firstCollectionName is the collection created on a fresh database.
-const firstCollectionName = "Inbox"
-
-// createFirstCanvas creates Main: the canvas there is when there is no
-// other. On a fresh database, with no collections either, it also creates
-// the Inbox collection and a Checklist view of it, and Main shows that
-// view, so the user can start adding tasks at once. Otherwise Main holds
-// one empty widget.
-func createFirstCanvas(env widget.Env) (todo.Canvas, error) {
-	root := todo.WidgetNode{}
-	collections, err := env.Service.ListCollections(env.Ctx)
-	if err != nil {
-		return todo.Canvas{}, fmt.Errorf("loading collections: %w", err)
-	}
-	if len(collections) == 0 {
-		v, err := createInbox(env)
-		if err != nil {
-			return todo.Canvas{}, err
-		}
-		root.ViewID = v.ID
-	}
-	c, err := env.Service.SaveCanvas(env.Ctx, todo.Canvas{Name: firstCanvasName, Root: root})
-	if err != nil {
-		return todo.Canvas{}, fmt.Errorf("creating canvas %s: %w", firstCanvasName, err)
-	}
-	return c, nil
-}
-
-// createInbox creates the Inbox collection and a same-named Checklist view
-// showing it.
-func createInbox(env widget.Env) (todo.View, error) {
-	c, err := env.Service.CreateCollection(env.Ctx, firstCollectionName)
-	if err != nil {
-		return todo.View{}, fmt.Errorf("creating collection %s: %w", firstCollectionName, err)
-	}
-	v, err := env.Service.SaveView(env.Ctx, todo.View{Name: c.Name, Type: todo.ViewChecklist, Collection: c.ID})
-	if err != nil {
-		return todo.View{}, fmt.Errorf("creating view %s: %w", c.Name, err)
-	}
-	return v, nil
 }
 
 // viewIDs lists the views shown in a layout tree.

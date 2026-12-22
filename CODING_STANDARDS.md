@@ -706,8 +706,11 @@ Product rules the maintainer chose or approved. Change one only with their say-s
   asks nothing. During a y/n confirm only yes, no and cancel act, and
   the keys that quit cancel.
 - **First launch makes an `Inbox` collection, an `Inbox` Checklist view and a `Main` canvas showing
-  it**, with no sample tasks. If collections exist but no canvas does, `Main` opens with an empty
-  widget. There is always at least one canvas.
+  it**, with no sample tasks. The first `todomux add` makes the same (`todo.CreateFirstCanvas`)
+  before it adds its task, unless `-c` names another collection, which fails; `todomux serve` makes
+  nothing. If collections exist but no canvas does, `Main` opens with an empty widget. There is
+  always at least one canvas in the app. If there are canvases but no collections, those being in the
+  Trash, `add` makes only `Inbox` and its view, and leaves the canvases as they are.
 - **View settings save on every change**, with no Save button, so every widget showing the view
   follows live. Duplicate view switches the widget it was opened from to the copy.
 - **A Settings change is written before it applies, and rebuilds every widget** (cursors reset).
@@ -991,7 +994,7 @@ Product rules the maintainer chose or approved. Change one only with their say-s
   view's saved widths and wraps don't count. In a terminal the widest columns are cut with `…`, never
   a number or a date (but for one wider than 20 cells), and once Title is down to 20 cells and the
   others to 10, the last columns are left out with a note. Piped, nothing is cut or left out.
-- **`todomux add` takes exactly one title argument**; `-c` is optional only when exactly one
+- **`todomux add` takes exactly one title argument**; `-c` is optional only when at most one
   collection exists. No custom values from the CLI.
 
 ## The machine todomux is developed on
