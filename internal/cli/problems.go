@@ -287,7 +287,7 @@ func (s *sifted) bind(preset string) (keymap.Keymap, error) {
 		_, isList := keyList(e.value)
 		switch err := bad[name]; {
 		case !keymap.Action(name).Valid():
-			p.Wrong = "not an action todomux knows"
+			p.Wrong, p.Allowed = "not an action todomux knows", "the names are in docs/keys.md at github.com/dsrosen6/todomux"
 		case !isList:
 			p.Wrong, p.Allowed = shown(string(e.value))+" isn't valid", `a list of keys, such as ["a", "n"]`
 		case last[name] != i:

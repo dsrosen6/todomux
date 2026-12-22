@@ -516,6 +516,10 @@ here updates the rule in the same commit, or doesn't break it.
   (`keymap/actions.go`) with the contexts a `keys` override binds it in: optional modes, such as
   the Table's resize mode, what is rarely opened, such as the Trash and connecting an assistant, and
   what only the vim keymap has a key for, such as half pages.
+- **`docs/keys.md` lists every action with its standard keys**, in help's words, for users setting
+  `keys`. `TestKeysPage` (`internal/tui`) fails when that table and the keymap differ, and writes it with
+  `-update`; `TestKeysPageExamples` (`internal/cli`) loads the page's examples as a config file. The
+  rules above the table are written by hand: a change to what `keys` accepts updates them too.
 - **The vim keymap is the standard one with changes** (`vimChanges` in `keymap/vim.go`): an entry
   there replaces the action's standard keys in that context. So a new feature needs no work for it,
   unless its key is taken or it deletes something: in vim a single `d` never deletes, anywhere. Tests

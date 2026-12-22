@@ -2,6 +2,7 @@ package cli_test
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
 	"maps"
 	"os"
@@ -143,7 +144,7 @@ func TestOneBadBinding(t *testing.T) {
 		"task.edit": ["space"], "app.quit": ["Q"], "widget.zoom": null, "column.resize": [1]}, "zzz": 1}`)
 	want := []string{
 		"mouse: 3 isn't valid (true or false), using true",
-		"keys: task.frobnicate: not an action todomux knows",
+		"keys: task.frobnicate: not an action todomux knows (the names are in docs/keys.md at github.com/dsrosen6/todomux)",
 		`keys: task.open: "O" isn't valid (a list of keys, such as ["a", "n"]), using o`,
 		`keys: Task.Delete: unknown key "hyperspace+d": bad modifier "hyperspace", using d, delete`,
 		`keys: task.edit: "space" in checklist is already bound to task.toggle-check, using enter, e`,
@@ -162,6 +163,50 @@ func TestOneBadBinding(t *testing.T) {
 		if got := s.Config().Bindings.KeysFor(action, stack); !slices.Equal(got, want) {
 			t.Errorf("keys of %s = %q, want %q", action, got, want)
 		}
+	}
+}
+
+// TestKeysPageExamples shows that what docs/keys.md gives as a config file
+// binds its keys, on top of either keymap, and that the page is where an
+// unknown action's problem says it is.
+func TestKeysPageExamples(t *testing.T) {
+	page := readFile(t, "../../docs/keys.md")
+	examples := strings.Split(page, "```json\n")[1:]
+	if len(examples) == 0 {
+		t.Fatal("the page has no example")
+	}
+	var files []string
+	for _, e := range examples {
+		file, _, _ := strings.Cut(e, "```")
+		files = append(files, file, strings.Replace(file, "{", `{"keymap": "vim",`, 1))
+	}
+	for _, file := range files {
+		var want struct{ Keys map[string][]string }
+		if err := json.Unmarshal([]byte(file), &want); err != nil || len(want.Keys) == 0 {
+			t.Fatalf("%s\nsets no keys: %v", file, err)
+		}
+		s, got := ignored(t, newHarness(t), file)
+		if len(got) > 0 {
+			t.Errorf("%s\nhas problems: %q", file, got)
+		}
+		for action, keys := range want.Keys {
+			var bound []string
+			for _, b := range s.Config().Bindings.Bindings() {
+				if seq := b.Sequence(); string(b.Action) == action && !slices.Contains(bound, seq) {
+					bound = append(bound, seq)
+				}
+			}
+			slices.Sort(bound)
+			slices.Sort(keys)
+			if !slices.Equal(bound, keys) {
+				t.Errorf("%s has the keys %q, want the example's %q", action, bound, keys)
+			}
+		}
+	}
+
+	h := newHarness(t)
+	if _, got := ignored(t, h, `{"keys": {"task.ad": ["n"]}}`); len(got) != 1 || !strings.Contains(got[0], "docs/keys.md at github.com/dsrosen6/todomux") {
+		t.Errorf("a misspelt action: %q, want it to say where the names are", got)
 	}
 }
 
@@ -332,7 +377,7 @@ func TestConfigShowMarksBadLines(t *testing.T) {
 		`keys {"task.add":["n"]} (file)`,
 		"date_format us (file)",
 		"colour ignored (file: not a setting todomux knows)",
-		"keys: task.ad ignored (file: not an action todomux knows)",
+		"keys: task.ad ignored (file: not an action todomux knows (the names are in docs/keys.md at github.com/dsrosen6/todomux))",
 	} {
 		if !slices.Contains(strings.Split(got, "\n"), want) {
 			t.Errorf("config show has no line\n%s\nin\n%s", want, got)

@@ -193,7 +193,7 @@ func TestChangedIgnoresBadLines(t *testing.T) {
 	h := newHarness(t)
 	follow(t, h, `{"number_style": "thin", "mouse": false, "keys": {"task.add": ["n"]}}`, func(f *follower) {
 		h.writeConfig(h.configFile(), `{"date_format": "us", "number_style": "big", "mouse": false, "keys": {"task.add": ["N"], "app.quti": ["x"]}}`)
-		f.wantProblem("bad lines", "config.json has 2 problems: ", `number_style: "big" isn't valid (solid, thin or plain), using solid; keys: app.quti: not an action todomux knows`)
+		f.wantProblem("bad lines", "config.json has 2 problems: ", `number_style: "big" isn't valid (solid, thin or plain), using solid; keys: app.quti: not an action todomux knows (the names are in docs/keys.md at github.com/dsrosen6/todomux)`)
 		f.want("date_format", "us")
 		f.want("number_style", "solid")
 		f.want("mouse", "false")

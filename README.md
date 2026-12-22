@@ -88,6 +88,9 @@ need a restart.
 A setting can also come from an environment variable: `TODOMUX_WEEK_START` for `week_start`, and so
 on.
 
+To change which keys do what, add `keys` to the config file: [Keys](docs/keys.md) says how, and lists
+every action you can give a key.
+
 A mistake in a setting doesn't keep you from your tasks. todomux ignores a value that isn't allowed,
 a setting it doesn't know and a single bad key binding or color, and uses what it would without them:
 
@@ -172,7 +175,8 @@ font.
 ### Vim keys
 
 If you have Vim habits, press `,` and set **Keymap** to `vim`, or put `"keymap": "vim"` in the config
-file. It is the standard keymap with the changes below, and your own `keys` still go on top.
+file. It is the standard keymap with the changes below, and your own `keys`
+([Keys](docs/keys.md)) still go on top.
 
 On tasks:
 

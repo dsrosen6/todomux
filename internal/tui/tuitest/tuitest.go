@@ -14,7 +14,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-var update = flag.Bool("update", false, "rewrite golden files in testdata")
+var update = flag.Bool("update", false, "rewrite golden files")
 
 // Golden compares a rendered screen with testdata/<name>.golden. The screen
 // is compared as plain text: color and other styling are stripped, and so
@@ -22,10 +22,15 @@ var update = flag.Bool("update", false, "rewrite golden files in testdata")
 // the files.
 func Golden(t *testing.T, name, screen string) {
 	t.Helper()
-	got := Plain(screen)
-	path := filepath.Join("testdata", name+".golden")
+	File(t, filepath.Join("testdata", name+".golden"), Plain(screen))
+}
+
+// File compares got with the whole file at path, or rewrites the file with
+// it when the tests run with -update.
+func File(t *testing.T, path, got string) {
+	t.Helper()
 	if *update {
-		if err := os.MkdirAll("testdata", 0o755); err != nil {
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 			t.Fatal(err)
 		}
 		if err := os.WriteFile(path, []byte(got), 0o644); err != nil {
@@ -38,7 +43,7 @@ func Golden(t *testing.T, name, screen string) {
 		t.Fatalf("reading golden file (run with -update to create it): %v", err)
 	}
 	if got != string(want) {
-		t.Errorf("screen differs from %s (run with -update if the change is intended)\n--- got ---\n%s\n--- want ---\n%s", path, got, want)
+		t.Errorf("got differs from %s (run with -update if the change is intended)\n--- got ---\n%s\n--- want ---\n%s", path, got, want)
 	}
 }
 

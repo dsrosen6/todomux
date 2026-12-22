@@ -41,7 +41,7 @@ func TestColors(t *testing.T) {
 		`colors: faint: "256" isn't valid ` + allowed,
 		`colors: muted: null isn't valid ` + allowed,
 		`colors: done: "2.5" isn't valid ` + allowed,
-		"keys: task.ad: not an action todomux knows",
+		"keys: task.ad: not an action todomux knows (the names are in docs/keys.md at github.com/dsrosen6/todomux)",
 		`theme: "lihgt" isn't valid (auto, dark, light or terminal), using auto`,
 	}
 	if !slices.Equal(got, want) {
