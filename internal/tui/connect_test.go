@@ -795,7 +795,7 @@ func TestLaunchWithoutItsServer(t *testing.T) {
 }
 
 func TestLaunchWithoutItsServerQuits(t *testing.T) {
-	for _, keys := range [][]string{{"q"}, {"ctrl+c"}, {"down", "enter", "ctrl+c"}} {
+	for _, keys := range [][]string{{"q"}, {"ctrl+c"}, {"down", "enter", "ctrl+c", "ctrl+c"}} {
 		test(t, func(t *testing.T) {
 			m := startBroken(t, errNoAnswer)
 			m.press(keys...)

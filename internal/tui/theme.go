@@ -112,7 +112,7 @@ func (s *settingsMenu) previewed() (name string, light, ok bool) {
 // can't be, the list is still there.
 func (s *settingsMenu) themesAction(a keymap.Action, count int) (tea.Cmd, bool) {
 	if s.saving {
-		return nil, a != keymap.Quit
+		return nil, true
 	}
 	cmd, open, ok := s.themes.Action(a, count)
 	if !open && !s.saving {

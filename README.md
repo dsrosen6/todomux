@@ -208,8 +208,10 @@ On widgets and canvases:
 
 - **Typing**: `esc` saves what you typed in a title, a cell or another field with a value, and
   `ctrl+c` discards it. In a text of several lines, such as a task's Notes, `esc` saves and `ctrl+c`
-  discards too. Search, the command palette, option pickers and the fields for connecting to a server
-  cancel on either. So `ctrl+c` never quits todomux from a text field; anywhere else it still does.
+  discards too, as in the standard keymap. Search, the command palette, option pickers and the fields
+  for connecting to a server cancel on either.
+- **Quitting**: `q` and `ctrl+c` quit todomux from the canvas only, in both keymaps. In a window or a
+  menu they go back, as `esc` does.
 - **Search**: `/` keeps every task on screen, highlights the matches and goes to the first. After
   `enter`, `n` and `N` go to the next and the previous one, and `esc` clears the highlights.
 - **Commands**: after `:`, `q` closes the widget, or quits todomux from a canvas's last one, and `qa`

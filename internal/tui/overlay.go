@@ -16,10 +16,11 @@ import (
 
 // An overlay is a modal panel drawn in a box over the canvas, such as
 // View settings. While one is open it sits in front of the widgets: keys
-// resolve against its contexts and then Global, every action goes to it
-// alone (Cancel, if it doesn't handle it, closes it; Quit quits), and
-// the mouse only scrolls it, if it is a [widget.Scroller]: the wheel and
-// its scrollbar. A confirm can still open on top of it.
+// resolve against its contexts and then Global, where the keys that quit the
+// app from the canvas cancel, every action goes to it alone (Cancel, if it
+// doesn't handle it, closes it), and the mouse only scrolls it, if it is a
+// [widget.Scroller]: the wheel and its scrollbar. A confirm can still open on
+// top of it.
 //
 // Its commands' results come back to it through Update, as do service
 // events and pastes. It asks the canvas for things with the widget
@@ -292,7 +293,7 @@ func (m *Model) overlayAction(a keymap.Action, count int) tea.Cmd {
 		return m.toOverlay(cmd)
 	}
 	switch a {
-	case keymap.Quit:
+	case keymap.Quit: // only with no canvas to go back to: see [connectDialog.Contexts]
 		return tea.Quit
 	case keymap.Undo:
 		return m.undo()

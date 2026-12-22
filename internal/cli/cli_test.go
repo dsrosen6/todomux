@@ -434,7 +434,7 @@ func TestKeymapConfig(t *testing.T) {
 	if k.Name() != "standard" {
 		t.Errorf("keymap = %q, want standard", k.Name())
 	}
-	checklist := []keymap.Context{keymap.Checklist, keymap.List, keymap.Widget, keymap.Canvas, keymap.Global}
+	checklist := []keymap.Context{keymap.Checklist, keymap.List, keymap.Widget, keymap.Canvas, keymap.Base, keymap.Global}
 	for action, want := range map[keymap.Action][]string{
 		keymap.AddTask:    {"n", "+"},
 		keymap.SplitRight: {"ctrl+w v"},

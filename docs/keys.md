@@ -60,29 +60,39 @@ alphabet gets it. A name that isn't in the list is ignored and reported too.
 Two things are not mistakes, so todomux says nothing about them:
 
 - **The same key in different places.** The closer place counts: on a Checklist, its own keys come before
-  those of Rows, then Every view, Canvas and Everywhere. So a key for `cursor.down` that a Checklist has
-  for something else does nothing new there.
+  those of Rows, then Every view, Canvas, Main screen and Everywhere. So a key for `cursor.down`
+  that a Checklist has for something else does nothing new there.
 - **A character, or `space`, where you type.** There it stays text, also as the first of several keys.
-  With `"app.quit": ["Q"]`, `Q` quits, but no key does while you type in a field, and an action that is
-  only for typing, such as `edit.save`, needs a key such as `ctrl+s`.
+  An action that is only for typing, such as `edit.save`, needs a key such as `ctrl+s`.
+
+## Quitting and going back
+
+`q` and `ctrl+c` have two actions: `app.quit` on the main screen, and `app.cancel` everywhere else, where
+they go back as `esc` does. So the keys you give `app.quit` quit from the main screen only, and do
+nothing in a window, a menu or a field. With `"app.quit": ["Q"]`, `Q` quits, and `q` and `ctrl+c` still go
+back, but never quit.
+
+To use `q` for another action that applies everywhere, such as `help.open`, take it from both: give
+`app.quit` other keys, and set `"app.cancel": ["esc", "ctrl+c"]`.
 
 ## Actions
 
 Where an action applies is in the words that `?` uses for it. Rows are those of a Checklist, a Table and
 every list in a menu or dialog. Canvas is everywhere but in a window over the canvas and where
-you type: in a Table's column menu, for one, its keys still work. An action has a row for each place
-where its keys differ. Those with no key wait for you to give them one: the vim keymap has keys for
+you type: in a Table's column menu, for one, its keys still work. Main screen is the canvas with no window,
+menu or field open, and the Server connection window when todomux starts and can't use its server. An
+action has a row for each place where its keys differ. Those with no key wait for you to give them one: the vim keymap has keys for
 some, and `:` finds others, such as the Trash, by name.
 
 <!-- Written by go test ./internal/tui -run TestKeysPage -update -->
 
-Places where you type: Editing, Editing lines of text, Command palette, Search, Filtering options, Server connection.
+Places where you type: Command palette, Filtering options, Server connection, Search, Editing, Editing lines of text.
 
 | Action | Does | Where | Standard keys |
 |---|---|---|---|
-| `app.quit` | quit | Editing, Editing lines of text, Command palette, Search, Filtering options, Server connection | `ctrl+c` |
-| `app.quit` | quit | Everywhere | `q`, `ctrl+c` |
-| `app.cancel` | cancel | Command palette, Filtering options, Server connection, Everywhere | `esc` |
+| `app.quit` | quit | Main screen | `q`, `ctrl+c` |
+| `app.cancel` | cancel | Command palette, Filtering options, Server connection | `esc`, `ctrl+c` |
+| `app.cancel` | cancel | Everywhere | `esc`, `q`, `ctrl+c` |
 | `help.open` | help | Everywhere | `?` |
 | `widget.focus-next` | focus next widget | Everywhere | `tab` |
 | `widget.focus-prev` | focus previous widget | Everywhere | `shift+tab` |
@@ -189,7 +199,8 @@ Places where you type: Editing, Editing lines of text, Command palette, Search, 
 | `edit.save` | save | Editing lines of text | `ctrl+s`, `esc` |
 | `edit.save-next` | save and next | Editing | `tab` |
 | `edit.leave` | save and stop | Editing | no key |
-| `edit.cancel` | cancel edit | Editing, Search | `esc` |
+| `edit.cancel` | cancel edit | Editing, Search | `esc`, `ctrl+c` |
+| `edit.cancel` | cancel edit | Editing lines of text | `ctrl+c` |
 | `edit.delete-word` | delete word | Editing, Editing lines of text, Command palette, Search, Filtering options, Server connection | `ctrl+w` |
 
 <!-- End of what the test writes -->

@@ -349,10 +349,13 @@ func TestQuit(t *testing.T) {
 	t.Run("ctrl+c while typing", func(t *testing.T) {
 		test(t, func(t *testing.T) {
 			h := start(t, localtest.New(t), 80, 24)
-			h.press("a", "ctrl+c")
-			if !h.quit {
-				t.Error("ctrl+c did not quit while typing a task")
+			h.press("a")
+			h.typeText("Milk")
+			h.press("ctrl+c")
+			if h.quit {
+				t.Fatal("ctrl+c quit while typing a task")
 			}
+			h.wantScreen("Nothing here yet")
 		})
 	})
 }

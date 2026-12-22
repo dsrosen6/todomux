@@ -513,9 +513,21 @@ func (e Env) KeyFor(action keymap.Action, stack []keymap.Context) string {
 }
 
 // Stack returns a widget's full context stack as the canvas resolves keys
-// against it: the widget's own contexts, then Canvas and Global.
+// against it: the widget's own contexts, then Canvas, Base and Global. While
+// a menu of the widget's is open, such as a Table's column menu, Base is left
+// out, as it is in a window.
 func Stack(w Widget) []keymap.Context {
-	return slices.Concat(w.Contexts(), []keymap.Context{keymap.Canvas, keymap.Global})
+	own := w.Contexts()
+	if len(own) > 0 && !slices.Contains(browsing, own[0]) {
+		return slices.Concat(own, []keymap.Context{keymap.Canvas, keymap.Global})
+	}
+	return slices.Concat(own, []keymap.Context{keymap.Canvas, keymap.Base, keymap.Global})
+}
+
+// browsing are the first contexts of a widget with no menu and no text field
+// open. A new view type's goes here.
+var browsing = []keymap.Context{
+	keymap.Checklist, keymap.Table, keymap.Number, keymap.ColumnResizing, keymap.List,
 }
 
 // TypeTag is a view type in lower case, as a list of views shows it

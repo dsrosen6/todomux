@@ -39,9 +39,9 @@ func (m *Model) ask(prompt string, yes tea.Cmd) {
 }
 
 // answer handles an action while a confirm is open. Yes runs the confirmed
-// command, as does the action that asked if it counts as one, but while the server is out of reach the question stays open
-// instead; no and cancel close the confirm; quit still quits. Other
-// actions are ignored, leaving the question open.
+// command, as does the action that asked if it counts as one, but while the
+// server is out of reach the question stays open instead; no and cancel close
+// the confirm. Other actions are ignored, leaving the question open.
 func (m *Model) answer(a keymap.Action) tea.Cmd {
 	if a == m.confirm.again {
 		a = keymap.ConfirmYes
@@ -56,8 +56,6 @@ func (m *Model) answer(a keymap.Action) tea.Cmd {
 		return yes
 	case keymap.ConfirmNo, keymap.Cancel:
 		m.confirm = nil
-	case keymap.Quit:
-		return tea.Quit
 	}
 	return nil
 }

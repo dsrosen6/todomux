@@ -351,9 +351,9 @@ here updates the rule in the same commit, or doesn't break it.
 
 ## TUI structure
 
-- **A view type is a `widget.Widget`** wired in `Model.viewWidget`. `Contexts()` leaves out Canvas
-  and Global and puts a text context first while a text field is open; keys it leaves unbound go to
-  `Text`. `keymap.Editing` is for one line that holds something's value, which a keymap may save on
+- **A view type is a `widget.Widget`** wired in `Model.viewWidget`. `Contexts()` leaves out Canvas,
+  Base and Global (`widget.Stack` adds them, Base only while no menu of the widget's is open) and
+  puts a text context first while a text field is open; keys it leaves unbound go to `Text`. `keymap.Editing` is for one line that holds something's value, which a keymap may save on
   `esc` (`LeaveEdit`: blank text is dropped and no next field opens); `keymap.Prompt` for one that
   asks for something, such as the name of a new column, which only `enter` takes;
   `keymap.EditingLines` for several lines; and `keymap.Searching` for a search. An option picker's is `keymap.OptionFilter`, with `keymap.Picker` in front
@@ -645,8 +645,17 @@ here updates the rule in the same commit, or doesn't break it.
 Product rules the maintainer chose or approved. Change one only with their say-so.
 
 - **Nothing asks before quitting.** Everything saves as it happens: `q` and `ctrl+c` quit at once
-  (but for `ctrl+c` in any text field in the vim keymap, below), and `esc` cancels or closes
-  but never quits.
+  from the canvas, and `esc` cancels or closes but never quits.
+- **`q` and `ctrl+c` quit from the canvas only**, in both keymaps. In a window, and in a widget's menu
+  such as a Table's column menu or an option picker, they do what `esc` does there: stop an attempt,
+  clear a search, go back a step or close. In a text field, on the canvas too, `ctrl+c` cancels
+  (`TestCtrlCInTextFields`), dropping what was typed in a text of several lines, and `q` is text. A
+  Table's resize mode and an empty widget's lists are the canvas's own, so there they quit. The Server
+  connection dialog of a launch without a canvas has nothing under it, so from its menu they quit.
+  Commands that say quit (**Quit** in the palette, `:qa`) do so from anywhere. The keys are bound to
+  `app.quit` in the `keymap.Base` context, which only those places have, and to `app.cancel` in Global;
+  so a `keys` entry for `app.quit` quits from there only. `TestQuitKeysGoBack` tries every window and
+  menu: a new one gets a line in its `quitPlaces`.
 - **While the server can't be reached, everything stays on screen and nothing can be changed.** The
   footer's right end says `disconnected, retrying` for as long as it lasts; the rest of the
   footer gives up the room and nothing else moves. Moving, searching, zooming and the Settings menu
@@ -654,9 +663,9 @@ Product rules the maintainer chose or approved. Change one only with their say-s
   Update todomux is the one exception: it changes only this machine, so its question can still be
   answered.
   A field already open stays open and can be typed in, and saved once the server is back; a text
-  area with changes doesn't close until then, or `esc` would lose them; only the vim keymap's
-  `ctrl+c`, which is there to drop them, closes it. A server that refuses todomux (its token or
-  version) shows `✕` and the reason instead, and is not retried.
+  area with changes doesn't close until then, or `esc` would lose them; only `ctrl+c`,
+  which is there to drop them, closes it. A server that refuses todomux (its token or version) shows
+  `✕` and the reason instead, and is not retried.
 - **What the footer has to say comes before the canvas tabs**: a message in full, a pending
   sequence, a question's answers, or else `? help`. When the tabs would leave no room for it, only
   the open canvas's tab is drawn, its name cut short if it must be, and then none (`fitTabs`).
@@ -690,7 +699,8 @@ Product rules the maintainer chose or approved. Change one only with their say-s
   (`widget.ConfirmLoss`, which counts a deleted column's too). Deleting a status or category that a
   Done when names also says that it turns off "Done when", for the collection and for how many views,
   and that alone makes merging a category into another ask. Turning off a time of day no date has
-  asks nothing. During a y/n confirm only yes, no, cancel and quit act.
+  asks nothing. During a y/n confirm only yes, no and cancel act, and
+  the keys that quit cancel.
 - **First launch makes an `Inbox` collection, an `Inbox` Checklist view and a `Main` canvas showing
   it**, with no sample tasks. If collections exist but no canvas does, `Main` opens with an empty
   widget. There is always at least one canvas.
@@ -825,10 +835,9 @@ Product rules the maintainer chose or approved. Change one only with their say-s
 - **In the vim keymap `esc` saves a one-line field that holds a value, and `ctrl+c` drops what was
   typed**: a title, a cell, a name, a filter's value. A blank name or title leaves the one there was,
   an empty new task isn't added, and text that isn't valid keeps the field open with its error. Fields
-  that ask for something new (`keymap.Prompt`) cancel on both, as do searches, the command palette,
-  option pickers and the Server connection dialog. In a text of several lines `esc` saves, as in the
-  standard keymap, and `ctrl+c` leaves the text as it was. So `ctrl+c` quits from no text context of
-  the vim keymap, a new one included (`TestCtrlCInTextFields`); outside text fields it still quits.
+  that ask for something new (`keymap.Prompt`) cancel on both. In the standard
+  keymap either key drops what was typed. In a text of several lines `esc` saves and `ctrl+c` leaves
+  the text as it was, in both keymaps.
 - **Vim commands typed in full in the palette come first there** (`vimCommand` in `palette.go`), in
   the vim keymap only: `q`, `wq`, `x`, `qa`, `wqa`, `xa`, `w`, `sp`, `vs`, a row's number, `noh` and
   `h`. Anything else searches. As in Vim, `q`, `wq` and `x` close the focused widget and quit only

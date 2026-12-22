@@ -94,12 +94,17 @@ var paletteSkips = map[keymap.Action]bool{
 // canvas when no widget is focused.
 func (m *Model) openPalette() tea.Cmd {
 	id, w := m.focused()
-	stack := []keymap.Context{keymap.Canvas, keymap.Global}
+	stack := canvasStack
 	if w != nil {
 		stack = widget.Stack(w)
 	}
 	p := &palette{env: m.env, canvases: m.canvasList, canAssign: w != nil}
-	for _, a := range m.env.Keymap.ActionsIn(stack) {
+	offered := stack
+	if !slices.Contains(stack, keymap.Base) {
+		// Over a widget's menu no key quits, but the entry does.
+		offered = append(slices.Clone(stack), keymap.Base)
+	}
+	for _, a := range m.env.Keymap.ActionsIn(offered) {
 		if paletteSkips[a] {
 			continue
 		}

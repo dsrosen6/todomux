@@ -13,24 +13,10 @@ import (
 // Never bind ctrl+h/j/k/l or alt with an arrow by themselves: terminal
 // multiplexers own them.
 var vimChanges = []entry{
-	// esc saves what a field holds, as leaving insert mode does. A prompt
-	// still cancels on it. ctrl+c drops what was typed, or cancels, in every
-	// text context, so that it never quits the app by surprise.
+	// esc saves what a field holds, as leaving insert mode does, and only
+	// ctrl+c drops what was typed. A prompt still cancels on both.
 	{Editing, LeaveEdit, []string{"esc"}},
 	{Editing, CancelEdit, []string{"ctrl+c"}},
-	{Editing, Quit, nil},
-	{Prompt, CancelEdit, []string{"esc", "ctrl+c"}},
-	{Prompt, Quit, nil},
-	{EditingLines, CancelEdit, []string{"ctrl+c"}},
-	{EditingLines, Quit, nil},
-	{CommandPalette, Cancel, []string{"esc", "ctrl+c"}},
-	{CommandPalette, Quit, nil},
-	{Searching, CancelEdit, []string{"esc", "ctrl+c"}},
-	{Searching, Quit, nil},
-	{OptionFilter, Cancel, []string{"esc", "ctrl+c"}},
-	{OptionFilter, Quit, nil},
-	{ServerForm, Cancel, []string{"esc", "ctrl+c"}},
-	{ServerForm, Quit, nil},
 
 	// A single d never deletes anything.
 	{ManagerList, DeleteItem, []string{"d d"}},
@@ -91,7 +77,7 @@ var vimChanges = []entry{
 	{Canvas, NewCanvas, []string{Prefix + " T"}},
 
 	// In a window these do nothing, but for the one that asks about closing a
-	// widget. Without them the q alone would count there, and quit.
+	// widget. Without them the q alone would count there, and close it.
 	{Global, CloseWidget, []string{Prefix + " c", Prefix + " q", Prefix + " x"}},
 }
 

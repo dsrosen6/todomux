@@ -187,7 +187,13 @@ func (d *connectDialog) connect() tea.Cmd {
 
 func (d *connectDialog) Init() tea.Cmd { return nil }
 
+// Contexts implements [overlay]. The menu at launch has no canvas under it to
+// go back to, so there the keys that quit do, unless there is an attempt to
+// stop.
 func (d *connectDialog) Contexts() []keymap.Context {
+	if d.menu && d.problem != nil && d.doing == "" {
+		return []keymap.Context{keymap.List, keymap.Base}
+	}
 	if d.menu {
 		return []keymap.Context{keymap.List}
 	}
@@ -202,7 +208,7 @@ func (d *connectDialog) Action(a keymap.Action, count int) (tea.Cmd, bool) {
 		return nil, d.back()
 	}
 	if d.doing != "" {
-		return nil, a != keymap.Quit && a != keymap.Help
+		return nil, a != keymap.Help
 	}
 	if !d.menu {
 		switch a {

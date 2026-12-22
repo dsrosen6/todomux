@@ -6,11 +6,11 @@ import (
 )
 
 var (
-	checklistStack = []Context{Checklist, List, Widget, Canvas, Global}
-	tableStack     = []Context{Table, List, Widget, Canvas, Global}
-	resizeStack    = []Context{ColumnResizing, Canvas, Global}
-	numberStack    = []Context{Number, Widget, Canvas, Global}
-	emptyStack     = []Context{List, Canvas, Global}
+	checklistStack = []Context{Checklist, List, Widget, Canvas, Base, Global}
+	tableStack     = []Context{Table, List, Widget, Canvas, Base, Global}
+	resizeStack    = []Context{ColumnResizing, Canvas, Base, Global}
+	numberStack    = []Context{Number, Widget, Canvas, Base, Global}
+	emptyStack     = []Context{List, Canvas, Base, Global}
 	managerStack   = []Context{ManagerList, List, Global}
 	confirmStack   = []Context{Confirm, Global}
 	editingStack   = append([]Context{Editing}, checklistStack...)
@@ -140,7 +140,8 @@ func TestResolver(t *testing.T) {
 		{"esc cancels the edit", editingStack, []step{{key: "esc", want: resolved(CancelEdit)}}},
 		{"arrows go to the text field, not the table", tableEditStack, []step{{key: "left", want: unbound()}}},
 		{"tab saves and moves right", tableEditStack, []step{{key: "tab", want: resolved(SaveEditNext)}}},
-		{"ctrl+c still quits while editing", editingStack, []step{{key: "ctrl+c", want: resolved(Quit)}}},
+		{"ctrl+c cancels the edit", editingStack, []step{{key: "ctrl+c", want: resolved(CancelEdit)}}},
+		{"q goes back in a window", managerStack, []step{{key: "q", want: resolved(Cancel)}}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -192,7 +193,7 @@ func timeoutKeymap(t *testing.T) Keymap {
 
 func TestResolverTimeout(t *testing.T) {
 	t0 := time.Date(2026, 12, 15, 9, 0, 0, 0, time.UTC)
-	stack := []Context{List, Canvas, Global}
+	stack := []Context{List, Canvas, Base, Global}
 	tests := []struct {
 		name  string
 		steps []step
@@ -238,7 +239,7 @@ func TestResolverTimeout(t *testing.T) {
 
 func TestResolverDeadlineAndExpire(t *testing.T) {
 	t0 := time.Date(2026, 12, 15, 9, 0, 0, 0, time.UTC)
-	stack := []Context{List, Canvas, Global}
+	stack := []Context{List, Canvas, Base, Global}
 	r := NewResolver(timeoutKeymap(t))
 
 	if _, ok := r.Deadline(); ok {

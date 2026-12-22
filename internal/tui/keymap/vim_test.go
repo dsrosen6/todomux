@@ -117,9 +117,7 @@ func TestVimKeepsTheRest(t *testing.T) {
 		}
 	}
 	want := []string{
-		"editing edit.cancel esc", "editing app.quit ctrl+c", "prompt app.quit ctrl+c",
-		"editing-lines app.quit ctrl+c", "palette app.quit ctrl+c", "searching app.quit ctrl+c",
-		"option-filter app.quit ctrl+c", "server app.quit ctrl+c",
+		"editing edit.cancel esc",
 		"manager item.delete d", "canvas-picker item.delete d", "trash item.delete d",
 		"view-settings item.delete d", "collection-settings item.delete d",
 		"task-page clipboard.copy y",
@@ -132,21 +130,18 @@ func TestVimKeepsTheRest(t *testing.T) {
 	}
 }
 
-// TestCtrlCInTextFields pins that ctrl+c never quits from a text field in the
-// vim keymap, whichever context the field has: it cancels. In the standard one
-// it always quits.
+// TestCtrlCInTextFields pins that ctrl+c never quits from a text field,
+// whichever context the field has and whatever is under it: it cancels.
 func TestCtrlCInTextFields(t *testing.T) {
-	for _, c := range contexts {
-		if !c.IsText() {
-			continue
-		}
-		stack := []Context{c, Global}
-		got := NewResolver(Vim()).Feed("ctrl+c", stack, time.Time{})
-		if got != resolved(CancelEdit) && got != resolved(Cancel) {
-			t.Errorf("vim: ctrl+c in %s = %+v, want it to cancel: give the context an entry in vimChanges", c, got)
-		}
-		if got := NewResolver(Standard()).Feed("ctrl+c", stack, time.Time{}); got != resolved(Quit) {
-			t.Errorf("standard: ctrl+c in %s = %+v, want it to quit", c, got)
+	for _, k := range presets(t) {
+		for _, c := range contexts {
+			if !c.IsText() {
+				continue
+			}
+			got := NewResolver(k).Feed("ctrl+c", append([]Context{c}, checklistStack...), time.Time{})
+			if got != resolved(CancelEdit) && got != resolved(Cancel) {
+				t.Errorf("%s: ctrl+c in %s = %+v, want it to cancel: give the context an entry in standardBindings", k.Name(), c, got)
+			}
 		}
 	}
 }

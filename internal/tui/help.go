@@ -40,7 +40,7 @@ type help struct {
 }
 
 // helpStack is the keymap context stack while help is open: `/`
-// searches it, rows scroll it, and global keys close it or quit. While the
+// searches it, rows scroll it, and global keys close it. While the
 // search is typed into, every key but those editing binds is text.
 var (
 	helpStack       = []keymap.Context{keymap.HelpPage, keymap.List, keymap.Global}
@@ -62,9 +62,9 @@ func (m *Model) openHelp() {
 }
 
 // helpAction handles an action while help is open: `/` opens the search,
-// help closes it, cancel clears the search or else closes it, quit quits,
-// and rows scroll it. While the search is typed into, enter keeps it and
-// esc clears it, both closing the field. Other actions are ignored.
+// help closes it, cancel clears the search or else closes it, and rows
+// scroll it. While the search is typed into, enter keeps it and esc clears
+// it, both closing the field. Other actions are ignored.
 func (m *Model) helpAction(a keymap.Action, count int) tea.Cmd {
 	h := m.help
 	if h.filter != nil {
@@ -77,8 +77,6 @@ func (m *Model) helpAction(a keymap.Action, count int) tea.Cmd {
 		case keymap.DeleteWord:
 			h.filter.DeleteWord()
 			h.search(h.filter.Value())
-		case keymap.Quit:
-			return tea.Quit
 		}
 		return nil
 	}
@@ -94,8 +92,6 @@ func (m *Model) helpAction(a keymap.Action, count int) tea.Cmd {
 		} else {
 			m.help = nil
 		}
-	case keymap.Quit:
-		return tea.Quit
 	default:
 		scrollRows(&h.rows, a, count)
 	}
@@ -235,6 +231,7 @@ var contextTitles = map[keymap.Context]string{
 	keymap.List:           "Rows",
 	keymap.Widget:         "Every view",
 	keymap.Canvas:         "Canvas",
+	keymap.Base:           "Main screen",
 	keymap.Global:         "Everywhere",
 }
 

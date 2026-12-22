@@ -440,12 +440,18 @@ func (m *Model) stack() []keymap.Context {
 	if _, w := m.focused(); w != nil {
 		return widget.Stack(w)
 	}
-	return []keymap.Context{keymap.Canvas, keymap.Global}
+	return canvasStack
 }
+
+// canvasStack is the keymap context stack of a canvas with no widget focused.
+var canvasStack = []keymap.Context{keymap.Canvas, keymap.Base, keymap.Global}
 
 // key resolves a key press through the keymap.
 func (m *Model) key(msg tea.KeyPressMsg) tea.Cmd {
 	stack := m.stack()
+	if m.leaving != nil && m.canvas == nil { // from a launch, with nothing to go back to
+		stack = canvasStack
+	}
 	res := m.resolver.Feed(msg.String(), stack, time.Now())
 	if m.leaving != nil { // which takes a moment, and starts nothing new
 		if res.Outcome == keymap.Resolved && res.Action == keymap.Quit {
@@ -678,7 +684,7 @@ func (m *Model) canvasLayers(area layout.Rect, dimmed bool) []*lipgloss.Layer {
 
 // emptyCanvas draws the hint shown on a canvas with no widgets.
 func (m *Model) emptyCanvas(area layout.Rect) *lipgloss.Layer {
-	stack := []keymap.Context{keymap.Canvas, keymap.Global}
+	stack := canvasStack
 	lines := make([]string, area.H/2)
 	lines = append(lines, widget.Center("Empty canvas", area.W))
 	if key := m.env.KeyFor(keymap.SplitRight, stack); key != "" {

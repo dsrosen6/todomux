@@ -175,7 +175,7 @@ func TestStandardMatchesSpec(t *testing.T) {
 		{[]Context{CommandPalette, Global}, Select, []string{"enter"}},
 		{[]Context{CommandPalette, Global}, CursorUp, []string{"up", "ctrl+p"}},
 		{[]Context{CommandPalette, Global}, CursorDown, []string{"down", "ctrl+n"}},
-		{[]Context{CommandPalette, Global}, Cancel, []string{"esc"}},
+		{[]Context{CommandPalette, Global}, Cancel, []string{"esc", "ctrl+c"}},
 		{[]Context{CommandPalette, Global}, DeleteWord, []string{"ctrl+w"}},
 		{[]Context{CommandPalette, Global}, Help, nil}, // ? is typed
 		{checklistStack, FocusNext, []string{"tab"}},
@@ -224,7 +224,7 @@ func TestStandardMatchesSpec(t *testing.T) {
 		{numberStack, ViewSettings, []string{"v"}},
 		{editing, SaveEdit, []string{"enter"}},
 		{editing, SaveEditNext, []string{"tab"}},
-		{editing, CancelEdit, []string{"esc"}},
+		{editing, CancelEdit, []string{"esc", "ctrl+c"}},
 		{editing, DeleteWord, []string{"ctrl+w"}},
 		{editing, SplitRight, nil}, // ctrl+w deletes a word instead
 		{editing, CursorUp, nil},   // only a search's field moves through the rows
@@ -232,9 +232,9 @@ func TestStandardMatchesSpec(t *testing.T) {
 		{tableStack, FilterItems, []string{"/"}},
 		{numberStack, FilterItems, nil},
 		{searching, SaveEdit, []string{"enter"}},
-		{searching, CancelEdit, []string{"esc"}},
+		{searching, CancelEdit, []string{"esc", "ctrl+c"}},
 		{searching, DeleteWord, []string{"ctrl+w"}},
-		{searching, Quit, []string{"ctrl+c"}},
+		{searching, Quit, nil},
 		{searching, CursorUp, []string{"up"}}, // k is typed
 		{searching, CursorDown, []string{"down"}},
 		{searching, FilterItems, nil}, // / is typed
@@ -245,13 +245,15 @@ func TestStandardMatchesSpec(t *testing.T) {
 		{[]Context{OptionFilter, Global}, CursorDown, []string{"down"}},
 		{[]Context{OptionFilter, Global}, CursorTop, []string{"home"}},
 		{[]Context{OptionFilter, Global}, CursorBottom, []string{"end"}},
-		{[]Context{OptionFilter, Global}, Cancel, []string{"esc"}},
+		{[]Context{OptionFilter, Global}, Cancel, []string{"esc", "ctrl+c"}},
 		{[]Context{OptionFilter, Global}, DeleteWord, []string{"ctrl+w"}},
-		{[]Context{OptionFilter, Global}, Quit, []string{"ctrl+c"}},
+		{[]Context{OptionFilter, Global}, Quit, nil},
 		{[]Context{Picker, OptionFilter, Global}, Help, nil}, // ? is typed
 		{[]Context{TaskPage, List, Global}, EditField, []string{"enter", "e"}},
 		{[]Context{TaskPage, List, Global}, ToggleCell, []string{"space"}},
-		{[]Context{TaskPage, List, Global}, Cancel, []string{"esc"}},
+		{[]Context{TaskPage, List, Global}, Cancel, []string{"esc", "q", "ctrl+c"}},
+		{[]Context{TaskPage, List, Global}, Quit, nil},
+		{[]Context{EditingLines, TaskPage, List, Global}, CancelEdit, []string{"ctrl+c"}},
 		{[]Context{EditingLines, TaskPage, List, Global}, SaveEdit, []string{"ctrl+s", "esc"}},
 		{[]Context{EditingLines, TaskPage, List, Global}, DeleteWord, []string{"ctrl+w"}},
 		{[]Context{EditingLines, TaskPage, List, Global}, CursorDown, nil}, // down moves in the text
@@ -283,10 +285,10 @@ func TestSingleCanvasKeys(t *testing.T) {
 		"shift+left": FocusLeft, "shift+down": FocusDown, "shift+up": FocusUp, "shift+right": FocusRight,
 		"H": FocusLeft, "J": FocusDown, "K": FocusUp, "L": FocusRight,
 	}
-	emptyStack := []Context{List, Canvas, Global}
+	emptyStack := []Context{List, Canvas, Base, Global}
 	stacks := map[string][]Context{
 		"checklist": checklistStack, "table": tableStack, "number": numberStack,
-		"empty widget": emptyStack, "empty canvas": {Canvas, Global},
+		"empty widget": emptyStack, "empty canvas": {Canvas, Base, Global},
 	}
 	for _, k := range presets(t) {
 		for name, stack := range stacks {

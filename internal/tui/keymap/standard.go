@@ -19,23 +19,23 @@ type entry struct {
 
 // standardBindings is the standard keymap as data.
 var standardBindings = []entry{
-	// Text editing. Unbound keys go to the text field.
+	// Text editing. Unbound keys go to the text field. ctrl+c drops what was
+	// typed, or cancels, in every text context, so that it never quits the app
+	// by surprise.
 	{Editing, SaveEdit, []string{"enter"}},
 	{Editing, SaveEditNext, []string{"tab"}},
-	{Editing, CancelEdit, []string{"esc"}},
+	{Editing, CancelEdit, []string{"esc", "ctrl+c"}},
 	{Editing, DeleteWord, []string{"ctrl+w"}},
-	{Editing, Quit, []string{"ctrl+c"}},
 
 	{Prompt, SaveEdit, []string{"enter"}},
 	{Prompt, SaveEditNext, []string{"tab"}},
-	{Prompt, CancelEdit, []string{"esc"}},
+	{Prompt, CancelEdit, []string{"esc", "ctrl+c"}},
 	{Prompt, DeleteWord, []string{"ctrl+w"}},
-	{Prompt, Quit, []string{"ctrl+c"}},
 
 	// Text of several lines: enter breaks the line, and esc saves too.
 	{EditingLines, SaveEdit, []string{"ctrl+s", "esc"}},
+	{EditingLines, CancelEdit, []string{"ctrl+c"}},
 	{EditingLines, DeleteWord, []string{"ctrl+w"}},
-	{EditingLines, Quit, []string{"ctrl+c"}},
 
 	// The command palette: typing searches, and these move through
 	// and run the list.
@@ -44,18 +44,16 @@ var standardBindings = []entry{
 	{CommandPalette, CursorDown, []string{"down", "ctrl+n"}},
 	{CommandPalette, CursorPageUp, []string{"pgup"}},
 	{CommandPalette, CursorPageDown, []string{"pgdown"}},
-	{CommandPalette, Cancel, []string{"esc"}},
+	{CommandPalette, Cancel, []string{"esc", "ctrl+c"}},
 	{CommandPalette, DeleteWord, []string{"ctrl+w"}},
-	{CommandPalette, Quit, []string{"ctrl+c"}},
 
 	// Searching tasks: typing searches, and up and down move through the
 	// rows meanwhile.
 	{Searching, SaveEdit, []string{"enter"}},
-	{Searching, CancelEdit, []string{"esc"}},
+	{Searching, CancelEdit, []string{"esc", "ctrl+c"}},
 	{Searching, CursorUp, []string{"up"}},
 	{Searching, CursorDown, []string{"down"}},
 	{Searching, DeleteWord, []string{"ctrl+w"}},
-	{Searching, Quit, []string{"ctrl+c"}},
 
 	// An option picker: typing filters, and these move through and choose
 	// the options. home and end are the list's, as the text is short.
@@ -66,17 +64,15 @@ var standardBindings = []entry{
 	{OptionFilter, CursorBottom, []string{"end"}},
 	{OptionFilter, CursorPageUp, []string{"pgup"}},
 	{OptionFilter, CursorPageDown, []string{"pgdown"}},
-	{OptionFilter, Cancel, []string{"esc"}},
+	{OptionFilter, Cancel, []string{"esc", "ctrl+c"}},
 	{OptionFilter, DeleteWord, []string{"ctrl+w"}},
-	{OptionFilter, Quit, []string{"ctrl+c"}},
 
 	// The Server connection dialog's fields.
 	{ServerForm, Select, []string{"enter"}},
 	{ServerForm, CursorUp, []string{"up", "shift+tab"}},
 	{ServerForm, CursorDown, []string{"down", "tab"}},
-	{ServerForm, Cancel, []string{"esc"}},
+	{ServerForm, Cancel, []string{"esc", "ctrl+c"}},
 	{ServerForm, DeleteWord, []string{"ctrl+w"}},
-	{ServerForm, Quit, []string{"ctrl+c"}},
 
 	// Connecting an assistant.
 	{AssistantSetup, Copy, []string{"y", "enter"}},
@@ -193,13 +189,16 @@ var standardBindings = []entry{
 	{Canvas, RenameCanvas, []string{Prefix + " r"}},
 	{Canvas, Server, []string{Prefix + " S"}},
 
+	// With nothing open.
+	{Base, Quit, []string{"q", "ctrl+c"}},
+
 	// Global.
 	{Global, FocusNext, []string{"tab"}},
 	{Global, FocusPrev, []string{"shift+tab"}},
 	{Global, Undo, []string{"u"}},
 	{Global, Help, []string{"?"}},
-	{Global, Quit, []string{"q", "ctrl+c"}},
-	{Global, Cancel, []string{"esc"}},
+	// The keys that quit go back in a window, where Base isn't.
+	{Global, Cancel, []string{"esc", "q", "ctrl+c"}},
 }
 
 var standard = sync.OnceValue(func() Keymap { return build("standard", standardBindings) })

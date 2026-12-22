@@ -101,8 +101,15 @@ func TestWithOverrides(t *testing.T) {
 		{"several keys", map[string][]string{"app.quit": {"ctrl+q", "Q"}},
 			func(t *testing.T, k Keymap) {
 				wantKeys(t, k, Quit, checklistStack, "ctrl+q", "Q")
-				wantKeys(t, k, Quit, editingStack, "ctrl+q") // Q is text there
-				wantResolves(t, k, checklistStack, []string{"q"}, "")
+				wantKeys(t, k, Quit, editingStack)
+				wantKeys(t, k, Quit, managerStack)
+				wantResolves(t, k, checklistStack, []string{"q"}, Cancel)
+			}},
+		{"q for something else", map[string][]string{"app.quit": {"Q"}, "app.cancel": {"esc", "ctrl+c"}, "help.open": {"q"}},
+			func(t *testing.T, k Keymap) {
+				wantResolves(t, k, checklistStack, []string{"q"}, Help)
+				wantResolves(t, k, managerStack, []string{"q"}, Help)
+				wantResolves(t, k, editingStack, []string{"ctrl+c"}, CancelEdit)
 			}},
 		{"an empty list unbinds", map[string][]string{"widget.zoom": {}},
 			func(t *testing.T, k Keymap) { wantKeys(t, k, Zoom, checklistStack) }},
@@ -229,7 +236,9 @@ func TestEffective(t *testing.T) {
 		want  bool
 	}{
 		{"own binding", checklistStack, Checklist, "space", true},
-		{"lower context", checklistStack, Global, "q", true},
+		{"lower context", checklistStack, Global, "esc", true},
+		{"quitting shadows going back", checklistStack, Global, "q", false},
+		{"quitting", checklistStack, Base, "q", true},
 		{"shadowed by a more specific context", checklistStack, List, "enter", false},
 		{"canvas under the editing context", editingStack, Canvas, "ctrl+w |", false},
 		{"global under the editing context", editingStack, Global, "q", false},

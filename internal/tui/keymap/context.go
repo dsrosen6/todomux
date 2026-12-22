@@ -4,7 +4,7 @@ package keymap
 // stack of contexts, most specific first, to each lookup: for a focused
 // Checklist that is
 //
-//	[Checklist, List, Widget, Canvas, Global]
+//	[Checklist, List, Widget, Canvas, Base, Global]
 //
 // and while editing a title in it, [Editing] goes in front. A keymap with
 // modes adds them as more contexts; the engine needs no change.
@@ -95,12 +95,18 @@ const (
 	// next key indefinitely, tmux style, rather than timing out.
 	Canvas Context = "canvas"
 
+	// Base is the bottom level, where there is nothing to go back to: the
+	// canvas with no window, no widget's menu and no text field open, and the
+	// Server connection dialog of a launch that has no canvas yet. It is just
+	// above Global, for what may only be done there: quitting.
+	Base Context = "base"
+
 	Global Context = "global"
 )
 
 var contexts = []Context{
 	Editing, Prompt, EditingLines, CommandPalette, Searching, OptionFilter, ServerForm, AssistantSetup, ConfigProblems, Confirm, SettingsMenu, ThemeList, ManagerList, CanvasList, TrashList, ViewForm, OptionEditor, CollectionForm, Picker, TaskPage, Browser, HelpPage,
-	Checklist, Table, Number, ColumnResizing, List, Widget, Canvas, Global,
+	Checklist, Table, Number, ColumnResizing, List, Widget, Canvas, Base, Global,
 }
 
 // IsText reports whether keys c doesn't bind belong to a text field.

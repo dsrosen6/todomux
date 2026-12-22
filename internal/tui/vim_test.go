@@ -1162,10 +1162,8 @@ func TestVimCtrlCCancels(t *testing.T) {
 			m.typeText("9")
 			stays(m.harness) // back to the menu
 			m.wantScreen(serverTitle, "› Change the address")
-			m.press("ctrl+c") // which has no text field
-			if !m.quit {
-				t.Error("ctrl+c in the menu didn't quit")
-			}
+			stays(m.harness) // and then to the canvas
+			m.noScreen(serverTitle)
 		})
 	})
 }

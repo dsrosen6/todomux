@@ -339,7 +339,7 @@ func TestTaskPageTextTakesLineBreaks(t *testing.T) {
 			h.press("down")
 		}
 		h.press("enter")
-		h.wantFooter("ctrl+s save")
+		h.wantFooter("ctrl+s save · ctrl+c cancel edit")
 		h.typeText("Plates")
 		h.press("enter")
 		h.typeText("Glasses")
@@ -374,7 +374,7 @@ func TestTableEditsLinesOnTaskPage(t *testing.T) {
 			h.press("right")
 		}
 		h.press("enter")
-		h.wantFooter("ctrl+s save")
+		h.wantFooter("ctrl+s save · ctrl+c cancel edit")
 		h.typeText("!")
 		h.press("ctrl+s")
 		if got := h.value(v, "Report", "Memo"); got != todo.Text(notes+"!") {

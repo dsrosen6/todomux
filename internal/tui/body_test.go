@@ -27,7 +27,7 @@ func TestTaskPageEditsBody(t *testing.T) {
 		// The body is the last field, edited in a text area: enter breaks
 		// the line, esc saves.
 		h.press("end", "enter")
-		h.wantFooter("ctrl+s save")
+		h.wantFooter("ctrl+s save · ctrl+c cancel edit")
 		h.typeText("Rinse first.")
 		h.press("enter")
 		h.typeText("Then dry.")
@@ -75,7 +75,7 @@ func TestTableBodyColumn(t *testing.T) {
 		// Editing a cell opens the task page on the body.
 		h.press("enter")
 		h.wantPageText("Report", "Notes ─", "The draft is in the shared folder.")
-		h.wantFooter("ctrl+s save")
+		h.wantFooter("ctrl+s save · ctrl+c cancel edit")
 		h.typeText(" Soon.")
 		h.press("esc")
 		if got := taskTitled(t, svc, v, "Report").Body; got != body+" Soon." {
