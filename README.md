@@ -287,8 +287,7 @@ A checklist or table with no tasks prints `No tasks` to standard error and nothi
 output, or with `--json` an empty `tasks`; a number view prints its number all the same. The command
 then succeeds; it fails for a name that doesn't exist.
 
-The format may still change with any version until todomux 0.1.0. After that it only gains fields,
-unless a release is marked as breaking.
+From one version to the next the format only gains fields, unless a release is marked as breaking.
 
 ## Using it with Claude
 
