@@ -38,7 +38,8 @@ here updates the rule in the same commit, or doesn't break it.
 - **Before a commit lands on `main` or a `let-him-cook` branch, `go vet ./...` and
   `go test -race -timeout 40m ./...` (`make vet test`) pass on its code**, once: not again for code that
   has passed. `internal/tui` alone can take longer than Go's default limit of 10 minutes. There is no
-  CI to catch it.
+  CI to catch it. A commit that changes only Markdown files skips both; if it touches `docs/keys.md`,
+  run the tests that read it: `go test ./internal/tui ./internal/cli -run TestKeysPage`.
 
 ## Domain and service contract
 
