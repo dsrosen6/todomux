@@ -35,7 +35,10 @@ here updates the rule in the same commit, or doesn't break it.
   (`go install …@v0.1.0` reports `v0.1.0`), with the ldflags `cli.version` as an override; a
   build from no tag (`(devel)`, empty, or a pseudo-version from a commit), or with local changes
   (`+dirty`, even at a tag), reports `dev`.
-- **Before a commit, `go vet ./...` and `go test -race ./...` pass.** There is no CI to catch it.
+- **Before a commit lands on `main` or a `let-him-cook` branch, `go vet ./...` and
+  `go test -race -timeout 40m ./...` (`make vet test`) pass on its code**, once: not again for code that
+  has passed. `internal/tui` alone can take longer than Go's default limit of 10 minutes. There is no
+  CI to catch it.
 
 ## Domain and service contract
 

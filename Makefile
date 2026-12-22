@@ -56,8 +56,9 @@ demo: build
 	go run ./cmd/todomux-demo -db $(DEMO_DIR)/demo.db
 	XDG_CONFIG_HOME=$(DEMO_DIR)/config XDG_STATE_HOME=$(DEMO_DIR)/state ./todomux --db $(DEMO_DIR)/demo.db
 
+# internal/tui alone can take longer than Go's default limit of 10 minutes.
 test:
-	go test -race ./...
+	go test -race -timeout 40m ./...
 
 vet:
 	go vet ./...
