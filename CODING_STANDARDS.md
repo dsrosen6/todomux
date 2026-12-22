@@ -981,6 +981,16 @@ Product rules the maintainer chose or approved. Change one only with their say-s
   leaves it out. A failed save ends the linger.
 - **Collection defaults are applied by the service**, so every client (Checklist, Table,
   `todomux add`) gets them. Relative date defaults are date-only.
+- **A task added in a Checklist or Table view starts with what the view's filter plainly asks for**
+  (`todo.Filter.NewTaskValues`, whose comment has the rules, and `newtask_test.go` every operator):
+  a checkbox's state, "is" one value, "has all of" some options, a category's first status, and today
+  for a range of days that has it. Only an AND filter's own conditions count, never an OR filter's or
+  a nested group's, and two that want different values for a column give it neither. These values beat
+  the collection's defaults. A Table's draft shows them, to change or clear; a Checklist applies them
+  unseen. If the filter still leaves the saved task out, the footer says
+  `Added "X" · not shown: this view's filter leaves it out`; it says nothing about a task that only a
+  search hides. `todomux add`, assistants and the collection browser add to a collection, not a view,
+  so no filter has a say there.
 - **Status labels are unique across the whole column.** Filters name statuses by label; checks by
   ID, so a rename or move keeps them.
 - **Date words are English**: a bare weekday is the next one, today included, and "next fri" is 7

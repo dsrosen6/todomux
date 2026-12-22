@@ -656,6 +656,9 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 		}
 		m.saved(msg.task)
 		m.follow = msg.focus
+		if msg.focus != 0 {
+			return tea.Batch(m.query(), m.env.SayIfLeftOut(m.view, msg.task))
+		}
 		return m.query()
 	case columnSavedMsg:
 		return m.columnSaved(msg)
@@ -873,10 +876,14 @@ type draft struct {
 }
 
 // newDraft returns the draft of a new task at row at, starting with the
-// collection's defaults, resolved now, as the service would resolve them.
+// collection's defaults, resolved now, as the service would resolve them,
+// and over them the values the view's filter gives it (see
+// [todo.Filter.NewTaskValues]).
 func (m *Model) newDraft(at int, after bool) *draft {
-	values := m.collection.ResolveDefaults(time.Now(), m.env.QueryOptions.WeekStart)
-	return &draft{task: todo.Task{CollectionID: m.view.Collection, Values: values}, at: at, after: after}
+	now, weekStart := time.Now(), m.env.QueryOptions.WeekStart
+	t := todo.Task{CollectionID: m.view.Collection, Values: m.collection.ResolveDefaults(now, weekStart)}
+	t = t.Apply(todo.TaskPatch{Set: m.view.Filter.NewTaskValues(m.all, now, weekStart)})
+	return &draft{task: t, at: at, after: after}
 }
 
 // add starts a new task below the cursor, typing its title.
@@ -1043,8 +1050,8 @@ func (m *Model) create(e *editor) tea.Cmd {
 		return nil
 	}
 	m.tasks, m.row = m.search.Insert(d.at, d.task)
-	// The task is created as drafted: a column whose default was cleared
-	// is sent empty, so that the service doesn't apply it again, and a
+	// The task is created as drafted: a column whose default was cleared,
+	// by the user or the view's filter, is sent empty, so that the service doesn't apply it again, and a
 	// value of a column deleted meanwhile is dropped.
 	t := d.task
 	t.Values = map[todo.ColumnID]todo.Value{}

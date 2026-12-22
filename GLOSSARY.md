@@ -53,7 +53,7 @@ One of a Status column's ordered groups of statuses, such as "Complete". Filters
 _Avoid_: Status group, status type
 
 **Default**:
-What one custom column starts as in each new task of its collection: a fixed value, or for a Date column a relative date resolved when the task is created. Together a collection's defaults are its default task, like Notion's default page template. They belong to the collection, not to each column; Title has none. Values given while adding a task override them.
+What one custom column starts as in each new task of its collection: a fixed value, or for a Date column a relative date resolved when the task is created. Together a collection's defaults are its default task, like Notion's default page template. They belong to the collection, not to each column; Title has none. Values given while adding a task override them, as do those a view's Filter gives a task added in that view.
 _Avoid_: Template, preset, initial value
 
 **Trash**:
@@ -75,7 +75,7 @@ A named, saved way of looking at tasks: a view type, one collection, and its fil
 _Avoid_: Query, perspective, saved search
 
 **Filter**:
-A View's list of conditions, each testing one column with an operator, joined by a single AND/OR choice.
+A View's list of conditions, each testing one column with an operator, joined by a single AND/OR choice. A task added in a view starts with the values its filter plainly asks for ("Status is Doing", "Due is within this week": today), so that the view shows it.
 _Avoid_: Query, criteria, rule
 
 **Search**:

@@ -24,6 +24,7 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/dsrosen6/todomux/internal/todo"
 	"github.com/dsrosen6/todomux/internal/tui/datefmt"
@@ -448,6 +449,23 @@ func (e Env) Query(id todo.ViewID) tea.Cmd {
 			return ErrorMsg{Err: err}
 		}
 		return ResultMsg{Result: r}
+	}
+}
+
+// SayIfLeftOut returns a command for when t has just been added in view v:
+// if v's filter leaves it out, the footer says so, as it would look lost. A
+// search has no part in it. If that can't be found out, nothing is said.
+func (e Env) SayIfLeftOut(v todo.View, t todo.Task) tea.Cmd {
+	if v.Filter.IsZero() {
+		return nil
+	}
+	return func() tea.Msg {
+		views, err := e.Service.MatchingViews(e.Ctx, t.ID, e.QueryOptions)
+		if err != nil || slices.ContainsFunc(views, func(o todo.View) bool { return o.ID == v.ID }) {
+			return nil
+		}
+		title := ansi.Truncate(t.Title, 20, "…") // it all fits in 80 cells
+		return ErrorMsg{Err: fmt.Errorf(`Added "%s" · not shown: this view's filter leaves it out`, title)}
 	}
 }
 

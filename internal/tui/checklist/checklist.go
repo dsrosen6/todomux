@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
@@ -352,12 +353,15 @@ func (m *Model) save(leave bool) tea.Cmd {
 	}
 }
 
-// create adds a task titled title, the draft e's. It is shown at the
-// draft's row until the view reloads, and then the cursor follows it to
+// create adds a task titled title, the draft e's, with the values the
+// view's filter gives it (see [todo.Filter.NewTaskValues]). It is shown at
+// the draft's row until the view reloads, and then the cursor follows it to
 // wherever the view puts it.
 func (m *Model) create(title string, e *editor) tea.Cmd {
 	t := todo.Task{CollectionID: m.view.Collection, Title: title}
-	m.tasks, m.cursor = m.search.Insert(e.at, t)
+	given := m.view.Filter.NewTaskValues(m.columns, time.Now(), m.env.QueryOptions.WeekStart)
+	m.tasks, m.cursor = m.search.Insert(e.at, t.Apply(todo.TaskPatch{Set: given}))
+	t.Values = given // the empty ones too, which keep a default out
 	env := m.env
 	return func() tea.Msg {
 		created, err := env.Service.CreateTask(env.Ctx, t, env.QueryOptions)
@@ -567,6 +571,9 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 		}
 		m.saved(msg.task)
 		m.follow = msg.focus
+		if msg.focus != 0 {
+			return tea.Batch(m.env.Query(m.view.ID), m.env.SayIfLeftOut(m.view, msg.task))
+		}
 		return m.env.Query(m.view.ID)
 	case tea.PasteMsg:
 		switch {
