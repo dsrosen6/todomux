@@ -26,7 +26,8 @@ first, as "token" in the config file or in ` + envName("token") + `.
 
 The server listens only on this machine until --listen says otherwise:
 ` + privateListen + ` is every private network this machine is on, whichever
-those are at the time. It refuses connections from anywhere else. Keep the
+those are at the time. It refuses connections from anywhere else. An address
+that means every network, such as :` + defaultPort + ` or 0.0.0.0:` + defaultPort + `, is refused. Keep the
 server off the internet.
 
 To connect your other machines, run 'todomux serve code' with the same --listen
@@ -78,6 +79,9 @@ running as a service, without a login.`,
 					at = showListen(net.JoinHostPort(privateHost, port))
 				}
 				started := fmt.Sprintf("todomux %s serving %s on %s (API version %d)\n", appVersion(), l.cfg.DB, at, wire.APIVersion)
+				if note := publicNote(listen); note != "" {
+					started += fmt.Sprintf("%s is %s.\n", listen, note)
+				}
 				if !onlyHere(listen) {
 					started += quoted("The code that connects other machines: `todomux serve code --listen "+listen+"`") + "\n"
 				}

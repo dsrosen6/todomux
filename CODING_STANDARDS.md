@@ -168,7 +168,8 @@ here updates the rule in the same commit, or doesn't break it.
   (`Host.Executable`) must be that path, resolved, or it refuses before asking Go anything else.
   Otherwise `./todomux` under `make try` would replace the real install and restart its service.
 - **A service installed by any older todomux goes on working after `serve restart`** alone, with its
-  unit, address and token as they were.
+  unit, address and token as they were. The exception is an address that means every network, which
+  `serve restart` refuses, leaving the service as it is, until `serve install` changes it.
 - **Install changes nothing until everything it can check is right**, replaces a unit todomux didn't
   write only when told to, and says the service starts at boot only when lingering is on.
   Uninstall leaves the database, the config file and lingering as they are.
@@ -633,7 +634,10 @@ here updates the rule in the same commit, or doesn't break it.
 - **`todomux serve` never takes the token as a flag** (it would show in shell history and process
   lists), listens on this machine only (`127.0.0.1:8636`) unless `--listen` says otherwise
   (`serve install` recommends every private network), and takes its address before it opens the
-  database.
+  database. An address that means every network (`:8636`, `0.0.0.0`, `::`) is refused wherever one is
+  given or was installed, since it would take in public ones unnoticed (`refuseEverywhere`). One
+  public address, named on purpose, is accepted, and `serve`, `serve install` and `serve status` say
+  that the internet can reach it.
 
 - **`todomux mcp setup` and the app's dialog show one text**, `cli.assistantSetup`. It changes no
   other program's files, never holds a secret, and carries what an assistant's todomux wouldn't

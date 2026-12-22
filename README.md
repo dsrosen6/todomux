@@ -373,6 +373,9 @@ To change where it can be reached, run `todomux serve install` again: the token 
 script, answer its question with `--listen private:8636` for every private network, or with one
 address, such as `--listen 192.168.1.5:8636`. The server's log is in `journalctl --user -u todomux`.
 
+A bare port, as in `--listen :8636`, is refused, and so are `0.0.0.0:8636` and `[::]:8636`: the
+server would then listen on every network the machine is on, public ones included.
+
 The server's key is in `server.pem`, beside the default database. Clients know the server by it, so
 if you lose that file they all need a new code.
 

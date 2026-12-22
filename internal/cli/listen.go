@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -28,14 +29,18 @@ const (
 	defaultListen = "127.0.0.1:" + defaultPort
 	privateListen = privateHost + ":" + defaultPort
 
-	listenUsage = "address to listen on, as host:port, or " + privateListen + " for every private network this machine is on"
+	listenUsage = "one address to listen on, as host:port, or " + privateListen + " for every private network this machine is on"
 )
 
-// listenOn listens on addr, a host and port.
+// listenOn listens on addr, a host and port, unless that means every
+// address.
 func listenOn(ctx context.Context, addr string) (net.Listener, error) {
 	host, _, err := net.SplitHostPort(addr)
 	if err != nil {
 		return nil, fmt.Errorf("--listen %q: want host:port, such as %s", addr, privateListen)
+	}
+	if err := refuseEverywhere(addr); err != nil {
+		return nil, fmt.Errorf("--listen %w", err)
 	}
 	ln, err := listen(ctx, addr)
 	if errors.Is(err, syscall.EADDRINUSE) {
@@ -50,11 +55,16 @@ func listenOn(ctx context.Context, addr string) (net.Listener, error) {
 	return ln, nil
 }
 
-// listen takes addr's port, on every address if it is for private networks.
+// listen takes addr's port, on every address only if it is for private
+// networks: a name that turns out to mean every address is refused.
 func listen(ctx context.Context, addr string) (net.Listener, error) {
 	var lc net.ListenConfig
 	if port, ok := strings.CutPrefix(addr, privateHost+":"); ok {
 		return lc.Listen(ctx, "tcp4", ":"+port)
+	}
+	// Called with the address a name stands for, before it is listened on.
+	lc.Control = func(_, found string, _ syscall.RawConn) error {
+		return refuseEverywhere(found)
 	}
 	return lc.Listen(ctx, "tcp", addr)
 }
@@ -67,19 +77,43 @@ func showListen(addr string) string {
 	return addr
 }
 
+// refuseEverywhere is the error for an address to listen on that means every
+// address the machine has, public ones included, and nil for any other.
+func refuseEverywhere(addr string) error {
+	host, port, err := net.SplitHostPort(addr)
+	if err != nil || host == privateHost || !wildcard(host) {
+		return nil
+	}
+	return fmt.Errorf("%q would listen on every network, public ones included: use %s for every private network, or one address of this machine",
+		addr, net.JoinHostPort(privateHost, cmp.Or(port, defaultPort)))
+}
+
+// publicNote says that a server listening on listen can be reached from the
+// internet, if that is a public address, and is empty for any other. A host
+// name isn't looked up.
+func publicNote(listen string) string {
+	host, _, _ := net.SplitHostPort(listen)
+	ip, err := netip.ParseAddr(host)
+	ip = ip.Unmap()
+	if err != nil || !ip.IsGlobalUnicast() || ip.IsPrivate() || httpserver.IsPrivate(ip) {
+		return ""
+	}
+	return "a public address: the server can be reached from the internet there"
+}
+
 // checkListen says what is wrong with an address to listen on, if
 // anything. It is stricter than todomux serve: other machines must be told
 // the port, so it has to be a fixed number.
 func checkListen(addr string) error {
-	host, port, err := net.SplitHostPort(addr)
+	_, port, err := net.SplitHostPort(addr)
 	if err != nil {
 		return fmt.Errorf("%q: want host:port, such as %s", addr, privateListen)
 	}
 	if n, err := strconv.ParseUint(port, 10, 16); err != nil || n == 0 {
 		return fmt.Errorf("%q: want a port from 1 to 65535 after the colon", addr)
 	}
-	if host == "" {
-		return nil
+	if err := refuseEverywhere(addr); err != nil {
+		return err
 	}
 	if _, err := wire.ParseAddress(addr); err != nil {
 		return fmt.Errorf("%q: %w", addr, err)
@@ -131,7 +165,7 @@ func listenChoices(port string, addrs []daemon.Addr) []addrChoice {
 // one address.
 func wildcard(host string) bool {
 	ip, err := netip.ParseAddr(host)
-	return host == "" || host == privateHost || err == nil && ip.IsUnspecified()
+	return host == "" || host == privateHost || err == nil && ip.WithZone("").Unmap().IsUnspecified()
 }
 
 // localAddress is where this machine reaches a server listening on listen.

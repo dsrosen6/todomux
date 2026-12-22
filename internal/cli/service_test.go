@@ -426,7 +426,7 @@ func TestServeCode(t *testing.T) {
 	delete(m.env, "TODOMUX_TOKEN")
 
 	// With one, for that, whatever this shell's environment says.
-	wantSuccess(t, m.run("serve", "install", "--listen", "0.0.0.0:"+port))
+	wantSuccess(t, m.run("serve", "install", "--listen", "private:"+port))
 	m.env["TODOMUX_TOKEN"] = "another"
 	r = m.run("serve", "code")
 	if r.code != 0 || strings.Contains(r.stderr, "no todomux service") || strings.Contains(r.stderr, "todomux_") {
@@ -463,7 +463,7 @@ WantedBy=default.target
 // todomux up to date with nothing but a restart.
 func TestServiceFromBeforeEncryption(t *testing.T) {
 	m, port := newMachine(t), freePort(t)
-	unit := strings.NewReplacer("BINARY", m.binary(), "ADDRESS", "0.0.0.0:"+port, "CONFIG", m.configFile(), "HOME", m.home).Replace(oldUnit)
+	unit := strings.NewReplacer("BINARY", m.binary(), "ADDRESS", "private:"+port, "CONFIG", m.configFile(), "HOME", m.home).Replace(oldUnit)
 	m.writeConfig(m.unit(), unit)
 	// This machine was its own server's client too, the old way.
 	config := `{"token": "` + token + `", "server": "http://127.0.0.1:` + port + `"}`
@@ -488,7 +488,7 @@ func TestServiceFromBeforeEncryption(t *testing.T) {
 
 	r := m.run("serve", "status")
 	wantSuccess(t, r)
-	wantIn(t, r.stdout, "Address:    0.0.0.0:"+port, "Answering:  only to older todomuxes", "run 'todomux serve restart'")
+	wantIn(t, r.stdout, "Address:    every private network, port "+port, "Answering:  only to older todomuxes", "run 'todomux serve restart'")
 	wantFailure(t, m.run("serve", "code"), "run 'todomux serve restart'")
 
 	m.instead = nil
@@ -669,6 +669,9 @@ func TestInstallRefusals(t *testing.T) {
 		{"no answer", func(m *machine) { m.harness.host.Terminal, m.stdin = true, strings.NewReader("") }, nil, "no answer, so nothing was changed"},
 		{"--server", func(*machine) {}, []string{"--server", "http://nas:8636"}, "unknown flag: --server"},
 		{"no port", func(*machine) {}, []string{"--listen", "nas"}, `--listen "nas": want host:port`},
+		{"every address", func(*machine) {}, []string{"--listen", ":8637"}, `--listen ":8637" would listen on every network, public ones included: use private:8637 `},
+		{"every IPv4 address", func(*machine) {}, []string{"--listen", "0.0.0.0:8637"}, "use private:8637 "},
+		{"every IPv6 address", func(*machine) {}, []string{"--listen", "[::]:8637"}, "use private:8637 "},
 		{"any port", func(*machine) {}, []string{"--listen", "127.0.0.1:0"}, "want a port from 1 to 65535"},
 		{"not our address", func(*machine) {}, []string{"--listen", "203.0.113.77:8636"}, "doesn't have the address 203.0.113.77:8636"},
 		{"relative db in the file", func(m *machine) { m.writeConfig(m.configFile(), `{"db": "my.db"}`) }, []string{"--listen", "127.0.0.1:8637"}, "make it an absolute path"},
@@ -684,6 +687,96 @@ func TestInstallRefusals(t *testing.T) {
 			if b, err := os.ReadFile(m.configFile()); err == nil && strings.Contains(string(b), "token") {
 				t.Errorf("a token was made: %s", b)
 			}
+		})
+	}
+}
+
+// TestServiceOnEveryAddress is about a service installed when todomux still
+// took an address that means every network.
+func TestServiceOnEveryAddress(t *testing.T) {
+	m, port := newMachine(t), freePort(t)
+	unit := strings.NewReplacer("BINARY", m.binary(), "ADDRESS", ":"+port, "CONFIG", m.configFile(), "HOME", m.home).Replace(oldUnit)
+	m.writeConfig(m.unit(), unit)
+	m.writeConfig(m.configFile(), `{"token": "`+token+`"}`)
+	refusal := fmt.Sprintf("%q would listen on every network, public ones included: use private:%s ", ":"+port, port)
+
+	r := m.run("serve", "status")
+	if r.code != 0 {
+		t.Errorf("serve status exits %d: %s", r.code, r.stderr)
+	}
+	wantIn(t, r.stdout, "Address:    refused, "+refusal, "'todomux serve install'")
+	wantFailure(t, m.run("serve", "restart"), refusal)
+	wantFailure(t, m.run("serve", "code"), refusal)
+	wantFailure(t, m.run("serve", "install"), refusal)
+	if readFile(t, m.unit()) != unit || len(m.calls) > 0 {
+		t.Errorf("the service was changed: %v", m.calls)
+	}
+
+	// Asked, install offers every private network instead, on that port.
+	m.types("")
+	r = m.run("serve", "install")
+	wantSuccess(t, r)
+	wantIn(t, r.stdout, refusal, "[1]")
+	if strings.Contains(r.stdout, "as now") {
+		t.Errorf("the refused address is offered: %s", r.stdout)
+	}
+	wantIn(t, readFile(t, m.unit()), "--listen private:"+port)
+	m.answersAt(port, token)
+
+	// Nor does a refused address touch a service that runs.
+	pid, unit := m.pid, readFile(t, m.unit())
+	for _, host := range []string{"", "0.0.0.0", "[::]"} {
+		wantFailure(t, m.run("serve", "install", "--listen", host+":"+port), "use private:"+port)
+	}
+	if m.pid != pid || readFile(t, m.unit()) != unit {
+		t.Error("the running service was changed")
+	}
+}
+
+func TestPublicAddress(t *testing.T) {
+	const public = "a public address: the server can be reached from the internet there"
+	tests := []struct {
+		host   string
+		public bool
+	}{
+		{"203.0.113.9", true},
+		{"[2001:db8::9]", true},
+		{"192.168.1.5", false},
+		{"100.101.102.103", false},
+		{"[fd00::9]", false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.host, func(t *testing.T) {
+			m, port := newMachine(t), freePort(t)
+			addrs := m.harness.host.Addrs
+			m.harness.host.Addrs = func() ([]daemon.Addr, error) {
+				out, err := addrs()
+				for _, ip := range []string{"2001:db8::9", "fd00::9"} {
+					out = append(out, daemon.Addr{Interface: "eth1", IP: netip.MustParseAddr(ip)})
+				}
+				return out, err
+			}
+			r := m.run("serve", "install", "--listen", "private:"+port)
+			wantSuccess(t, r)
+			if out := r.stdout + r.stderr + m.run("serve", "status").stdout; strings.Contains(out, "internet") {
+				t.Errorf("every private network is called public: %s", out)
+			}
+
+			// The address is only the pretend machine's, so nothing can
+			// listen on it.
+			m.startErr = errors.New("the pretend machine has no such address")
+			addr := tt.host + ":" + port
+			installed := m.run("serve", "install", "--listen", addr).stderr
+			status := m.run("serve", "status").stdout
+			if !tt.public {
+				wantIn(t, status, "Address:    "+addr+"\n")
+				if strings.Contains(installed+status, "internet") {
+					t.Errorf("it is called public: %s%s", installed, status)
+				}
+				return
+			}
+			wantIn(t, installed, "Warning: "+addr+" is "+public)
+			wantIn(t, status, "Address:    "+addr+", "+public+"\n")
 		})
 	}
 }

@@ -205,6 +205,11 @@ func TestServeBadAddress(t *testing.T) {
 	}{
 		{"in use", ln.Addr().String(), ln.Addr().String() + " is already in use"},
 		{"no port", "127.0.0.1", "want host:port, such as private:8636"},
+		{"every address", ":8637", `--listen ":8637" would listen on every network, public ones included: use private:8637 `},
+		{"every IPv4 address", "0.0.0.0:8637", "use private:8637 "},
+		{"every IPv6 address", "[::]:8637", "use private:8637 "},
+		{"IPv4's form in IPv6", "[::ffff:0.0.0.0]:8637", "use private:8637 "},
+		{"with no port", ":", "use private:8636 "},
 		{"bad port", "127.0.0.1:todo", "--listen 127.0.0.1:todo: "},
 	}
 	for _, tt := range tests {

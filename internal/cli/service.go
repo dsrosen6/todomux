@@ -219,7 +219,11 @@ func (s *service) install(ctx context.Context, listen string, force bool) error 
 			current = addr
 		}
 	}
+	refused := refuseEverywhere(current)
 	if !s.host.Terminal || s.in == nil {
+		if listen == "" && refused != nil {
+			return fmt.Errorf("the service's address: %w; give one with --listen", refused)
+		}
 		var missing []string
 		if listen == "" && current == "" {
 			missing = append(missing, "--listen with the address to listen on, such as "+privateListen)
@@ -262,6 +266,10 @@ func (s *service) install(ctx context.Context, listen string, force bool) error 
 	token := cmp.Or(saved, l.cfg.Token)
 	if err := s.checkFree(ctx, listen, old, current, l.paths.Certificate, string(token)); err != nil {
 		return err
+	}
+
+	if note := publicNote(listen); note != "" {
+		fmt.Fprintf(s.cmd.ErrOrStderr(), "Warning: %s is %s.\n\n", listen, note)
 	}
 
 	tokenNote := "kept, in"
@@ -539,6 +547,9 @@ func (s *service) reload(ctx context.Context, st daemon.State) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	if err := refuseEverywhere(listen); err != nil {
+		return "", fmt.Errorf("the service wasn't restarted, as it couldn't start again: %w", serviceAddressError(err))
+	}
 	l.warn(s.cmd.ErrOrStderr())
 	if l.cfg.Token == "" {
 		return "", fmt.Errorf("%s has no token any more: run `todomux serve install` to make one", l.paths.Config)
@@ -553,6 +564,12 @@ func (s *service) reload(ctx context.Context, st daemon.State) (string, error) {
 		return "", fmt.Errorf("%w; the service keeps trying", err)
 	}
 	return listen, nil
+}
+
+// serviceAddressError is what to do about err, why the installed service's
+// address is refused.
+func serviceAddressError(err error) error {
+	return fmt.Errorf("the service's address: %w (`todomux serve install` changes it)", err)
 }
 
 func (s *service) uninstall(ctx context.Context) error {
@@ -600,7 +617,14 @@ func (s *service) status(ctx context.Context) error {
 		fmt.Fprintf(tw, "Config:\t%v\n", err)
 		return tw.Flush()
 	}
-	fmt.Fprintf(tw, "Address:\t%s\n", showListen(listen))
+	address := showListen(listen)
+	if note := publicNote(listen); note != "" {
+		address += ", " + note
+	}
+	if err := refuseEverywhere(listen); err != nil {
+		address = fmt.Sprintf("refused, %v: run `todomux serve install` to change it", err)
+	}
+	fmt.Fprintf(tw, "Address:\t%s\n", address)
 	if st.Running {
 		switch err := answers(ctx, listen, l.paths.Certificate, string(l.cfg.Token), statusTimeout); {
 		case err == nil:
@@ -645,11 +669,16 @@ func (s *service) versionStatus(st daemon.State) string {
 }
 
 // askListen asks for the address to listen on. The default is current, if
-// the service has one, and otherwise every private network.
+// the service has one that isn't refused, and otherwise every private
+// network.
 func (s *service) askListen(ctx context.Context, current string, addrs []daemon.Addr) (string, error) {
 	_, port, _ := net.SplitHostPort(defaultListen)
 	if current != "" {
 		_, port, _ = net.SplitHostPort(current)
+	}
+	if err := refuseEverywhere(current); err != nil {
+		s.printf("The service's address has to change: %v.\n\n", err)
+		current = ""
 	}
 	choices, def := listenChoices(port, addrs), 0
 	if current != "" {

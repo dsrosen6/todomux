@@ -112,6 +112,9 @@ func printCode(cmd *cobra.Command, env Environment, listen string) error {
 			return err
 		}
 	}
+	if err := refuseEverywhere(listen); err != nil {
+		return serviceAddressError(err)
+	}
 	l.warn(cmd.ErrOrStderr())
 	if listen == "" {
 		listen = privateListen
