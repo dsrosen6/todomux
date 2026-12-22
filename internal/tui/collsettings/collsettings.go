@@ -620,11 +620,13 @@ func (m *Model) editAction(a keymap.Action) (tea.Cmd, bool) {
 }
 
 // areaAction handles an action while the body's default is open: as on
-// the task page, saving is the only way out, so that esc never loses
-// lines typed.
+// the task page, esc saves the lines typed, and only a keymap that binds
+// cancelling there can drop them.
 func (m *Model) areaAction(a keymap.Action) (tea.Cmd, bool) {
 	switch a {
-	case keymap.SaveEdit, keymap.CancelEdit:
+	case keymap.CancelEdit:
+		m.area = nil
+	case keymap.SaveEdit:
 		// Line breaks typed at the end show nothing: they are dropped.
 		text := strings.TrimRight(m.area.Value(), "\n")
 		if strings.TrimSpace(text) == "" {
@@ -1311,7 +1313,7 @@ func (m *Model) hints() []hint {
 	case m.edit != nil:
 		return []hint{{keymap.SaveEdit, "save"}, {keymap.CancelEdit, "cancel"}}
 	case m.area != nil:
-		return []hint{{keymap.SaveEdit, "save"}}
+		return []hint{{keymap.SaveEdit, "save"}, {keymap.CancelEdit, "cancel"}}
 	case m.id == 0:
 		return []hint{{keymap.Cancel, "close"}}
 	case m.pick != nil, m.newView != nil, m.doneWhen != nil:

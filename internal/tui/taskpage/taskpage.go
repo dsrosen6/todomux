@@ -285,7 +285,7 @@ func (m *Model) Hints() []keymap.Action {
 	case m.field != nil:
 		return []keymap.Action{keymap.SaveEdit, keymap.CancelEdit}
 	case m.area != nil:
-		return []keymap.Action{keymap.SaveEdit}
+		return []keymap.Action{keymap.SaveEdit, keymap.CancelEdit}
 	case m.pick != nil:
 		return m.pick.Hints()
 	}
@@ -435,11 +435,14 @@ func (m *Model) saveField() tea.Cmd {
 	return m.patch(p, edit)
 }
 
-// areaAction handles an action while a text area is open: saving is the
-// only way out, so that esc never loses lines typed.
+// areaAction handles an action while a text area is open. Only a keymap
+// that binds cancelling there, as the vim one does, has a way out that drops
+// the lines typed: esc saves them.
 func (m *Model) areaAction(a keymap.Action) (tea.Cmd, bool) {
 	switch a {
-	case keymap.SaveEdit, keymap.CancelEdit:
+	case keymap.CancelEdit:
+		m.area = nil
+	case keymap.SaveEdit:
 		c := m.selected()
 		// Line breaks typed at the end show nothing: they are dropped.
 		text := strings.TrimRight(m.area.Value(), "\n")

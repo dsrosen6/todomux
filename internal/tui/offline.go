@@ -180,8 +180,8 @@ var forms = []keymap.Context{
 
 // changes returns what a does that needs the server, "" when that is
 // nothing. An open field stays open when saving it is refused, with what
-// was typed. Leaving a text area saves it, so that is left to the area: it
-// closes if nothing was typed.
+// was typed. Saving a text area is left to the area, which closes if nothing
+// was typed. Cancelling drops what was typed, so it needs no server.
 //
 // An action missing here is still harmless: [connection.Guard] refuses the
 // change itself.

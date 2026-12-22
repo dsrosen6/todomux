@@ -88,8 +88,13 @@ func TestVimMatchesSpec(t *testing.T) {
 		{editingStack, Quit, nil},
 		{[]Context{Prompt, Global}, CancelEdit, []string{"esc", "ctrl+c"}},
 		{[]Context{EditingLines, Global}, SaveEdit, []string{"ctrl+s", "esc"}},
-		{[]Context{Searching, Global}, CancelEdit, []string{"esc"}},
-		{[]Context{CommandPalette, Global}, Cancel, []string{"esc"}},
+		{[]Context{EditingLines, Global}, CancelEdit, []string{"ctrl+c"}},
+		{[]Context{Searching, Global}, CancelEdit, []string{"esc", "ctrl+c"}},
+		{[]Context{CommandPalette, Global}, Cancel, []string{"esc", "ctrl+c"}},
+		{[]Context{Picker, OptionFilter, Global}, Cancel, []string{"esc", "ctrl+c"}},
+		{[]Context{OptionFilter, Global}, Cancel, []string{"esc", "ctrl+c"}},
+		{[]Context{ServerForm, Global}, Cancel, []string{"esc", "ctrl+c"}},
+		{checklistStack, Quit, []string{"q", "ctrl+c"}},
 	}
 	for _, tt := range tests {
 		if got := Vim().KeysFor(tt.action, tt.stack); !reflect.DeepEqual(got, tt.want) {
@@ -113,6 +118,8 @@ func TestVimKeepsTheRest(t *testing.T) {
 	}
 	want := []string{
 		"editing edit.cancel esc", "editing app.quit ctrl+c", "prompt app.quit ctrl+c",
+		"editing-lines app.quit ctrl+c", "palette app.quit ctrl+c", "searching app.quit ctrl+c",
+		"option-filter app.quit ctrl+c", "server app.quit ctrl+c",
 		"manager item.delete d", "canvas-picker item.delete d", "trash item.delete d",
 		"view-settings item.delete d", "collection-settings item.delete d",
 		"task-page clipboard.copy y",
@@ -122,6 +129,25 @@ func TestVimKeepsTheRest(t *testing.T) {
 	}
 	if !reflect.DeepEqual(gone, want) {
 		t.Errorf("standard keys gone:\n%s\nwant:\n%s", strings.Join(gone, "\n"), strings.Join(want, "\n"))
+	}
+}
+
+// TestCtrlCInTextFields pins that ctrl+c never quits from a text field in the
+// vim keymap, whichever context the field has: it cancels. In the standard one
+// it always quits.
+func TestCtrlCInTextFields(t *testing.T) {
+	for _, c := range contexts {
+		if !c.IsText() {
+			continue
+		}
+		stack := []Context{c, Global}
+		got := NewResolver(Vim()).Feed("ctrl+c", stack, time.Time{})
+		if got != resolved(CancelEdit) && got != resolved(Cancel) {
+			t.Errorf("vim: ctrl+c in %s = %+v, want it to cancel: give the context an entry in vimChanges", c, got)
+		}
+		if got := NewResolver(Standard()).Feed("ctrl+c", stack, time.Time{}); got != resolved(Quit) {
+			t.Errorf("standard: ctrl+c in %s = %+v, want it to quit", c, got)
+		}
 	}
 }
 

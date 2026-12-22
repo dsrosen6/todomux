@@ -637,7 +637,8 @@ here updates the rule in the same commit, or doesn't break it.
 Product rules the maintainer chose or approved. Change one only with their say-so.
 
 - **Nothing asks before quitting.** Everything saves as it happens: `q` and `ctrl+c` quit at once
-  (but for `ctrl+c` in a field in the vim keymap, below), and `esc` cancels or closes but never quits.
+  (but for `ctrl+c` in any text field in the vim keymap, below), and `esc` cancels or closes
+  but never quits.
 - **While the server can't be reached, everything stays on screen and nothing can be changed.** The
   footer's right end says `disconnected, retrying` for as long as it lasts; the rest of the
   footer gives up the room and nothing else moves. Moving, searching, zooming and the Settings menu
@@ -645,8 +646,9 @@ Product rules the maintainer chose or approved. Change one only with their say-s
   Update todomux is the one exception: it changes only this machine, so its question can still be
   answered.
   A field already open stays open and can be typed in, and saved once the server is back; a text
-  area with changes doesn't close until then, or `esc` would lose them. A server that refuses
-  todomux (its token or version) shows `✕` and the reason instead, and is not retried.
+  area with changes doesn't close until then, or `esc` would lose them; only the vim keymap's
+  `ctrl+c`, which is there to drop them, closes it. A server that refuses todomux (its token or
+  version) shows `✕` and the reason instead, and is not retried.
 - **What the footer has to say comes before the canvas tabs**: a message in full, a pending
   sequence, a question's answers, or else `? help`. When the tabs would leave no room for it, only
   the open canvas's tab is drawn, its name cut short if it must be, and then none (`fitTabs`).
@@ -815,7 +817,10 @@ Product rules the maintainer chose or approved. Change one only with their say-s
 - **In the vim keymap `esc` saves a one-line field that holds a value, and `ctrl+c` drops what was
   typed**: a title, a cell, a name, a filter's value. A blank name or title leaves the one there was,
   an empty new task isn't added, and text that isn't valid keeps the field open with its error. Fields
-  that ask for something new (`keymap.Prompt`) cancel on both. Elsewhere `ctrl+c` still quits.
+  that ask for something new (`keymap.Prompt`) cancel on both, as do searches, the command palette,
+  option pickers and the Server connection dialog. In a text of several lines `esc` saves, as in the
+  standard keymap, and `ctrl+c` leaves the text as it was. So `ctrl+c` quits from no text context of
+  the vim keymap, a new one included (`TestCtrlCInTextFields`); outside text fields it still quits.
 - **Vim commands typed in full in the palette come first there** (`vimCommand` in `palette.go`), in
   the vim keymap only: `q`, `wq`, `x`, `qa`, `wqa`, `xa`, `w`, `sp`, `vs`, a row's number, `noh` and
   `h`. Anything else searches. As in Vim, `q`, `wq` and `x` close the focused widget and quit only

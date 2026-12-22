@@ -1069,3 +1069,181 @@ func TestVimDeletesInDialogs(t *testing.T) {
 		h.wantConfirm("Groceries")
 	})
 }
+
+// Wherever text is typed that isn't a value on one line, ctrl+c does what esc
+// does, and never quits.
+func TestVimCtrlCCancels(t *testing.T) {
+	stays := func(h *harness) {
+		h.t.Helper()
+		h.press("ctrl+c")
+		if h.quit {
+			h.t.Fatal("ctrl+c quit the app")
+		}
+	}
+	t.Run("search", func(t *testing.T) {
+		test(t, func(t *testing.T) {
+			h, _ := vimChecklist(t, chores...)
+			h.keys("j/dent")
+			h.wantOn("Dentist appointment")
+			stays(h)
+			h.noSearch()
+			h.wantCursor("Buy milk")
+		})
+	})
+	t.Run("palette", func(t *testing.T) {
+		test(t, func(t *testing.T) {
+			h, _ := vimChecklist(t, "Milk")
+			h.keys(":abc")
+			h.wantScreen("─ Command palette ─")
+			stays(h)
+			h.noScreen("─ Command palette ─")
+			h.wantCursor("Milk")
+		})
+	})
+	t.Run("trash search", func(t *testing.T) {
+		test(t, func(t *testing.T) {
+			h, _ := vimChecklist(t, "Milk", "Eggs")
+			h.keys("dddd")
+			h.press("M", "G", "enter")
+			h.keys("/milk")
+			h.noScreen("Eggs")
+			stays(h)
+			h.wantScreen("─ Trash ", "Milk", "Eggs")
+		})
+	})
+	t.Run("option picker", func(t *testing.T) {
+		// Priority and Tags, in a Table and on the task page.
+		for _, onPage := range []bool{false, true} {
+			for _, col := range []struct{ name, new, was string }{{"Priority", "low", "High"}, {"Tags", "hom", "work,urgent"}} {
+				test(t, func(t *testing.T) {
+					svc := localtest.New(t)
+					v := arrangePage(t, svc)
+					h := startVim(t, svc, 120, 40)
+					if onPage {
+						h.press("enter")
+					}
+					for _, c := range h.columns(v.Collection) {
+						if onPage {
+							h.press("down")
+						} else {
+							h.press("right")
+						}
+						if c.Name == col.name {
+							break
+						}
+					}
+					h.press("e")
+					h.onPicker("type to filter")
+					h.typeText(col.new)
+					stays(h) // clears the text first, as esc does
+					h.onPicker("type to filter")
+					h.press("down")
+					stays(h)
+					h.offPicker("type to filter")
+					h.wantPicked(v, "Report", col.name, col.was)
+				})
+			}
+		}
+	})
+	t.Run("server connection", func(t *testing.T) {
+		test(t, func(t *testing.T) {
+			m := startMachine(t, withVim())
+			m.open()
+			m.paste(nasCode)
+			m.wantScreen(connectTitle)
+			stays(m.harness)
+			m.noScreen(connectTitle)
+			m.wantCode("")
+		})
+		test(t, func(t *testing.T) {
+			m := startConnected(t, withVim())
+			m.open()
+			m.press("enter") // Change the address
+			m.typeText("9")
+			stays(m.harness) // back to the menu
+			m.wantScreen(serverTitle, "› Change the address")
+			m.press("ctrl+c") // which has no text field
+			if !m.quit {
+				t.Error("ctrl+c in the menu didn't quit")
+			}
+		})
+	})
+}
+
+// In a text of several lines esc saves, and ctrl+c leaves the text as it was
+// before it was opened.
+func TestVimCtrlCDropsLines(t *testing.T) {
+	test(t, func(t *testing.T) {
+		svc := localtest.New(t)
+		v := arrangePage(t, svc)
+		h := startVim(t, svc, 120, 40)
+		h.press("enter")
+		h.keys("G")
+		for _, open := range []string{"enter", "i", "c c"} {
+			h.press(strings.Fields(open)...)
+			h.wantFooter("ctrl+s save · ctrl+c cancel edit")
+			h.typeText("Dropped")
+			h.press("enter")
+			h.typeText("too")
+			h.press("ctrl+c")
+			if h.quit {
+				t.Fatal("ctrl+c quit the app")
+			}
+			h.noScreen("Dropped")
+			h.wantPageText("The draft is in the shared folder.", "Ask Lee about the appendix.")
+			h.wantScreen("─ Work · task ")
+			if got := taskTitled(t, svc, v, "Report").Body; got != body {
+				t.Errorf("after %s, Notes = %q, want them as they were", open, got)
+			}
+		}
+		h.press("enter")
+		h.typeText(" Kept")
+		h.press("esc")
+		if got := taskTitled(t, svc, v, "Report").Body; got != body+" Kept" {
+			t.Errorf("Notes = %q, want what esc saved", got)
+		}
+	})
+	// The Notes new tasks start with.
+	test(t, func(t *testing.T) {
+		svc := localtest.New(t)
+		v := arrangeTable(t, svc, groceries...)
+		if _, err := svc.SetBodyDefault(t.Context(), v.Collection, "Where:"); err != nil {
+			t.Fatal(err)
+		}
+		h := startVim(t, svc, 120, 40)
+		h.keys("CG")
+		h.press("enter")
+		h.wantFooter("ctrl+s save · ctrl+c cancel")
+		h.typeText("Dropped")
+		h.press("ctrl+c")
+		if h.quit {
+			t.Fatal("ctrl+c quit the app")
+		}
+		h.noScreen("Dropped")
+		h.wantScreen("collection settings", "Where:")
+		if got := mustList(t, svc)[0].BodyDefault; got != "Where:" {
+			t.Errorf("new tasks' Notes = %q, want them as they were", got)
+		}
+	})
+}
+
+// With the server out of reach a text can't be saved, so ctrl+c is the way out.
+func TestVimCtrlCDropsLinesOffline(t *testing.T) {
+	test(t, func(t *testing.T) {
+		svc := localtest.New(t)
+		v := arrangePage(t, svc)
+		o := startOnline(t, svc, 120, 40, withVim())
+		o.press("enter", "G", "enter")
+		o.typeText("Dropped")
+		o.drop(errUnreachable)
+		o.press("esc")
+		o.wantFooterHas(cantSave)
+		o.press("ctrl+c")
+		o.noScreen("Dropped")
+		o.wantScreen("─ Work · task ")
+		o.restore()
+		if got := taskTitled(t, svc, v, "Report").Body; got != body {
+			t.Errorf("Notes = %q, want them as they were", got)
+		}
+	})
+}

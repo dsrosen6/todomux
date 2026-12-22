@@ -14,13 +14,23 @@ import (
 // multiplexers own them.
 var vimChanges = []entry{
 	// esc saves what a field holds, as leaving insert mode does. A prompt
-	// still cancels on it. ctrl+c drops what was typed in both, so that it
-	// never quits the app by surprise.
+	// still cancels on it. ctrl+c drops what was typed, or cancels, in every
+	// text context, so that it never quits the app by surprise.
 	{Editing, LeaveEdit, []string{"esc"}},
 	{Editing, CancelEdit, []string{"ctrl+c"}},
 	{Editing, Quit, nil},
 	{Prompt, CancelEdit, []string{"esc", "ctrl+c"}},
 	{Prompt, Quit, nil},
+	{EditingLines, CancelEdit, []string{"ctrl+c"}},
+	{EditingLines, Quit, nil},
+	{CommandPalette, Cancel, []string{"esc", "ctrl+c"}},
+	{CommandPalette, Quit, nil},
+	{Searching, CancelEdit, []string{"esc", "ctrl+c"}},
+	{Searching, Quit, nil},
+	{OptionFilter, Cancel, []string{"esc", "ctrl+c"}},
+	{OptionFilter, Quit, nil},
+	{ServerForm, Cancel, []string{"esc", "ctrl+c"}},
+	{ServerForm, Quit, nil},
 
 	// A single d never deletes anything.
 	{ManagerList, DeleteItem, []string{"d d"}},
