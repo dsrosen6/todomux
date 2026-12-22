@@ -323,10 +323,9 @@ here updates the rule in the same commit, or doesn't break it.
   key, never `""` or `[]`. A view's settings live in its `definition` JSON and a canvas's layout
   in JSON, so a new view field needs no migration.
 - **Migrations are goose SQL files in `internal/sqlite/migrations`, which are also sqlc's schema.**
-  Until the first release, add small incremental migrations (dev databases rely on them), each
-  with a `TestMigrate…` test, and don't build long-term upgrade paths for pre-release data. The maintainer
-  squashes them into one `00001` at the first release; from then on a shipped migration is never
-  edited.
+  `00001` is the schema of the first release, and a migration that has been in a release is never
+  edited: a change to the schema is a new migration, with a `TestMigrate…` test that puts data in at the
+  version before it. Databases from before `00001` was the whole schema are refused, not upgraded.
 - **`sqlite.Open` is the data-safety gate**: before writing anything it refuses a database that
   records a migration the binary doesn't have (made by a newer todomux, or by a pre-release one
   whose migrations were squashed), and before upgrading one that has data writes `<db>.bak-v<old>`
