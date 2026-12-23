@@ -337,7 +337,7 @@ func (u *Updater) restart(ctx context.Context, s *service, target, version strin
 	case !st.Running:
 		return "The service isn't running: `todomux serve restart` starts it.", 0, nil
 	}
-	listen, err := s.reload(ctx, st)
+	listen, err := s.reload(ctx, st, version)
 	if err != nil {
 		return "", 0, fmt.Errorf("%s is installed, but restarting the service failed: %w", version, err)
 	}

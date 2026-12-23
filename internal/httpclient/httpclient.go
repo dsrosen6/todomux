@@ -242,13 +242,25 @@ func (c *Client) checkVersion(v wire.Version) error {
 	if v.API > wire.APIVersion {
 		older = "this todomux"
 	}
-	return &serverError{
+	return &VersionError{
+		App: v.App,
 		// What to do comes first: a footer may cut the rest short.
 		msg: fmt.Sprintf("update %s: the todomux server on %s speaks API version %d (it is todomux %s) and this todomux version %d (%s)",
 			older, c.where, v.API, v.App, wire.APIVersion, c.version),
-		is: []error{todo.ErrRefused},
 	}
 }
+
+// A VersionError says that a todomux server answered and took the token, but
+// speaks another API version than this build. It wraps [todo.ErrRefused].
+type VersionError struct {
+	// App is the server's todomux version, as --version prints it there.
+	App string
+	msg string
+}
+
+func (e *VersionError) Error() string { return e.msg }
+
+func (e *VersionError) Unwrap() error { return todo.ErrRefused }
 
 // read calls a method that changes nothing.
 func (c *Client) read[Req, Resp any](ctx context.Context, m wire.Method[Req, Resp], req Req) (Resp, error) {

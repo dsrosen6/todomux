@@ -358,6 +358,34 @@ func TestUpdateServiceThatWontStart(t *testing.T) {
 	wantIn(t, r.stderr, "v0.1.1 is installed, but restarting the service failed: the service didn't start; the service keeps trying")
 }
 
+// TestUpdateToAnotherAPIVersion restarts the service on a todomux that this one,
+// which is still the old one, can't talk to.
+func TestUpdateToAnotherAPIVersion(t *testing.T) {
+	for _, tt := range []struct{ name, runs, fails string }{
+		{"the version installed", "v0.2.0", ""},
+		{"another version", "v0.3.0", "v0.2.0 is installed, but restarting the service failed: update this todomux: "},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			m, port := newUpdatable(t, "v0.1.0", "v0.2.0"), freePort(t)
+			wantSuccess(t, m.run("serve", "install", "--listen", "127.0.0.1:"+port))
+			m.runsNewer(port, tt.runs)
+			r := m.run("update")
+			if tt.fails != "" {
+				if r.code != 1 {
+					t.Errorf("exit %d, want 1", r.code)
+				}
+				wantIn(t, r.stderr, tt.fails)
+				return
+			}
+			wantSuccess(t, r)
+			wantIn(t, r.stdout, "Restarted the service on it: the server answers at 127.0.0.1:"+port+".\n")
+			if r.stderr != "" {
+				t.Errorf("stderr = %q, want nothing", r.stderr)
+			}
+		})
+	}
+}
+
 func TestCompareVersions(t *testing.T) {
 	for _, tt := range []struct {
 		a, b string

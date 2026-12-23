@@ -177,7 +177,9 @@ here updates the rule in the same commit, or doesn't break it.
   where `go install` writes (`go env GOBIN`, else the first `GOPATH`'s `bin`), the two compared as
   resolved paths, not files, as the new file isn't the old one. A service running another path, and
   a `todomux serve` started by hand (found with `ps`), are named and left alone. It installs the
-  tag that `go list -m …@latest` named, not `@latest` again, so it installs what it said.
+  tag that `go list -m …@latest` named, not `@latest` again, so it installs what it said. The todomux
+  that checks the restarted server is still the old one, so a server that says it is the version just
+  installed counts as started, whatever API version it speaks (`service.start`).
 - **A client asks before updating past its server**, which it learns from the version handshake
   (`httpclient.Client.ServerVersion`), not a request of its own: the app from the connection it
   has, `todomux update` by connecting to the configured server. A server that doesn't answer, or

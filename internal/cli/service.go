@@ -310,7 +310,7 @@ func (s *service) install(ctx context.Context, listen string, force bool) error 
 	if err != nil && noBoot == nil {
 		return err
 	}
-	if err := s.start(ctx, listen, l.paths.Certificate, string(token)); err != nil {
+	if err := s.start(ctx, listen, l.paths.Certificate, string(token), ""); err != nil {
 		if errors.Is(err, todo.ErrRefused) {
 			return err // it runs, and won't change its mind
 		}
@@ -460,11 +460,18 @@ func (s *service) checkFree(ctx context.Context, addr string, old daemon.State, 
 // start starts the service anew and waits until it answers, as [answers]
 // does. When it doesn't, its latest log lines are printed and the error says
 // why.
-func (s *service) start(ctx context.Context, listen, certFile, token string) error {
+//
+// version is the todomux the service runs now, if an update has just put it
+// in this one's place, or "". A server of that version has started, though it
+// may speak an API version that this todomux doesn't.
+func (s *service) start(ctx context.Context, listen, certFile, token, version string) error {
 	began := time.Now()
 	err := s.Restart(ctx)
 	if err == nil {
 		err = answers(ctx, listen, certFile, token, answerTimeout)
+	}
+	if e, ok := errors.AsType[*httpclient.VersionError](err); ok && version != "" && e.App == version {
+		err = nil
 	}
 	if err != nil && ctx.Err() == nil {
 		s.printLog(ctx, began, 15)
@@ -539,7 +546,7 @@ func (s *service) restart(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	listen, err := s.reload(ctx, st)
+	listen, err := s.reload(ctx, st, "")
 	if err != nil {
 		return err
 	}
@@ -551,8 +558,9 @@ func (s *service) restart(ctx context.Context) error {
 }
 
 // reload restarts the installed service st and waits until it answers on
-// the address it listens on, which it returns.
-func (s *service) reload(ctx context.Context, st daemon.State) (string, error) {
+// the address it listens on, which it returns. version is as in
+// [service.start].
+func (s *service) reload(ctx context.Context, st daemon.State, version string) (string, error) {
 	// Better found now than by a server that stops and can't come back.
 	l, listen, err := s.config(st)
 	if err != nil {
@@ -571,7 +579,7 @@ func (s *service) reload(ctx context.Context, st daemon.State) (string, error) {
 	if _, err := os.Stat(st.Spec.Binary); err != nil {
 		return "", fmt.Errorf("the service's todomux is gone: run `todomux serve install` again (%w)", err)
 	}
-	if err := s.start(ctx, listen, l.paths.Certificate, string(l.cfg.Token)); err != nil {
+	if err := s.start(ctx, listen, l.paths.Certificate, string(l.cfg.Token), version); err != nil {
 		if errors.Is(err, todo.ErrRefused) {
 			return "", err // it runs, and won't change its mind
 		}

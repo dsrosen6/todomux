@@ -1058,27 +1058,34 @@ func TestServiceStatusAndRestart(t *testing.T) {
 	status("Answering:  yes\n")
 }
 
+// runsNewer has the service run a todomux of version from its next start, which
+// speaks a newer API version than this one.
+func (m *machine) runsNewer(port, version string) {
+	m.t.Helper()
+	m.instead = func() func() {
+		cert, err := httpserver.LoadCertificate(certFile(m.home))
+		if err != nil {
+			m.t.Fatal(err)
+		}
+		ln, err := tls.Listen("tcp", "127.0.0.1:"+port, &tls.Config{Certificates: []tls.Certificate{cert}})
+		if err != nil {
+			m.t.Fatal(err)
+		}
+		srv := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			fmt.Fprintf(w, `{"api": %d, "app": %q}`, wire.APIVersion+1, version)
+		})}
+		go srv.Serve(ln)
+		return func() { srv.Close() }
+	}
+	m.t.Cleanup(m.halt)
+}
+
 // TestServiceOfAnotherVersion shows what the commands say when the service
 // runs a todomux too new for this one.
 func TestServiceOfAnotherVersion(t *testing.T) {
 	m, port := newMachine(t), freePort(t)
 	wantSuccess(t, m.run("serve", "install", "--listen", "127.0.0.1:"+port))
-	m.instead = func() func() {
-		cert, err := httpserver.LoadCertificate(certFile(m.home))
-		if err != nil {
-			t.Fatal(err)
-		}
-		ln, err := tls.Listen("tcp", "127.0.0.1:"+port, &tls.Config{Certificates: []tls.Certificate{cert}})
-		if err != nil {
-			t.Fatal(err)
-		}
-		srv := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-			fmt.Fprintf(w, `{"api": %d, "app": "9.0"}`, wire.APIVersion+1)
-		})}
-		go srv.Serve(ln)
-		return func() { srv.Close() }
-	}
-	t.Cleanup(m.halt)
+	m.runsNewer(port, "9.0")
 	r := m.run("serve", "restart")
 	if r.code != 1 || strings.Contains(r.stderr, "keeps trying") {
 		t.Errorf("restart exits %d: %s", r.code, r.stderr)
