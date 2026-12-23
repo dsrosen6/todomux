@@ -263,7 +263,7 @@ func TestMalformed(t *testing.T) {
 }
 
 func TestErrors(t *testing.T) {
-	for _, sentinel := range []error{todo.ErrNotFound, todo.ErrInvalid, todo.ErrConflict} {
+	for _, sentinel := range []error{todo.ErrNotFound, todo.ErrInvalid, todo.ErrConflict, todo.ErrLocked} {
 		orig := fmt.Errorf("view %q: %w", "Today", sentinel)
 		sent := wire.ErrorOf(orig)
 		body, err := wire.MarshalError(sent)
@@ -274,7 +274,7 @@ func TestErrors(t *testing.T) {
 		if want := "saving: " + orig.Error(); got.Error() != want {
 			t.Errorf("error over the wire = %q, want %q", got, want)
 		}
-		for _, other := range []error{todo.ErrNotFound, todo.ErrInvalid, todo.ErrConflict, wire.ErrUnauthorized} {
+		for _, other := range []error{todo.ErrNotFound, todo.ErrInvalid, todo.ErrConflict, todo.ErrLocked, wire.ErrUnauthorized} {
 			if errors.Is(got, other) != (other == sentinel) {
 				t.Errorf("errors.Is(%q, %q) = %v", got, other, other != sentinel)
 			}

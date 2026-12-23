@@ -83,12 +83,14 @@ var methodParity = map[string]parity{
 	"ListViews":     tools("list_views"),
 	"DuplicateView": tools("duplicate_views"),
 	"DeleteView":    tools("delete_views"),
+	"LockView":      tools("set_locks"),
 
 	"SaveCanvas":   tools("create_canvases", "edit_canvases"),
 	"GetCanvas":    tools("edit_canvases"),
 	"ListCanvases": tools("list_canvases"),
 	"MoveCanvas":   tools("edit_canvases"),
 	"DeleteCanvas": tools("delete_canvases"),
+	"LockCanvas":   tools("set_locks"),
 
 	"ListTrash":     tools("list_trash"),
 	"Restore":       tools("restore_from_trash"),
@@ -151,6 +153,7 @@ var fieldParity = map[string]parity{
 	"View.Number":     tools("list_views", "read_view", "create_views", "edit_views"),
 	"View.Filter":     tools("list_views", "read_view", "create_views", "edit_views"),
 	"View.Check":      tools("list_views", "read_view", "complete_tasks", "create_views", "edit_views"),
+	"View.Locked":     tools("list_views", "set_locks"),
 
 	"ColumnEntry.Column": tools("list_views", "create_views", "edit_views"),
 	"ColumnEntry.Hidden": tools("list_views", "create_views", "edit_views"),
@@ -201,6 +204,7 @@ var fieldParity = map[string]parity{
 	"Canvas.ID":                out(byName),
 	"Canvas.Name":              tools("list_canvases", "create_canvases", "edit_canvases"),
 	"Canvas.Root":              tools("list_canvases", "create_canvases", "edit_canvases"),
+	"Canvas.Locked":            tools("list_canvases", "set_locks"),
 	"Split.Dir":                tools("list_canvases", "create_canvases", "edit_canvases"),
 	"Split.Ratio":              tools("list_canvases", "create_canvases", "edit_canvases"),
 	"Split.A":                  tools("list_canvases", "create_canvases", "edit_canvases"),

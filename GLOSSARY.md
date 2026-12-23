@@ -140,6 +140,10 @@ _Avoid_: Orphaned, hidden, inactive
 A named arrangement of widgets that the user switches between. Canvases have an order, the user's own, which every list of them follows: a new one goes last, and one restored from the Trash back to its place.
 _Avoid_: Workspace, dashboard, screen, layout
 
+**Lock**:
+What keeps a canvas or a view from being changed by accident, by anyone, until it is unlocked: a locked canvas keeps its name and its widgets, and a locked view its name and settings, and neither can be deleted. A padlock marks it after the name. The two are separate: locking a canvas doesn't lock the views on it. The tasks a locked view shows can still be edited, and what follows from a change to a collection still happens.
+_Avoid_: Read-only, frozen, protected, pinned
+
 ## Server mode
 
 **Server**:

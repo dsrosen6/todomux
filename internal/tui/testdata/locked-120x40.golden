@@ -1,0 +1,40 @@
+╭─ Groceries  ─────────────────────────────────── 1 task ─╮╭─ Groceries  ─────────────────────────────────── 1 task ─╮
+│  [ ] Milk                                                ││ ›[ ] Milk                                                │
+│                                                          ││                                                          │
+│                                                          ││                                                          │
+│                                                          ││                                                          │
+│                                                          ││                                                          │
+│                                                          ││                                                          │
+│                                                          ││                                                          │
+│                                                          ││                                                          │
+│                           ╭─ View settings ──────────────────────────────────────────────╮                           │
+│                           │   Locked      unlock it in the command palette (:)           │                           │
+│                           │                                                              │                           │
+│                           │ › Show as     ● Checklist  Table  Number                     │                           │
+│                           │                                                              │                           │
+│                           │   Name        Groceries                                      │                           │
+│                           │                                                              │                           │
+│                           │   Collection  Groceries                                      │                           │
+│                           │                                                              │                           │
+│                           │   Filter      + New condition…                               │                           │
+│                           │                                                              │                           │
+│                           │   Sort        + New sort…                                    │                           │
+│                           │                                                              │                           │
+│                           │   Done when   Done                                           │                           │
+│                           │   Wrap        Off                                            │                           │
+│                           │                                                              │                           │
+│                           │               Duplicate view                                 │                           │
+│                           │               Delete view                                    │                           │
+│                           │                                                              │                           │
+│                           ╰──────────────────────────────────────────────────────────────╯                           │
+│                                                          ││                                                          │
+│                                                          ││                                                          │
+│                                                          ││                                                          │
+│                                                          ││                                                          │
+│                                                          ││                                                          │
+│                                                          ││                                                          │
+│                                                          ││                                                          │
+│                                                          ││                                                          │
+│                                                          ││                                                          │
+╰──────────────────────────────────────────────────────────╯╰──────────────────────────────────────────────────────────╯
+ ◆ Main   Work                                                                                    esc cancel · ? help

@@ -38,6 +38,7 @@ var (
 	ListViews       = Method[Empty, []todo.View]{"list-views"}
 	DuplicateView   = Method[ViewRequest, todo.View]{"duplicate-view"}
 	DeleteView      = Method[ViewRequest, Empty]{"delete-view"}
+	LockView        = Method[LockViewRequest, Empty]{"lock-view"}
 	QueryView       = Method[QueryViewRequest, todo.ViewResult]{"query-view"}
 	QueryCollection = Method[QueryCollectionRequest, todo.ViewResult]{"query-collection"}
 	FindTasks       = Method[FindTasksRequest, todo.ViewResult]{"find-tasks"}
@@ -48,6 +49,7 @@ var (
 	ListCanvases = Method[Empty, []todo.Canvas]{"list-canvases"}
 	MoveCanvas   = Method[MoveCanvasRequest, Empty]{"move-canvas"}
 	DeleteCanvas = Method[CanvasRequest, Empty]{"delete-canvas"}
+	LockCanvas   = Method[LockCanvasRequest, Empty]{"lock-canvas"}
 
 	ListTrash     = Method[Empty, []todo.TrashEntry]{"list-trash"}
 	Restore       = Method[TrashRequest, todo.TrashEntry]{"restore"}
@@ -139,6 +141,12 @@ type ViewRequest struct {
 	ID todo.ViewID `json:"id"`
 }
 
+// LockViewRequest is [todo.Service]'s LockView.
+type LockViewRequest struct {
+	ID     todo.ViewID `json:"id"`
+	Locked bool        `json:"locked"`
+}
+
 // QueryViewRequest is [todo.Service]'s QueryView.
 type QueryViewRequest struct {
 	ID      todo.ViewID `json:"id"`
@@ -169,6 +177,12 @@ type SaveCanvasRequest struct {
 type MoveCanvasRequest struct {
 	ID     todo.CanvasID `json:"id"`
 	Before todo.CanvasID `json:"before,omitzero"`
+}
+
+// LockCanvasRequest is [todo.Service]'s LockCanvas.
+type LockCanvasRequest struct {
+	ID     todo.CanvasID `json:"id"`
+	Locked bool          `json:"locked"`
 }
 
 // CanvasRequest names a canvas.

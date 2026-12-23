@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"math"
 	"slices"
 	"strings"
 
@@ -71,11 +72,21 @@ func (h handle) ratioAt(x, y int) float64 {
 	return h.RatioAt(x+h.dx, y+h.dy)
 }
 
+// A tab is a canvas in the footer.
+type tab struct {
+	name   string
+	locked bool
+}
+
+// width is how wide the tab's name is, with its mark if it is locked.
+func (t tab) width() int { return ansi.StringWidth(t.text()) }
+
+func (t tab) text() string { return widget.LockName(t.name, t.locked, math.MaxInt) }
+
 // status is what the footer shows.
 type status struct {
-	// tabs are the canvases' names; active is the open one's index, or
-	// -1.
-	tabs   []string
+	// tabs are the canvases'; active is the open one's index, or -1.
+	tabs   []tab
 	active int
 	// message is an error or notice; it replaces the hints while set. good
 	// says it is good news.
@@ -235,7 +246,7 @@ const minName = 8
 // that a long one doesn't push out the count. Then the detail goes, the mode,
 // the zoom flag and the position, and then the rest of the name.
 func fitTitle(inner int, t widget.Title, zoomed bool, pos string) (name string, right []titlePart) {
-	name = t.Name
+	name = widget.LockName(t.Name, t.Locked, math.MaxInt)
 	if t.Detail != "" {
 		right = append(right, titlePart{t.Detail, widget.Faint})
 	}
@@ -258,7 +269,11 @@ func fitTitle(inner int, t widget.Title, zoomed bool, pos string) (name string, 
 		}
 		return n
 	}
-	least := 3 + min(ansi.StringWidth(name), minName)
+	shortest := minName
+	if t.Locked {
+		shortest += 2 // the mark, which stays
+	}
+	least := 3 + min(ansi.StringWidth(name), shortest)
 	for len(right) > 0 && least+width() > inner {
 		right = right[1:]
 	}
@@ -266,7 +281,7 @@ func fitTitle(inner int, t widget.Title, zoomed bool, pos string) (name string, 
 	if len(right) > 0 {
 		room -= width()
 	}
-	return ansi.Truncate(name, room, "…"), right
+	return widget.LockName(t.Name, t.Locked, room), right
 }
 
 // dividerAt finds the divider whose borders are under (x, y). A
@@ -293,9 +308,9 @@ func (roundedChrome) dividerAt(t layout.Tiling, x, y int) (handle, bool) {
 // tabText is how a canvas tab reads: the open one is marked with ◆.
 func tabText(s status, i int) string {
 	if i == s.active {
-		return "◆ " + s.tabs[i]
+		return "◆ " + s.tabs[i].text()
 	}
-	return s.tabs[i]
+	return s.tabs[i].text()
 }
 
 // tabGap separates canvas tabs.
@@ -340,7 +355,7 @@ func (roundedChrome) fitTabs(width int, s status) status {
 	switch {
 	case len(s.tabs) == 0 || all-1 <= room+1:
 	case s.active >= 0 && room >= minSoloTab:
-		s.solo = min(room-2, ansi.StringWidth(s.tabs[s.active]))
+		s.solo = min(room-2, s.tabs[s.active].width())
 	default:
 		s.tabs = nil
 	}
@@ -391,11 +406,11 @@ func (c roundedChrome) footer(width int, s status) string {
 			left += tabGap
 		}
 		if s.solo > 0 {
-			left += widget.Accent.Bold().Render("◆") + " " + focusedTitleStyle.Render(widget.Fit(s.tabs[i], s.solo))
+			left += widget.Accent.Bold().Render("◆") + " " + focusedTitleStyle.Render(widget.Fit(widget.LockName(s.tabs[i].name, s.tabs[i].locked, s.solo), s.solo))
 		} else if i == s.active {
-			left += widget.Accent.Bold().Render("◆") + " " + focusedTitleStyle.Render(s.tabs[i])
+			left += widget.Accent.Bold().Render("◆") + " " + focusedTitleStyle.Render(s.tabs[i].text())
 		} else {
-			left += widget.Faint.Render(s.tabs[i])
+			left += widget.Faint.Render(s.tabs[i].text())
 		}
 	}
 

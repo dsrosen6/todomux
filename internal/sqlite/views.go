@@ -69,8 +69,8 @@ func (s *Store) CreateView(ctx context.Context, v todo.View) (todo.View, error) 
 	return v, nil
 }
 
-// UpdateView replaces the view with v.ID. A missing view gives an error
-// wrapping [todo.ErrNotFound].
+// UpdateView replaces the view with v.ID, which keeps its lock. A missing view
+// gives an error wrapping [todo.ErrNotFound].
 func (s *Store) UpdateView(ctx context.Context, v todo.View) error {
 	def, err := encodeView(v)
 	if err != nil {
@@ -127,6 +127,26 @@ func decodeViews(rows []sqlcgen.View) ([]todo.View, error) {
 	return views, nil
 }
 
+func boolInt(b bool) int64 {
+	if b {
+		return 1
+	}
+	return 0
+}
+
+// LockView locks or unlocks the view with the given ID. A missing view gives an
+// error wrapping [todo.ErrNotFound].
+func (s *Store) LockView(ctx context.Context, id todo.ViewID, locked bool) error {
+	n, err := s.q.LockView(ctx, sqlcgen.LockViewParams{ID: int64(id), Locked: boolInt(locked)})
+	if err != nil {
+		return fmt.Errorf("locking view %d: %w", id, err)
+	}
+	if n == 0 {
+		return todo.NotFoundf("there is no view %d", id)
+	}
+	return nil
+}
+
 // DeleteView deletes the view with the given ID for good. A missing view gives an
 // error wrapping [todo.ErrNotFound].
 func (s *Store) DeleteView(ctx context.Context, id todo.ViewID) error {
@@ -173,6 +193,7 @@ func decodeView(r sqlcgen.View) (todo.View, error) {
 		Number:     todo.NumberSettings(def.Number),
 		Filter:     filter,
 		Check:      todo.Check(def.Check),
+		Locked:     r.Locked != 0,
 	}
 	for _, s := range def.Sorts {
 		v.Sorts = append(v.Sorts, todo.Sort(s))

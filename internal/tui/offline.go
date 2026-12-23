@@ -118,7 +118,7 @@ func (m *Model) report(err error) {
 	case ok:
 		m.status = save.Error()
 	case !connection.Lost(err):
-		m.status = err.Error()
+		m.status = m.env.WithUnlock(err)
 	case m.lost == nil && m.status == "":
 		m.offlineStatus("lost the connection to the server")
 	}
@@ -168,6 +168,7 @@ var changing = []keymap.Action{
 	keymap.SplitRight, keymap.SplitBelow, keymap.CloseWidget,
 	keymap.ResizeLeft, keymap.ResizeRight, keymap.ResizeUp, keymap.ResizeDown,
 	keymap.NarrowWidget, keymap.WidenWidget, keymap.ShortenWidget, keymap.HeightenWidget,
+	keymap.LockCanvas, keymap.LockView,
 	keymap.NewCanvas, keymap.RenameCanvas, keymap.MoveCanvasLeft, keymap.MoveCanvasRight,
 	keymap.Undo, keymap.RestoreItem, keymap.EmptyTrash,
 }

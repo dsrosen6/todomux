@@ -606,7 +606,7 @@ func (m *Model) load(r todo.ViewResult) {
 
 // Title implements [widget.Widget].
 func (m *Model) Title() widget.Title {
-	t := widget.Title{Name: m.view.Name}
+	t := widget.Title{Name: m.view.Name, Locked: m.view.Locked}
 	if m.loaded {
 		var kept todo.TaskID
 		if m.linger.Kept() {

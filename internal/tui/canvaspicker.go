@@ -139,7 +139,7 @@ func (p *canvasPicker) Click(_, y int) (tea.Cmd, keymap.Action) {
 }
 
 func (p *canvasPicker) action(a keymap.Action, count int) (tea.Cmd, bool) {
-	canvases, _ := p.canvases()
+	canvases, current := p.canvases()
 	if p.edit != nil {
 		return p.editAction(a)
 	}
@@ -162,6 +162,13 @@ func (p *canvasPicker) action(a keymap.Action, count int) (tea.Cmd, bool) {
 	case keymap.RenameItem:
 		if !onNew {
 			c := canvases[p.cursor]
+			if c.locked {
+				first := "open it"
+				if p.cursor == current {
+					first = ""
+				}
+				return widget.ErrorCmd(p.env.Locked("Canvas", c.name, first)), true
+			}
 			p.edit = &canvasNaming{field: textfield.New(c.name), id: c.id}
 			p.search.Hold(c.id)
 		}
@@ -255,7 +262,11 @@ func (p *canvasPicker) Hints() []keymap.Action {
 	case p.cursor == len(canvases):
 		return p.search.Hints([]keymap.Action{keymap.Select, keymap.Cancel})
 	}
-	hints := p.search.Hints([]keymap.Action{keymap.Select, keymap.RenameItem, keymap.DeleteItem, keymap.AddItem, keymap.Cancel})
+	offered := []keymap.Action{keymap.Select, keymap.RenameItem, keymap.DeleteItem, keymap.AddItem, keymap.Cancel}
+	if canvases[p.cursor].locked {
+		offered = []keymap.Action{keymap.Select, keymap.AddItem, keymap.Cancel}
+	}
+	hints := p.search.Hints(offered)
 	if i := slices.Index(hints, keymap.Cancel); i >= 0 { // not while a search is typed
 		hints = slices.Insert(hints, i, keymap.MoveItemUp)
 	}
@@ -294,7 +305,7 @@ func (p *canvasPicker) View(width, maxHeight int) string {
 			mark = widget.Accent.Render("◆") + " "
 		}
 		if i < len(canvases) {
-			name = canvases[i].name
+			name = widget.LockName(canvases[i].name, canvases[i].locked, width-4)
 		}
 		if i == p.cursor && p.edit != nil {
 			lines = append(lines, "› "+mark+p.edit.field.View(width-4))

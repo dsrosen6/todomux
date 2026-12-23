@@ -145,7 +145,8 @@ func shownBy(n todo.Node) []todo.ViewID {
 
 // A canvasResult is a canvas in the form [newCanvas] and [canvasEdit] take.
 type canvasResult struct {
-	Name string `json:"name"`
+	Name   string `json:"name"`
+	Locked bool   `json:"locked,omitzero"`
 	// Layout is null for a canvas with no widgets.
 	Layout *layoutPart `json:"layout"`
 }
@@ -153,7 +154,7 @@ type canvasResult struct {
 // canvasResult returns c as the assistant is given it, with views' names.
 func (s *server) canvasResult(c todo.Canvas, views []todo.View) canvasResult {
 	s.seen.give(c)
-	return canvasResult{c.Name, tileOf(c.Root).layout(namesOf(views))}
+	return canvasResult{c.Name, c.Locked, tileOf(c.Root).layout(namesOf(views))}
 }
 
 func namesOf(views []todo.View) map[todo.ViewID]string {
@@ -194,6 +195,7 @@ func (s *server) canvas(ctx context.Context, name string) (c todo.Canvas, only b
 
 type newCanvas struct {
 	Name   string    `json:"name" jsonschema:"its name, which no other canvas has"`
+	Locked bool      `json:"locked,omitzero" jsonschema:"ignored: a new canvas isn't locked"`
 	Layout layoutArg `json:"layout,omitzero"`
 }
 
@@ -271,6 +273,7 @@ type widgetChange struct {
 type canvasEdit struct {
 	Canvas  string         `json:"canvas" jsonschema:"the canvas's name now, as list_canvases gives it"`
 	Name    string         `json:"name,omitzero" jsonschema:"a new name"`
+	Locked  *bool          `json:"locked,omitzero" jsonschema:"as list_canvases gives it: only set_locks changes it"`
 	Before  part[string]   `json:"before,omitzero" jsonschema:"moves it to just before this canvas, by name, in the order of the tabs; null moves it to the end"`
 	Widgets []widgetChange `json:"widgets,omitzero" jsonschema:"changes to single widgets, in turn. Numbers are those from before the call"`
 	Layout  layoutArg      `json:"layout,omitzero"`
@@ -315,7 +318,7 @@ func (s *server) editCanvases(ctx context.Context, in editCanvasesArgs) (any, er
 // saved, to keep that to a moment.
 func (s *server) editCanvas(ctx context.Context, id todo.CanvasID, e canvasEdit) (any, error) {
 	switch {
-	case e.Name == "" && !e.Before.set && len(e.Widgets) == 0 && !e.Layout.set:
+	case e.Name == "" && e.Locked == nil && !e.Before.set && len(e.Widgets) == 0 && !e.Layout.set:
 		return nil, errors.New("nothing to change was given: send name, before, widgets or layout")
 	case len(e.Widgets) > 0 && e.Layout.set:
 		return nil, errors.New("send either widgets or layout, which is the whole canvas. Nothing was changed")
@@ -330,6 +333,9 @@ func (s *server) editCanvas(ctx context.Context, id todo.CanvasID, e canvasEdit)
 	}
 	old, err := s.svc.GetCanvas(ctx, id)
 	if err != nil {
+		return nil, err
+	}
+	if err := sameLock(e.Locked, old.Locked); err != nil {
 		return nil, err
 	}
 	if err := s.current(old, e, views); err != nil {

@@ -25,6 +25,7 @@ import (
 type canvas struct {
 	id     todo.CanvasID
 	name   string
+	locked bool
 	root   layout.Node // nil for a canvas with no widgets
 	leaves map[layout.LeafID]*leaf
 	focus  layout.LeafID // 0 when the canvas has no widgets
@@ -36,7 +37,7 @@ type canvas struct {
 	// [Model.refreshCanvas]).
 	edits int
 	// saved is the layout last saved or read, which a save that fails for
-	// want of the server goes back to.
+	// want of the server, or because the canvas was locked, goes back to.
 	saved layoutState
 }
 
@@ -105,15 +106,16 @@ func (m *Model) empty(l *leaf) {
 // canvasRef is one canvas in the list of canvases: what the tabs and the
 // canvas picker show.
 type canvasRef struct {
-	id   todo.CanvasID
-	name string
+	id     todo.CanvasID
+	name   string
+	locked bool
 }
 
 // refs returns the list entries for canvases.
 func refs(canvases []todo.Canvas) []canvasRef {
 	out := make([]canvasRef, len(canvases))
 	for i, c := range canvases {
-		out[i] = canvasRef{id: c.ID, name: c.Name}
+		out[i] = canvasRef{id: c.ID, name: c.Name, locked: c.Locked}
 	}
 	return out
 }
@@ -231,7 +233,7 @@ func viewIDs(n todo.Node) []todo.ViewID {
 func (m *Model) open(msg canvasLoadedMsg) tea.Cmd {
 	m.keepSearches()
 	m.waiting = nil
-	c := &canvas{id: msg.canvas.ID, name: msg.canvas.Name, leaves: map[layout.LeafID]*leaf{}}
+	c := &canvas{id: msg.canvas.ID, name: msg.canvas.Name, locked: msg.canvas.Locked, leaves: map[layout.LeafID]*leaf{}}
 	c.root = m.fromTodo(c, msg.canvas.Root, msg.views)
 	m.canvas = c
 	m.restoreSearches()
@@ -294,7 +296,7 @@ func (m *Model) viewWidget(v todo.View) widget.Widget {
 
 // assign shows v in the widget at id and saves the canvas.
 func (m *Model) assign(id layout.LeafID, v todo.View) tea.Cmd {
-	if m.refuse(cantChange) {
+	if m.refuse(cantChange) || m.refuseLayout() {
 		return nil
 	}
 	l := m.canvas.leaves[id]
@@ -333,8 +335,9 @@ func (m *Model) startSave(s canvasSave) tea.Cmd {
 
 // saved handles the end of a canvas save: it starts the next waiting
 // save, or, once none is left, what was waiting for saves to finish. When
-// one fails for want of the server, the layout goes back to what was last
-// saved, and the saves waiting, which hold the same change, are dropped.
+// one fails for want of the server, or as the canvas has been locked elsewhere,
+// the layout goes back to what was last saved, and the saves waiting, which
+// hold the same change, are dropped.
 func (m *Model) saved(msg canvasSavedMsg) tea.Cmd {
 	m.saving = false
 	open := m.canvas != nil && m.canvas.id == msg.canvas.ID
@@ -352,7 +355,10 @@ func (m *Model) saved(msg canvasSavedMsg) tea.Cmd {
 		}
 		m.queued = nil
 	case msg.err != nil && !gone: // a canvas deleted elsewhere is followed, not an error
-		m.status = fmt.Sprintf("saving canvas: %v", msg.err)
+		m.status = "saving canvas: " + m.env.WithUnlock(msg.err)
+		if open && errors.Is(msg.err, todo.ErrLocked) {
+			undone = m.layoutLocked()
+		}
 	case msg.err == nil && open:
 		m.canvas.saved = msg.state
 	}

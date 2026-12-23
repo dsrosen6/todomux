@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 
@@ -11,6 +12,7 @@ import (
 	"github.com/dsrosen6/todomux/internal/tui/keymap"
 	"github.com/dsrosen6/todomux/internal/tui/layout"
 	"github.com/dsrosen6/todomux/internal/tui/taskpage"
+	"github.com/dsrosen6/todomux/internal/tui/viewsettings"
 	"github.com/dsrosen6/todomux/internal/tui/widget"
 )
 
@@ -287,7 +289,10 @@ func (m *Model) overlayMsg(msg overlayMsg) tea.Cmd {
 		if _, ok := m.canvas.leaves[o.leaf]; !ok {
 			return nil // the widget has gone
 		}
-		if m.refuse(cantChange) {
+		if m.refuse(cantChange) || m.refuseLayout() {
+			if _, ok := o.overlay.(*viewsettings.Model); ok && m.canvas.locked {
+				m.status = fmt.Sprintf("Made %s, but this canvas is locked: the widget shows the view it did", shortName(inner.View.Name))
+			}
 			return nil
 		}
 		// The overlay hears that it's done, and may close.

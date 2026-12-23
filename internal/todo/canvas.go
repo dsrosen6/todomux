@@ -11,6 +11,9 @@ type Canvas struct {
 	// Root is the canvas's layout tree. It is nil for a canvas with no
 	// widgets.
 	Root Node `json:"root,omitzero"`
+	// Locked is set while the canvas is locked against changes. Only
+	// [Service.LockCanvas] changes it: a save ignores it.
+	Locked bool `json:"locked,omitzero"`
 }
 
 // A Node is one node of a canvas's layout tree: a [Split] or a

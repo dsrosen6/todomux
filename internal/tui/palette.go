@@ -116,7 +116,9 @@ func (m *Model) openPalette() tea.Cmd {
 		if a == keymap.Server {
 			m.nameConnection(&e)
 		}
-		p.actions = append(p.actions, e)
+		if m.nameLock(&e, a, id) {
+			p.actions = append(p.actions, e)
+		}
 	}
 	return m.openOverlay(p, id)
 }

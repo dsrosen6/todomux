@@ -87,7 +87,8 @@ const (
 	wrapLines
 )
 
-// item is an entry of the choosing stage.
+// item is an entry of the choosing stage: first those that change the
+// collection, then, from sortAscItem, those that change the view.
 type item int
 
 const (
@@ -104,6 +105,10 @@ const (
 	rightItem
 	hideItem
 )
+
+// ofView reports whether the entry changes the view, rather than its
+// collection.
+func (it item) ofView() bool { return it >= sortAscItem }
 
 // items lists the menu's entries for its column.
 func (mu *menu) items() []item {
@@ -390,7 +395,11 @@ func (m *Model) choose() tea.Cmd {
 	if !mu.enabled(mu.cursor) {
 		return nil
 	}
-	switch mu.items()[mu.cursor] {
+	it := mu.items()[mu.cursor]
+	if m.view.Locked && it.ofView() {
+		return widget.ErrorCmd(m.env.ViewLocked(m.view))
+	}
+	switch it {
 	case addItem:
 		mu.stage, mu.purpose, mu.field = naming, newColumn, textfield.Field{}
 	case renameItem:
@@ -408,7 +417,7 @@ func (m *Model) choose() tea.Cmd {
 		return m.confirmDelete(mu.col)
 	case sortAscItem, sortDescItem:
 		mu.busy = true
-		return m.sortBy(mu.col, mu.items()[mu.cursor] == sortDescItem)
+		return m.sortBy(mu.col, it == sortDescItem)
 	case pinItem:
 		mu.busy = true
 		return m.pin(mu.col)
@@ -416,7 +425,7 @@ func (m *Model) choose() tea.Cmd {
 		_, mu.cursor = widget.WrapChoices(mu.wrap)
 		mu.stage = wrapping
 	case leftItem, rightItem, hideItem:
-		cmd := m.arrange(mu.col, mu.items()[mu.cursor])
+		cmd := m.arrange(mu.col, it)
 		mu.busy = cmd != nil
 		return cmd
 	}

@@ -281,7 +281,7 @@ func TestTools(t *testing.T) {
 		"create_views": {false, false}, "duplicate_views": {false, false}, "edit_views": {false, true}, "delete_views": {false, true},
 		"create_canvases": {false, false}, "edit_canvases": {false, true}, "delete_canvases": {false, true},
 		"delete_collections": {false, true}, "delete_columns": {false, true}, "delete_options": {false, true},
-		"list_settings": {true, false}, "edit_settings": {false, true},
+		"list_settings": {true, false}, "edit_settings": {false, true}, "set_locks": {false, true},
 	}
 	var names []string
 	for _, tool := range tools {

@@ -256,6 +256,16 @@ func (r *remote) DeleteCanvas(ctx context.Context, id todo.CanvasID) error {
 	return err
 }
 
+func (r *remote) LockView(ctx context.Context, id todo.ViewID, locked bool) error {
+	_, err := r.call(true, func() (struct{}, error) { return struct{}{}, r.Service.LockView(ctx, id, locked) })
+	return err
+}
+
+func (r *remote) LockCanvas(ctx context.Context, id todo.CanvasID, locked bool) error {
+	_, err := r.call(true, func() (struct{}, error) { return struct{}{}, r.Service.LockCanvas(ctx, id, locked) })
+	return err
+}
+
 func (r *remote) ListTrash(ctx context.Context) ([]todo.TrashEntry, error) {
 	return r.call(false, func() ([]todo.TrashEntry, error) { return r.Service.ListTrash(ctx) })
 }

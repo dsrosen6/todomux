@@ -382,7 +382,7 @@ func (m *Model) closeNaming(id todo.CanvasID) {
 
 // askRenameCanvas opens the prompt renaming the open canvas.
 func (m *Model) askRenameCanvas() tea.Cmd {
-	if m.canvas == nil {
+	if m.canvas == nil || m.refuseLayout() {
 		return nil
 	}
 	return m.openOverlay(newRenamePrompt(m.canvas.id, m.canvas.name), 0)
@@ -404,6 +404,9 @@ func (m *Model) renameCanvas(id todo.CanvasID, name string) tea.Cmd {
 	index := slices.IndexFunc(m.canvases, func(c canvasRef) bool { return c.id == id })
 	if index < 0 {
 		m.closeNaming(id)
+		return nil
+	}
+	if m.refuseCanvas(id) {
 		return nil
 	}
 	if m.nameTaken(name, id) {
@@ -444,7 +447,7 @@ func (m *Model) renamed(msg canvasRenamedMsg) {
 		m.report(msg.err)
 		return
 	case msg.err != nil:
-		m.status = fmt.Sprintf("renaming canvas: %v", msg.err)
+		m.status = "renaming canvas: " + m.env.WithUnlock(msg.err)
 		return
 	}
 	m.closeNaming(msg.id)
@@ -460,6 +463,9 @@ func (m *Model) deleteCanvas(id todo.CanvasID) tea.Cmd {
 	index := slices.IndexFunc(m.canvases, func(c canvasRef) bool { return c.id == id })
 	if index < 0 {
 		return nil // it is being deleted already
+	}
+	if m.refuseCanvas(id) {
+		return nil
 	}
 	ref := m.canvases[index]
 	d := &deletion{things: []widget.Thing{{Ref: todo.InTrash(id), Name: ref.name}}, running: true}
@@ -531,7 +537,7 @@ func (m *Model) deleted(msg canvasDeletedMsg) tea.Cmd {
 	}
 	m.setCanvases(msg.list)
 	if msg.err != nil {
-		m.status = fmt.Sprintf("deleting canvas: %v", msg.err)
+		m.status = "deleting canvas: " + m.env.WithUnlock(msg.err)
 	}
 	if m.canvas != nil {
 		return tea.Batch(undo, list)

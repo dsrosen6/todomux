@@ -10,7 +10,10 @@ of them can [serve](#using-it-from-several-machines) its tasks to the rest.
 
 ## Install
 
-You need [Go](https://go.dev/dl/) 1.27.5 or later.
+You need [Go](https://go.dev/dl/) 1.27.5 or later. The app also needs your terminal to use a
+[Nerd Font](https://www.nerdfonts.com), which has the padlock it draws after the name of what is
+locked. With another font you may see an empty box there. The commands, such as `todomux show`,
+don't need one.
 
 ```sh
 go install github.com/dsrosen6/todomux@latest
@@ -83,6 +86,12 @@ where your tasks are: the database file, or the server with its address and vers
 
 Canvases are the tabs at the bottom. `ctrl+w` `[` and `ctrl+w` `]` move the one you are on left and
 right, and in the list of canvases `shift+up` and `shift+down` move any of them.
+
+To keep a canvas or a view from being changed by accident, lock it: `:` then **Lock canvas** or **Lock
+view**, for the canvas you are on or the view in the focused widget. A padlock after its name shows that
+it is locked. You can go on editing the tasks, but not the canvas's widgets or the view's settings,
+nor rename or delete it, until you choose **Unlock canvas** or **Unlock view**. It is locked for every
+machine and assistant that uses the same tasks.
 
 What you delete goes to the Trash for 30 days. `u` undoes the last delete, and `:` then **Trash**
 lists everything there, to restore it or delete it for good.
@@ -355,6 +364,7 @@ An assistant can:
 - arrange canvases, such as "put Today on the left, two thirds wide, with Groceries above Errands on
   the right": make, rename and delete them, put them in order, split, resize, swap and close widgets,
   and choose what each shows. It can't switch the canvas you are looking at
+- lock and unlock canvases and views. It can't change a locked one until it has unlocked it
 - list the Trash and restore from it
 - change what is in todomux's Settings menu on the machine it runs on, such as "use US dates": an
   open app follows. It can't change key bindings, or which server todomux uses

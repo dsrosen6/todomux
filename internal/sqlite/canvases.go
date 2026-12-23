@@ -43,7 +43,7 @@ func (s *Store) CreateCanvas(ctx context.Context, c todo.Canvas) (todo.Canvas, e
 	return c, nil
 }
 
-// UpdateCanvas replaces the canvas with c.ID, which keeps its place. A missing canvas gives an
+// UpdateCanvas replaces the canvas with c.ID, which keeps its place and its lock. A missing canvas gives an
 // error wrapping [todo.ErrNotFound].
 func (s *Store) UpdateCanvas(ctx context.Context, c todo.Canvas) error {
 	layout, err := encodeLayout(c.Root)
@@ -56,6 +56,19 @@ func (s *Store) UpdateCanvas(ctx context.Context, c todo.Canvas) error {
 	}
 	if n == 0 {
 		return todo.NotFoundf("there is no canvas %d", c.ID)
+	}
+	return nil
+}
+
+// LockCanvas locks or unlocks the canvas with the given ID. A missing canvas
+// gives an error wrapping [todo.ErrNotFound].
+func (s *Store) LockCanvas(ctx context.Context, id todo.CanvasID, locked bool) error {
+	n, err := s.q.LockCanvas(ctx, sqlcgen.LockCanvasParams{ID: int64(id), Locked: boolInt(locked)})
+	if err != nil {
+		return fmt.Errorf("locking canvas %d: %w", id, err)
+	}
+	if n == 0 {
+		return todo.NotFoundf("there is no canvas %d", id)
 	}
 	return nil
 }
@@ -147,7 +160,7 @@ func decodeCanvas(r sqlcgen.Canvas) (todo.Canvas, error) {
 	if err != nil {
 		return todo.Canvas{}, fmt.Errorf("decoding canvas %d: %w", r.ID, err)
 	}
-	return todo.Canvas{ID: todo.CanvasID(r.ID), Name: r.Name, Root: root}, nil
+	return todo.Canvas{ID: todo.CanvasID(r.ID), Name: r.Name, Root: root, Locked: r.Locked != 0}, nil
 }
 
 func encodeLayout(root todo.Node) (string, error) {

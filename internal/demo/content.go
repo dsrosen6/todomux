@@ -499,7 +499,8 @@ func (s *seeder) groceries() {
 // canvases lays the views out. Main opens first; Books, Billable,
 // Meetings, Unassigned, Chores, Finished books and Shopping list are on
 // no canvas, to be found from an empty widget or the palette and marked
-// unused in their collections' settings.
+// unused in their collections' settings. Home is locked, and so is the view
+// Reading list on it.
 func (s *seeder) canvases() {
 	s.canvas("Main", beside(0.5,
 		stacked(0.4, s.widget("Inbox"), s.widget("Open work")),
@@ -510,10 +511,11 @@ func (s *seeder) canvases() {
 	s.canvas("Planning", beside(0.62,
 		s.widget("All work"),
 		stacked(0.5, s.widget("Overdue"), latest)))
-	s.canvas("Home", beside(0.4,
+	home := s.canvas("Home", beside(0.4,
 		stacked(0.75, s.widget("Groceries"), s.widget("Items left")),
 		stacked(0.5, s.widget("Home"),
 			beside(0.6, s.widget("Reading list"), stacked(0.5, s.widget("Average rating"), s.widget("Still to spend"))))))
+	s.lock(home, s.views["Reading list"])
 }
 
 // trash deletes a few things, so that the Trash has one of every kind: the

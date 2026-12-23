@@ -7,7 +7,7 @@
 │                                                          ││                                                          │
 │                                                          ││                                                          │
 │                                                          ││                                                          │
-│                           ╭─ Command palette ─────────────────────────────── 1–16 of 48 ─╮                           │
+│                           ╭─ Command palette ─────────────────────────────── 1–16 of 50 ─╮                           │
 │                           │ :                                                            │                           │
 │                           │ ──────────────────────────────────────────────────────────── │                           │
 │                           │ › Add task                                                 a ┃                           │
@@ -19,13 +19,13 @@
 │                           │   Search                                                   / │                           │
 │                           │   View settings                                            v │                           │
 │                           │   Collection settings                                      C │                           │
+│                           │   Lock view                                                  │                           │
 │                           │   Split right                                       ctrl+w | │                           │
 │                           │   Split below                                       ctrl+w - │                           │
 │                           │   Focus left                                      shift+left │                           │
 │                           │   Focus right                                    shift+right │                           │
 │                           │   Focus up                                          shift+up │                           │
 │                           │   Focus down                                      shift+down │                           │
-│                           │   Resize left                              ctrl+w shift+left │                           │
 │                           ╰──────────────────────────────────────────────────────────────╯                           │
 │                                                          ││                                                          │
 │                                                          ││                                                          │

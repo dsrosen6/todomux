@@ -4,8 +4,8 @@ import "context"
 
 // Service is everything a client (the TUI, the CLI, the server) can do
 // with todomux data. Implementations are safe for concurrent use, and their
-// errors wrap [ErrNotFound], [ErrInvalid] or [ErrConflict] where one applies,
-// with a message for the user that says by itself what is wrong.
+// errors wrap [ErrNotFound], [ErrInvalid], [ErrConflict] or [ErrLocked] where
+// one applies, with a message for the user that says by itself what is wrong.
 // Those of a service on another machine may instead wrap [ErrUnreachable]
 // (with [ErrMaybeSaved] if a change may have been made) or [ErrRefused]. It
 // never makes a call twice.
@@ -251,6 +251,10 @@ type Service interface {
 	// A view that loses references to a column in the Trash gets them
 	// back with it as long as nothing but its name has been changed since:
 	// saving it otherwise is an edit, which stands as it is.
+	//
+	// Saving never locks or unlocks a view, whatever v.Locked says, and a
+	// new one isn't locked. Saving a locked view is [ErrLocked], unless v
+	// is no different from it: then it succeeds, and changes nothing.
 	SaveView(ctx context.Context, v View) (View, error)
 	// GetView returns the view with the given ID.
 	GetView(ctx context.Context, id ViewID) (View, error)
@@ -258,14 +262,24 @@ type Service interface {
 	ListViews(ctx context.Context) ([]View, error)
 	// DuplicateView saves an independent copy of the view with the given
 	// ID and returns it. The copy is named "<name> copy", or "<name> copy
-	// 2", "<name> copy 3" and so on when that name is taken. A missing
-	// view is [ErrNotFound].
+	// 2", "<name> copy 3" and so on when that name is taken. The copy of
+	// a locked view isn't locked. A missing view is [ErrNotFound].
 	DuplicateView(ctx context.Context, id ViewID) (View, error)
 	// DeleteView moves the view with the given ID to the Trash and, in the
 	// same change, empties every widget showing it on every canvas. Such a
 	// widget keeps a link to the view (see [WidgetNode.Trashed]), to show
-	// it again when it is restored. A missing view is [ErrNotFound].
+	// it again when it is restored; a locked canvas's are emptied too. A
+	// missing view is [ErrNotFound], a locked one [ErrLocked].
 	DeleteView(ctx context.Context, id ViewID) error
+	// LockView locks the view with the given ID, or unlocks it if locked
+	// is false. While it is locked, SaveView and DeleteView refuse to
+	// change it ([ErrLocked]). The lock is against changes made to the
+	// view itself: what follows for it from a change elsewhere, as when a
+	// column or its collection is deleted, still happens, and a view that
+	// goes to the Trash with its collection comes back locked. Locking a
+	// view that is locked, or unlocking one that isn't, changes nothing. A
+	// missing view is [ErrNotFound].
+	LockView(ctx context.Context, id ViewID, locked bool) error
 	// QueryView computes what the view shows: its collection's columns,
 	// its tasks and, for a Number view, its aggregate. Relative dates
 	// in its filter are worked out from the service's clock read in
@@ -314,6 +328,10 @@ type Service interface {
 	//
 	// A new canvas goes last. Saving one never changes its place among the
 	// others: only [Service.MoveCanvas] does.
+	//
+	// Nor does it lock or unlock one, whatever c.Locked says, and a new
+	// canvas isn't locked. Saving a locked canvas is [ErrLocked], unless c
+	// is no different from it: then it succeeds, and changes nothing.
 	SaveCanvas(ctx context.Context, c Canvas) (Canvas, error)
 	// GetCanvas returns the canvas with the given ID.
 	GetCanvas(ctx context.Context, id CanvasID) (Canvas, error)
@@ -326,12 +344,16 @@ type Service interface {
 	// is missing it is [ErrNotFound].
 	//
 	// A canvas in the Trash keeps its place among the others, to which it
-	// goes back when it is restored.
+	// goes back when it is restored. A locked canvas moves like any other.
 	MoveCanvas(ctx context.Context, id, before CanvasID) error
 	// DeleteCanvas moves the canvas with the given ID to the Trash, keeping
 	// the views its widgets show. It may delete the last canvas: keeping one
-	// is the client's job. A missing canvas is [ErrNotFound].
+	// is the client's job. A missing canvas is [ErrNotFound], a locked one
+	// [ErrLocked].
 	DeleteCanvas(ctx context.Context, id CanvasID) error
+	// LockCanvas is [Service.LockView] for the canvas with the given ID.
+	// It doesn't lock the views the canvas shows.
+	LockCanvas(ctx context.Context, id CanvasID, locked bool) error
 
 	// ListTrash returns what is in the Trash, newest first. What was
 	// deleted from a collection that has since been deleted itself isn't

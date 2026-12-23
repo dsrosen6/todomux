@@ -49,6 +49,7 @@ func Run(t *testing.T, newService func(t *testing.T) todo.Service) {
 	t.Run("ChangeColumnType", func(t *testing.T) { testChangeColumnType(t, newService) })
 	t.Run("Canvases", func(t *testing.T) { testCanvases(t, newService) })
 	t.Run("Trash", func(t *testing.T) { testTrash(t, newService) })
+	t.Run("Locks", func(t *testing.T) { testLocks(t, newService) })
 	t.Run("Events", func(t *testing.T) { testEvents(t, newService) })
 	t.Run("ControlCharacters", func(t *testing.T) { testControlCharacters(t, newService) })
 }

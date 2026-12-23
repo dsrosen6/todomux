@@ -155,6 +155,7 @@ type newView struct {
 	Name       string        `json:"name" jsonschema:"its name, which no other view has"`
 	Type       todo.ViewType `json:"type" jsonschema:"what it shows the tasks as"`
 	Collection string        `json:"collection" jsonschema:"the name of the collection it shows"`
+	Locked     bool          `json:"locked,omitzero" jsonschema:"ignored: a new view isn't locked"`
 	viewSettings
 }
 
@@ -169,6 +170,7 @@ type viewEdit struct {
 	Name       string        `json:"name,omitzero" jsonschema:"a new name"`
 	Type       todo.ViewType `json:"type,omitzero" jsonschema:"what to show the tasks as"`
 	Collection string        `json:"collection,omitzero" jsonschema:"the name of another collection to show"`
+	Locked     *bool         `json:"locked,omitzero" jsonschema:"as list_views gives it: only set_locks changes it"`
 	viewSettings
 	Show  columnNames `json:"show_columns,omitzero" jsonschema:"for a table: hidden columns to show again, leaving the others as they are"`
 	Moves []moveArg   `json:"move_columns,omitzero" jsonschema:"for a table: columns to move, in turn, leaving the others as they are"`
@@ -284,6 +286,9 @@ func (s *server) editView(ctx context.Context, e viewEdit) (savedView, error) {
 		return none, errors.New("it was changed from somewhere else at the same moment, so nothing was changed. Look at it with list_views, and try again if it is still needed")
 	}
 
+	if err := sameLock(e.Locked, old.Locked); err != nil {
+		return none, err
+	}
 	v := old
 	if e.Type != "" {
 		v.Type = e.Type

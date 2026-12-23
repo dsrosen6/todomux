@@ -120,6 +120,7 @@ Places where you type: Command palette, Filtering options, Server connection, Se
 | `canvas.rename` | rename canvas | Canvas | `ctrl+w r` |
 | `canvas.move-left` | move canvas left | Canvas | `ctrl+w [` |
 | `canvas.move-right` | move canvas right | Canvas | `ctrl+w ]` |
+| `canvas.lock` | lock or unlock canvas | Canvas | no key |
 | `manager.open` | collections | Canvas | `M` |
 | `settings.open` | settings | Canvas | `,` |
 | `server.open` | server connection | Canvas | `ctrl+w S` |
@@ -130,6 +131,7 @@ Places where you type: Command palette, Filtering options, Server connection, Se
 | `trash.open` | trash | Canvas | no key |
 | `view.settings` | view settings | Every view | `v` |
 | `collection.settings` | collection settings | Every view | `C` |
+| `view.lock` | lock or unlock view | Every view | no key |
 | `cursor.up` | up | Command palette | `up`, `ctrl+p` |
 | `cursor.up` | up | Search, Filtering options | `up` |
 | `cursor.up` | up | Server connection | `up`, `shift+tab` |

@@ -229,6 +229,7 @@ type viewResult struct {
 	Name       string        `json:"name"`
 	Type       todo.ViewType `json:"type"`
 	Collection string        `json:"collection"`
+	Locked     bool          `json:"locked,omitzero"`
 	Filter     *filterArg    `json:"filter,omitzero"`
 	Sort       []sortArg     `json:"sort,omitzero"`
 	// DoneWhen is a *doneResult for a Checklist or Table, null when nothing
@@ -282,7 +283,7 @@ func (s *server) listViews(ctx context.Context, _ noArgs) (any, error) {
 
 // viewResult returns v, a view of t, by names.
 func (t table) viewResult(v todo.View) viewResult {
-	r := viewResult{Name: v.Name, Type: v.Type, Collection: t.Name, Filter: t.filterOf(v.Filter), Sort: t.sortsOf(v.Sorts)}
+	r := viewResult{Name: v.Name, Type: v.Type, Collection: t.Name, Locked: v.Locked, Filter: t.filterOf(v.Filter), Sort: t.sortsOf(v.Sorts)}
 	switch v.Type {
 	case todo.ViewNumber:
 		n := v.Number

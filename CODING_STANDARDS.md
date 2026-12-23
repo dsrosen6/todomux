@@ -51,13 +51,18 @@ here updates the rule in the same commit, or doesn't break it.
   clock and `todotest.RunClocked` on a settable one (timestamps, clients in other
   zones); any `todo.Service` implementation must pass both, and a new method gets contract tests there.
 - **The rules live in `local`, not the Store,** so every adapter behaves the same. Errors wrap
-  `todo.ErrNotFound`, `ErrInvalid` or `ErrConflict`, and are made with `todo.NotFoundf`, `Invalidf`
-  or `Conflictf`, whose message is all the user reads: a whole sentence that says what is wrong
-  ("there is no task 100"), never the kind (`TestErrorsDontNameTheirKind`). An ID that a client gave
+  `todo.ErrNotFound`, `ErrInvalid`, `ErrConflict` or `ErrLocked`, and are made with `todo.NotFoundf`,
+  `Invalidf`, `Conflictf` or `Lockedf`, whose message is all the user reads: a whole sentence that
+  says what is wrong ("there is no task 100"), never the kind (`TestErrorsDontNameTheirKind`). An ID that a client gave
   and that isn't found goes through `Service.missing`, which says when the thing is in the Trash.
   A client that looks a thing up by name asks `todo.FindTrashed` when nothing has it.
   Over the network each has its own code and HTTP status (`wire.ErrorOf`), and an error wrapping
   none of them reaches the client as a bare 500, so one the user should read must wrap one.
+- **A lock is changed only by `LockCanvas` and `LockView`.** Saving never writes it, as a client may
+  save an old copy; `SaveCanvas`, `SaveView` and their deletes refuse what is locked, and a save that
+  changes nothing succeeds. What `local` does to views and canvases itself, because a column, an option, a
+  collection or a view was changed, deleted or restored, isn't refused. A new method that
+  changes a canvas or a view checks `canvasLocked` or `viewLocked`.
 - **Names are unique ignoring case and trimmed spaces** (collections, views, and a collection's
   columns including its built-in names). `local` checks with `strings.EqualFold` under
   `Service.mu`; the schema's `UNIQUE COLLATE NOCASE` is a backstop mapped to `ErrConflict`.
@@ -286,6 +291,9 @@ here updates the rule in the same commit, or doesn't break it.
   has of columns in the Trash. A canvas goes through `editCanvas`, which also refuses what depends on
   a layout the user has changed since the assistant saw it (`seenLayouts`). A code is for what is
   lost, counted as the app's own question counts it.
+- **Only `set_locks` locks and unlocks**, so that no call both unlocks a thing and changes it. An edit
+  that would change `locked` is refused, and the refusal of a locked thing says to unlock it first
+  (`advised`).
 - **What a list tool gives can be sent back** to the tools that make and change such a thing: a column
   from `list_collections` to `add_columns`, a view from `list_views` to `create_views`, and to
   `edit_views`, which it then leaves unchanged. (Only a Number view that needs a column and has none can't be made
@@ -1061,6 +1069,19 @@ Product rules the maintainer chose or approved. Change one only with their say-s
   name), or "Due is empty: nothing copied". Help lists `shift+drag` beside it for selecting text
   while the app captures the mouse (option in iTerm2). A row or several cells at once aren't
   copied.
+- **A locked canvas or view is refused, not asked about, before anything opens or a drag starts**, in the
+  footer, which names it and says how to unlock it (`Env.Locked`, `Model.refuseLayout`). "Lock canvas"
+  and "Lock view" in the command palette, "Unlock …" once locked, act on the open canvas and the focused
+  widget's view; both are actions without a key. A locked canvas still allows focus, zoom, search, moving it
+  among the canvases, and everything about its tasks and its views' own settings. An empty widget on
+  it can't be filled. View settings of a locked view opens to be read, with how to unlock it in its first
+  row, and only "Duplicate view" works there: the copy isn't locked, and on a locked canvas the widget keeps
+  the view it shows. The column menu refuses what changes the view and does what changes the collection.
+- **A padlock marks what is locked** (`widget.LockName`), after the name in the tabs, the canvas picker, widget
+  titles and Collection settings; a name cut short keeps it. The app may count
+  on a Nerd Font, as this mark does, and the README says so. An icon is written as a `\u` escape in
+  code, is one cell wide and has a space after it, as some of these fonts draw it wider. What the
+  commands print needs no such font.
 - **The last canvas is remembered by name in the state file**, not by ID and not in the database;
   a broken state file is ignored.
 - **Two windows on one canvas stay in step**; the last save wins, except that a divider drag in

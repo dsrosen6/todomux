@@ -41,7 +41,7 @@ func (q *Queries) DeleteView(ctx context.Context, id int64) (int64, error) {
 }
 
 const getView = `-- name: GetView :one
-SELECT id, name, type, definition, deleted_at, with_collection FROM views WHERE id = ?1 AND deleted_at IS NULL
+SELECT id, name, type, definition, deleted_at, with_collection, locked FROM views WHERE id = ?1 AND deleted_at IS NULL
 `
 
 func (q *Queries) GetView(ctx context.Context, id int64) (View, error) {
@@ -54,12 +54,13 @@ func (q *Queries) GetView(ctx context.Context, id int64) (View, error) {
 		&i.Definition,
 		&i.DeletedAt,
 		&i.WithCollection,
+		&i.Locked,
 	)
 	return i, err
 }
 
 const listTrashedViews = `-- name: ListTrashedViews :many
-SELECT id, name, type, definition, deleted_at, with_collection FROM views WHERE deleted_at IS NOT NULL ORDER BY id
+SELECT id, name, type, definition, deleted_at, with_collection, locked FROM views WHERE deleted_at IS NOT NULL ORDER BY id
 `
 
 func (q *Queries) ListTrashedViews(ctx context.Context) ([]View, error) {
@@ -78,6 +79,7 @@ func (q *Queries) ListTrashedViews(ctx context.Context) ([]View, error) {
 			&i.Definition,
 			&i.DeletedAt,
 			&i.WithCollection,
+			&i.Locked,
 		); err != nil {
 			return nil, err
 		}
@@ -93,7 +95,7 @@ func (q *Queries) ListTrashedViews(ctx context.Context) ([]View, error) {
 }
 
 const listViews = `-- name: ListViews :many
-SELECT id, name, type, definition, deleted_at, with_collection FROM views WHERE deleted_at IS NULL ORDER BY id
+SELECT id, name, type, definition, deleted_at, with_collection, locked FROM views WHERE deleted_at IS NULL ORDER BY id
 `
 
 func (q *Queries) ListViews(ctx context.Context) ([]View, error) {
@@ -112,6 +114,7 @@ func (q *Queries) ListViews(ctx context.Context) ([]View, error) {
 			&i.Definition,
 			&i.DeletedAt,
 			&i.WithCollection,
+			&i.Locked,
 		); err != nil {
 			return nil, err
 		}
@@ -124,6 +127,23 @@ func (q *Queries) ListViews(ctx context.Context) ([]View, error) {
 		return nil, err
 	}
 	return items, nil
+}
+
+const lockView = `-- name: LockView :execrows
+UPDATE views SET locked = ?1 WHERE id = ?2
+`
+
+type LockViewParams struct {
+	Locked int64
+	ID     int64
+}
+
+func (q *Queries) LockView(ctx context.Context, arg LockViewParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, lockView, arg.Locked, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 const restoreView = `-- name: RestoreView :execrows

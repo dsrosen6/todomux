@@ -16,8 +16,8 @@ import (
 
 // This file keeps the open canvas in step with its saved form, which
 // another todomux process, or another window of this one, may change:
-// its layout (splits, ratios, which view each widget shows), its name,
-// and whether it still exists. Zoom and focus stay local.
+// its layout (splits, ratios, which view each widget shows), its name, its
+// lock, and whether it still exists. Zoom and focus stay local.
 //
 // Changes from this process are not reloaded: a saved layout that matches
 // what is shown is left alone, and one read before a later local change is
@@ -69,7 +69,7 @@ func (m *Model) followCanvas(e todo.Event) tea.Cmd {
 // what is shown now, which it doesn't after this process's own saves.
 func (m *Model) refreshCanvas() tea.Cmd {
 	c := m.canvas
-	shown := todo.Canvas{ID: c.id, Name: c.name, Root: c.toTodo(c.root)}
+	shown := todo.Canvas{ID: c.id, Name: c.name, Root: c.toTodo(c.root), Locked: c.locked}
 	edits := c.edits
 	env := m.env
 	return m.whenSaved(func() tea.Msg {
@@ -92,11 +92,15 @@ func (m *Model) refreshCanvas() tea.Cmd {
 }
 
 // canvasRefreshed applies a canvas's saved form, unless the canvas has
-// been replaced or changed here since it was read, or a divider is being
-// dragged. A new name is remembered for the next launch.
+// been replaced or changed here since it was read. While a divider is being
+// dragged, only its lock is. A new name is remembered for the next launch.
 func (m *Model) canvasRefreshed(msg canvasRefreshedMsg) tea.Cmd {
 	c := m.canvas
-	if c != msg.canvas || c.edits != msg.edits || m.drag != nil {
+	if c != msg.canvas || c.edits != msg.edits {
+		return nil
+	}
+	m.setLocked(c.id, msg.saved.Locked)
+	if m.drag != nil {
 		return nil
 	}
 	var cmds []tea.Cmd

@@ -234,6 +234,19 @@ func (s *seeder) canvas(name string, root todo.Node) todo.Canvas {
 	return c
 }
 
+// lock locks a canvas and a view, which nothing after it changes.
+func (s *seeder) lock(c todo.Canvas, v todo.View) {
+	if s.err != nil {
+		return
+	}
+	if err := s.svc.LockCanvas(s.ctx, c.ID, true); err != nil {
+		s.fail(fmt.Errorf("locking canvas %s: %w", c.Name, err))
+	}
+	if err := s.svc.LockView(s.ctx, v.ID, true); err != nil {
+		s.fail(fmt.Errorf("locking view %s: %w", v.Name, err))
+	}
+}
+
 // opt returns the ID of c's option or status with the given label.
 func (s *seeder) opt(c todo.Column, label string) todo.OptionID {
 	for _, o := range slices.Concat(c.Options, c.Statuses()) {

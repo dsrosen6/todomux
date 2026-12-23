@@ -334,6 +334,8 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.closeWidget(msg.leaf)
 	case canvasListMsg:
 		m.listed(msg)
+	case lockedMsg:
+		m.lockDone(msg)
 	case canvasMovedMsg:
 		return m, m.moved(msg)
 	case canvasCreatedMsg:
@@ -523,6 +525,9 @@ func (m *Model) action(a keymap.Action, count int) tea.Cmd {
 		return m.overlayAction(a, count)
 	}
 	if id, w := m.focused(); w != nil {
+		if a == keymap.Select && m.canvas.leaves[id].node.ViewID == 0 && m.refuseLayout() {
+			return nil // choosing what an empty widget shows changes the canvas
+		}
 		if cmd, ok := w.Action(a, count); ok {
 			return m.toLeaf(id, cmd)
 		}
@@ -575,6 +580,11 @@ func (m *Model) action(a keymap.Action, count int) tea.Cmd {
 		return m.openOverlay(newCanvasPicker(m.env, m.canvasList), 0)
 	case keymap.RenameCanvas:
 		return m.askRenameCanvas()
+	case keymap.LockCanvas:
+		return m.lockCanvas(m.canvas != nil && !m.canvas.locked)
+	case keymap.LockView:
+		id, _ := m.focused()
+		return m.lockView(id, !m.viewIsLocked(id))
 	case keymap.MoveCanvasLeft, keymap.MoveCanvasRight:
 		if m.canvas == nil {
 			return nil
@@ -730,9 +740,9 @@ func (m *Model) statusLine() status {
 	s := status{message: m.status, good: m.status == m.notice, pending: m.resolver.Pending(), active: -1}
 	for i, c := range m.canvases {
 		if m.canvas != nil && c.id == m.canvas.id {
-			c.name, s.active = m.canvas.name, i
+			c.name, c.locked, s.active = m.canvas.name, m.canvas.locked, i
 		}
-		s.tabs = append(s.tabs, c.name)
+		s.tabs = append(s.tabs, tab{c.name, c.locked})
 	}
 	s.hints, s.must = m.hints(), 1
 	if m.confirm != nil {

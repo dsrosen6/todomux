@@ -376,7 +376,7 @@ func TestMigrateCanvasOrder(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	s := openWith(t, path, realMigrations(t, 2))
+	s := openWith(t, path, realMigrations(t, latest(t)))
 	names := func() (names []string) {
 		t.Helper()
 		canvases, err := s.ListCanvases(ctx)
@@ -399,6 +399,64 @@ func TestMigrateCanvasOrder(t *testing.T) {
 	}
 	if got, want := names(), []string{"Main", "Old", "Work", "Home", "New"}; !slices.Equal(got, want) {
 		t.Errorf("canvases = %q, want %q", got, want)
+	}
+}
+
+// TestMigrateLocks upgrades a database from before anything could be locked:
+// its views and canvases start unlocked, those in the Trash too, and can be
+// locked.
+func TestMigrateLocks(t *testing.T) {
+	ctx, path := t.Context(), filepath.Join(t.TempDir(), "todomux.db")
+	openWith(t, path, realMigrations(t, 2)).Close()
+	db, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = db.Exec(`INSERT INTO canvases (id, name, layout, deleted_at) VALUES
+		(1, 'Main', 'null', NULL), (2, 'Old', 'null', '2026-12-20T10:00:00Z');
+		INSERT INTO views (id, name, type, definition, deleted_at) VALUES
+		(1, 'Today', 'table', '{}', NULL), (2, 'Someday', 'table', '{}', '2026-12-20T10:00:00Z')`)
+	db.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	s := openWith(t, path, realMigrations(t, latest(t)))
+	if err := s.Restore(ctx, todo.InTrash(todo.CanvasID(2)), "Old"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Restore(ctx, todo.InTrash(todo.ViewID(2)), "Someday"); err != nil {
+		t.Fatal(err)
+	}
+	locks := func() (locks []bool) {
+		t.Helper()
+		canvases, err := s.ListCanvases(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		views, err := s.ListViews(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, c := range canvases {
+			locks = append(locks, c.Locked)
+		}
+		for _, v := range views {
+			locks = append(locks, v.Locked)
+		}
+		return locks
+	}
+	if got := locks(); !slices.Equal(got, make([]bool, 4)) {
+		t.Errorf("two canvases and two views are locked: %v, want none", got)
+	}
+	if err := s.LockCanvas(ctx, 2, true); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.LockView(ctx, 1, true); err != nil {
+		t.Fatal(err)
+	}
+	if got := locks(); !slices.Equal(got, []bool{false, true, true, false}) {
+		t.Errorf("locked: %v, want the second canvas and the first view", got)
 	}
 }
 

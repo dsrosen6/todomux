@@ -67,7 +67,7 @@ func (m *Model) click(ms tea.Mouse) tea.Cmd {
 		return nil
 	}
 	if h, ok := m.chrome.dividerAt(t, ms.X, ms.Y); ok {
-		if m.refuse(cantChange) {
+		if m.refuse(cantChange) || m.refuseLayout() {
 			return nil
 		}
 		m.drag = &h

@@ -50,7 +50,7 @@ const instructions = `todomux holds the user's own tasks: to-dos, projects, shop
 
 Collections, views, columns, options and statuses go by their names, ignoring case; tasks go by ID. Values read from one tool can be sent back unchanged to another. Dates are ISO ("2026-12-20", or "2026-12-20T14:30" in a column with a time of day), and can also be given as words: "today", "next friday", "dec 20", "tomorrow 2pm".
 
-A view is a saved way of looking at a collection, with its own filter and order: read_view shows what the user sees in it. For any other question, use find_tasks with a filter instead of reading everything. When the user wants to keep a way of looking, or change how a view looks, use create_views and edit_views; list_views gives every setting a view has. Views show in widgets on canvases, the screens of the app: when the user wants something on their screen, or their screen arranged, use list_canvases, edit_canvases and create_canvases. Long results come in pages: when the request needs every task, fetch the remaining pages yourself rather than asking the user.
+A view is a saved way of looking at a collection, with its own filter and order: read_view shows what the user sees in it. For any other question, use find_tasks with a filter instead of reading everything. When the user wants to keep a way of looking, or change how a view looks, use create_views and edit_views; list_views gives every setting a view has. Views show in widgets on canvases, the screens of the app: when the user wants something on their screen, or their screen arranged, use list_canvases, edit_canvases and create_canvases. A canvas or view that says locked can't be changed: only if the user wants that, unlock it with set_locks, in a call of its own. Long results come in pages: when the request needs every task, fetch the remaining pages yourself rather than asking the user.
 
 The user designs collections, and you can do it for them: create_collection makes one with its columns in one call. A new one has a "Done" checkbox, unless its columns include a status. Its done_when says what marks its tasks done. Columns, options and defaults can be changed later, naming only what changes. list_settings and edit_settings are for todomux's own settings, such as how dates are shown.
 
@@ -107,6 +107,7 @@ func newServer(ctx context.Context, open Open, opts Options) *server {
 	s.addColumnTools()
 	s.addViewTools()
 	s.addCanvasTools()
+	s.addLockTools()
 	s.addTrashTools()
 	s.addSettingTools()
 	return s

@@ -15,6 +15,9 @@ SELECT * FROM views WHERE deleted_at IS NULL ORDER BY id;
 -- name: DeleteView :execrows
 DELETE FROM views WHERE id = @id;
 
+-- name: LockView :execrows
+UPDATE views SET locked = @locked WHERE id = @id;
+
 -- name: TrashView :execrows
 UPDATE views SET deleted_at = @deleted_at, with_collection = @with_collection
 WHERE id = @id AND deleted_at IS NULL;

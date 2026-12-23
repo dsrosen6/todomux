@@ -21,6 +21,9 @@ SELECT id FROM canvases ORDER BY position, id;
 -- name: SetCanvasPosition :exec
 UPDATE canvases SET position = @position WHERE id = @id;
 
+-- name: LockCanvas :execrows
+UPDATE canvases SET locked = @locked WHERE id = @id;
+
 -- name: TrashCanvas :execrows
 UPDATE canvases SET deleted_at = @deleted_at WHERE id = @id AND deleted_at IS NULL;
 

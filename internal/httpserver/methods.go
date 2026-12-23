@@ -92,6 +92,9 @@ func (h *Handler) methods() {
 	handle(h, wire.DeleteView, func(ctx context.Context, r wire.ViewRequest) (wire.Empty, error) {
 		return wire.Empty{}, svc.DeleteView(ctx, r.ID)
 	})
+	handle(h, wire.LockView, func(ctx context.Context, r wire.LockViewRequest) (wire.Empty, error) {
+		return wire.Empty{}, svc.LockView(ctx, r.ID, r.Locked)
+	})
 	handle(h, wire.QueryView, func(ctx context.Context, r wire.QueryViewRequest) (todo.ViewResult, error) {
 		opts, err := r.Options.QueryOptions()
 		if err != nil {
@@ -135,6 +138,9 @@ func (h *Handler) methods() {
 	})
 	handle(h, wire.DeleteCanvas, func(ctx context.Context, r wire.CanvasRequest) (wire.Empty, error) {
 		return wire.Empty{}, svc.DeleteCanvas(ctx, r.ID)
+	})
+	handle(h, wire.LockCanvas, func(ctx context.Context, r wire.LockCanvasRequest) (wire.Empty, error) {
+		return wire.Empty{}, svc.LockCanvas(ctx, r.ID, r.Locked)
 	})
 
 	handle(h, wire.ListTrash, func(ctx context.Context, _ wire.Empty) ([]todo.TrashEntry, error) {

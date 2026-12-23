@@ -626,6 +626,9 @@ func (m *Model) action(a keymap.Action, count int) (tea.Cmd, bool) {
 	case keymap.RenameItem:
 		switch it.kind {
 		case viewItem:
+			if it.view.Locked {
+				return m.refuseLocked(it.view), true
+			}
 			m.edit = &editor{field: textfield.New(it.view.Name), on: target{kind: viewItem, view: it.view.ID}, done: m.renameView(it.view)}
 		case nameItem, builtinItem, columnItem:
 			return m.action(keymap.Select, count)
@@ -653,6 +656,9 @@ func (m *Model) action(a keymap.Action, count int) (tea.Cmd, bool) {
 		case columnItem:
 			return m.askDelete(it.col), true
 		case viewItem:
+			if it.view.Locked {
+				return m.refuseLocked(it.view), true
+			}
 			return m.deleteView(it.view), true
 		case defaultItem:
 			return m.setDefault(it.col.ID, todo.Default{}), true
@@ -808,6 +814,13 @@ func (m *Model) renameView(v todo.View) func(string) tea.Cmd {
 			return doneMsg{err: err}
 		}
 	}
+}
+
+// refuseLocked says that v, a locked view, can't be renamed or deleted. The
+// command palette unlocks the view of the focused widget, which this one's may
+// not be.
+func (m *Model) refuseLocked(v todo.View) tea.Cmd {
+	return widget.ErrorCmd(m.env.Locked("View", v.Name, "show it in a widget"))
 }
 
 // viewDeletedMsg reports the end of deleting a view.
@@ -1442,7 +1455,10 @@ func (m *Model) hints() []hint {
 		if m.canAssign {
 			out = append(out, hint{keymap.Select, "show"})
 		}
-		return append(out, hint{keymap.RenameItem, "rename"}, hint{keymap.DeleteItem, "delete"}, hint{keymap.AddItem, "new view"}, hint{keymap.Cancel, "close"})
+		if !it.view.Locked {
+			out = append(out, hint{keymap.RenameItem, "rename"}, hint{keymap.DeleteItem, "delete"})
+		}
+		return append(out, hint{keymap.AddItem, "new view"}, hint{keymap.Cancel, "close"})
 	case newViewItem:
 		return []hint{{keymap.Select, "new view"}, {keymap.Cancel, "close"}}
 	case columnItem:
@@ -1609,7 +1625,7 @@ func (m *Model) page(width int) (lines []string, stops []int, cursorLine int, op
 			where = widget.Faint.Render(strings.Join(names, ", "))
 		}
 		detail := widget.Faint.Render(pad(widget.TypeName(v.Type), typeWidth)) + "  " + where
-		row(item{kind: viewItem, view: v}, pad(widget.Fit(v.Name, nameW+4), nameW+6)+detail)
+		row(item{kind: viewItem, view: v}, pad(widget.LockName(v.Name, v.Locked, nameW+4), nameW+6)+detail)
 	}
 	row(item{kind: newViewItem}, "+ New view…")
 	if p := m.newView; p != nil {

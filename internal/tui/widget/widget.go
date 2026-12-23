@@ -209,6 +209,9 @@ type Title struct {
 	// Mode is a mode the widget is in, such as "resizing Store", shown
 	// after the detail in the accent color; "" for none.
 	Mode string
+	// Locked marks the name: the view is locked (see
+	// [todo.Service.LockView]).
+	Locked bool
 }
 
 // AssignViewMsg asks the canvas to show View in the widget that sent it,

@@ -15,6 +15,7 @@ const (
 	CodeNotFound Code = "not_found" // [todo.ErrNotFound]
 	CodeInvalid  Code = "invalid"   // [todo.ErrInvalid]
 	CodeConflict Code = "conflict"  // [todo.ErrConflict]
+	CodeLocked   Code = "locked"    // [todo.ErrLocked]
 
 	// CodeUnauthorized: the token is missing or wrong.
 	CodeUnauthorized Code = "unauthorized"
@@ -38,6 +39,7 @@ var codes = map[Code]struct {
 	CodeNotFound:     {http.StatusNotFound, todo.ErrNotFound},
 	CodeInvalid:      {http.StatusBadRequest, todo.ErrInvalid},
 	CodeConflict:     {http.StatusConflict, todo.ErrConflict},
+	CodeLocked:       {http.StatusLocked, todo.ErrLocked},
 	CodeUnauthorized: {http.StatusUnauthorized, ErrUnauthorized},
 	CodeUnknownRoute: {status: http.StatusNotFound},
 	CodeTooLarge:     {status: http.StatusRequestEntityTooLarge},
@@ -85,7 +87,7 @@ func ErrorOf(err error) *Error {
 	if e, ok := errors.AsType[*Error](err); ok {
 		return e
 	}
-	for _, code := range []Code{CodeNotFound, CodeInvalid, CodeConflict} {
+	for _, code := range []Code{CodeNotFound, CodeInvalid, CodeConflict, CodeLocked} {
 		if errors.Is(err, codes[code].is) {
 			return &Error{Code: code, Message: err.Error()}
 		}

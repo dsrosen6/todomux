@@ -392,6 +392,9 @@ func (m *Model) action(a keymap.Action, count int) (tea.Cmd, bool) {
 		if m.fixed {
 			return widget.ErrorCmd(ErrFixed), true
 		}
+		if m.view.Locked {
+			return widget.ErrorCmd(m.env.ViewLocked(m.view)), true
+		}
 	}
 	switch a {
 	case keymap.CellLeft:
@@ -558,8 +561,8 @@ func (m *Model) Text(msg tea.KeyPressMsg) tea.Cmd {
 // it; clicking a checkbox also toggles it, and double-clicking a title
 // opens its task. Pressing a divider starts
 // dragging it, and pressing it twice makes its column automatic: see
-// [Model.pressDivider]. Neither scrolls the table. While the column menu
-// or a picker is open a click moves its cursor to the entry clicked, and a
+// [Model.pressDivider]. Neither scrolls the table, and a locked view refuses
+// both. While the column menu or a picker is open a click moves its cursor to the entry clicked, and a
 // double click chooses that; clicks outside it are ignored. So are clicks
 // while a cell is being edited, and on the search line; they work on the rows
 // while a search is typed.
@@ -575,6 +578,9 @@ func (m *Model) Click(x, y int) (tea.Cmd, keymap.Action) {
 		return nil, ""
 	}
 	if i, ok := m.dividerAt(x, y); ok && !m.fixed {
+		if m.view.Locked {
+			return widget.ErrorCmd(m.env.ViewLocked(m.view)), ""
+		}
 		m.scroll.free = true
 		return m.pressDivider(i, x), ""
 	}
@@ -688,6 +694,9 @@ func (m *Model) load(r todo.ViewResult) {
 		editCol = m.columns[m.edit.col].key()
 	}
 
+	if r.View.Locked {
+		m.mode, m.resizing.drag = false, nil // locked elsewhere meanwhile
+	}
 	if m.resizing.busy() {
 		r.View = m.keepWidths(r)
 	}
@@ -753,7 +762,7 @@ func (m *Model) columnIndex(k key) int {
 // Title implements [widget.Widget]. In resize mode it names the column
 // being resized.
 func (m *Model) Title() widget.Title {
-	t := widget.Title{Name: m.view.Name}
+	t := widget.Title{Name: m.view.Name, Locked: m.view.Locked}
 	if m.loaded {
 		var kept todo.TaskID
 		if m.linger.Kept() {

@@ -14,6 +14,7 @@ type Canvas struct {
 	Layout    string
 	DeletedAt sql.NullString
 	Position  int64
+	Locked    int64
 }
 
 type Collection struct {
@@ -57,4 +58,5 @@ type View struct {
 	Definition     string
 	DeletedAt      sql.NullString
 	WithCollection int64
+	Locked         int64
 }

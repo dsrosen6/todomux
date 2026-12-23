@@ -182,6 +182,11 @@ func (g *guard) DeleteView(ctx context.Context, id todo.ViewID) error {
 	return g.remove(func() error { return g.Service.DeleteView(ctx, id) })
 }
 
+func (g *guard) LockView(ctx context.Context, id todo.ViewID, locked bool) error {
+	_, err := g.change(maybe, func() (struct{}, error) { return struct{}{}, g.Service.LockView(ctx, id, locked) })
+	return err
+}
+
 func (g *guard) SaveCanvas(ctx context.Context, c todo.Canvas) (todo.Canvas, error) {
 	return g.change(maybe, func() (todo.Canvas, error) { return g.Service.SaveCanvas(ctx, c) })
 }
@@ -193,6 +198,11 @@ func (g *guard) MoveCanvas(ctx context.Context, id, before todo.CanvasID) error 
 
 func (g *guard) DeleteCanvas(ctx context.Context, id todo.CanvasID) error {
 	return g.remove(func() error { return g.Service.DeleteCanvas(ctx, id) })
+}
+
+func (g *guard) LockCanvas(ctx context.Context, id todo.CanvasID, locked bool) error {
+	_, err := g.change(maybe, func() (struct{}, error) { return struct{}{}, g.Service.LockCanvas(ctx, id, locked) })
+	return err
 }
 
 func (g *guard) Restore(ctx context.Context, ref todo.TrashRef) (todo.TrashEntry, error) {

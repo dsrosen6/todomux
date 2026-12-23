@@ -154,6 +154,12 @@ func (c *Client) DeleteView(ctx context.Context, id todo.ViewID) error {
 	return err
 }
 
+// LockView implements [todo.Service].
+func (c *Client) LockView(ctx context.Context, id todo.ViewID, locked bool) error {
+	_, err := c.write(ctx, wire.LockView, wire.LockViewRequest{ID: id, Locked: locked})
+	return err
+}
+
 // QueryView implements [todo.Service].
 func (c *Client) QueryView(ctx context.Context, id todo.ViewID, opts todo.QueryOptions) (todo.ViewResult, error) {
 	r, err := c.read(ctx, wire.QueryView, wire.QueryViewRequest{ID: id, Options: c.options(opts)})
@@ -204,6 +210,12 @@ func (c *Client) MoveCanvas(ctx context.Context, id, before todo.CanvasID) error
 // DeleteCanvas implements [todo.Service].
 func (c *Client) DeleteCanvas(ctx context.Context, id todo.CanvasID) error {
 	_, err := c.write(ctx, wire.DeleteCanvas, wire.CanvasRequest{ID: id})
+	return err
+}
+
+// LockCanvas implements [todo.Service].
+func (c *Client) LockCanvas(ctx context.Context, id todo.CanvasID, locked bool) error {
+	_, err := c.write(ctx, wire.LockCanvas, wire.LockCanvasRequest{ID: id, Locked: locked})
 	return err
 }
 

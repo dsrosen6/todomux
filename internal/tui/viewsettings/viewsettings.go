@@ -114,6 +114,8 @@ type row struct {
 	// enter is what enter does on the row, for the footer, or "" for the
 	// action's own description.
 	enter string
+	// free is set for a row that a locked view leaves working.
+	free bool
 	// found is what a search reads of a filter condition's column or option.
 	found []string
 }
@@ -191,7 +193,8 @@ func (m *Model) sections() [][]row {
 	if m.draft != nil {
 		return m.draftSections()
 	}
-	return [][]row{
+	secs := [][]row{
+		m.lock(),
 		m.showAs(),
 		m.general(),
 		m.collection(),
@@ -202,6 +205,39 @@ func (m *Model) sections() [][]row {
 		m.number(),
 		m.manage(),
 	}
+	if m.view.Locked {
+		for _, sec := range secs {
+			for i, r := range sec {
+				if r.act != nil && !r.free {
+					sec[i].act, sec[i].hints, sec[i].enter = m.refuse, nil, ""
+				}
+			}
+		}
+	}
+	return secs
+}
+
+// lock is, for a locked view, the note that it is and how to unlock it: the
+// form opens all the same, to be read.
+func (m *Model) lock() []row {
+	if !m.view.Locked {
+		return nil
+	}
+	return []row{{label: "Locked", value: widget.Faint.Render(m.env.HowToUnlock())}}
+}
+
+// changing are the actions with which a row changes the view, or begins to.
+var changing = []keymap.Action{
+	keymap.Select, keymap.ToggleItem, keymap.PrevChoice, keymap.NextChoice, keymap.AddItem, keymap.DeleteItem,
+	keymap.MoveItemUp, keymap.MoveItemDown, keymap.ColumnPin, keymap.ColumnWrap,
+}
+
+// refuse is what a row of a locked view does in place of changing it.
+func (m *Model) refuse(a keymap.Action) (tea.Cmd, bool) {
+	if !slices.Contains(changing, a) {
+		return nil, false
+	}
+	return widget.ErrorCmd(m.env.ViewLocked(m.view)), true
 }
 
 // showAs is the Show as row: the view's type among every type, which
@@ -535,7 +571,7 @@ func (m *Model) stepColumn(by int) tea.Cmd {
 
 // manage is Duplicate view and Delete view.
 func (m *Model) manage() []row {
-	dup := row{value: "Duplicate view", hints: []keymap.Action{keymap.Select}}
+	dup := row{value: "Duplicate view", hints: []keymap.Action{keymap.Select}, free: true}
 	dup.act = func(a keymap.Action) (tea.Cmd, bool) {
 		if a != keymap.Select {
 			return nil, false
@@ -889,11 +925,11 @@ func (m *Model) View(width, maxHeight int) string {
 	var lines []string
 	var stops []int
 	cursorLine, n := 0, 0
-	for i, sec := range m.sections() {
+	for _, sec := range m.sections() {
 		if len(sec) == 0 {
 			continue
 		}
-		if i > 0 {
+		if len(lines) > 0 {
 			lines = append(lines, "")
 		}
 		for _, r := range sec {
@@ -909,7 +945,11 @@ func (m *Model) View(width, maxHeight int) string {
 		}
 	}
 
-	first := m.viewport.Place(cursorLine, len(lines), maxHeight, 0)
+	lead := cursorLine
+	if m.cursor == 0 {
+		lead = 0 // the note above the first row shows with it
+	}
+	first := m.viewport.PlaceWith(lead, cursorLine, len(lines), maxHeight, 0)
 	m.viewport.SetStops(stops)
 	shown := m.viewport.Scroll().Shown
 	return widget.Block(lines[first:first+shown], width, shown)

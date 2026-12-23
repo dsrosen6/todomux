@@ -58,6 +58,9 @@ type View struct {
 	// Check is what a Checklist's boxes show and toggle, and what space
 	// toggles in a Table. Other view types keep it, like Number.
 	Check Check `json:"check,omitzero"`
+	// Locked is set while the view is locked against changes. Only
+	// [Service.LockView] changes it: a save ignores it.
+	Locked bool `json:"locked,omitzero"`
 }
 
 // Aggregate is how a Number view reduces its tasks to one number.

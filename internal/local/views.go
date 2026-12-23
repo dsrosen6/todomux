@@ -19,6 +19,9 @@ func (s *Service) SaveView(ctx context.Context, v todo.View) (todo.View, error) 
 	v.Name = name
 	v.Number.Title, v.Number.Prefix, v.Number.Suffix = oneLine(v.Number.Title), oneLine(v.Number.Prefix), oneLine(v.Number.Suffix)
 	v.Filter = cleanFilter(v.Filter)
+	if len(v.Sorts) == 0 {
+		v.Sorts = nil
+	}
 	if !v.Type.Valid() {
 		return todo.View{}, todo.Invalidf("there is no view type %q", v.Type)
 	}
@@ -54,6 +57,14 @@ func (s *Service) SaveView(ctx context.Context, v todo.View) (todo.View, error) 
 		if old, err = s.storedView(ctx, v.ID); err != nil {
 			return todo.View{}, err
 		}
+	}
+	v.Locked = old.Locked
+	if old.Locked {
+		shown, _ := v.DropRefs(todo.Strays(columns))
+		if v.Name != old.Name || !unedited(old, shown, columns) {
+			return todo.View{}, viewLocked(old)
+		}
+		return shown, nil
 	}
 	// The body, Created and Updated are checked like the custom columns:
 	// the body filters as Text and can't be sorted by, Created and
@@ -213,7 +224,7 @@ func (s *Service) DuplicateView(ctx context.Context, id todo.ViewID) (todo.View,
 	if err != nil {
 		return todo.View{}, err
 	}
-	v.ID = 0
+	v.ID, v.Locked = 0, false
 	v.Name = freeName(v.Name+" copy", func(name string) bool { return viewNamed(views, name) })
 	if v, err = s.store.CreateView(ctx, v); err != nil {
 		return todo.View{}, err
@@ -242,8 +253,12 @@ func (s *Service) DeleteView(ctx context.Context, id todo.ViewID) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	if _, err := s.storedView(ctx, id); err != nil {
+	v, err := s.storedView(ctx, id)
+	if err != nil {
 		return err
+	}
+	if v.Locked {
+		return viewLocked(v)
 	}
 	canvases, err := s.store.ListCanvases(ctx)
 	if err != nil {
@@ -258,6 +273,25 @@ func (s *Service) DeleteView(ctx context.Context, id todo.ViewID) error {
 	}
 	return nil
 }
+
+// LockView implements [todo.Service].
+func (s *Service) LockView(ctx context.Context, id todo.ViewID, locked bool) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	v, err := s.storedView(ctx, id)
+	if err != nil || v.Locked == locked {
+		return err
+	}
+	if err := s.store.LockView(ctx, id, locked); err != nil {
+		return err
+	}
+	s.events.publish(todo.Event{Kind: todo.ViewUpdated, ViewID: id})
+	return nil
+}
+
+// viewLocked is the refusal to change v, which is locked.
+func viewLocked(v todo.View) error { return todo.Lockedf("view %q is locked against changes", v.Name) }
 
 // QueryView implements [todo.Service].
 func (s *Service) QueryView(ctx context.Context, id todo.ViewID, opts todo.QueryOptions) (todo.ViewResult, error) {
@@ -329,13 +363,17 @@ func uniq[T comparable](ids []T) []T {
 // option's is, so that it still names the option. A number of -0 is 0, as a
 // task's is.
 func cleanFilter(f todo.Filter) todo.Filter {
-	f.Conditions = slices.Clone(f.Conditions)
+	if f.Conditions = slices.Clone(f.Conditions); len(f.Conditions) == 0 {
+		f.Conditions = nil
+	}
 	for i, c := range f.Conditions {
 		c.Text = oneLine(c.Text)
 		if c.Number == 0 {
 			c.Number = 0 // never -0
 		}
-		c.Labels = slices.Clone(c.Labels)
+		if c.Labels = slices.Clone(c.Labels); len(c.Labels) == 0 {
+			c.Labels = nil
+		}
 		for j, l := range c.Labels {
 			if clean := oneLine(l); clean != l {
 				c.Labels[j] = strings.TrimSpace(clean)

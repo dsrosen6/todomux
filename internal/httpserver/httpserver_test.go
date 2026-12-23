@@ -252,6 +252,13 @@ func TestTasksViewsAndCanvases(t *testing.T) {
 	if got := must(t, s, wire.ListCanvases, wire.Empty{}); len(got) != 2 || got[0].ID != second.ID {
 		t.Errorf("canvases after moving the second = %+v", got)
 	}
+	must(t, s, wire.LockCanvas, wire.LockCanvasRequest{ID: second.ID, Locked: true})
+	must(t, s, wire.LockView, wire.LockViewRequest{ID: v.ID, Locked: true})
+	if !must(t, s, wire.GetCanvas, wire.CanvasRequest{ID: second.ID}).Locked || !must(t, s, wire.GetView, wire.ViewRequest{ID: v.ID}).Locked {
+		t.Error("the canvas and the view aren't locked")
+	}
+	must(t, s, wire.LockView, wire.LockViewRequest{ID: v.ID})
+	must(t, s, wire.LockCanvas, wire.LockCanvasRequest{ID: second.ID})
 	must(t, s, wire.DeleteCanvas, wire.CanvasRequest{ID: second.ID})
 	must(t, s, wire.DeleteForGood, wire.TrashRequest{Ref: todo.InTrash(second.ID)})
 	must(t, s, wire.DeleteCanvas, wire.CanvasRequest{ID: canvas.ID})

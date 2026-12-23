@@ -124,7 +124,7 @@ func each[T any](ctx context.Context, verb string, items []T, item func(T) any, 
 			rest(i)
 			b.note = fmt.Sprintf("%v. What is under not_tried was not saved.", err)
 		default:
-			b.failures = append(b.failures, failure{item(it), err.Error()})
+			b.failures = append(b.failures, failure{item(it), advised(err).Error()})
 			continue
 		}
 		break

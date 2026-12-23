@@ -2,6 +2,7 @@ package tui
 
 import (
 	"fmt"
+	"slices"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -23,6 +24,9 @@ type closeWidgetMsg struct {
 // canvasAction carries out an action on the open canvas's layout and
 // focus. Actions it doesn't know do nothing.
 func (m *Model) canvasAction(a keymap.Action, count int) tea.Cmd {
+	if slices.Contains(layoutActions, a) && m.refuseLayout() {
+		return nil
+	}
 	switch a {
 	case keymap.SplitRight:
 		return m.split(todo.LeftRight)
@@ -122,6 +126,7 @@ func (m *Model) closeOrQuit(force bool) tea.Cmd {
 	switch {
 	case w == nil || len(m.canvas.leaves) == 1:
 		return tea.Quit
+	case m.refuseLayout():
 	case !force:
 		m.askClose()
 	case !m.refuse(cantChange):
@@ -137,7 +142,7 @@ func (m *Model) closeWidget(id layout.LeafID) tea.Cmd {
 	if c == nil {
 		return nil
 	}
-	if _, ok := c.leaves[id]; !ok {
+	if _, ok := c.leaves[id]; !ok || m.refuseLayout() {
 		return nil
 	}
 	was := m.tiling().Leaves[id]

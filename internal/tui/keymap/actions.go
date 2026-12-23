@@ -66,6 +66,10 @@ const (
 	// config file and the tasks are. The standard keymap leaves it unbound:
 	// it is in the command palette.
 	About Action = "app.about"
+	// LockCanvas locks the open canvas, so that it can't be changed by
+	// accident, or unlocks it. The standard keymap leaves it unbound: it is
+	// in the command palette, worded by which of the two it does.
+	LockCanvas Action = "canvas.lock"
 	// Palette opens the command palette: every action, canvas,
 	// collection and view, found by name.
 	Palette Action = "palette.open"
@@ -78,6 +82,8 @@ const (
 const (
 	ViewSettings       Action = "view.settings"
 	CollectionSettings Action = "collection.settings"
+	// LockView is LockCanvas for the view the widget shows.
+	LockView Action = "view.lock"
 )
 
 // Cursor movement through rows of a Checklist, Table or any list.
@@ -257,6 +263,7 @@ var actions = []struct {
 	{RenameCanvas, "rename canvas"},
 	{MoveCanvasLeft, "move canvas left"},
 	{MoveCanvasRight, "move canvas right"},
+	{LockCanvas, "lock or unlock canvas"},
 	{Manager, "collections"},
 	{Settings, "settings"},
 	{Server, "server connection"},
@@ -268,6 +275,7 @@ var actions = []struct {
 
 	{ViewSettings, "view settings"},
 	{CollectionSettings, "collection settings"},
+	{LockView, "lock or unlock view"},
 
 	{CursorUp, "up"},
 	{CursorDown, "down"},
@@ -342,6 +350,7 @@ var actions = []struct {
 // goes in.
 var unboundByDefault = map[Action][]Context{
 	ColumnResize: {Table}, Trash: {Canvas}, Assistant: {Canvas}, Update: {Canvas}, About: {Canvas},
+	LockCanvas: {Canvas}, LockView: {Widget},
 
 	HalfPageUp: {List}, HalfPageDown: {List}, CursorRow: {List},
 	EditAtStart: {Checklist, Table, TaskPage}, ClearEdit: {Checklist, Table, TaskPage},

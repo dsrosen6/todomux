@@ -68,7 +68,7 @@ func (q *Queries) DeleteCanvas(ctx context.Context, id int64) (int64, error) {
 }
 
 const getCanvas = `-- name: GetCanvas :one
-SELECT id, name, layout, deleted_at, position FROM canvases WHERE id = ?1 AND deleted_at IS NULL
+SELECT id, name, layout, deleted_at, position, locked FROM canvases WHERE id = ?1 AND deleted_at IS NULL
 `
 
 func (q *Queries) GetCanvas(ctx context.Context, id int64) (Canvas, error) {
@@ -80,12 +80,13 @@ func (q *Queries) GetCanvas(ctx context.Context, id int64) (Canvas, error) {
 		&i.Layout,
 		&i.DeletedAt,
 		&i.Position,
+		&i.Locked,
 	)
 	return i, err
 }
 
 const listCanvases = `-- name: ListCanvases :many
-SELECT id, name, layout, deleted_at, position FROM canvases WHERE deleted_at IS NULL ORDER BY position, id
+SELECT id, name, layout, deleted_at, position, locked FROM canvases WHERE deleted_at IS NULL ORDER BY position, id
 `
 
 func (q *Queries) ListCanvases(ctx context.Context) ([]Canvas, error) {
@@ -103,6 +104,7 @@ func (q *Queries) ListCanvases(ctx context.Context) ([]Canvas, error) {
 			&i.Layout,
 			&i.DeletedAt,
 			&i.Position,
+			&i.Locked,
 		); err != nil {
 			return nil, err
 		}
@@ -118,7 +120,7 @@ func (q *Queries) ListCanvases(ctx context.Context) ([]Canvas, error) {
 }
 
 const listTrashedCanvases = `-- name: ListTrashedCanvases :many
-SELECT id, name, layout, deleted_at, position FROM canvases WHERE deleted_at IS NOT NULL ORDER BY id
+SELECT id, name, layout, deleted_at, position, locked FROM canvases WHERE deleted_at IS NOT NULL ORDER BY id
 `
 
 func (q *Queries) ListTrashedCanvases(ctx context.Context) ([]Canvas, error) {
@@ -136,6 +138,7 @@ func (q *Queries) ListTrashedCanvases(ctx context.Context) ([]Canvas, error) {
 			&i.Layout,
 			&i.DeletedAt,
 			&i.Position,
+			&i.Locked,
 		); err != nil {
 			return nil, err
 		}
@@ -148,6 +151,23 @@ func (q *Queries) ListTrashedCanvases(ctx context.Context) ([]Canvas, error) {
 		return nil, err
 	}
 	return items, nil
+}
+
+const lockCanvas = `-- name: LockCanvas :execrows
+UPDATE canvases SET locked = ?1 WHERE id = ?2
+`
+
+type LockCanvasParams struct {
+	Locked int64
+	ID     int64
+}
+
+func (q *Queries) LockCanvas(ctx context.Context, arg LockCanvasParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, lockCanvas, arg.Locked, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 const restoreCanvas = `-- name: RestoreCanvas :execrows

@@ -65,7 +65,10 @@ type Store interface {
 	ListTasks(ctx context.Context, collection todo.CollectionID) ([]todo.Task, error)
 
 	CreateView(ctx context.Context, v todo.View) (todo.View, error)
+	// UpdateView and UpdateCanvas leave alone whether what they replace is
+	// locked, which LockView and LockCanvas set.
 	UpdateView(ctx context.Context, v todo.View) error
+	LockView(ctx context.Context, id todo.ViewID, locked bool) error
 	GetView(ctx context.Context, id todo.ViewID) (todo.View, error)
 	ListViews(ctx context.Context) ([]todo.View, error)
 	DeleteView(ctx context.Context, id todo.ViewID) error
@@ -99,6 +102,7 @@ type Store interface {
 
 	CreateCanvas(ctx context.Context, c todo.Canvas) (todo.Canvas, error)
 	UpdateCanvas(ctx context.Context, c todo.Canvas) error
+	LockCanvas(ctx context.Context, id todo.CanvasID, locked bool) error
 	DeleteCanvas(ctx context.Context, id todo.CanvasID) error
 	GetCanvas(ctx context.Context, id todo.CanvasID) (todo.Canvas, error)
 	// ListCanvases returns the canvases that aren't in the Trash, in the
