@@ -85,6 +85,45 @@ func (s *Service) SaveCanvas(ctx context.Context, c todo.Canvas) (todo.Canvas, e
 	return hideViews(c, trashed), nil
 }
 
+// MoveCanvas implements [todo.Service].
+func (s *Service) MoveCanvas(ctx context.Context, id, before todo.CanvasID) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	moved := false
+	err := s.store.InTx(ctx, func(tx Store) error {
+		canvases, err := tx.ListCanvases(ctx)
+		if err != nil {
+			return err
+		}
+		shown := make([]todo.CanvasID, len(canvases))
+		for i, c := range canvases {
+			shown[i] = c.ID
+		}
+		named := []todo.CanvasID{id}
+		if before != 0 {
+			named = append(named, before)
+		}
+		for _, n := range named {
+			if !slices.Contains(shown, n) {
+				return s.missing(ctx, tx, todo.InTrash(n), todo.NotFoundf("there is no canvas %d", n))
+			}
+		}
+		all, err := tx.CanvasOrder(ctx)
+		if err != nil {
+			return err
+		}
+		if all, moved = reorder(all, shown, id, before); !moved {
+			return nil
+		}
+		return tx.SetCanvasOrder(ctx, all)
+	})
+	if err != nil || !moved {
+		return err
+	}
+	s.events.publish(todo.Event{Kind: todo.CanvasUpdated, CanvasID: id})
+	return nil
+}
+
 // checkNode validates a layout tree: splits are well formed and
 // checkView finds nothing wrong with any widget's view.
 func checkNode(n todo.Node, checkView func(todo.ViewID) error) error {

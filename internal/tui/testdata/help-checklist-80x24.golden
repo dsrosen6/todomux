@@ -1,24 +1,24 @@
-╭─ Help ────────────────────────────────────────────────────────── 1–20 of 29 ─╮
+╭─ Help ────────────────────────────────────────────────────────── 1–20 of 30 ─╮
 │ / search                                                                     │
 │ Checklist                               Canvas                               ┃
-│   a               add task                ]            next canvas           ┃
-│   d, delete       delete task             [            previous canvas       ┃
-│   space           toggle done             M            collections           ┃
-│   enter, e        edit title              ,            settings              ┃
-│   o               open task               :            command palette       ┃
-│   y               copy to clipboard                                          ┃
-│   shift+drag      select (iTerm2: opt)  Canvas · ctrl+w, then                ┃
-│   /               search                  |            split right           ┃
-│                                           -            split below           ┃
-│ Rows                                      shift+left   resize left           ┃
-│   up, k           up                      shift+right  resize right          ┃
-│   down, j         down                    shift+up     resize up             ┃
-│   home            top                     shift+down   resize down           │
-│   end             bottom                  x            close widget          │
-│   pgup            page up                 c            new canvas            │
-│   pgdown          page down               s            canvases              │
-│                                           r            rename canvas         │
-│ Every view                                S            server connection     │
-│   v               view settings                                              │
+│   a               add task                [            previous canvas       ┃
+│   d, delete       delete task             M            collections           ┃
+│   space           toggle done             ,            settings              ┃
+│   enter, e        edit title              :            command palette       ┃
+│   o               open task                                                  ┃
+│   y               copy to clipboard     Canvas · ctrl+w, then                ┃
+│   shift+drag      select (iTerm2: opt)    |            split right           ┃
+│   /               search                  -            split below           ┃
+│                                           shift+left   resize left           ┃
+│ Rows                                      shift+right  resize right          ┃
+│   up, k           up                      shift+up     resize up             ┃
+│   down, j         down                    shift+down   resize down           ┃
+│   home            top                     x            close widget          │
+│   end             bottom                  c            new canvas            │
+│   pgup            page up                 s            canvases              │
+│   pgdown          page down               r            rename canvas         │
+│                                           [            move canvas left      │
+│ Every view                                ]            move canvas right     │
+│   v               view settings           S            server connection     │
 ╰──────────────────────────────────────────────────────────────────────────────╯
  ◆ Main                                          / search · esc cancel · ? help

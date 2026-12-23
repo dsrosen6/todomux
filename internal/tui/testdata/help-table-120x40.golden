@@ -4,31 +4,31 @@
 │  Milk                 ▏ [ ]  ▏ Aldi                  ▏   2 ▏ [ ]                                                     │
 │  Eggs                 ▏ [x]  ▏                       ▏  12 ▏ [x]                                                     │
 │  Bread                ▏ [ ]  ▏ Bakery on Main Street ▏ 0.5 ▏ [ ]                                                     │
-│                                                                                                                      │
 ╭─ Help ───────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
 │ / search                                                                                                             │
-│ Table                                 Rows                                     Canvas · ctrl+w, then                 │
-│   a           add task                  pgup            page up                  |            split right            │
-│   d, delete   delete task               pgdown          page down                -            split below            │
-│   o           open task                                                          shift+left   resize left            │
-│   y           copy to clipboard       Every view                                 shift+right  resize right           │
-│   shift+drag  select (iTerm2: opt)      v               view settings            shift+up     resize up              │
-│   left, h     left                      C               collection settings      shift+down   resize down            │
-│   right, l    right                                                              x            close widget           │
-│   enter, e    edit cell               Canvas                                     c            new canvas             │
-│   space       toggle checkbox           shift+left, H   focus left               s            canvases               │
-│   m           column menu               shift+right, L  focus right              r            rename canvas          │
-│   <           narrow column             shift+up, K     focus up                 S            server connection      │
-│   >           widen column              shift+down, J   focus down                                                   │
-│   =           automatic width           z               zoom widget            Main screen                           │
-│   /           search                    ]               next canvas              q, ctrl+c    quit                   │
-│                                         [               previous canvas                                              │
-│ Rows                                    M               collections            Everywhere                            │
-│   up, k       up                        ,               settings                 esc          cancel                 │
-│   down, j     down                      :               command palette          ?            help                   │
-│   home        top                                                                tab          focus next widget      │
-│   end         bottom                                                             shift+tab    focus previous widget  │
-│                                                                                  u            undo delete            │
+│ Table                                 Every view                               Canvas · ctrl+w, then                 │
+│   a           add task                  v               view settings            shift+down  resize down             │
+│   d, delete   delete task               C               collection settings      x           close widget            │
+│   o           open task                                                          c           new canvas              │
+│   y           copy to clipboard       Canvas                                     s           canvases                │
+│   shift+drag  select (iTerm2: opt)      shift+left, H   focus left               r           rename canvas           │
+│   left, h     left                      shift+right, L  focus right              [           move canvas left        │
+│   right, l    right                     shift+up, K     focus up                 ]           move canvas right       │
+│   enter, e    edit cell                 shift+down, J   focus down               S           server connection       │
+│   space       toggle checkbox           z               zoom widget                                                  │
+│   m           column menu               ]               next canvas            Main screen                           │
+│   <           narrow column             [               previous canvas          q, ctrl+c   quit                    │
+│   >           widen column              M               collections                                                  │
+│   =           automatic width           ,               settings               Everywhere                            │
+│   /           search                    :               command palette          esc         cancel                  │
+│                                                                                  ?           help                    │
+│ Rows                                  Canvas · ctrl+w, then                      tab         focus next widget       │
+│   up, k       up                        |               split right              shift+tab   focus previous widget   │
+│   down, j     down                      -               split below              u           undo delete             │
+│   home        top                       shift+left      resize left                                                  │
+│   end         bottom                    shift+right     resize right                                                 │
+│   pgup        page up                   shift+up        resize up                                                    │
+│   pgdown      page down                                                                                              │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 │                                                                                                                      │
 │                                                                                                                      │

@@ -28,7 +28,7 @@ type widgetJSON struct {
 	TitleOverride string      `json:"title_override,omitempty"`
 }
 
-// CreateCanvas inserts c and returns it with its new ID. A name already
+// CreateCanvas inserts c, after every other canvas, and returns it with its new ID. A name already
 // taken (ignoring ASCII case) gives an error wrapping [todo.ErrConflict].
 func (s *Store) CreateCanvas(ctx context.Context, c todo.Canvas) (todo.Canvas, error) {
 	layout, err := encodeLayout(c.Root)
@@ -43,7 +43,7 @@ func (s *Store) CreateCanvas(ctx context.Context, c todo.Canvas) (todo.Canvas, e
 	return c, nil
 }
 
-// UpdateCanvas replaces the canvas with c.ID. A missing canvas gives an
+// UpdateCanvas replaces the canvas with c.ID, which keeps its place. A missing canvas gives an
 // error wrapping [todo.ErrNotFound].
 func (s *Store) UpdateCanvas(ctx context.Context, c todo.Canvas) error {
 	layout, err := encodeLayout(c.Root)
@@ -83,7 +83,7 @@ func (s *Store) GetCanvas(ctx context.Context, id todo.CanvasID) (todo.Canvas, e
 	return decodeCanvas(row)
 }
 
-// ListCanvases returns every canvas in creation order. A widget whose view
+// ListCanvases returns every canvas in the order of [Store.CanvasOrder]. A widget whose view
 // is in the Trash still names it: the service keeps such links out of
 // sight (see ADR 0010).
 func (s *Store) ListCanvases(ctx context.Context) ([]todo.Canvas, error) {
@@ -94,7 +94,31 @@ func (s *Store) ListCanvases(ctx context.Context) ([]todo.Canvas, error) {
 	return decodeCanvases(rows)
 }
 
-// ListTrashedCanvases is [Store.ListCanvases] for those in the Trash.
+// CanvasOrder returns every canvas, those in the Trash too, in their order.
+func (s *Store) CanvasOrder(ctx context.Context) ([]todo.CanvasID, error) {
+	rows, err := s.q.CanvasOrder(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("reading the order of canvases: %w", err)
+	}
+	ids := make([]todo.CanvasID, len(rows))
+	for i, id := range rows {
+		ids[i] = todo.CanvasID(id)
+	}
+	return ids, nil
+}
+
+// SetCanvasOrder gives canvases the order of ids, which must be every canvas,
+// as [Store.CanvasOrder] returns them.
+func (s *Store) SetCanvasOrder(ctx context.Context, ids []todo.CanvasID) error {
+	for i, id := range ids {
+		if err := s.q.SetCanvasPosition(ctx, sqlcgen.SetCanvasPositionParams{ID: int64(id), Position: int64(i + 1)}); err != nil {
+			return fmt.Errorf("ordering canvas %d: %w", id, err)
+		}
+	}
+	return nil
+}
+
+// ListTrashedCanvases returns every canvas in the Trash, in creation order.
 func (s *Store) ListTrashedCanvases(ctx context.Context) ([]todo.Canvas, error) {
 	rows, err := s.q.ListTrashedCanvases(ctx)
 	if err != nil {

@@ -129,7 +129,7 @@ Every task of one collection in a large (or full-screen) overlay, as a Table wit
 _Avoid_: All tasks view, raw table, collection view, database view
 
 **Canvas picker**:
-The overlay listing every canvas, titled "Canvases" on screen, in help and in the command palette. Canvases are opened, renamed, deleted and created there, and `◆` marks the open one.
+The overlay listing every canvas, titled "Canvases" on screen, in help and in the command palette. Canvases are opened, renamed, reordered, deleted and created there, and `◆` marks the open one.
 _Avoid_: Canvas list, canvas manager, tab switcher
 
 **Unused**:
@@ -137,7 +137,7 @@ Said of a view no widget on any canvas shows. Collection settings marks it; it c
 _Avoid_: Orphaned, hidden, inactive
 
 **Canvas**:
-A named arrangement of widgets that the user switches between.
+A named arrangement of widgets that the user switches between. Canvases have an order, the user's own, which every list of them follows: a new one goes last, and one restored from the Trash back to its place.
 _Avoid_: Workspace, dashboard, screen, layout
 
 ## Server mode
@@ -203,7 +203,7 @@ A key, or sequence of keys, assigned to an action in a given context.
 _Avoid_: Shortcut, hotkey, mapping
 
 **Prefix**:
-The key that starts a sequence for a rarer layout change, `ctrl+w` in both keymaps: split, resize, close a widget, make or rename a canvas, the canvas picker. It waits for its next key indefinitely. What is done all the time (moving the focus, zoom, switching canvases, the manager, Settings, the command palette) takes a single key instead.
+The key that starts a sequence for a rarer layout change, `ctrl+w` in both keymaps: split, resize, close a widget, make, rename or move a canvas, the canvas picker. It waits for its next key indefinitely. What is done all the time (moving the focus, zoom, switching canvases, the manager, Settings, the command palette) takes a single key instead.
 _Avoid_: Leader, chord
 
 **Command palette**:

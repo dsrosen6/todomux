@@ -7,12 +7,14 @@ import (
 	"path/filepath"
 	"reflect"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/charmbracelet/colorprofile"
 	"github.com/charmbracelet/x/ansi"
+	"github.com/spf13/cobra"
 
 	"github.com/dsrosen6/todomux/internal/cli"
 	"github.com/dsrosen6/todomux/internal/sqlite"
@@ -682,12 +684,16 @@ func TestShowFromAServer(t *testing.T) {
 }
 
 // wantCompletions checks what the shell is offered, and that it is told
-// not to offer files.
+// not to offer files and, for canvases, to keep their order.
 func (s *showing) wantCompletions(want []string, args ...string) {
 	s.t.Helper()
+	directive := cobra.ShellCompDirectiveNoFileComp
+	if slices.Contains(args, "--canvas") {
+		directive |= cobra.ShellCompDirectiveKeepOrder
+	}
 	r := s.run(append([]string{"__complete"}, args...)...)
 	got := strings.Split(strings.TrimSpace(r.stdout), "\n")
-	if n := len(got) - 1; r.code != 0 || got[n] != ":4" || strings.Join(got[:n], "|") != strings.Join(want, "|") {
+	if n := len(got) - 1; r.code != 0 || got[n] != fmt.Sprintf(":%d", directive) || strings.Join(got[:n], "|") != strings.Join(want, "|") {
 		s.t.Errorf("completing %q gave %+v, want %q", args, r, want)
 	}
 }

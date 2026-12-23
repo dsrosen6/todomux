@@ -2,6 +2,7 @@ package todotest
 
 import (
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/dsrosen6/todomux/internal/todo"
@@ -561,6 +562,118 @@ func testCanvases(t *testing.T, newService func(t *testing.T) todo.Service) {
 			t.Errorf("DeleteCanvas(deleted) error = %v, want ErrNotFound", err)
 		}
 	})
+
+	t.Run("Move", func(t *testing.T) {
+		svc := newService(t)
+		ids := map[string]todo.CanvasID{"": 0}
+		for _, name := range []string{"A", "B", "C", "D"} {
+			ids[name] = mustSaveCanvas(t, svc, todo.Canvas{Name: name, Root: todo.WidgetNode{}}).ID
+		}
+		for _, tt := range []struct{ id, before, want string }{
+			{"D", "A", "D A B C"},
+			{"D", "B", "A D B C"},
+			{"A", "C", "D B A C"},
+			{"D", "", "B A C D"},
+			{"D", "", "B A C D"},  // last already
+			{"B", "A", "B A C D"}, // there already
+			{"C", "C", "B A C D"},
+			{"B", "D", "A C B D"},
+		} {
+			if err := svc.MoveCanvas(t.Context(), ids[tt.id], ids[tt.before]); err != nil {
+				t.Fatalf("MoveCanvas(%s, %q): %v", tt.id, tt.before, err)
+			}
+			wantCanvases(t, svc, tt.want)
+		}
+
+		mustSaveCanvas(t, svc, todo.Canvas{Name: "New"})
+		wantCanvases(t, svc, "A C B D New")
+	})
+
+	t.Run("MoveMissing", func(t *testing.T) {
+		svc := newService(t)
+		a, b := mustSaveCanvas(t, svc, todo.Canvas{Name: "A"}), mustSaveCanvas(t, svc, todo.Canvas{Name: "B"})
+		mustDelete(t, svc, b.ID)
+		for _, ids := range [][2]todo.CanvasID{{999, 0}, {0, 0}, {999, a.ID}, {a.ID, 999}, {b.ID, 0}, {a.ID, b.ID}, {999, 999}} {
+			if err := svc.MoveCanvas(t.Context(), ids[0], ids[1]); !isKind(err, todo.ErrNotFound) {
+				t.Errorf("MoveCanvas%v error = %v, want ErrNotFound", ids, err)
+			}
+		}
+		if err := svc.MoveCanvas(t.Context(), a.ID, b.ID); err == nil || !strings.Contains(err.Error(), "Trash") {
+			t.Errorf("MoveCanvas before one in the Trash: error = %v, want it to say where that is", err)
+		}
+		wantCanvases(t, svc, "A")
+	})
+
+	// A client that saves the copy it read before a move, which is all of a
+	// canvas, leaves the canvas where it was moved to.
+	t.Run("SavingAnOldCopyKeepsThePlace", func(t *testing.T) {
+		svc := newService(t)
+		a, b := mustSaveCanvas(t, svc, todo.Canvas{Name: "A"}), mustSaveCanvas(t, svc, todo.Canvas{Name: "B"})
+		c := mustSaveCanvas(t, svc, todo.Canvas{Name: "C"})
+		if err := svc.MoveCanvas(t.Context(), c.ID, a.ID); err != nil {
+			t.Fatal(err)
+		}
+		c.Name, c.Root = "Changed", todo.WidgetNode{}
+		mustSaveCanvas(t, svc, c)
+		mustSaveCanvas(t, svc, a)
+		mustSaveCanvas(t, svc, b)
+		wantCanvases(t, svc, "Changed A B")
+	})
+
+	t.Run("RestoredToItsPlace", func(t *testing.T) {
+		for _, tt := range []struct {
+			name, move, before string
+			want               string // once B is back
+		}{
+			{name: "nothing moved", want: "D A B C"},
+			{"moved across it", "C", "A", "D C A B"},
+			{"moved up to it", "D", "C", "A D B C"},
+			{"moved before it", "C", "D", "C D A B"},
+			{"moved to the end", "D", "", "A B C D"},
+		} {
+			t.Run(tt.name, func(t *testing.T) {
+				svc := newService(t)
+				ids := map[string]todo.CanvasID{"": 0}
+				for _, name := range []string{"A", "B", "C", "D"} {
+					ids[name] = mustSaveCanvas(t, svc, todo.Canvas{Name: name}).ID
+				}
+				if err := svc.MoveCanvas(t.Context(), ids["D"], ids["A"]); err != nil {
+					t.Fatal(err)
+				}
+				mustDelete(t, svc, ids["B"])
+				if tt.move != "" {
+					if err := svc.MoveCanvas(t.Context(), ids[tt.move], ids[tt.before]); err != nil {
+						t.Fatal(err)
+					}
+				}
+				mustRestore(t, svc, ids["B"])
+				wantCanvases(t, svc, tt.want)
+			})
+		}
+	})
+
+	// A new canvas goes after one in the Trash that was last.
+	t.Run("NewAfterTrashed", func(t *testing.T) {
+		svc := newService(t)
+		mustSaveCanvas(t, svc, todo.Canvas{Name: "A"})
+		b := mustSaveCanvas(t, svc, todo.Canvas{Name: "B"})
+		mustDelete(t, svc, b.ID)
+		mustSaveCanvas(t, svc, todo.Canvas{Name: "C"})
+		mustRestore(t, svc, b.ID)
+		wantCanvases(t, svc, "A B C")
+	})
+}
+
+// wantCanvases checks the canvases' names, in order.
+func wantCanvases(t *testing.T, svc todo.Service, want string) {
+	t.Helper()
+	var names []string
+	for _, c := range mustListCanvases(t, svc) {
+		names = append(names, c.Name)
+	}
+	if got := strings.Join(names, " "); got != want {
+		t.Errorf("canvases = %s, want %s", got, want)
+	}
 }
 
 func mustSaveView(t *testing.T, svc todo.Service, v todo.View) todo.View {

@@ -195,6 +195,12 @@ func (c *Client) ListCanvases(ctx context.Context) ([]todo.Canvas, error) {
 	return c.read(ctx, wire.ListCanvases, wire.Empty{})
 }
 
+// MoveCanvas implements [todo.Service].
+func (c *Client) MoveCanvas(ctx context.Context, id, before todo.CanvasID) error {
+	_, err := c.write(ctx, wire.MoveCanvas, wire.MoveCanvasRequest{ID: id, Before: before})
+	return err
+}
+
 // DeleteCanvas implements [todo.Service].
 func (c *Client) DeleteCanvas(ctx context.Context, id todo.CanvasID) error {
 	_, err := c.write(ctx, wire.DeleteCanvas, wire.CanvasRequest{ID: id})

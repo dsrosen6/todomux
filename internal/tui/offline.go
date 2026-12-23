@@ -168,7 +168,7 @@ var changing = []keymap.Action{
 	keymap.SplitRight, keymap.SplitBelow, keymap.CloseWidget,
 	keymap.ResizeLeft, keymap.ResizeRight, keymap.ResizeUp, keymap.ResizeDown,
 	keymap.NarrowWidget, keymap.WidenWidget, keymap.ShortenWidget, keymap.HeightenWidget,
-	keymap.NewCanvas, keymap.RenameCanvas,
+	keymap.NewCanvas, keymap.RenameCanvas, keymap.MoveCanvasLeft, keymap.MoveCanvasRight,
 	keymap.Undo, keymap.RestoreItem, keymap.EmptyTrash,
 }
 

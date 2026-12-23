@@ -7,27 +7,27 @@
 
 
 
-                      ╭─ Help ───────────────────────────────────────────────────────────────────╮
-                      │ / search                                                                 │
-                      │ Canvas                               Canvas · ctrl+w, then               │
-                      │   shift+left, H   focus left           shift+up    resize up             │
-                      │   shift+right, L  focus right          shift+down  resize down           │
-                      │   shift+up, K     focus up             x           close widget          │
-                      │   shift+down, J   focus down           c           new canvas            │
-                      │   z               zoom widget          s           canvases              │
-                      │   ]               next canvas          r           rename canvas         │
-                      │   [               previous canvas      S           server connection     │
-                      │   M               collections                                            │
-                      │   ,               settings           Main screen                         │
-                      │   :               command palette      q, ctrl+c   quit                  │
-                      │                                                                          │
-                      │ Canvas · ctrl+w, then                Everywhere                          │
-                      │   |               split right          esc         cancel                │
-                      │   -               split below          ?           help                  │
-                      │   shift+left      resize left          tab         focus next widget     │
-                      │   shift+right     resize right         shift+tab   focus previous widget │
-                      │                                        u           undo delete           │
-                      ╰──────────────────────────────────────────────────────────────────────────╯
+
+
+     ╭─ Help ─────────────────────────────────────────────────────────────────────────────────────────────────────╮
+     │ / search                                                                                                   │
+     │ Canvas                               Canvas · ctrl+w, then              Canvas · ctrl+w, then              │
+     │   shift+left, H   focus left           |            split right           ]          move canvas right     │
+     │   shift+right, L  focus right          -            split below           S          server connection     │
+     │   shift+up, K     focus up             shift+left   resize left                                            │
+     │   shift+down, J   focus down           shift+right  resize right        Main screen                        │
+     │   z               zoom widget          shift+up     resize up             q, ctrl+c  quit                  │
+     │   ]               next canvas          shift+down   resize down                                            │
+     │   [               previous canvas      x            close widget        Everywhere                         │
+     │   M               collections          c            new canvas            esc        cancel                │
+     │   ,               settings             s            canvases              ?          help                  │
+     │   :               command palette      r            rename canvas         tab        focus next widget     │
+     │                                        [            move canvas left      shift+tab  focus previous widget │
+     │                                                                           u          undo delete           │
+     ╰────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+
+
 
 
 

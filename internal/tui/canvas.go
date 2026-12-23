@@ -146,6 +146,8 @@ type canvasLoadedMsg struct {
 	canvas todo.Canvas
 	views  map[todo.ViewID]todo.View
 	list   []canvasRef
+	// moves is [Model.moves] from before list was read.
+	moves int
 }
 
 // fatalMsg ends the app with an error. What fails for want of the server
@@ -169,7 +171,7 @@ type canvasSave struct {
 // loadCanvas returns a command that loads the canvas target names,
 // creating Main when no canvas exists (see [todo.CreateFirstCanvas]).
 func (m *Model) loadCanvas(target canvasTarget) tea.Cmd {
-	env := m.env
+	env, moves := m.env, m.moves
 	fail := func(err error) tea.Msg { return canvasLoadFailedMsg{target: target, err: err} }
 	return func() tea.Msg {
 		canvases, err := env.Service.ListCanvases(env.Ctx)
@@ -188,7 +190,7 @@ func (m *Model) loadCanvas(target canvasTarget) tea.Cmd {
 		if err != nil {
 			return fail(fmt.Errorf("loading canvas %s: %w", c.Name, err))
 		}
-		return canvasLoadedMsg{canvas: c, views: views, list: refs(canvases)}
+		return canvasLoadedMsg{canvas: c, views: views, list: refs(canvases), moves: moves}
 	}
 }
 
@@ -235,7 +237,7 @@ func (m *Model) open(msg canvasLoadedMsg) tea.Cmd {
 	m.restoreSearches()
 	m.setCanvases(msg.list)
 
-	cmds := []tea.Cmd{m.remember(c.name)}
+	cmds := []tea.Cmd{m.remember(c.name), m.listAgain(msg.moves)}
 	for _, id := range layout.Leaves(c.root) {
 		if c.focus == 0 {
 			c.focus = id
@@ -354,17 +356,28 @@ func (m *Model) saved(msg canvasSavedMsg) tea.Cmd {
 	case msg.err == nil && open:
 		m.canvas.saved = msg.state
 	}
-	if len(m.queued) > 0 {
+	return tea.Batch(undone, m.nextSave())
+}
+
+// nextSave starts the next canvas save waiting, or else the next move, or,
+// once none is left, what was waiting for them to finish.
+func (m *Model) nextSave() tea.Cmd {
+	switch {
+	case len(m.queued) > 0:
 		s := m.queued[0]
 		m.queued = m.queued[1:]
 		return m.startSave(s)
+	case len(m.queuedMoves) > 0:
+		mv := m.queuedMoves[0]
+		m.queuedMoves = m.queuedMoves[1:]
+		return m.startMove(mv)
 	}
-	cmds := append(m.afterSaves, undone)
+	cmds := m.afterSaves
 	m.afterSaves = nil
 	return tea.Batch(cmds...)
 }
 
-// whenSaved returns cmd if no canvas save is running. Otherwise it holds
+// whenSaved returns cmd if no canvas save or move is running. Otherwise it holds
 // cmd until every save has finished, so that cmd (loading or deleting a
 // canvas) sees the latest layouts.
 func (m *Model) whenSaved(cmd tea.Cmd) tea.Cmd {

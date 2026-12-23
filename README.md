@@ -81,6 +81,9 @@ In the app, `?` lists every key, `:` finds any command, view or collection by na
 the settings. **About todomux** in the `:` palette shows the version, where the config file is, and
 where your tasks are: the database file, or the server with its address and version.
 
+Canvases are the tabs at the bottom. `ctrl+w` `[` and `ctrl+w` `]` move the one you are on left and
+right, and in the list of canvases `shift+up` and `shift+down` move any of them.
+
 What you delete goes to the Trash for 30 days. `u` undoes the last delete, and `:` then **Trash**
 lists everything there, to restore it or delete it for good.
 
@@ -227,6 +230,7 @@ On widgets and canvases:
 | `ctrl+w` `o`, or `z` | zoom |
 | `ctrl+w` `<` / `>`, `-` / `+` | narrower / wider, shorter / taller, by more with a count: `5` `ctrl+w` `>` |
 | `gt` / `gT`, or `]` / `[` | next / previous canvas; `2gt` opens the second, `2gT` goes two back |
+| `ctrl+w` `[` / `]` | move the canvas left / right |
 | `ctrl+w` `t` / `T` | canvases / new canvas |
 
 - **Typing**: `esc` saves what you typed in a title, a cell or another field with a value, and
@@ -349,8 +353,8 @@ An assistant can:
   settings: filter, sort, what counts as done, a table's columns, a number's sum and style
 - copy and delete views
 - arrange canvases, such as "put Today on the left, two thirds wide, with Groceries above Errands on
-  the right": make, rename and delete them, split, resize, swap and close widgets, and choose what
-  each shows. It can't switch the canvas you are looking at
+  the right": make, rename and delete them, put them in order, split, resize, swap and close widgets,
+  and choose what each shows. It can't switch the canvas you are looking at
 - list the Trash and restore from it
 - change what is in todomux's Settings menu on the machine it runs on, such as "use US dates": an
   open app follows. It can't change key bindings, or which server todomux uses

@@ -102,6 +102,8 @@ var standardBindings = []entry{
 	{CanvasList, AddItem, []string{"a"}},
 	{CanvasList, RenameItem, []string{"r"}},
 	{CanvasList, DeleteItem, []string{"d", "delete"}},
+	{CanvasList, MoveItemUp, []string{"shift+up"}},
+	{CanvasList, MoveItemDown, []string{"shift+down"}},
 	{CanvasList, FilterItems, []string{"/"}},
 	{TrashList, RestoreItem, []string{"enter"}},
 	{TrashList, DeleteItem, []string{"d", "delete"}},
@@ -209,6 +211,8 @@ var standardBindings = []entry{
 	{Canvas, NewCanvas, []string{Prefix + " c"}},
 	{Canvas, CanvasPicker, []string{Prefix + " s"}},
 	{Canvas, RenameCanvas, []string{Prefix + " r"}},
+	{Canvas, MoveCanvasLeft, []string{Prefix + " ["}},
+	{Canvas, MoveCanvasRight, []string{Prefix + " ]"}},
 	{Canvas, Server, []string{Prefix + " S"}},
 
 	// With nothing open.

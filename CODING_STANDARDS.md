@@ -363,6 +363,10 @@ here updates the rule in the same commit, or doesn't break it.
   `00001` is the schema of the first release, and a migration that has been in a release is never
   edited: a change to the schema is a new migration, with a `TestMigrate…` test that puts data in at the
   version before it. Databases from before `00001` was the whole schema are refused, not upgraded.
+- **An order of the user's own is a `position` column, changed only by a move**
+  (`Service.MoveCanvas`: just before another, or to the end). Saving a thing whole never writes it, as a
+  client may save an old copy. What is in the Trash keeps its position, so a move orders all of them,
+  through `local`'s `reorder`. An assistant moves one with `before`, in the tool that edits it.
 - **`sqlite.Open` is the data-safety gate** (`OpenExisting`, which makes no database, goes through it
   too): before writing anything it refuses a database that
   records a migration the binary doesn't have (made by a newer todomux, or by a pre-release one
@@ -424,8 +428,9 @@ here updates the rule in the same commit, or doesn't break it.
   whether a drag began. Save on release, as a divider drag does. One that shows what is under the
   mouse implements `widget.Hoverer`; the app asks the terminal for all motion
   (`MouseModeAllMotion`) for it, and a move with no button held is a hover, never a drag.
-- **A view change that key repeat can fire saves one at a time** (the Table's widths,
-  `table/resize.go`): commands run side by side, so saves sent together can land out of order.
+- **A change that key repeat can fire saves one at a time** (the Table's widths,
+  `table/resize.go`; the moves of canvases, `Model.moveCanvas`): commands run side by side, so saves
+  sent together can land out of order.
   Show the change at once, send the latest when the running save ends, and keep the local value
   over results until then.
 - **An overlay implements `overlay` and opens with `m.openOverlay`**; an unhandled Cancel closes it,
@@ -629,7 +634,7 @@ here updates the rule in the same commit, or doesn't break it.
   (`shift`+arrows, `H`/`J`/`K`/`L`), zoom (`z`), canvas switching (`[`/`]`), the manager (`M`),
   Settings (`,`) and the command palette (`:`) are single keys in the Canvas context, so they reach
   every widget and stop at a text field, as undoing a delete (`u`, Global, so overlays have it too)
-  does; split, resize, close widget, new and rename canvas, the canvas picker and the server
+  does; split, resize, close widget, new, rename and move canvas, the canvas picker and the server
   connection (`S`) stay prefixed. Each action has one default. Never `alt`+arrows or
   `ctrl`+`h`/`j`/`k`/`l`: the maintainer's multiplexer owns them. A mode or overlay that binds one of these
   keys keeps it (resize mode's `shift+left`/`right`, View settings' `shift+up`/`down`, the task
@@ -825,11 +830,17 @@ Product rules the maintainer chose or approved. Change one only with their say-s
   `dd` and `delete` in vim); `shift+up`/`down` move, where the order is the user's to set; and `enter`
   does the row's main thing, which the footer names. Only a status differs: `a` adds one to the cursor's
   category, and the last row adds a category. What is made keeps to creation order where it has no order
-  of the user's own (collections, canvases, views). Tasks have actions of their own (`task.add`,
+  of the user's own (collections, views). Tasks have actions of their own (`task.add`,
   `task.delete`), with the same keys for deleting. A list for choosing one, such as an empty widget's, only chooses.
 - **The canvas picker** lists the canvases, then `+ New canvas…`. `enter` opens the canvas under the
   cursor; `r` renames any canvas, open or not, in its row, and the picker stays. `a` and the last row ask for
   a name in that row and then open the new canvas, closing the picker, as `ctrl+w c` does.
+  `shift+up`/`down` move the canvas under the cursor, which stays on it; under a search, past the next
+  one that shows.
+- **Canvases have the user's order**, the same for every client, and every list of them follows it: the
+  tabs, the picker, next and previous, a count before `gt`, the palette, `list_canvases` and the CLI's
+  names. `ctrl+w [` and `ctrl+w ]` move the open canvas one place left or right, in both keymaps; at an
+  end they do nothing. A new canvas goes last, and one restored from the Trash goes back to its place.
 - **View settings save on every change**, with no Save button, so every widget showing the view
   follows live. Duplicate view switches the widget it was opened from to the copy.
 - **A Settings change is written before it applies, and rebuilds every widget** (cursors reset).

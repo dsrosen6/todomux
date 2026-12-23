@@ -87,6 +87,7 @@ var methodParity = map[string]parity{
 	"SaveCanvas":   tools("create_canvases", "edit_canvases"),
 	"GetCanvas":    tools("edit_canvases"),
 	"ListCanvases": tools("list_canvases"),
+	"MoveCanvas":   tools("edit_canvases"),
 	"DeleteCanvas": tools("delete_canvases"),
 
 	"ListTrash":     tools("list_trash"),

@@ -22,21 +22,22 @@ import (
 func (s *server) addCanvasTools() {
 	addTool(s, tool{
 		name: "list_canvases", title: "List canvases", effect: reads,
-		description: "Lists the canvases, the screens of the user's app, and how the widgets on each are laid out, in the form create_canvases and edit_canvases take. " +
+		description: "Lists the canvases, the screens of the user's app, in the order of their tabs, and how the widgets on each are laid out, in the form create_canvases and edit_canvases take. " +
 			"left_to_right has parts side by side and top_to_bottom parts one above another, each with its share of the space unless all are equal. Every widget has a number and shows a view; one with view null is empty, and trashed_view is then the ID of a deleted view it shows again once that is restored.",
 	}, s.listCanvases)
 	addTool(s, tool{
 		name: "create_canvases", title: "Create canvases", effect: adds,
-		description: `Creates canvases: screens of the app, each a tab, showing saved views in widgets. ` +
+		description: `Creates canvases: screens of the app, each a tab, after those there are, showing saved views in widgets. ` +
 			`Example, Today on the left, two thirds wide, with Groceries above Errands on the right: {"canvases":[{"name":"Home","layout":{"left_to_right":[{"view":"Today","share":0.67},{"top_to_bottom":[{"view":"Groceries"},{"view":"Errands"}]}]}}]}. ` +
 			`The views must exist: create_views makes them. One view can be on any number of canvases. A terminal has room for some two or three widgets side by side and three above each other; number views need little. ` + severalNote,
 		refine: func(sc *jsonschema.Schema) { several(sc.Properties["canvases"]) },
 	}, s.createCanvases)
 	addTool(s, tool{
 		name: "edit_canvases", title: "Edit canvases", effect: replaces,
-		description: `Changes canvases: the name, single widgets, or the whole layout. With widgets, only the widgets named change, and sizes next to them. ` +
+		description: `Changes canvases: the name, the place among the tabs, single widgets, or the whole layout. With widgets, only the widgets named change, and sizes next to them. ` +
 			`Example: {"canvases":[{"canvas":"Home","widgets":[{"widget":"Today","width":0.5},{"widget":3,"view":"Errands"},{"widget":"Groceries","add":{"side":"below","view":"Books"}}]}]}. ` +
 			`To rearrange more, or to fill a canvas with no widgets, send layout, all of it, as create_canvases takes it: what it leaves out is closed, and the reply gives the layout there was. ` +
+			`before moves a canvas in front of another; to set the whole order, name every canvas in that order, each with before null, as they are moved to the end one after the other. ` +
 			`Views are kept whatever happens to their widgets. Put all changes to one canvas in one call. ` + severalNote,
 		refine: func(sc *jsonschema.Schema) {
 			canvas := several(sc.Properties["canvases"]).Items
@@ -270,6 +271,7 @@ type widgetChange struct {
 type canvasEdit struct {
 	Canvas  string         `json:"canvas" jsonschema:"the canvas's name now, as list_canvases gives it"`
 	Name    string         `json:"name,omitzero" jsonschema:"a new name"`
+	Before  part[string]   `json:"before,omitzero" jsonschema:"moves it to just before this canvas, by name, in the order of the tabs; null moves it to the end"`
 	Widgets []widgetChange `json:"widgets,omitzero" jsonschema:"changes to single widgets, in turn. Numbers are those from before the call"`
 	Layout  layoutArg      `json:"layout,omitzero"`
 }
@@ -313,14 +315,18 @@ func (s *server) editCanvases(ctx context.Context, in editCanvasesArgs) (any, er
 // saved, to keep that to a moment.
 func (s *server) editCanvas(ctx context.Context, id todo.CanvasID, e canvasEdit) (any, error) {
 	switch {
-	case e.Name == "" && len(e.Widgets) == 0 && !e.Layout.set:
-		return nil, errors.New("nothing to change was given: send name, widgets or layout")
+	case e.Name == "" && !e.Before.set && len(e.Widgets) == 0 && !e.Layout.set:
+		return nil, errors.New("nothing to change was given: send name, before, widgets or layout")
 	case len(e.Widgets) > 0 && e.Layout.set:
 		return nil, errors.New("send either widgets or layout, which is the whole canvas. Nothing was changed")
 	}
 	views, err := s.svc.ListViews(ctx)
 	if err != nil {
 		return nil, err
+	}
+	move, place, err := s.moves(ctx, id, e.Before)
+	if err != nil {
+		return nil, fmt.Errorf("%w. Nothing was changed", err)
 	}
 	old, err := s.svc.GetCanvas(ctx, id)
 	if err != nil {
@@ -358,8 +364,41 @@ func (s *server) editCanvas(ctx context.Context, id todo.CanvasID, e canvasEdit)
 			return nil, err
 		}
 	}
+	if move {
+		if err := s.svc.MoveCanvas(ctx, id, place); err != nil {
+			if !r.Unchanged {
+				err = fmt.Errorf("the rest was changed, but the canvas wasn't moved: %w", err)
+			}
+			return nil, err
+		}
+		r.Unchanged = false
+	}
 	r.canvasResult = s.canvasResult(c, views)
 	return r, nil
+}
+
+// moves returns whether to moves the canvas with the given ID, and the canvas
+// it goes before, 0 for the end.
+func (s *server) moves(ctx context.Context, id todo.CanvasID, to part[string]) (move bool, before todo.CanvasID, err error) {
+	if !to.set {
+		return false, 0, nil
+	}
+	all, err := s.svc.ListCanvases(ctx)
+	if err != nil {
+		return false, 0, err
+	}
+	if to.value != "" {
+		c, err := byName("canvas", "", to.value, all, func(c todo.Canvas) string { return c.Name })
+		if err != nil {
+			return false, 0, s.orInTrash(ctx, err)
+		}
+		before = c.ID
+	}
+	next := todo.CanvasID(0) // the one after it now
+	if i := slices.IndexFunc(all, func(c todo.Canvas) bool { return c.ID == id }); i+1 < len(all) {
+		next = all[i+1].ID
+	}
+	return before != id && before != next, before, nil
 }
 
 // current returns an error, giving c as it is now, if e depends on a layout

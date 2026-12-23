@@ -406,6 +406,8 @@ func TestChangesRefusedWhileDisconnected(t *testing.T) {
 		{"picker new canvas", []string{"ctrl+w", "s", "end"}, []string{"enter"}, cantOpen},
 		{"picker rename", []string{"ctrl+w", "s"}, []string{"r"}, cantChange},
 		{"picker new name", []string{"ctrl+w", "s", "a", "x"}, []string{"enter"}, cantSave},
+		{"picker move", []string{"ctrl+w", "s"}, []string{"shift+down"}, cantChange},
+		{"move canvas", nil, []string{"ctrl+w", "]"}, cantChange},
 		{"canvas name", []string{"ctrl+w", "c", "x"}, []string{"enter"}, cantSave},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -585,6 +587,26 @@ func TestRenamedCanvasLost(t *testing.T) {
 		o.press("enter")
 		o.wantTabs("◆ Main two  Work")
 	})
+}
+
+// A canvas whose move couldn't be saved goes back to its place.
+func TestMovedCanvasLost(t *testing.T) {
+	for _, c := range []cut{cutBefore, cutUnsaved, cutSaved} {
+		test(t, func(t *testing.T) {
+			svc := localtest.New(t)
+			twoCanvases(t, svc)
+			o := startOnline(t, svc, 80, 24)
+			o.r.cutNext(c)
+			o.press("ctrl+w", "]")
+			o.wantTabs("◆ Main  Work")
+			o.restore()
+			want := "◆ Main  Work"
+			if c == cutSaved {
+				want = "Work  ◆ Main"
+			}
+			o.wantTabs(want)
+		})
+	}
 }
 
 // A name typed in the canvas picker stays open when it couldn't be saved for

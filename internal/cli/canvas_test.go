@@ -1,9 +1,12 @@
 package cli_test
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/spf13/cobra"
 
 	"github.com/dsrosen6/todomux/internal/cli"
 	"github.com/dsrosen6/todomux/internal/todo"
@@ -41,6 +44,24 @@ func TestCanvasFlagUnknown(t *testing.T) {
 	wantFailure(t, h.run("--canvas", "Home"), `no canvas named "Home"; canvases: Main, Work`)
 	if h.tuiRan {
 		t.Error("the TUI ran for an unknown canvas")
+	}
+}
+
+// The names of canvases come in the order the user gave them.
+func TestCanvasNamesInOrder(t *testing.T) {
+	h := newHarness(t)
+	svc := h.service(h.defaultDB())
+	createCanvases(t, svc, "Main", "Work", "Home")
+	canvases := must[[]todo.Canvas](t)(svc.ListCanvases(t.Context()))
+	if err := svc.MoveCanvas(t.Context(), canvases[1].ID, canvases[0].ID); err != nil {
+		t.Fatal(err)
+	}
+	wantFailure(t, h.run("--canvas", "Nope"), `no canvas named "Nope"; canvases: Work, Main, Home`)
+
+	r := h.run("__complete", "--canvas", "")
+	directive := cobra.ShellCompDirectiveNoFileComp | cobra.ShellCompDirectiveKeepOrder
+	if want := fmt.Sprintf("Work\nMain\nHome\n:%d\n", directive); r.stdout != want {
+		t.Errorf("completions = %q, want %q", r.stdout, want)
 	}
 }
 

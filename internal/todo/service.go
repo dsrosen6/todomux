@@ -311,11 +311,23 @@ type Service interface {
 	// of a view's deletion or return may save the widget as it was before:
 	// the widget is stored, and returned, as it should be now. A link to a
 	// view that has been removed for good is dropped.
+	//
+	// A new canvas goes last. Saving one never changes its place among the
+	// others: only [Service.MoveCanvas] does.
 	SaveCanvas(ctx context.Context, c Canvas) (Canvas, error)
 	// GetCanvas returns the canvas with the given ID.
 	GetCanvas(ctx context.Context, id CanvasID) (Canvas, error)
-	// ListCanvases returns every canvas in creation order.
+	// ListCanvases returns every canvas, in the order the user gave them with
+	// [Service.MoveCanvas].
 	ListCanvases(ctx context.Context) ([]Canvas, error)
+	// MoveCanvas moves the canvas with the given ID to just before another
+	// one, or to the end if before is 0. The others keep their order. Moving
+	// it to where it is, or before itself, changes nothing. If either canvas
+	// is missing it is [ErrNotFound].
+	//
+	// A canvas in the Trash keeps its place among the others, to which it
+	// goes back when it is restored.
+	MoveCanvas(ctx context.Context, id, before CanvasID) error
 	// DeleteCanvas moves the canvas with the given ID to the Trash, keeping
 	// the views its widgets show. It may delete the last canvas: keeping one
 	// is the client's job. A missing canvas is [ErrNotFound].

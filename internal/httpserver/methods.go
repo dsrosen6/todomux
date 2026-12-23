@@ -130,6 +130,9 @@ func (h *Handler) methods() {
 	handle(h, wire.ListCanvases, func(ctx context.Context, _ wire.Empty) ([]todo.Canvas, error) {
 		return svc.ListCanvases(ctx)
 	})
+	handle(h, wire.MoveCanvas, func(ctx context.Context, r wire.MoveCanvasRequest) (wire.Empty, error) {
+		return wire.Empty{}, svc.MoveCanvas(ctx, r.ID, r.Before)
+	})
 	handle(h, wire.DeleteCanvas, func(ctx context.Context, r wire.CanvasRequest) (wire.Empty, error) {
 		return wire.Empty{}, svc.DeleteCanvas(ctx, r.ID)
 	})

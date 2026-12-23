@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"reflect"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -13,6 +14,7 @@ import (
 	"github.com/dsrosen6/todomux/internal/local/localtest"
 	"github.com/dsrosen6/todomux/internal/todo"
 	"github.com/dsrosen6/todomux/internal/tui"
+	"github.com/dsrosen6/todomux/internal/tui/keymap"
 )
 
 // remembered records the names the app asks to remember for the next
@@ -533,5 +535,185 @@ func TestGoldenNewCanvas(t *testing.T) {
 	golden(t, "new-canvas", nil, func(h *harness) {
 		h.press("ctrl+w", "c")
 		h.typeText("Work")
+	})
+}
+
+// ctrl+w [ and ] move the canvas on screen among the tabs, in both keymaps, and
+// at either end do nothing.
+func TestMoveCanvas(t *testing.T) {
+	for _, name := range keymap.Presets() {
+		t.Run(name, func(t *testing.T) {
+			km, err := keymap.Preset(name)
+			if err != nil {
+				t.Fatal(err)
+			}
+			test(t, func(t *testing.T) {
+				svc := localtest.New(t)
+				twoCanvases(t, svc)
+				mustSaveCanvas(t, svc, todo.Canvas{Name: "Home", Root: todo.WidgetNode{}})
+				h := start(t, svc, 80, 24, tui.WithKeymap(km))
+				h.wantTabs("◆ Main  Work  Home")
+				saved := func(want ...string) {
+					t.Helper()
+					if got := canvasNames(t, svc); !slices.Equal(got, want) {
+						t.Errorf("saved order = %q, want %q", got, want)
+					}
+				}
+
+				h.press("ctrl+w", "[")
+				h.wantTabs("◆ Main  Work  Home")
+				h.press("ctrl+w", "]")
+				h.wantTabs("Work  ◆ Main  Home")
+				saved("Work", "Main", "Home")
+				h.press("ctrl+w", "]", "ctrl+w", "]")
+				h.wantTabs("Work  Home  ◆ Main")
+				saved("Work", "Home", "Main")
+
+				// What goes by the order follows: next goes round to the first,
+				// and a split saved meanwhile leaves the canvas where it is.
+				h.press("ctrl+w", "|")
+				saved("Work", "Home", "Main")
+				h.press("]")
+				h.wantTabs("◆ Work  Home  Main")
+				if km.LikeVim() {
+					h.press("2", "g", "t")
+					h.wantTabs("Work  ◆ Home  Main")
+				}
+			})
+		})
+	}
+}
+
+// Both moves are in the command palette and in help.
+func TestMoveCanvasIsListed(t *testing.T) {
+	test(t, func(t *testing.T) {
+		svc := localtest.New(t)
+		twoCanvases(t, svc)
+		h := start(t, svc, 120, 60)
+		h.press("?")
+		h.wantScreen("move canvas left", "move canvas right")
+		h.press("esc", ":")
+		h.typeText("move canvas right")
+		h.press("enter")
+		h.wantTabs("Work  ◆ Main")
+	})
+}
+
+func TestPickerMovesCanvases(t *testing.T) {
+	test(t, func(t *testing.T) {
+		svc := localtest.New(t)
+		for _, name := range []string{"One", "Two", "Three", "Four"} {
+			mustSaveCanvas(t, svc, todo.Canvas{Name: name, Root: todo.WidgetNode{}})
+		}
+		h := start(t, svc, 120, 24)
+		want := func(tabs, row string) {
+			t.Helper()
+			h.wantTabs(tabs)
+			h.wantModal("Canvases", row)
+		}
+		h.press("ctrl+w", "s", "down")
+
+		// The cursor goes with the canvas, and the open one stays open.
+		h.press("shift+up")
+		want("Two  ◆ One  Three  Four", "›   Two")
+		h.press("shift+up")
+		want("Two  ◆ One  Three  Four", "›   Two")
+		h.press("shift+down", "shift+down", "shift+down")
+		want("◆ One  Three  Four  Two", "›   Two")
+		h.press("shift+down")
+		want("◆ One  Three  Four  Two", "›   Two")
+		if got := canvasNames(t, svc); !slices.Equal(got, []string{"One", "Three", "Four", "Two"}) {
+			t.Errorf("saved order = %q", got)
+		}
+
+		// The last row is no canvas.
+		h.press("down", "shift+up")
+		want("◆ One  Three  Four  Two", "› + New canvas…")
+
+		// While a search hides some, a canvas moves past the next that shows.
+		h.press("/")
+		h.typeText("o")
+		h.press("enter", "home", "shift+down")
+		want("Three  Four  ◆ One  Two", "› ◆ One")
+
+		// A canvas moved elsewhere takes the cursor along too.
+		canvases := mustListCanvases(t, svc)
+		if err := svc.MoveCanvas(t.Context(), canvases[2].ID, canvases[0].ID); err != nil {
+			t.Fatal(err)
+		}
+		h.settle()
+		want("◆ One  Three  Four  Two", "› ◆ One")
+	})
+}
+
+// A move made elsewhere shows in an open app, which stays on its canvas.
+func TestMovedElsewhere(t *testing.T) {
+	test(t, func(t *testing.T) {
+		svc := localtest.New(t)
+		main, work := twoCanvases(t, svc)
+		h := start(t, svc, 80, 24)
+		if err := svc.MoveCanvas(t.Context(), work.ID, main.ID); err != nil {
+			t.Fatal(err)
+		}
+		h.settle()
+		h.wantTabs("Work  ◆ Main")
+		h.wantScreen(" B ", " C ")
+	})
+}
+
+// heldMoves holds back every move until something is sent on release, or fails
+// it with what that is.
+type heldMoves struct {
+	todo.Service
+	release chan error
+}
+
+func (s *heldMoves) MoveCanvas(ctx context.Context, id, before todo.CanvasID) error {
+	select {
+	case err := <-s.release:
+		if err != nil {
+			return err
+		}
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+	return s.Service.MoveCanvas(ctx, id, before)
+}
+
+// Moves show at once, whatever is read meanwhile, and are saved in turn.
+func TestMovesFasterThanTheyAreSaved(t *testing.T) {
+	test(t, func(t *testing.T) {
+		svc := &heldMoves{Service: localtest.New(t), release: make(chan error)}
+		for _, name := range []string{"One", "Two", "Three", "Four"} {
+			mustSaveCanvas(t, svc, todo.Canvas{Name: name, Root: todo.WidgetNode{}})
+		}
+		h := start(t, svc, 120, 24)
+		h.press("ctrl+w", "]", "ctrl+w", "]", "ctrl+w", "]")
+		h.wantTabs("Two  Three  Four  ◆ One")
+		mustSaveCanvas(t, svc, todo.Canvas{Name: "Five"}) // the list is read again
+		h.settle()
+		h.wantTabs("Two  Three  Four  ◆ One")
+
+		svc.release <- nil
+		h.settle()
+		h.wantTabs("Two  Three  Four  ◆ One")
+		svc.release <- nil
+		h.settle()
+		h.wantTabs("Two  Three  Four  Five  ◆ One")
+		if got := canvasNames(t, svc); !slices.Equal(got, []string{"Two", "Three", "Four", "Five", "One"}) {
+			t.Errorf("saved order = %q", got)
+		}
+
+		// One that can't be saved takes those after it back too.
+		h.press("ctrl+w", "[", "ctrl+w", "[")
+		h.wantTabs("Two  Three  ◆ One  Four  Five")
+		svc.release <- errors.New("no more room")
+		h.settle()
+		h.wantScreen("moving canvas: no more room")
+		if got := canvasNames(t, svc); !slices.Equal(got, []string{"Two", "Three", "Four", "Five", "One"}) {
+			t.Errorf("saved order = %q", got)
+		}
+		h.press("esc")
+		h.wantTabs("Two  Three  Four  Five  ◆ One")
 	})
 }

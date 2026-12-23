@@ -41,8 +41,8 @@ type Model struct {
 
 	canvas   *canvas // nil until loaded, and while one replaces it
 	lastLeaf layout.LeafID
-	// canvases lists every canvas, in creation order, for the tabs and
-	// the picker.
+	// canvases lists every canvas, in their order, for the tabs and the
+	// picker.
 	canvases []canvasRef
 	// searches are the searches of the widgets of canvases open before.
 	searches map[todo.CanvasID][]place
@@ -62,12 +62,19 @@ type Model struct {
 	// thumb is the scrollbar thumb being dragged, if any.
 	thumb *thumbGrab
 
-	// saving is set while a canvas save runs. queued holds the saves
-	// waiting for it, at most one per canvas, and afterSaves what waits
-	// for every save to finish.
-	saving     bool
-	queued     []canvasSave
-	afterSaves []tea.Cmd
+	// saving is set while a canvas save or move runs. queued and
+	// queuedMoves hold the saves, at most one per canvas, and the moves
+	// waiting for it, and afterSaves what waits for them all to finish.
+	saving      bool
+	queued      []canvasSave
+	queuedMoves []canvasMove
+	afterSaves  []tea.Cmd
+	// moves counts the moves of canvases made here, so that a list of them
+	// read before the latest isn't taken for the order there is now.
+	// unmoved is the list without the moves that aren't saved yet, nil when
+	// all are.
+	moves   int
+	unmoved []canvasRef
 
 	// confirm is the open yes/no question, if any. It sits in front of
 	// an open overlay.
@@ -326,7 +333,9 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case closeWidgetMsg:
 		return m, m.closeWidget(msg.leaf)
 	case canvasListMsg:
-		m.setCanvases(msg.list)
+		m.listed(msg)
+	case canvasMovedMsg:
+		return m, m.moved(msg)
 	case canvasCreatedMsg:
 		return m, m.created(msg)
 	case canvasRenamedMsg:
@@ -566,6 +575,15 @@ func (m *Model) action(a keymap.Action, count int) tea.Cmd {
 		return m.openOverlay(newCanvasPicker(m.env, m.canvasList), 0)
 	case keymap.RenameCanvas:
 		return m.askRenameCanvas()
+	case keymap.MoveCanvasLeft, keymap.MoveCanvasRight:
+		if m.canvas == nil {
+			return nil
+		}
+		step := 1
+		if a == keymap.MoveCanvasLeft {
+			step = -1
+		}
+		return m.moveCanvas(moveCanvasMsg{id: m.canvas.id, step: step})
 	case keymap.Manager:
 		return m.openManager()
 	case keymap.Trash:
@@ -785,7 +803,7 @@ func (m *Model) hints() []hint {
 // first; the rest follow in keymap order.
 var pendingFirst = []keymap.Action{
 	keymap.SplitRight, keymap.SplitBelow, keymap.CloseWidget, keymap.CanvasPicker,
-	keymap.NewCanvas, keymap.RenameCanvas,
+	keymap.NewCanvas, keymap.RenameCanvas, keymap.MoveCanvasLeft, keymap.MoveCanvasRight,
 }
 
 // pendingHints lists the keys that complete the pending sequence from

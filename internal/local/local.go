@@ -101,7 +101,13 @@ type Store interface {
 	UpdateCanvas(ctx context.Context, c todo.Canvas) error
 	DeleteCanvas(ctx context.Context, id todo.CanvasID) error
 	GetCanvas(ctx context.Context, id todo.CanvasID) (todo.Canvas, error)
+	// ListCanvases returns the canvases that aren't in the Trash, in the
+	// order of CanvasOrder. A new canvas is the last of all.
 	ListCanvases(ctx context.Context) ([]todo.Canvas, error)
+	// CanvasOrder returns every canvas, those in the Trash too, in their
+	// order, and SetCanvasOrder changes it, given all of them.
+	CanvasOrder(ctx context.Context) ([]todo.CanvasID, error)
+	SetCanvasOrder(ctx context.Context, ids []todo.CanvasID) error
 
 	// DataVersion returns a number that changes when another connection
 	// or process writes to the store, and stays the same for the store's

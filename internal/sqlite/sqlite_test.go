@@ -359,6 +359,49 @@ func TestDataVersionSeesOnlyOtherConnections(t *testing.T) {
 	}
 }
 
+// TestMigrateCanvasOrder upgrades a database from before canvases had an order
+// of the user's own: they keep the one they were shown in, that of their IDs,
+// and one in the Trash comes back to its place in it.
+func TestMigrateCanvasOrder(t *testing.T) {
+	ctx, path := t.Context(), filepath.Join(t.TempDir(), "todomux.db")
+	openWith(t, path, realMigrations(t, 1)).Close()
+	db, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = db.Exec(`INSERT INTO canvases (id, name, layout, deleted_at) VALUES
+		(7, 'Work', 'null', NULL), (2, 'Main', 'null', NULL), (5, 'Old', 'null', '2026-12-20T10:00:00Z'), (9, 'Home', 'null', NULL)`)
+	db.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	s := openWith(t, path, realMigrations(t, 2))
+	names := func() (names []string) {
+		t.Helper()
+		canvases, err := s.ListCanvases(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, c := range canvases {
+			names = append(names, c.Name)
+		}
+		return names
+	}
+	if got, want := names(), []string{"Main", "Work", "Home"}; !slices.Equal(got, want) {
+		t.Errorf("canvases = %q, want %q", got, want)
+	}
+	if err := s.Restore(ctx, todo.InTrash(todo.CanvasID(5)), "Old"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.CreateCanvas(ctx, todo.Canvas{Name: "New"}); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := names(), []string{"Main", "Old", "Work", "Home", "New"}; !slices.Equal(got, want) {
+		t.Errorf("canvases = %q, want %q", got, want)
+	}
+}
+
 // TestOptionColors reads options stored before they had colors, and with one
 // only a newer todomux knows: they are plain.
 func TestOptionColors(t *testing.T) {

@@ -118,6 +118,8 @@ Places where you type: Command palette, Filtering options, Server connection, Se
 | `canvas.prev` | previous canvas | Canvas | `[` |
 | `canvas.picker` | canvases | Canvas | `ctrl+w s` |
 | `canvas.rename` | rename canvas | Canvas | `ctrl+w r` |
+| `canvas.move-left` | move canvas left | Canvas | `ctrl+w [` |
+| `canvas.move-right` | move canvas right | Canvas | `ctrl+w ]` |
 | `manager.open` | collections | Canvas | `M` |
 | `settings.open` | settings | Canvas | `,` |
 | `server.open` | server connection | Canvas | `ctrl+w S` |
@@ -187,8 +189,8 @@ Places where you type: Command palette, Filtering options, Server connection, Se
 | `item.filter` | search | Collections, Help, Canvases, Trash, Lists to choose from, Collection settings, Checklist, Table | `/` |
 | `search.next` | next match | Checklist, Table | no key |
 | `search.previous` | previous match | Checklist, Table | no key |
-| `item.move-up` | move up | View settings, Options and statuses | `shift+up` |
-| `item.move-down` | move down | View settings, Options and statuses | `shift+down` |
+| `item.move-up` | move up | Canvases, View settings, Options and statuses | `shift+up` |
+| `item.move-down` | move down | Canvases, View settings, Options and statuses | `shift+down` |
 | `option.color` | color | Options and statuses | `c` |
 | `setting.cycle` | change value | Settings | `enter`, `space` |
 | `choice.prev` | previous choice | Settings, View settings | `left`, `h` |

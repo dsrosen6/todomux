@@ -479,6 +479,49 @@ func TestParallelCanvasEdits(t *testing.T) {
 	})
 }
 
+func TestMoveCanvases(t *testing.T) {
+	everywhere(t, func(t *testing.T, a *assistant) {
+		a.ask("create_canvases", object{"canvases": []object{{"name": "A"}, {"name": "B"}, {"name": "C"}, {"name": "D"}}})
+		order := func(want string) {
+			t.Helper()
+			var names []string
+			for _, c := range list(a.ask("list_canvases", nil), "canvases") {
+				names = append(names, c["name"].(string))
+			}
+			if got := strings.Join(names, " "); got != want {
+				t.Errorf("list_canvases has them in the order %s, want %s", got, want)
+			}
+		}
+		order("A B C D")
+
+		a.editCanvas("D", object{"before": "a"})
+		order("D A B C")
+		a.editCanvas("D", object{"before": nil})
+		order("A B C D")
+		if r := a.editCanvas("B", object{"before": "C"}); r["unchanged"] != true {
+			t.Errorf("moving a canvas to where it is: %v, want it unchanged", r)
+		}
+		if r := a.editCanvas("D", object{"before": nil}); r["unchanged"] != true {
+			t.Errorf("moving the last canvas to the end: %v, want it unchanged", r)
+		}
+
+		// The whole order in one call, as the description says.
+		a.ask("edit_canvases", object{"canvases": []object{
+			{"canvas": "C", "before": nil}, {"canvas": "A", "before": nil}, {"canvas": "D", "before": nil}, {"canvas": "B", "before": nil}}})
+		order("C A D B")
+
+		// Along with other changes, which aren't made if it can't be moved.
+		if r := a.editCanvas("B", object{"name": "Bee", "before": "A"}); r["name"] != "Bee" || r["unchanged"] != nil {
+			t.Errorf("renaming and moving: %v", r)
+		}
+		order("C Bee A D")
+		a.canvasFails("Bee", object{"name": "X", "before": "Nope"}, `no canvas called "Nope"`, "Nothing was changed")
+		a.ask("delete_canvases", object{"canvases": []string{"D"}})
+		a.canvasFails("Bee", object{"name": "X", "before": "D"}, "Trash", "Nothing was changed")
+		order("C Bee A")
+	})
+}
+
 // busyCanvases is a service that another client changes just before a
 // canvas is read to be changed, and whose saves of canvases from number at
 // on fail with err.

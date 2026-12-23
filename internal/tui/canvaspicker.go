@@ -13,15 +13,18 @@ import (
 	"github.com/dsrosen6/todomux/internal/tui/widget"
 )
 
-// canvasPicker is the canvas picker overlay: every canvas, to open, rename or
-// move to the Trash one, then "+ New canvas…", which names a new one and opens
-// it. It shows the root's live list of canvases, in creation order: they have
-// none of the user's own, so none can be moved. They are searched by name.
+// canvasPicker is the canvas picker overlay: every canvas, to open, rename,
+// move up or down or move to the Trash one, then "+ New canvas…", which names a
+// new one and opens it. It shows the root's live list of canvases, in the order
+// of the tabs. They are searched by name.
 type canvasPicker struct {
 	env widget.Env
 	// list returns every canvas and the open one's index, or -1.
-	list     func() ([]canvasRef, int)
-	cursor   int // the number of canvases is "+ New canvas…"
+	list   func() ([]canvasRef, int)
+	cursor int // the number of canvases is "+ New canvas…"
+	// on is the canvas the cursor is on, which it follows when that moves;
+	// 0 for none.
+	on       todo.CanvasID
 	viewport widget.Viewport
 	search   search.List
 	// edit is the open text field, if any, which the root closes once the
@@ -71,10 +74,13 @@ func (p *canvasPicker) Contexts() []keymap.Context {
 }
 
 // canvases returns every canvas and the open one's index, with the cursor on a
-// row there is: that of the canvas being named, while one is. A canvas that has
-// gone isn't named any more.
+// row there is: that of the canvas it was on, wherever that is now, or of the
+// one being named, while one is. A canvas that has gone isn't named any more.
 func (p *canvasPicker) canvases() ([]canvasRef, int) {
 	canvases, current := p.list()
+	if i := slices.IndexFunc(canvases, func(c canvasRef) bool { return c.id == p.on }); i >= 0 {
+		p.cursor = i
+	}
 	p.cursor = max(0, min(p.cursor, len(canvases)))
 	if p.edit != nil {
 		p.cursor = len(canvases)
@@ -85,8 +91,16 @@ func (p *canvasPicker) canvases() ([]canvasRef, int) {
 			p.edit, p.cursor = nil, 0
 		}
 	}
-	p.cursor = p.search.Settle(canvasRows(canvases), p.cursor)
+	p.moveTo(canvases, p.search.Settle(canvasRows(canvases), p.cursor))
 	return canvases, current
+}
+
+// moveTo puts the cursor on row i.
+func (p *canvasPicker) moveTo(canvases []canvasRef, i int) {
+	p.cursor, p.on = i, 0
+	if i < len(canvases) {
+		p.on = canvases[i].id
+	}
 }
 
 // canvasRows are the picker's rows as a search reads them.
@@ -118,7 +132,10 @@ func (p *canvasPicker) Click(_, y int) (tea.Cmd, keymap.Action) {
 		return nil, ""
 	}
 	canvases, _ := p.canvases()
-	return nil, p.search.Click(&p.viewport, y, canvasRows(canvases), &p.cursor, keymap.Select)
+	cursor := p.cursor
+	a := p.search.Click(&p.viewport, y, canvasRows(canvases), &cursor, keymap.Select)
+	p.moveTo(canvases, cursor)
+	return nil, a
 }
 
 func (p *canvasPicker) action(a keymap.Action, count int) (tea.Cmd, bool) {
@@ -155,9 +172,23 @@ func (p *canvasPicker) action(a keymap.Action, count int) (tea.Cmd, bool) {
 		}
 		c := canvases[p.cursor]
 		return func() tea.Msg { return deleteCanvasMsg{id: c.id} }, true
+	case keymap.MoveItemUp, keymap.MoveItemDown:
+		if onNew {
+			return nil, true
+		}
+		msg := moveCanvasMsg{id: canvases[p.cursor].id, step: 1}
+		if a == keymap.MoveItemUp {
+			msg.step = -1
+		}
+		for _, i := range p.search.Shown(canvasRows(canvases)) {
+			if i < len(canvases) {
+				msg.shown = append(msg.shown, canvases[i].id)
+			}
+		}
+		return func() tea.Msg { return msg }, true
 	}
 	i, ok := p.search.Move(a, count, canvasRows(canvases), p.cursor, p.viewport.RowsShown())
-	p.cursor = i
+	p.moveTo(canvases, i)
 	return nil, ok
 }
 
@@ -224,7 +255,11 @@ func (p *canvasPicker) Hints() []keymap.Action {
 	case p.cursor == len(canvases):
 		return p.search.Hints([]keymap.Action{keymap.Select, keymap.Cancel})
 	}
-	return p.search.Hints([]keymap.Action{keymap.Select, keymap.RenameItem, keymap.DeleteItem, keymap.AddItem, keymap.Cancel})
+	hints := p.search.Hints([]keymap.Action{keymap.Select, keymap.RenameItem, keymap.DeleteItem, keymap.AddItem, keymap.Cancel})
+	if i := slices.Index(hints, keymap.Cancel); i >= 0 { // not while a search is typed
+		hints = slices.Insert(hints, i, keymap.MoveItemUp)
+	}
+	return hints
 }
 
 // HintLabel implements [widget.HintLabeler]: enter opens a canvas, and on the
@@ -234,6 +269,8 @@ func (p *canvasPicker) HintLabel(a keymap.Action) string {
 	switch {
 	case p.edit != nil:
 		return ""
+	case a == keymap.MoveItemUp:
+		return "move"
 	case a != keymap.Select:
 		return p.search.HintLabel(a)
 	case p.cursor == len(canvases):

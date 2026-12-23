@@ -186,6 +186,11 @@ func (g *guard) SaveCanvas(ctx context.Context, c todo.Canvas) (todo.Canvas, err
 	return g.change(maybe, func() (todo.Canvas, error) { return g.Service.SaveCanvas(ctx, c) })
 }
 
+func (g *guard) MoveCanvas(ctx context.Context, id, before todo.CanvasID) error {
+	_, err := g.change(maybe, func() (struct{}, error) { return struct{}{}, g.Service.MoveCanvas(ctx, id, before) })
+	return err
+}
+
 func (g *guard) DeleteCanvas(ctx context.Context, id todo.CanvasID) error {
 	return g.remove(func() error { return g.Service.DeleteCanvas(ctx, id) })
 }

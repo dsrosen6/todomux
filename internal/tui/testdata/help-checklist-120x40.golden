@@ -5,30 +5,30 @@
 │                                                                                                                      │
 │                                                                                                                      │
 │                                                                                                                      │
-│                                                                                                                      │
-╭─ Help ───────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
-│ / search                                                                                                             │
-│ Checklist                             Every view                               Canvas · ctrl+w, then                 │
-│   a           add task                  v               view settings            shift+left   resize left            │
-│   d, delete   delete task               C               collection settings      shift+right  resize right           │
-│   space       toggle done                                                        shift+up     resize up              │
-│   enter, e    edit title              Canvas                                     shift+down   resize down            │
-│   o           open task                 shift+left, H   focus left               x            close widget           │
-│   y           copy to clipboard         shift+right, L  focus right              c            new canvas             │
-│   shift+drag  select (iTerm2: opt)      shift+up, K     focus up                 s            canvases               │
-│   /           search                    shift+down, J   focus down               r            rename canvas          │
-│                                         z               zoom widget              S            server connection      │
-│ Rows                                    ]               next canvas                                                  │
-│   up, k       up                        [               previous canvas        Main screen                           │
-│   down, j     down                      M               collections              q, ctrl+c    quit                   │
-│   home        top                       ,               settings                                                     │
-│   end         bottom                    :               command palette        Everywhere                            │
-│   pgup        page up                                                            esc          cancel                 │
-│   pgdown      page down               Canvas · ctrl+w, then                      ?            help                   │
-│                                         |               split right              tab          focus next widget      │
-│                                         -               split below              shift+tab    focus previous widget  │
-│                                                                                  u            undo delete            │
-╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+│  ╭─ Help ────────────────────────────────────────────────────────────────────────────────────────────────────────╮   │
+│  │ / search                                                                                                      │   │
+│  │ Checklist                             Canvas                               Canvas · ctrl+w, then              │   │
+│  │   a           add task                  shift+left, H   focus left           c          new canvas            │   │
+│  │   d, delete   delete task               shift+right, L  focus right          s          canvases              │   │
+│  │   space       toggle done               shift+up, K     focus up             r          rename canvas         │   │
+│  │   enter, e    edit title                shift+down, J   focus down           [          move canvas left      │   │
+│  │   o           open task                 z               zoom widget          ]          move canvas right     │   │
+│  │   y           copy to clipboard         ]               next canvas          S          server connection     │   │
+│  │   shift+drag  select (iTerm2: opt)      [               previous canvas                                       │   │
+│  │   /           search                    M               collections        Main screen                        │   │
+│  │                                         ,               settings             q, ctrl+c  quit                  │   │
+│  │ Rows                                    :               command palette                                       │   │
+│  │   up, k       up                                                           Everywhere                         │   │
+│  │   down, j     down                    Canvas · ctrl+w, then                  esc        cancel                │   │
+│  │   home        top                       |               split right          ?          help                  │   │
+│  │   end         bottom                    -               split below          tab        focus next widget     │   │
+│  │   pgup        page up                   shift+left      resize left          shift+tab  focus previous widget │   │
+│  │   pgdown      page down                 shift+right     resize right         u          undo delete           │   │
+│  │                                         shift+up        resize up                                             │   │
+│  │ Every view                              shift+down      resize down                                           │   │
+│  │   v           view settings             x               close widget                                          │   │
+│  │   C           collection settings                                                                             │   │
+│  ╰───────────────────────────────────────────────────────────────────────────────────────────────────────────────╯   │
 │                                                                                                                      │
 │                                                                                                                      │
 │                                                                                                                      │

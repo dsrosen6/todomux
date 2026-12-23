@@ -14,11 +14,44 @@ import (
 )
 
 // This file holds what spans canvases: the list of canvases behind the
-// tabs and the picker, switching, creating, renaming and deleting.
+// tabs and the picker, switching, creating, renaming, moving and deleting.
 
 // canvasListMsg carries a fresh list of every canvas.
 type canvasListMsg struct {
 	list []canvasRef
+	// moves is [Model.moves] from before it was read.
+	moves int
+}
+
+// A canvasMove is a move to save: of a canvas to just before another, or to
+// the end when before is 0.
+type canvasMove struct {
+	id, before todo.CanvasID
+}
+
+// canvasMovedMsg reports the end of saving a move.
+type canvasMovedMsg struct {
+	move canvasMove
+	err  error
+}
+
+// apply returns list with the move made.
+func (mv canvasMove) apply(list []canvasRef) []canvasRef {
+	at := func(id todo.CanvasID) int {
+		return slices.IndexFunc(list, func(c canvasRef) bool { return c.id == id })
+	}
+	list = slices.Clone(list)
+	from := at(mv.id)
+	if from < 0 {
+		return list
+	}
+	c := list[from]
+	list = slices.Delete(list, from, from+1)
+	to := at(mv.before)
+	if to < 0 {
+		to = len(list)
+	}
+	return slices.Insert(list, to, c)
 }
 
 // canvasCreatedMsg reports the end of creating a canvas from the name
@@ -49,6 +82,13 @@ type (
 		id   todo.CanvasID
 		name string
 	}
+	// moveCanvasMsg moves a canvas one place, back for a step of -1 and on
+	// for 1, among those that show, or among all of them if that is nil.
+	moveCanvasMsg struct {
+		id    todo.CanvasID
+		step  int
+		shown []todo.CanvasID
+	}
 )
 
 // canvasRequest carries out a request from the picker or the name prompt.
@@ -66,6 +106,13 @@ func (m *Model) canvasRequest(msg tea.Msg) tea.Cmd {
 		return m.createCanvas(msg.name)
 	case renameCanvasMsg:
 		return m.renameCanvas(msg.id, msg.name)
+	case moveCanvasMsg:
+		if o := m.overlay; o != nil {
+			if p, ok := o.overlay.(*canvasPicker); ok {
+				p.viewport.Follow() // the cursor goes with the canvas
+			}
+		}
+		return m.moveCanvas(msg)
 	}
 	return nil
 }
@@ -83,7 +130,9 @@ type canvasDeletedMsg struct {
 	// list is every canvas left, including a fresh Main when the last
 	// was deleted; nil when the server can't be reached to list them.
 	list []canvasRef
-	err  error
+	// moves is [Model.moves] from before list was read.
+	moves int
+	err   error
 	// was is the canvas if it was open, to go back to if it couldn't be
 	// deleted for want of the server.
 	was *canvas
@@ -110,14 +159,114 @@ func (m *Model) canvasIndex() int {
 
 // listCanvases returns a command re-reading the list of canvases.
 func (m *Model) listCanvases() tea.Cmd {
-	env := m.env
+	env, moves := m.env, m.moves
 	return func() tea.Msg {
 		canvases, err := env.Service.ListCanvases(env.Ctx)
 		if err != nil {
 			return widget.ErrorMsg{Err: fmt.Errorf("listing canvases: %w", err)}
 		}
-		return canvasListMsg{list: refs(canvases)}
+		return canvasListMsg{list: refs(canvases), moves: moves}
 	}
+}
+
+// listed takes a fresh list of canvases, unless one was moved here since it
+// was read or a move is still to be saved: then the list is read again after
+// the last move.
+func (m *Model) listed(msg canvasListMsg) {
+	if msg.moves == m.moves && m.unmoved == nil {
+		m.setCanvases(msg.list)
+	}
+}
+
+// listAgain re-reads the list of canvases if one was moved here since moves
+// was [Model.moves], when the list now shown began to be read.
+func (m *Model) listAgain(moves int) tea.Cmd {
+	if moves == m.moves {
+		return nil
+	}
+	return m.listCanvases()
+}
+
+// moveCanvas moves a canvas in the list at once and saves that. At either end
+// it does nothing. Moves are saved one at a time, as key repeat makes them
+// faster than that, and of several in a row of one canvas only the last.
+func (m *Model) moveCanvas(msg moveCanvasMsg) tea.Cmd {
+	from := slices.IndexFunc(m.canvases, func(c canvasRef) bool { return c.id == msg.id })
+	if from < 0 {
+		return nil
+	}
+	to := from + msg.step
+	for msg.shown != nil && to >= 0 && to < len(m.canvases) && !slices.Contains(msg.shown, m.canvases[to].id) {
+		to += msg.step
+	}
+	if to < 0 || to >= len(m.canvases) {
+		return nil
+	}
+	if m.unmoved == nil {
+		m.unmoved = slices.Clone(m.canvases)
+	}
+	mv := canvasMove{id: msg.id}
+	if to > from {
+		to++ // past that one
+	}
+	if to < len(m.canvases) {
+		mv.before = m.canvases[to].id
+	}
+	m.moves++
+	m.setCanvases(mv.apply(m.canvases))
+	if n := len(m.queuedMoves); n > 0 && m.queuedMoves[n-1].id == mv.id {
+		m.queuedMoves[n-1] = mv
+	} else {
+		m.queuedMoves = append(m.queuedMoves, mv)
+	}
+	if m.saving {
+		return nil
+	}
+	return m.nextSave()
+}
+
+func (m *Model) startMove(mv canvasMove) tea.Cmd {
+	m.saving = true
+	env := m.env
+	return func() tea.Msg {
+		return canvasMovedMsg{move: mv, err: env.Service.MoveCanvas(env.Ctx, mv.id, mv.before)}
+	}
+}
+
+// moved handles the end of saving a move, and starts what waits for it. When
+// one fails, those after it, which were made from the order it left, are
+// dropped, and the list goes back to the order last saved until it is read
+// again.
+func (m *Model) moved(msg canvasMovedMsg) tea.Cmd {
+	m.saving = false
+	if msg.err == nil {
+		m.unmoved = msg.move.apply(m.unmoved)
+	} else {
+		if connection.Lost(msg.err) {
+			m.report(msg.err)
+		} else {
+			m.status = fmt.Sprintf("moving canvas: %v", msg.err)
+		}
+		m.queuedMoves = nil
+		place := func(c canvasRef) int {
+			i := slices.IndexFunc(m.unmoved, func(o canvasRef) bool { return o.id == c.id })
+			if i < 0 {
+				return len(m.unmoved) // it is new
+			}
+			return i
+		}
+		list := slices.Clone(m.canvases)
+		slices.SortStableFunc(list, func(a, b canvasRef) int { return place(a) - place(b) })
+		m.setCanvases(list)
+	}
+	var list tea.Cmd
+	if len(m.queuedMoves) == 0 {
+		m.unmoved = nil
+		if !connection.Lost(msg.err) { // else it is read after reconnecting
+			list = m.listCanvases()
+		}
+	}
+	return tea.Batch(list, m.nextSave())
 }
 
 // canvasChanged reports whether e may change the list of canvases.
@@ -326,9 +475,9 @@ func (m *Model) deleteCanvas(id todo.CanvasID) tea.Cmd {
 		m.canvas = nil
 		m.drag = nil
 	}
-	env := m.env
+	env, moves := m.env, m.moves
 	return m.whenSaved(func() tea.Msg {
-		msg := canvasDeletedMsg{id: id, ref: ref, index: index, deletion: d, was: was}
+		msg := canvasDeletedMsg{id: id, ref: ref, index: index, deletion: d, moves: moves, was: was}
 		msg.err = env.Service.DeleteCanvas(env.Ctx, id)
 		list, fresh, err := canvasesLeft(env)
 		msg.fresh = fresh
@@ -376,6 +525,7 @@ func (m *Model) deleted(msg canvasDeletedMsg) tea.Cmd {
 		}
 		return undo // what became of it is read again after reconnecting
 	}
+	list := m.listAgain(msg.moves)
 	if msg.list == nil { // it has gone, and the rest are as last read
 		msg.list = slices.DeleteFunc(slices.Clone(m.canvases), func(c canvasRef) bool { return c.id == msg.id })
 	}
@@ -384,7 +534,7 @@ func (m *Model) deleted(msg canvasDeletedMsg) tea.Cmd {
 		m.status = fmt.Sprintf("deleting canvas: %v", msg.err)
 	}
 	if m.canvas != nil {
-		return undo
+		return tea.Batch(undo, list)
 	}
 	var target canvasTarget
 	if len(msg.list) > 0 {
@@ -393,5 +543,5 @@ func (m *Model) deleted(msg canvasDeletedMsg) tea.Cmd {
 	if msg.err != nil {
 		target.id = msg.id // still there: reopen it
 	}
-	return tea.Batch(undo, m.loadCanvas(target))
+	return tea.Batch(undo, list, m.loadCanvas(target))
 }

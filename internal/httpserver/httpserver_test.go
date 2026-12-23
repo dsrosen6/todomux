@@ -247,6 +247,13 @@ func TestTasksViewsAndCanvases(t *testing.T) {
 	if got := must(t, s, wire.GetCanvas, wire.CanvasRequest{ID: canvas.ID}); !reflect.DeepEqual(got, canvas) {
 		t.Errorf("GetCanvas = %+v, want %+v", got, canvas)
 	}
+	second := must(t, s, wire.SaveCanvas, wire.SaveCanvasRequest{Canvas: todo.Canvas{Name: "Second"}})
+	must(t, s, wire.MoveCanvas, wire.MoveCanvasRequest{ID: second.ID, Before: canvas.ID})
+	if got := must(t, s, wire.ListCanvases, wire.Empty{}); len(got) != 2 || got[0].ID != second.ID {
+		t.Errorf("canvases after moving the second = %+v", got)
+	}
+	must(t, s, wire.DeleteCanvas, wire.CanvasRequest{ID: second.ID})
+	must(t, s, wire.DeleteForGood, wire.TrashRequest{Ref: todo.InTrash(second.ID)})
 	must(t, s, wire.DeleteCanvas, wire.CanvasRequest{ID: canvas.ID})
 	if got := must(t, s, wire.ListCanvases, wire.Empty{}); len(got) != 0 {
 		t.Errorf("canvases after deleting the only one = %+v", got)

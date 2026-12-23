@@ -10,8 +10,36 @@ import (
 	"database/sql"
 )
 
+const canvasOrder = `-- name: CanvasOrder :many
+SELECT id FROM canvases ORDER BY position, id
+`
+
+func (q *Queries) CanvasOrder(ctx context.Context) ([]int64, error) {
+	rows, err := q.db.QueryContext(ctx, canvasOrder)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []int64
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const createCanvas = `-- name: CreateCanvas :one
-INSERT INTO canvases (name, layout) VALUES (?1, ?2)
+INSERT INTO canvases (name, layout, position)
+VALUES (?1, ?2, (SELECT coalesce(max(position), 0) + 1 FROM canvases))
 RETURNING id
 `
 
@@ -40,7 +68,7 @@ func (q *Queries) DeleteCanvas(ctx context.Context, id int64) (int64, error) {
 }
 
 const getCanvas = `-- name: GetCanvas :one
-SELECT id, name, layout, deleted_at FROM canvases WHERE id = ?1 AND deleted_at IS NULL
+SELECT id, name, layout, deleted_at, position FROM canvases WHERE id = ?1 AND deleted_at IS NULL
 `
 
 func (q *Queries) GetCanvas(ctx context.Context, id int64) (Canvas, error) {
@@ -51,12 +79,13 @@ func (q *Queries) GetCanvas(ctx context.Context, id int64) (Canvas, error) {
 		&i.Name,
 		&i.Layout,
 		&i.DeletedAt,
+		&i.Position,
 	)
 	return i, err
 }
 
 const listCanvases = `-- name: ListCanvases :many
-SELECT id, name, layout, deleted_at FROM canvases WHERE deleted_at IS NULL ORDER BY id
+SELECT id, name, layout, deleted_at, position FROM canvases WHERE deleted_at IS NULL ORDER BY position, id
 `
 
 func (q *Queries) ListCanvases(ctx context.Context) ([]Canvas, error) {
@@ -73,6 +102,7 @@ func (q *Queries) ListCanvases(ctx context.Context) ([]Canvas, error) {
 			&i.Name,
 			&i.Layout,
 			&i.DeletedAt,
+			&i.Position,
 		); err != nil {
 			return nil, err
 		}
@@ -88,7 +118,7 @@ func (q *Queries) ListCanvases(ctx context.Context) ([]Canvas, error) {
 }
 
 const listTrashedCanvases = `-- name: ListTrashedCanvases :many
-SELECT id, name, layout, deleted_at FROM canvases WHERE deleted_at IS NOT NULL ORDER BY id
+SELECT id, name, layout, deleted_at, position FROM canvases WHERE deleted_at IS NOT NULL ORDER BY id
 `
 
 func (q *Queries) ListTrashedCanvases(ctx context.Context) ([]Canvas, error) {
@@ -105,6 +135,7 @@ func (q *Queries) ListTrashedCanvases(ctx context.Context) ([]Canvas, error) {
 			&i.Name,
 			&i.Layout,
 			&i.DeletedAt,
+			&i.Position,
 		); err != nil {
 			return nil, err
 		}
@@ -134,6 +165,20 @@ func (q *Queries) RestoreCanvas(ctx context.Context, arg RestoreCanvasParams) (i
 		return 0, err
 	}
 	return result.RowsAffected()
+}
+
+const setCanvasPosition = `-- name: SetCanvasPosition :exec
+UPDATE canvases SET position = ?1 WHERE id = ?2
+`
+
+type SetCanvasPositionParams struct {
+	Position int64
+	ID       int64
+}
+
+func (q *Queries) SetCanvasPosition(ctx context.Context, arg SetCanvasPositionParams) error {
+	_, err := q.db.ExecContext(ctx, setCanvasPosition, arg.Position, arg.ID)
+	return err
 }
 
 const trashCanvas = `-- name: TrashCanvas :execrows

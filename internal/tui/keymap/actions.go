@@ -45,8 +45,12 @@ const (
 	PrevCanvas     Action = "canvas.prev"
 	CanvasPicker   Action = "canvas.picker"
 	RenameCanvas   Action = "canvas.rename"
-	Manager        Action = "manager.open"
-	Settings       Action = "settings.open"
+	// MoveCanvasLeft and MoveCanvasRight move the open canvas one place among
+	// the tabs. In the canvas picker MoveItemUp and MoveItemDown move any.
+	MoveCanvasLeft  Action = "canvas.move-left"
+	MoveCanvasRight Action = "canvas.move-right"
+	Manager         Action = "manager.open"
+	Settings        Action = "settings.open"
 	// Server opens the Server connection dialog, to connect to a server or
 	// change that.
 	Server Action = "server.open"
@@ -251,6 +255,8 @@ var actions = []struct {
 	{PrevCanvas, "previous canvas"},
 	{CanvasPicker, "canvases"},
 	{RenameCanvas, "rename canvas"},
+	{MoveCanvasLeft, "move canvas left"},
+	{MoveCanvasRight, "move canvas right"},
 	{Manager, "collections"},
 	{Settings, "settings"},
 	{Server, "server connection"},

@@ -36,8 +36,8 @@ const (
 	ViewUpdated EventKind = "view.updated"
 	ViewDeleted EventKind = "view.deleted"
 
-	// CanvasCreated and CanvasUpdated: a canvas was saved. CanvasID is
-	// set.
+	// CanvasCreated and CanvasUpdated: a canvas was saved, or moved among
+	// the others. CanvasID is set.
 	CanvasCreated EventKind = "canvas.created"
 	CanvasUpdated EventKind = "canvas.updated"
 	// CanvasDeleted: a canvas was deleted. CanvasID is set.

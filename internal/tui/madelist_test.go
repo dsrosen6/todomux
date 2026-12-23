@@ -49,7 +49,7 @@ var (
 	madeCollections = madeThings{kind: "collections", to: toRow("Collection 03"), thing: "Collection 03",
 		add: keymap.AddItem, rename: keymap.RenameItem, del: keymap.DeleteItem, toNew: toRow("+ New collection…")}
 	madeCanvases = madeThings{kind: "canvases", to: down(3), thing: "Canvas 03",
-		add: keymap.AddItem, rename: keymap.RenameItem, del: keymap.DeleteItem, toNew: func(h *harness) { h.press("end") }}
+		add: keymap.AddItem, rename: keymap.RenameItem, del: keymap.DeleteItem, reorder: true, toNew: func(h *harness) { h.press("end") }}
 	deletedThings = madeThings{kind: "what was deleted", to: down(3), del: keymap.DeleteItem}
 
 	collectionViews = madeThings{kind: "views", to: toRow("View 03"), thing: "View 03",

@@ -19,6 +19,6 @@
 │ Rows                                      c            new canvas            │
 │   up, k           up                      s            canvases              │
 │   down, j         down                    r            rename canvas         │
-│   home            top                     S            server connection     │
+│   home            top                     [            move canvas left      │
 ╰──────────────────────────────────────────────────────────────────────────────╯
  ◆ Main                                          / search · esc cancel · ? help

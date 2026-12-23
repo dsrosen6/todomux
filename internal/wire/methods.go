@@ -46,6 +46,7 @@ var (
 	SaveCanvas   = Method[SaveCanvasRequest, todo.Canvas]{"save-canvas"}
 	GetCanvas    = Method[CanvasRequest, todo.Canvas]{"get-canvas"}
 	ListCanvases = Method[Empty, []todo.Canvas]{"list-canvases"}
+	MoveCanvas   = Method[MoveCanvasRequest, Empty]{"move-canvas"}
 	DeleteCanvas = Method[CanvasRequest, Empty]{"delete-canvas"}
 
 	ListTrash     = Method[Empty, []todo.TrashEntry]{"list-trash"}
@@ -161,6 +162,13 @@ type FindTasksRequest struct {
 // out.
 type SaveCanvasRequest struct {
 	Canvas todo.Canvas `json:"canvas"`
+}
+
+// MoveCanvasRequest is [todo.Service]'s MoveCanvas. Moving a canvas to the end
+// leaves out Before.
+type MoveCanvasRequest struct {
+	ID     todo.CanvasID `json:"id"`
+	Before todo.CanvasID `json:"before,omitzero"`
 }
 
 // CanvasRequest names a canvas.

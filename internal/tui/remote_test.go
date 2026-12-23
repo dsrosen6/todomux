@@ -246,6 +246,11 @@ func (r *remote) ListCanvases(ctx context.Context) ([]todo.Canvas, error) {
 	return r.call(false, func() ([]todo.Canvas, error) { return r.Service.ListCanvases(ctx) })
 }
 
+func (r *remote) MoveCanvas(ctx context.Context, id, before todo.CanvasID) error {
+	_, err := r.call(true, func() (struct{}, error) { return struct{}{}, r.Service.MoveCanvas(ctx, id, before) })
+	return err
+}
+
 func (r *remote) DeleteCanvas(ctx context.Context, id todo.CanvasID) error {
 	_, err := r.call(true, func() (struct{}, error) { return struct{}{}, r.Service.DeleteCanvas(ctx, id) })
 	return err

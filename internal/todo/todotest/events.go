@@ -46,6 +46,17 @@ func testEvents(t *testing.T, newService func(t *testing.T) todo.Service) {
 		mustSaveCanvas(t, svc, canvas)
 		wantEvent(t, events, todo.Event{Kind: todo.CanvasUpdated, CanvasID: canvas.ID})
 
+		// One event for a move, of the canvas moved, and none for a move to
+		// where it is.
+		moved := mustSaveCanvas(t, svc, todo.Canvas{Name: "Other"})
+		wantEvent(t, events, todo.Event{Kind: todo.CanvasCreated, CanvasID: moved.ID})
+		for range 2 {
+			if err := svc.MoveCanvas(ctx, moved.ID, canvas.ID); err != nil {
+				t.Fatalf("MoveCanvas: %v", err)
+			}
+		}
+		wantEvent(t, events, todo.Event{Kind: todo.CanvasUpdated, CanvasID: moved.ID})
+
 		if err := svc.DeleteTask(ctx, milk.ID); err != nil {
 			t.Fatalf("DeleteTask: %v", err)
 		}
@@ -147,6 +158,7 @@ func testEvents(t *testing.T, newService func(t *testing.T) todo.Service) {
 			},
 			func() error { return svc.DeleteTask(ctx, 999) },
 			func() error { return svc.DeleteCanvas(ctx, 999) },
+			func() error { return svc.MoveCanvas(ctx, 999, 0) },
 			func() error { return svc.DeleteCollection(ctx, 999) },
 			func() error { _, err := svc.RenameCollection(ctx, 999, "X"); return err },
 			func() error { _, err := svc.RenameCollection(ctx, c.ID, " "); return err },

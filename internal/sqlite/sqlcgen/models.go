@@ -13,6 +13,7 @@ type Canvas struct {
 	Name      string
 	Layout    string
 	DeletedAt sql.NullString
+	Position  int64
 }
 
 type Collection struct {
