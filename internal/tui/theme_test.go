@@ -75,6 +75,7 @@ var themedScreens = []struct {
 	{"palette", true, func(h *harness) { h.press(":") }},
 	{"trash", false, func(h *harness) { h.press("d", ":"); h.typeText("trash"); h.press("enter") }},
 	{"assistant", false, (*harness).openAssistant},
+	{"about", false, (*harness).openAbout},
 	{"canvas picker", false, func(h *harness) { h.press("ctrl+w", "s") }},
 	{"deleted", false, func(h *harness) { h.press("d") }},
 	{"pending key", true, func(h *harness) { h.press("ctrl+w") }},
@@ -110,7 +111,7 @@ func TestThemeEverywhere(t *testing.T) {
 				}
 				f := newFakeSettings()
 				f.list[f.index("table_dividers")].Value = []string{"stripes", "underline", "full"}[i/len(themes)%3]
-				opts := append(withAssistant(assistantSetup, nil), tui.WithSettings(f))
+				opts := append(withAssistant(assistantSetup, nil), tui.WithSettings(f), withAbout(localAbout))
 				h := start(t, seeded(t), 120, 40, append(opts, f.Options()...)...)
 				s.open(h)
 				h.wantTheme("before", defaultTheme)

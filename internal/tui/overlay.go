@@ -74,8 +74,9 @@ type clicker interface {
 }
 
 // A shortOverlay, such as the canvas name prompt, is a small prompt whose
-// box is as tall as its body, which never changes height, or the Config
-// problems window, whose body does only when the file changes. Every other
+// box is as tall as its body, which never changes height, the About todomux
+// window, whose body doesn't either, or the Config problems window, whose
+// body does only when the file changes. Every other
 // overlay's box keeps one height while it is open, as the task page's
 // does.
 type shortOverlay interface {
@@ -83,8 +84,8 @@ type shortOverlay interface {
 	short()
 }
 
-// A wideOverlay, such as help, may fill the whole canvas: it chooses its
-// own body width, up to maxWidth, given at most maxHeight lines. Other
+// A wideOverlay, such as help or the About todomux window, may fill the
+// whole canvas: it chooses its own body width, up to maxWidth, given at most maxHeight lines. Other
 // overlays get a fixed width and a margin.
 type wideOverlay interface {
 	BodyWidth(maxWidth, maxHeight int) int

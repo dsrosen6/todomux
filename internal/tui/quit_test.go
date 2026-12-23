@@ -112,6 +112,7 @@ var quitPlaces = []quitPlace{
 	{"title", keymap.Editing, func(h *harness) { h.press("e"); h.typeText("X") }},
 	{"search", keymap.Searching, func(h *harness) { h.press("/"); h.typeText("rep") }},
 	{"assistant", keymap.AssistantSetup, (*harness).openAssistant},
+	{"about", keymap.List, (*harness).openAbout},
 	{"config problems", keymap.ConfigProblems, nil},
 	{"server connection", keymap.List, func(h *harness) { h.press("ctrl+w", "S") }},
 	{"server connection's address", keymap.ServerForm, func(h *harness) { h.press("ctrl+w", "S", "enter"); h.typeText("9") }},
@@ -155,7 +156,7 @@ func openPlace(t *testing.T, k keymap.Keymap, p quitPlace) *harness {
 		c.serve("nas", nasAddress, newRemote(svc))
 		c.connected("nas")
 	}
-	opts := append(withAssistant(assistantSetup, nil), tui.WithKeymap(k), tui.WithSettings(f), tui.WithConnections(c))
+	opts := append(withAssistant(assistantSetup, nil), tui.WithKeymap(k), tui.WithSettings(f), tui.WithConnections(c), tui.WithAbout(c.about))
 	h := start(t, svc, 120, 40, opts...)
 	h.vim = k.LikeVim()
 	if p.open != nil {

@@ -212,7 +212,7 @@ func changes(a keymap.Action, stack []keymap.Context) string {
 // from the service.
 func readsAhead(o overlay) bool {
 	switch o.(type) {
-	case *palette, *settingsMenu, *canvasPicker, *namePrompt, *connectDialog, *problemsDialog:
+	case *palette, *settingsMenu, *canvasPicker, *namePrompt, *connectDialog, *problemsDialog, *aboutWindow:
 		return false
 	}
 	return true

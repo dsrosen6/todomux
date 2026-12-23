@@ -532,6 +532,8 @@ func (m *Model) action(a keymap.Action, count int) tea.Cmd {
 		return m.openAssistant()
 	case keymap.Update:
 		return m.updateTodomux()
+	case keymap.About:
+		return m.openAbout()
 	}
 	switch a {
 	case keymap.NewCanvas:

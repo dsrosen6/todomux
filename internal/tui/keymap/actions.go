@@ -58,6 +58,10 @@ const (
 	// `todomux update` does. The standard keymap leaves it unbound: it is
 	// in the command palette.
 	Update Action = "app.update"
+	// About opens the window that says which todomux this is, and where its
+	// config file and the tasks are. The standard keymap leaves it unbound:
+	// it is in the command palette.
+	About Action = "app.about"
 	// Palette opens the command palette: every action, canvas,
 	// collection and view, found by name.
 	Palette Action = "palette.open"
@@ -252,6 +256,7 @@ var actions = []struct {
 	{Server, "server connection"},
 	{Assistant, "connect an assistant"},
 	{Update, "update todomux"},
+	{About, "about todomux"},
 	{Palette, "command palette"},
 	{Trash, "trash"},
 
@@ -330,7 +335,7 @@ var actions = []struct {
 // and other keymaps to bind, each with the contexts a user's binding of it
 // goes in.
 var unboundByDefault = map[Action][]Context{
-	ColumnResize: {Table}, Trash: {Canvas}, Assistant: {Canvas}, Update: {Canvas},
+	ColumnResize: {Table}, Trash: {Canvas}, Assistant: {Canvas}, Update: {Canvas}, About: {Canvas},
 
 	HalfPageUp: {List}, HalfPageDown: {List}, CursorRow: {List},
 	EditAtStart: {Checklist, Table, TaskPage}, ClearEdit: {Checklist, Table, TaskPage},

@@ -72,7 +72,8 @@ or running `todomux serve` makes a file you name: `todomux add`, `todomux show` 
 `no database at` that path when there is none, as it may be mistyped. The path can't have a `?` in it.
 
 In the app, `?` lists every key, `:` finds any command, view or collection by name, and `,` opens
-the settings.
+the settings. **About todomux** in the `:` palette shows the version, where the config file is, and
+where your tasks are: the database file, or the server with its address and version.
 
 What you delete goes to the Trash for 30 days. `u` undoes the last delete, and `:` then **Trash**
 lists everything there, to restore it or delete it for good.

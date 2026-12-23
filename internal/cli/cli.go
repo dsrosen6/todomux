@@ -96,6 +96,9 @@ type TUIOptions struct {
 	// Assistant says how to connect an AI assistant to the tasks the app
 	// shows now, or why that can't be told.
 	Assistant func() (AssistantSetup, error)
+	// About says which todomux this is, and where its settings and the
+	// tasks the app shows now are.
+	About func() About
 	// Update updates todomux on this machine, or is nil when it can't
 	// here.
 	Update *Updater
@@ -223,6 +226,7 @@ func runApp(cmd *cobra.Command, env Environment, runTUI TUIRunner) (err error) {
 		Settings:    &Settings{l: l},
 		Connections: conns,
 		Assistant:   func() (AssistantSetup, error) { return assistantSetup(env, l) },
+		About:       conns.about,
 		RememberCanvas: func(name string) error {
 			return updateState(l.paths.State, func(s *state) { s.LastCanvas = name })
 		},

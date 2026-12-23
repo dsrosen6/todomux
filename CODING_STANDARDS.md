@@ -433,9 +433,9 @@ here updates the rule in the same commit, or doesn't break it.
   open over it. Any other overlay's box is as tall as the canvas less 2 lines above and below,
   capped at 20 rows (`overlayMaxHeight`), whatever it shows (`overlayBox`), and its content
   scrolls; only help and a `shortOverlay` (a
-  small prompt such as the canvas name prompt, which never changes height, and the Config problems
-  window, which does only when the file changes) are as tall as their
-  content. A `largeOverlay` (the collection browser) fills the canvas less a margin (or all
+  small prompt such as the canvas name prompt, which never changes height, the About todomux window,
+  which doesn't either, and the Config problems window, which does only when the file changes) are as
+  tall as their content. A `largeOverlay` (the collection browser) fills the canvas less a margin (or all
   of it, per `browser_size`), framed like a focused widget, and scrolls
   sideways as a widget does (no drags or hovering). A new keymap context needs entries
   in `keymap/context.go` (`contexts`) and `help.go` (`contextTitles`).

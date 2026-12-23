@@ -50,6 +50,9 @@ func runTUI(ctx context.Context, svc todo.Service, opts cli.TUIOptions) error {
 			return out, err
 		}))
 	}
+	if opts.About != nil {
+		tuiOpts = append(tuiOpts, tui.WithAbout(func() tui.About { return tui.About(opts.About()) }))
+	}
 	if opts.Settings != nil {
 		tuiOpts = append(tuiOpts, tui.WithSettings(settings{opts.Settings}))
 	}
