@@ -98,10 +98,10 @@ every action you can give a key.
 A mistake in a setting doesn't keep you from your tasks. todomux ignores a value that isn't allowed,
 a setting it doesn't know and a single bad key binding or color, and uses what it would without them:
 
-- The app lists them in a window when it starts, with what is allowed and what it uses instead. `r`
-  there removes the lines from the file; `esc` leaves the file alone, and the window is back at the
-  next start. An app that is already open says in its bottom line what is wrong with a change to the
-  file.
+- The app lists them in a window when it starts, with what is allowed and what it uses instead. `d`
+  (`dd` in the vim keymap) there removes the lines from the file; `esc` leaves the file alone, and the
+  window is back at the next start. An app that is already open says in its bottom line what is wrong
+  with a change to the file.
 - Commands such as `todomux add` print each as a warning on standard error.
 - `todomux config show` marks them as ignored.
 
@@ -196,7 +196,8 @@ On tasks:
 | `dd`, `yy`, `u` | delete, copy, undo a delete |
 
 Counts work: `5j` goes down five, and `3dd` deletes three tasks, which one `u` brings back. Lists in
-menus and dialogs have the same movement keys, and `dd` to delete.
+menus and dialogs have the same movement keys, `o` to add a row and `dd` to delete one. In Collection
+settings `go` opens the options of a column.
 
 On widgets and canvases:
 

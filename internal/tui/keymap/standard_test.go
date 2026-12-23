@@ -82,6 +82,79 @@ func TestPresetsWorkInLegacyTerminals(t *testing.T) {
 	}
 }
 
+// notLists are the contexts with no list in them; every other one that isn't a
+// text field's counts as a list, so that a new one is checked.
+var notLists = []Context{Confirm, Number, ColumnResizing, Canvas, Base, Global}
+
+// verbs are what actions do that do the same to different things. An action
+// that isn't here is a verb of its own.
+var verbs = map[string][]Action{
+	"add": {AddItem, AddTask},
+	// DeleteItem also clears a default in Collection settings, which its
+	// footer calls "clear": that is deleting too, of what the row holds.
+	"delete": {DeleteItem, DeleteTask, RemoveLines},
+	"edit":   {EditTask, EditCell, EditField},
+	// h and l are left and right wherever they are bound.
+	"left":  {CellLeft, PrevChoice},
+	"right": {CellRight, NextChoice},
+}
+
+// sharedKeys are the keys that may have two verbs, and why.
+var sharedKeys = []struct {
+	keymap, key string
+	actions     []Action
+	why         string
+}{
+	{"standard", "o", []Action{OpenTask, EditOptions}, "both open what the row leads to: a task's page, a column's options"},
+}
+
+// TestKeysMeanOneVerbInLists pins that what a key does in one list it does in
+// every other. enter and space are left out: they do the row's main thing,
+// whatever that is, and the footer names it.
+func TestKeysMeanOneVerbInLists(t *testing.T) {
+	verb := func(a Action) string {
+		for v, actions := range verbs {
+			if slices.Contains(actions, a) {
+				return v
+			}
+		}
+		return string(a)
+	}
+	used := make([]bool, len(sharedKeys))
+	for _, k := range presets(t) {
+		first := map[string]Binding{}
+		for _, b := range k.Bindings() {
+			key := b.Sequence()
+			if b.Context.IsText() || slices.Contains(notLists, b.Context) || key == "enter" || key == "space" {
+				continue
+			}
+			f, ok := first[key]
+			if !ok {
+				first[key] = b
+				continue
+			}
+			if verb(f.Action) == verb(b.Action) {
+				continue
+			}
+			shared := false
+			for i, s := range sharedKeys {
+				if s.keymap == k.Name() && s.key == key && slices.Contains(s.actions, f.Action) && slices.Contains(s.actions, b.Action) {
+					shared, used[i] = true, true
+				}
+			}
+			if !shared {
+				t.Errorf("%s: %q is %s in %s and %s in %s: a key means one verb in every list",
+					k.Name(), b.Label(), f.Action, f.Context, b.Action, b.Context)
+			}
+		}
+	}
+	for i, s := range sharedKeys {
+		if !used[i] {
+			t.Errorf("%s: %q doesn't have two verbs any more: take it out of sharedKeys", s.keymap, s.key)
+		}
+	}
+}
+
 // TestPresetsLeaveMultiplexerKeys pins the keys that terminal multiplexers
 // own: no keymap may bind one, alone or in a sequence.
 func TestPresetsLeaveMultiplexerKeys(t *testing.T) {
@@ -163,8 +236,9 @@ func TestStandardMatchesSpec(t *testing.T) {
 		{checklistStack, PrevCanvas, []string{"["}},
 		{checklistStack, CanvasPicker, []string{"ctrl+w s"}},
 		{checklistStack, Undo, []string{"u"}},
-		{[]Context{TrashList, List, Global}, RestoreItem, []string{"enter", "r"}},
+		{[]Context{TrashList, List, Global}, RestoreItem, []string{"enter"}},
 		{[]Context{TrashList, List, Global}, DeleteItem, []string{"d", "delete"}},
+		{[]Context{ConfigProblems, List, Global}, RemoveLines, []string{"d", "delete"}},
 		{[]Context{TrashList, List, Global}, EmptyTrash, []string{"E"}},
 		{[]Context{TrashList, List, Global}, FilterItems, []string{"/"}},
 		{[]Context{TrashList, List, Global}, Undo, []string{"u"}},
@@ -272,6 +346,8 @@ func TestStandardMatchesSpec(t *testing.T) {
 		{managerStack, DeleteItem, []string{"d", "delete"}},
 		{managerStack, AddItem, []string{"a"}},
 		{managerStack, Select, []string{"enter"}},
+		{[]Context{CollectionForm, List, Global}, AddItem, []string{"a"}},
+		{[]Context{CollectionForm, List, Global}, EditOptions, []string{"o"}},
 		{[]Context{CanvasList, List, Global}, AddItem, []string{"a"}},
 		{[]Context{CanvasList, List, Global}, RenameItem, []string{"r"}},
 		{[]Context{OptionEditor, List, Global}, RenameItem, []string{"r"}},

@@ -1021,7 +1021,7 @@ func TestVimFieldsInDialogs(t *testing.T) {
 		// In Collection settings, and a new column's.
 		h.keys("C")
 		fields(func() { h.press("enter") }, collection, "GroceriesY")
-		h.keys("a")
+		h.keys("o")
 		h.typeText("New")
 		h.press("esc")
 		h.wantScreen("enter add column")

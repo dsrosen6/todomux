@@ -542,6 +542,10 @@ here updates the rule in the same commit, or doesn't break it.
   there replaces the action's standard keys in that context. So a new feature needs no work for it,
   unless its key is taken or it deletes something: in vim a single `d` never deletes, anywhere. Tests
   of bindings run over every preset (`keymap.Presets`).
+- **A letter means one verb in every list context of a keymap.** A new binding is checked against the
+  other list contexts, in both presets: `r` renames and nothing else, `d` deletes (`dd` in vim), and `a`
+  adds (`o` in vim, where `a` edits). `TestKeysMeanOneVerbInLists` checks it, and holds the few exceptions
+  with their reasons (`sharedKeys`).
 - **What differs between keymaps beyond keys follows `Keymap.LikeVim`**, never a comparison of the
   keymap's name: how search works, the palette's Vim commands, and which actions take a count
   (`Model.counted`). It is read when it is needed, or followed in `Reconfigure`, as the setting changes
@@ -697,9 +701,9 @@ Product rules the maintainer chose or approved. Change one only with their say-s
 - **The Config problems window** opens over the canvas at every launch while something in the config
   file or the environment is ignored, after the Server connection dialog if that comes first, and
   never later in a session. It lists every problem with what is allowed and what is used instead.
-  `esc` or `enter` closes it and changes nothing. `r` removes the lines it lists from the file, and
-  nothing else ever does; a line put right meanwhile stays. A variable is listed by its name and can't
-  be removed, so `r` isn't offered for variables alone.
+  `esc` or `enter` closes it and changes nothing. `d` or `delete` (`dd` or `delete` in vim) removes the
+  lines it lists from the file, and nothing else ever does; a line put right meanwhile stays. A variable
+  is listed by its name and can't be removed, so `d` isn't offered for variables alone.
 - **A change whose fate is unknown "may not have been saved"**, and is never made again by itself.
   A new task's draft stays open, saying to check first, and if the task turns out to have been
   added, the draft moves below it and the footer says so.
@@ -728,8 +732,8 @@ Product rules the maintainer chose or approved. Change one only with their say-s
   always at least one canvas in the app. If there are canvases but no collections, those being in the
   Trash, `add` makes only `Inbox` and its view, and leaves the canvases as they are.
 - **Lists of things the user made** (collections, canvases, views, columns, options, statuses, a view's
-  sorts and conditions) take the same keys on the row under the cursor: `a` adds (`item.add`), as a last
-  `+ New <thing>…` row does; `r` renames (`item.rename`); `d` and the `delete` key delete (`item.delete`;
+  sorts and conditions) take the same keys on the row under the cursor: `a` (`o` in vim) adds
+  (`item.add`), as a last `+ New <thing>…` row does; `r` renames (`item.rename`); `d` and the `delete` key delete (`item.delete`;
   `dd` and `delete` in vim); `shift+up`/`down` move, where the order is the user's to set; and `enter`
   does the row's main thing, which the footer names. Only a status differs: `a` adds one to the cursor's
   category, and the last row adds a category. What is made keeps to creation order where it has no order
@@ -799,7 +803,8 @@ Product rules the maintainer chose or approved. Change one only with their say-s
   renames and `d` deletes it. `+ New view…`, or `a` on a view, asks only for
   the type and makes a view named after the collection (plus its type unless a Checklist, a
   number added when taken), which the cursor goes to; it fills no widget. Anywhere else on the page
-  `a` adds a column. `enter` on a column renames it, as `r` does.
+  `a` adds a column. `enter` on a column renames it, as `r` does, and `o` (`go` in vim) opens its options
+  or statuses.
 - **The empty widget picks a collection, then a view.** "Choose a collection" lists every
   collection (those with no views too) with its view count (`Work   7 views`), then
   `+ New collection…`, which asks for a name, makes the collection and goes straight to its

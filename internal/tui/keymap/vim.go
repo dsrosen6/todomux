@@ -18,7 +18,17 @@ var vimChanges = []entry{
 	{Editing, LeaveEdit, []string{"esc"}},
 	{Editing, CancelEdit, []string{"ctrl+c"}},
 
+	// o adds in every list, as it does a task, and a, which edits a task,
+	// does nothing in the others.
+	{ManagerList, AddItem, []string{"o"}},
+	{CanvasList, AddItem, []string{"o"}},
+	{ViewForm, AddItem, []string{"o"}},
+	{OptionEditor, AddItem, []string{"o"}},
+	{CollectionForm, AddItem, []string{"o"}},
+	{CollectionForm, EditOptions, []string{"g o"}},
+
 	// A single d never deletes anything.
+	{ConfigProblems, RemoveLines, []string{"d d", "delete"}},
 	{ManagerList, DeleteItem, []string{"d d", "delete"}},
 	{CanvasList, DeleteItem, []string{"d d", "delete"}},
 	{TrashList, DeleteItem, []string{"d d", "delete"}},

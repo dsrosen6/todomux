@@ -145,6 +145,9 @@ func (h *harness) openOptions(name string) {
 	h.t.Helper()
 	h.press("C")
 	h.toColumn(name)
+	if h.vim {
+		h.press("g")
+	}
 	h.press("o")
 }
 

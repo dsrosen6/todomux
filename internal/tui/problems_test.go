@@ -43,9 +43,9 @@ func TestConfigProblemsAtLaunch(t *testing.T) {
 		h := startTrips(t, f)
 		h.wantModal(problemsTitle, "These lines in config.json were ignored:", `number_style "big" isn't valid using solid`, "(solid, thin or plain)",
 			"colour not a setting todomux knows", "~/.config/todomux/config.json")
-		h.wantFooter("r remove these lines · esc close · ? help")
+		h.wantFooter("d remove these lines · esc close · ? help")
 		h.press("?")
-		h.wantModal("Help", "r remove bad lines")
+		h.wantModal("Help", "d, delete remove bad lines")
 		h.press("esc", "esc")
 		h.noScreen(problemsTitle)
 
@@ -72,12 +72,12 @@ func TestConfigProblemsRemoved(t *testing.T) {
 		f := withProblems(badStyle, badColour, badEnv)
 		h := startTrips(t, f)
 		f.fail = errors.New("config.json can't be written")
-		h.press("r")
+		h.press("d")
 		h.wantScreen(problemsTitle, "config.json can't be written")
 		f.fail = nil
 		// What is in the file by now applies as well.
 		f.list[f.index("date_format")].Value = "us"
-		h.press("r")
+		h.press("d")
 		h.noScreen(problemsTitle)
 		h.wantFooter("Removed 2 lines from config.json")
 		h.wantScreen("12/15/2026")
@@ -95,7 +95,7 @@ func TestConfigProblemsVariable(t *testing.T) {
 		h.wantModal(problemsTitle, "This environment variable was ignored:", "TODOMUX_SCROLL_INDICATOR", "using both")
 		h.noScreen("config.json")
 		h.wantFooter("esc close · ? help")
-		h.press("r")
+		h.press("d")
 		h.wantScreen(problemsTitle)
 		if f.removed != nil {
 			t.Errorf("removed %q, want nothing", f.removed)
@@ -210,15 +210,21 @@ func TestConfigProblemsRebound(t *testing.T) {
 	})
 }
 
-// The window works the same with the vim keymap.
+// The window works the same with the vim keymap, where a single d removes
+// nothing.
 func TestVimConfigProblems(t *testing.T) {
 	test(t, func(t *testing.T) {
 		k := keymap.Vim()
 		f := withProblems(badStyle)
 		f.keymap = &k
 		h := startTrips(t, f, withVim())
-		h.wantFooter("r remove this line · esc close · ? help")
-		h.press("r")
+		h.wantFooter("dd remove this line · esc close · ? help")
+		h.press("d", "j")
+		h.wantScreen(problemsTitle)
+		if f.removed != nil {
+			t.Errorf("a single d removed %q", f.removed)
+		}
+		h.press("d", "d")
 		h.wantFooter("Removed 1 line from config.json")
 		h.noScreen(problemsTitle)
 	})

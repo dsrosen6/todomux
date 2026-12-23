@@ -179,7 +179,7 @@ Places where you type: Command palette, Filtering options, Server connection, Se
 | `column.options` | edit options | Collection settings | `o` |
 | `item.rename` | rename | Collections, Canvases, Options and statuses, Collection settings | `r` |
 | `item.delete` | delete | Collections, Canvases, Trash, View settings, Options and statuses, Collection settings | `d`, `delete` |
-| `item.restore` | restore | Trash | `enter`, `r` |
+| `item.restore` | restore | Trash | `enter` |
 | `trash.empty` | empty trash | Trash | `E` |
 | `item.add` | add | Collections, Canvases, View settings, Options and statuses, Collection settings | `a` |
 | `item.toggle` | toggle | View settings, Options | `space` |
@@ -192,7 +192,7 @@ Places where you type: Command palette, Filtering options, Server connection, Se
 | `setting.cycle` | change value | Settings | `enter`, `space` |
 | `choice.prev` | previous choice | Settings, View settings | `left`, `h` |
 | `choice.next` | next choice | Settings, View settings | `right`, `l` |
-| `config.remove-lines` | remove bad lines | Config problems | `r` |
+| `config.remove-lines` | remove bad lines | Config problems | `d`, `delete` |
 | `confirm.yes` | yes | Confirm | `y` |
 | `confirm.no` | no | Confirm | `n` |
 | `edit.save` | save | Editing, Search | `enter` |

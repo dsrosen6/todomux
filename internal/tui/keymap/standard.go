@@ -85,7 +85,7 @@ var standardBindings = []entry{
 	{AssistantSetup, Copy, []string{"y", "enter"}},
 
 	// What is ignored of the config file.
-	{ConfigProblems, RemoveLines, []string{"r"}},
+	{ConfigProblems, RemoveLines, []string{"d", "delete"}},
 
 	// Overlays.
 	{Confirm, ConfirmYes, []string{"y"}},
@@ -101,7 +101,7 @@ var standardBindings = []entry{
 	{CanvasList, AddItem, []string{"a"}},
 	{CanvasList, RenameItem, []string{"r"}},
 	{CanvasList, DeleteItem, []string{"d", "delete"}},
-	{TrashList, RestoreItem, []string{"enter", "r"}},
+	{TrashList, RestoreItem, []string{"enter"}},
 	{TrashList, DeleteItem, []string{"d", "delete"}},
 	{TrashList, EmptyTrash, []string{"E"}},
 	{TrashList, FilterItems, []string{"/"}},

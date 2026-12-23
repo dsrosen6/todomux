@@ -343,7 +343,9 @@ func TestTrashAndUndo(t *testing.T) {
 		h.wantScreen("Milk", "Eggs")
 		h.press("/")
 		h.typeText("milk")
-		h.press("enter", "r", "esc")
+		h.press("enter", "r") // r only ever renames
+		h.wantTasks(v, "Bread")
+		h.press("enter", "esc")
 		h.wantTasks(v, "Milk", "Bread")
 
 		// Undo works here too, and skips Milk.

@@ -7,6 +7,8 @@ import (
 
 	"github.com/dsrosen6/todomux/internal/local/localtest"
 	"github.com/dsrosen6/todomux/internal/todo"
+	"github.com/dsrosen6/todomux/internal/tui"
+	"github.com/dsrosen6/todomux/internal/tui/keymap"
 )
 
 // defaults returns the collection's defaults as the service has them.
@@ -193,4 +195,23 @@ func TestTableDraftStartsWithDefaults(t *testing.T) {
 			t.Errorf("Bread values = %v, want none (the default was cleared)", got)
 		}
 	})
+}
+
+// A column without options says which key adds some, as the keymap has it.
+func TestDefaultWithoutOptions(t *testing.T) {
+	for _, tt := range []struct {
+		keys keymap.Keymap
+		want string
+	}{{keymap.Standard(), "with o on its column"}, {keymap.Vim(), "with go on its column"}} {
+		test(t, func(t *testing.T) {
+			svc := localtest.New(t)
+			c := mustCreateCollection(t, svc, "Work")
+			mustAddColumn(t, svc, c.ID, "Size", todo.TypeSelect)
+			v := mustSaveView(t, svc, todo.View{Name: "Work", Type: todo.ViewTable, Collection: c.ID})
+			mustSaveCanvas(t, svc, todo.Canvas{Name: "Main", Root: todo.WidgetNode{ViewID: v.ID}})
+			h := start(t, svc, 120, 40, tui.WithKeymap(tt.keys))
+			h.press("C", "end", "up", "enter") // above Notes, the last
+			h.wantFooter("Size has no options yet: add some " + tt.want)
+		})
+	}
 }

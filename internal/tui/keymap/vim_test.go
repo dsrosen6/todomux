@@ -53,13 +53,18 @@ func TestVimMatchesSpec(t *testing.T) {
 		{managerStack, CursorTop, []string{"gg", "home"}},
 		{managerStack, RenameItem, []string{"r"}},
 		{trash, DeleteItem, []string{"dd", "delete"}},
-		{trash, RestoreItem, []string{"enter", "r"}},
+		{trash, RestoreItem, []string{"enter"}},
+		{[]Context{ConfigProblems, List, Global}, RemoveLines, []string{"dd", "delete"}},
 		{[]Context{CanvasList, List, Global}, DeleteItem, []string{"dd", "delete"}},
 		{[]Context{ViewForm, List, Global}, DeleteItem, []string{"dd", "delete"}},
 		{[]Context{OptionEditor, List, Global}, DeleteItem, []string{"dd", "delete"}},
-		{[]Context{ViewForm, List, Global}, AddItem, []string{"a"}},
+		{managerStack, AddItem, []string{"o"}},
+		{[]Context{CanvasList, List, Global}, AddItem, []string{"o"}},
+		{[]Context{ViewForm, List, Global}, AddItem, []string{"o"}},
+		{[]Context{OptionEditor, List, Global}, AddItem, []string{"o"}},
+		{[]Context{CollectionForm, List, Global}, AddItem, []string{"o"}},
 		{[]Context{CollectionForm, List, Global}, DeleteItem, []string{"dd", "delete"}},
-		{[]Context{CollectionForm, List, Global}, EditOptions, []string{"o"}},
+		{[]Context{CollectionForm, List, Global}, EditOptions, []string{"go"}},
 		{[]Context{TaskPage, List, Global}, DeleteTask, []string{"dd", "delete"}},
 		{[]Context{TaskPage, List, Global}, EditField, []string{"enter", "a", "e"}},
 		{[]Context{AssistantSetup, List, Global}, Copy, []string{"y", "enter"}},
@@ -120,8 +125,10 @@ func TestVimKeepsTheRest(t *testing.T) {
 	}
 	want := []string{
 		"editing edit.cancel esc",
-		"manager item.delete d", "canvas-picker item.delete d", "trash item.delete d",
-		"view-settings item.delete d", "option-editor item.delete d", "collection-settings item.delete d",
+		"config-problems config.remove-lines d",
+		"manager item.add a", "manager item.delete d", "canvas-picker item.add a", "canvas-picker item.delete d", "trash item.delete d",
+		"view-settings item.add a", "view-settings item.delete d", "option-editor item.add a", "option-editor item.delete d",
+		"collection-settings column.options o", "collection-settings item.add a", "collection-settings item.delete d",
 		"task-page task.delete d", "task-page clipboard.copy y",
 		"checklist task.edit enter", "checklist task.add a", "checklist task.delete d", "checklist task.open o", "checklist clipboard.copy y",
 		"table cell.edit enter", "table task.add a", "table task.delete d", "table task.open o", "table clipboard.copy y",
@@ -150,6 +157,7 @@ func TestCtrlCInTextFields(t *testing.T) {
 
 func TestVimResolves(t *testing.T) {
 	t0 := time.Date(2026, 12, 19, 9, 0, 0, 0, time.UTC)
+	collection := []Context{CollectionForm, List, Global}
 	tests := []struct {
 		name  string
 		stack []Context
@@ -178,6 +186,9 @@ func TestVimResolves(t *testing.T) {
 		{"gt over a list", checklistStack, []step{{key: "g", want: pending()}, {key: "t", want: resolved(NextCanvas)}}},
 		{"gT on a Number", numberStack, []step{{key: "g", want: pending()}, {key: "T", want: resolved(PrevCanvas)}}},
 		{"gg", checklistStack, []step{{key: "g", want: pending()}, {key: "g", want: resolved(CursorTop)}}},
+		{"go in Collection settings", collection, []step{{key: "g", want: pending()}, {key: "o", want: resolved(EditOptions)}}},
+		{"gg in Collection settings", collection, []step{{key: "g", want: pending()}, {key: "g", want: resolved(CursorTop)}}},
+		{"o in Collection settings", collection, []step{{key: "o", want: resolved(AddItem)}}},
 		{"5 ctrl+w >", tableStack, []step{
 			{key: "5", want: pending()}, {key: "ctrl+w", want: pending()}, {key: ">", want: counted(WidenWidget, 5)},
 		}},
