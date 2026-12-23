@@ -15,6 +15,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/pressly/goose/v3"
@@ -64,8 +65,14 @@ func (s *Store) InTx(ctx context.Context, fn func(local.Store) error) error {
 	return nil
 }
 
+// ErrNoDatabase is what [OpenExisting] fails with, naming the path, when
+// there is no file there.
+var ErrNoDatabase = errors.New("no database")
+
 // Open opens the database at path, creating the file and its directories if
-// they are missing, and applies any pending migrations.
+// they are missing, and applies any pending migrations. It is for who may
+// start a database there: [OpenExisting] is for everyone else, since a path
+// may be mistyped.
 //
 // A database that records a migration this binary doesn't have is refused
 // before anything is written to it: one written by a newer todomux, or by a
@@ -74,14 +81,31 @@ func (s *Store) InTx(ctx context.Context, fn func(local.Store) error) error {
 // to it named "<path>.bak-v<old version>" and removes older backups. A new database, or
 // one at version 0, gets no backup.
 func Open(ctx context.Context, path string) (*Store, error) {
-	return open(ctx, path, migrations)
-}
-
-func open(ctx context.Context, path string, migrations fs.FS) (*Store, error) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return nil, fmt.Errorf("creating database directory: %w", err)
 	}
+	return open(ctx, path, migrations)
+}
 
+// OpenExisting is [Open] for a database that must be there already. Where
+// there is no file, it creates nothing and the error wraps [ErrNoDatabase].
+func OpenExisting(ctx context.Context, path string) (*Store, error) {
+	// Any other failure is left to open, which words it.
+	if _, err := os.Stat(path); errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ENOTDIR) {
+		return nil, fmt.Errorf("%w at %s", ErrNoDatabase, path)
+	}
+	return open(ctx, path, migrations)
+}
+
+// OpenEmpty opens a new database that is only in memory, and gone once
+// closed. It stands in for one that doesn't exist yet where reading must
+// not create it.
+func OpenEmpty(ctx context.Context) (*Store, error) {
+	return open(ctx, ":memory:", migrations)
+}
+
+// open opens the database at path, whose directory exists.
+func open(ctx context.Context, path string, migrations fs.FS) (*Store, error) {
 	// busy_timeout lets a second process (a `todomux add` beside an open
 	// TUI) wait for a write lock instead of failing at once.
 	dsn := path + "?_pragma=foreign_keys(1)&_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)"

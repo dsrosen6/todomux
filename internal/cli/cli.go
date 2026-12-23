@@ -158,7 +158,7 @@ func NewRootCmd(env Environment, runTUI TUIRunner) *cobra.Command {
 		panic(err) // root has no such flag
 	}
 	root.PersistentFlags().String("config", "", "config file (default $XDG_CONFIG_HOME/todomux/config.json)")
-	root.PersistentFlags().String("db", "", "local database file to use, even if a server is configured (default $XDG_DATA_HOME/todomux/todomux.db)")
+	root.PersistentFlags().String("db", "", "local database file to use, even if a server is configured; only the app and serve create a missing one (default $XDG_DATA_HOME/todomux/todomux.db)")
 
 	root.AddCommand(newAddCmd(env), newShowCmd(env), newConfigCmd(env), newServeCmd(env), newMCPCmd(env), newUpdateCmd(env))
 
@@ -232,18 +232,25 @@ func runApp(cmd *cobra.Command, env Environment, runTUI TUIRunner) (err error) {
 // withService loads the configuration and calls fn with it and the service
 // it chooses: the server's if one is set, and otherwise one over the local
 // database. It never falls back from one to the other.
-func withService(cmd *cobra.Command, env Environment, fn func(todo.Service, *loaded) error) error {
+//
+// atDefault is what to do when there is no database at the default path. At
+// a path the user chose, which may be mistyped, that is always an error:
+// only the app and `todomux serve` make a database there.
+func withService(cmd *cobra.Command, env Environment, atDefault whenMissing, fn func(todo.Service, *loaded) error) error {
 	l, err := loadAndWarn(env, cmd)
 	if err != nil {
 		return err
 	}
-	return l.withService(cmd.Context(), fn)
+	return l.withService(cmd.Context(), atDefault, fn)
 }
 
 // withService is the function of the same name once the configuration is
 // loaded.
-func (l *loaded) withService(ctx context.Context, fn func(todo.Service, *loaded) error) (err error) {
-	conns := &Connections{l: l}
+func (l *loaded) withService(ctx context.Context, atDefault whenMissing, fn func(todo.Service, *loaded) error) (err error) {
+	conns := &Connections{l: l, missing: atDefault}
+	if l.origins["db"].kind != fromDefault {
+		conns.missing = refuseMissing
+	}
 	defer func() {
 		if cerr := conns.close(); err == nil {
 			err = cerr

@@ -66,6 +66,11 @@ todomux show "Due this week"  # print a view without opening it
 With no collections yet, `todomux add` makes one called Inbox, just as opening the app for the first
 time does.
 
+Your tasks are in a database file, which is made the first time you open the app or add a task. To
+keep them in another file, name it with `--db`, or as `db` in the config file. Only opening the app
+or running `todomux serve` makes a file you name: `todomux add`, `todomux show` and an assistant say
+`no database at` that path when there is none, as it may be mistyped.
+
 In the app, `?` lists every key, `:` finds any command, view or collection by name, and `,` opens
 the settings.
 

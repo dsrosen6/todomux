@@ -336,7 +336,8 @@ here updates the rule in the same commit, or doesn't break it.
   `00001` is the schema of the first release, and a migration that has been in a release is never
   edited: a change to the schema is a new migration, with a `TestMigrate…` test that puts data in at the
   version before it. Databases from before `00001` was the whole schema are refused, not upgraded.
-- **`sqlite.Open` is the data-safety gate**: before writing anything it refuses a database that
+- **`sqlite.Open` is the data-safety gate** (`OpenExisting`, which makes no database, goes through it
+  too): before writing anything it refuses a database that
   records a migration the binary doesn't have (made by a newer todomux, or by a pre-release one
   whose migrations were squashed), and before upgrading one that has data writes `<db>.bak-v<old>`
   with `VACUUM INTO`, keeping only the latest. Restoring that file is the rollback. A test needing another schema uses
@@ -695,6 +696,11 @@ here updates the rule in the same commit, or doesn't break it.
   and cobra stay as they are. `TestCommandsInMessagesAreMarked` catches the usual unmarked ones.
 - **`show --json` is a format of its own**, documented in the README, never the network format. From
   0.1.0 on it only gains fields, except in a release marked as breaking.
+- **Only the app and `todomux serve` make a database at a path the user chose** (`--db`, `db` or
+  `TODOMUX_DB`), which may be mistyped. Any other command says `no database at PATH`, exits 1 and
+  makes nothing, directories included. At the default path `add` and `mcp` make it too, and `show`
+  prints what it would for an empty one without making it. A command says which with the `whenMissing`
+  it gives `withService`.
 - **Completing a name never makes a database, prints an error or takes over 2 seconds**: it then
   offers nothing.
 - **`todomux serve` never takes the token as a flag** (it would show in shell history and process

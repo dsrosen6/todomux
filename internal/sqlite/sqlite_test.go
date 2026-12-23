@@ -52,6 +52,39 @@ func TestOpenCreatesFileAndReopens(t *testing.T) {
 	}
 }
 
+// TestOpenExisting shows that it makes nothing where there is no database,
+// and otherwise opens what [sqlite.Open] made.
+func TestOpenExisting(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "nested", "todomux.db")
+	file := filepath.Join(dir, "file")
+	if err := os.WriteFile(file, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range []string{path, filepath.Join(dir, "todomux.db"), filepath.Join(file, "todomux.db")} {
+		s, err := sqlite.OpenExisting(t.Context(), p)
+		if err == nil {
+			s.Close()
+		}
+		if !errors.Is(err, sqlite.ErrNoDatabase) || err.Error() != "no database at "+p {
+			t.Errorf("OpenExisting(%s) = %v, want that there is no database", p, err)
+		}
+	}
+	if left, err := os.ReadDir(dir); err != nil || len(left) != 1 {
+		t.Errorf("the directory holds %v, %v; want only the file from before", left, err)
+	}
+
+	s, err := sqlite.Open(t.Context(), path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.Close()
+	if s, err = sqlite.OpenExisting(t.Context(), path); err != nil {
+		t.Fatalf("OpenExisting of a database: %v", err)
+	}
+	s.Close()
+}
+
 // migrationSet returns the embedded migrations, versions 1 through
 // latest, followed by n extra test-only migrations, versions latest+1
 // through latest+n, to simulate upgrades.

@@ -51,7 +51,8 @@ func newShowCmd(env Environment) *cobra.Command {
 		Use:   "show [view]",
 		Short: "Print a view, or a whole collection",
 		Long: `Print what a view shows now, or every task of a collection with -c. With
-neither, list the views there are. Nothing is changed.
+neither, list the views there are. Nothing is changed, and no database is made
+where there is none.
 
 Names are matched in full, ignoring case. In a terminal, long values are cut
 short and the last columns left out where they don't fit. Piped or redirected,
@@ -67,7 +68,7 @@ all of its text and values.`,
 			if whole && len(args) > 0 {
 				return errors.New("show prints one thing at a time: name a view or a collection (-c), not both")
 			}
-			return withService(cmd, env, func(svc todo.Service, l *loaded) error {
+			return withService(cmd, env, emptyMissing, func(svc todo.Service, l *loaded) error {
 				if !whole && len(args) == 0 {
 					return showList(cmd, env, svc, l.cfg.Theme(), asJSON)
 				}
@@ -281,11 +282,8 @@ func completions(cmd *cobra.Command, env Environment, typed string, list func(co
 	if err != nil {
 		return nil, directive
 	}
-	if _, err := os.Stat(l.cfg.DB); err != nil && l.cfg.Server == "" {
-		return nil, directive
-	}
 	var names []string
-	err = l.withService(ctx, func(svc todo.Service, _ *loaded) error {
+	err = l.withService(ctx, refuseMissing, func(svc todo.Service, _ *loaded) error {
 		names, err = list(ctx, svc)
 		return err
 	})

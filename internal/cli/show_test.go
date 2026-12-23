@@ -247,6 +247,13 @@ func TestShowWithNothingYet(t *testing.T) {
 	}
 	wantFailure(t, h.run("show", "Today"), `no view named "Today": there are no views yet`)
 	wantFailure(t, h.run("show", "-c", "Work"), "no collections yet: run 'todomux' or 'todomux add' to create one")
+	h.wantNoDatabase()
+
+	// It says the same of a database with nothing in it.
+	h.service(h.defaultDB())
+	if r := h.run("show"); r != (result{0, "", "No collections yet: run 'todomux' or 'todomux add' to create one\n"}) {
+		t.Errorf("show with an empty database = %+v", r)
+	}
 	if got := taskCounts(t, h.service(h.defaultDB())); len(got) != 0 {
 		t.Errorf("show made collections: %v", got)
 	}

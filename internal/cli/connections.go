@@ -26,6 +26,9 @@ import (
 // for concurrent use.
 type Connections struct {
 	l *loaded
+	// missing is what to do when the local database doesn't exist: create
+	// it, unless a command says otherwise.
+	missing whenMissing
 
 	// changing is held while the source changes, network and all.
 	changing sync.Mutex
@@ -39,6 +42,19 @@ type Connections struct {
 	cancel context.CancelFunc
 	closed bool
 }
+
+// whenMissing is what to do about a local database that doesn't exist.
+type whenMissing int
+
+const (
+	// createMissing makes it, with its directories.
+	createMissing whenMissing = iota
+	// refuseMissing makes nothing, and fails with [sqlite.ErrNoDatabase].
+	refuseMissing
+	// emptyMissing makes nothing, and gives a service with nothing in it,
+	// for a command that only reads.
+	emptyMissing
+)
 
 // opened is a service and how to close it.
 type opened struct {
@@ -141,7 +157,7 @@ func (c *Connections) start(ctx context.Context) error {
 	if c.l.cfg.Server != "" {
 		return c.Retry(ctx)
 	}
-	o, err := openDatabase(ctx, c.l.cfg.DB)
+	o, err := openDatabase(ctx, c.l.cfg.DB, c.missing)
 	if err != nil {
 		return err
 	}
@@ -242,7 +258,7 @@ func (c *Connections) Disconnect(ctx context.Context) error {
 	c.l.mu.Lock()
 	path := c.l.cfg.DB
 	c.l.mu.Unlock()
-	o, err := openDatabase(ctx, path)
+	o, err := openDatabase(ctx, path, createMissing)
 	if err != nil {
 		return &ConnectionError{err: err, problem: "The tasks on this machine can't be opened: " + err.Error() + ".", advice: nothingChanged}
 	}
@@ -344,9 +360,17 @@ func closeAll(services []opened) error {
 	return errors.Join(errs...)
 }
 
-// openDatabase opens the local database in the file at path.
-func openDatabase(ctx context.Context, path string) (opened, error) {
-	store, err := sqlite.Open(ctx, path)
+// openDatabase opens the local database in the file at path, doing as
+// missing says if there is none.
+func openDatabase(ctx context.Context, path string, missing whenMissing) (opened, error) {
+	open := sqlite.OpenExisting
+	if missing == createMissing {
+		open = sqlite.Open
+	}
+	store, err := open(ctx, path)
+	if missing == emptyMissing && errors.Is(err, sqlite.ErrNoDatabase) {
+		store, err = sqlite.OpenEmpty(ctx)
+	}
 	if err != nil {
 		return opened{}, err
 	}
@@ -360,11 +384,11 @@ func openDatabase(ctx context.Context, path string) (opened, error) {
 	}}, nil
 }
 
-// withDatabase calls fn with a service over the local database, closing it
-// afterwards. Until fn returns, however long that is, it keeps the Trash
+// withDatabase calls fn with a service over the local database, made if
+// there is none, closing it afterwards. Until fn returns, however long that is, it keeps the Trash
 // to its 30 days.
 func withDatabase(cmd *cobra.Command, l *loaded, fn func(todo.Service) error) (err error) {
-	o, err := openDatabase(cmd.Context(), l.cfg.DB)
+	o, err := openDatabase(cmd.Context(), l.cfg.DB, createMissing)
 	if err != nil {
 		return err
 	}

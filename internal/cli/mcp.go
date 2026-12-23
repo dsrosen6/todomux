@@ -28,13 +28,13 @@ Model Context Protocol (MCP).
 You don't run this yourself: the assistant does, and talks to it on standard
 input and output. Run 'todomux mcp setup' for what to tell it. It uses the same
 tasks as todomux run the same way: the configured server's, or else the local
-database's.`,
+database's. A database chosen with --db or the "db" setting must exist already.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if env.Stdin == nil {
 				return errors.New("there is no standard input for an assistant to talk on")
 			}
-			return withService(cmd, env, func(svc todo.Service, l *loaded) error {
+			return withService(cmd, env, createMissing, func(svc todo.Service, l *loaded) error {
 				if env.Host != nil && env.Host.Terminal {
 					fmt.Fprintln(cmd.ErrOrStderr(), quoted("This waits for an AI assistant, which starts it by itself: see `todomux mcp setup`. Press ctrl+c to stop."))
 				}

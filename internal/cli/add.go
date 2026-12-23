@@ -28,7 +28,8 @@ func newAddCmd(env Environment) *cobra.Command {
 matched ignoring case.
 
 When there are no collections yet, the first task makes one called Inbox,
-with the view and canvas that opening the app for the first time makes.`,
+with the view and canvas that opening the app for the first time makes. A
+database chosen with --db or the "db" setting must exist already.`,
 		Args: func(_ *cobra.Command, args []string) error {
 			switch len(args) {
 			case 1:
@@ -39,7 +40,7 @@ with the view and canvas that opening the app for the first time makes.`,
 			return fmt.Errorf("give the task's title as one argument, in quotes, as in `todomux add \"Buy milk\"`: got %d", len(args))
 		},
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return withService(cmd, env, func(svc todo.Service, l *loaded) error {
+			return withService(cmd, env, createMissing, func(svc todo.Service, l *loaded) error {
 				c, err := collectionToAddTo(cmd.Context(), svc, collection, args[0])
 				if err != nil {
 					return err
