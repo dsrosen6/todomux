@@ -49,7 +49,25 @@ func Message(look Look, s string) string {
 // without its marks, and draws each line as [Message] does, a command
 // broken over two lines keeping its color on both.
 func MessageLines(look Look, s string, width int) []string {
-	lines := strings.Split(ansi.Wrap(Commands(s, between), width, ""), "\n")
+	return paintLines(look, ansi.Wrap(Commands(s, between), width, ""))
+}
+
+// WholeWordLines is MessageLines for text that names paths or commands: it
+// breaks lines at spaces only, never at a hyphen, and a word longer than a
+// line wherever it must.
+func WholeWordLines(look Look, s string, width int) []string {
+	s = strings.ReplaceAll(s, "-", hyphen)
+	return paintLines(look, strings.ReplaceAll(ansi.Wrap(Commands(s, between), width, ""), hyphen, "-"))
+}
+
+// hyphen stands in for a hyphen while [ansi.Wrap] wraps, which always breaks
+// after one. It is as wide, and a code point no text may have.
+const hyphen = "\uFDD0"
+
+// paintLines draws each line of wrapped, whose commands are marked as
+// [between] does.
+func paintLines(look Look, wrapped string) []string {
+	lines := strings.Split(wrapped, "\n")
 	in := false
 	for i, l := range lines {
 		lines[i], in = paintCommands(look, l, in)

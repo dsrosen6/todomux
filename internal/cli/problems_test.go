@@ -228,8 +228,8 @@ func TestRemoveLines(t *testing.T) {
 	tests := []struct{ name, file, want string }{
 		{
 			"only what is bad",
-			`{"zoom": {"a": [1, 2]}, "token": "hunter2", "number_style": "big", "Date_Format": "us", "keys": {"task.ad": ["x"], "task.add": ["n"]}, "browser_size": "full", "colour": "red"}`,
-			"{\n  \"token\": \"hunter2\",\n  \"Date_Format\": \"us\",\n  \"keys\": {\n    \"task.add\": [\n      \"n\"\n    ]\n  },\n  \"browser_size\": \"full\"\n}\n",
+			`{"zoom": {"a": [1, 2]}, "token": "hunter2-and-then-some", "number_style": "big", "Date_Format": "us", "keys": {"task.ad": ["x"], "task.add": ["n"]}, "browser_size": "full", "colour": "red"}`,
+			"{\n  \"token\": \"hunter2-and-then-some\",\n  \"Date_Format\": \"us\",\n  \"keys\": {\n    \"task.add\": [\n      \"n\"\n    ]\n  },\n  \"browser_size\": \"full\"\n}\n",
 		},
 		{"the last of keys", `{"mouse": false, "keys": {"task.ad": ["x"]}}`, "{\n  \"mouse\": false\n}\n"},
 		{"all there is", `{"colour": "red"}`, "{}\n"},

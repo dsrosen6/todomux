@@ -196,10 +196,12 @@ and the config file, with its token, stay as they are.`,
 
 func (s *service) install(ctx context.Context, listen string, force bool) error {
 	// Everything that can be found wrong is, before anything changes.
-	l, err := loadAndWarn(s.env, s.cmd)
+	l, err := load(s.env, s.cmd)
 	if err != nil {
 		return err
 	}
+	l.used.shared = false // installing sees to that itself
+	l.warn(s.cmd.ErrOrStderr())
 	binary, err := s.host.Binary()
 	if err != nil {
 		return err

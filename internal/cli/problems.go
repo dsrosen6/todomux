@@ -22,11 +22,13 @@ import (
 // A Problem is something the config file or the environment says that can't
 // be used: a value that isn't allowed, or a setting there isn't. todomux
 // goes on without it. (A problem with one of the [atLaunch] settings is an
-// error instead.)
+// error instead.) Or it is a warning about what todomux does use: see
+// [loaded.warnings].
 type Problem struct {
 	// Name is the setting's, as the config file spells it, "keys: " and an
 	// action's for one entry of keys, "colors: " and a color's for one of
-	// colors, or the environment variable's.
+	// colors, or the environment variable's. It is empty for a warning
+	// about the config file as a whole.
 	Name string
 	// Wrong says what is wrong, such as `"big" isn't valid`, and Allowed
 	// what would be right, if that can be said in a few words.
@@ -34,8 +36,12 @@ type Problem struct {
 	// Using is what is used instead, if anything is.
 	Using string
 	// Line tells the config file's line from any other, for
-	// [Settings.RemoveLines]. It is empty for an environment variable.
+	// [Settings.RemoveLines]. It is empty for an environment variable and
+	// for a warning: there is nothing to remove.
 	Line string
+	// Variable is set for an environment variable, and Warning for what is
+	// in use all the same.
+	Variable, Warning bool
 
 	// key is the setting it is about, "" for one there isn't, and entry the
 	// name of the one it is about in a setting made of entries.
@@ -44,7 +50,10 @@ type Problem struct {
 
 // String is the problem in one line.
 func (p Problem) String() string {
-	s := p.Name + ": " + p.reason()
+	s := p.reason()
+	if p.Name != "" {
+		s = p.Name + ": " + s
+	}
 	if p.Using != "" {
 		s += ", using " + p.Using
 	}
@@ -53,7 +62,7 @@ func (p Problem) String() string {
 
 // where is what it is in, for `config show`.
 func (p Problem) where() string {
-	if p.Line == "" {
+	if p.Variable {
 		return p.Name
 	}
 	return "file"
@@ -66,7 +75,8 @@ func (p Problem) reason() string {
 	return p.Wrong + " (" + p.Allowed + ")"
 }
 
-// Problems are what is ignored of the configuration.
+// Problems are what is ignored of the configuration, and the warnings about
+// it.
 type Problems struct {
 	// File is the config file's name, and Path where it is, with ~ for the
 	// home directory.
@@ -74,16 +84,69 @@ type Problems struct {
 	List       []Problem
 }
 
-// Problems returns what is ignored of the config file and the environment:
-// the file's lines first, in its order.
+// Problems returns what is ignored of the config file and the environment,
+// the file's lines first, in its order, and then the warnings.
 func (s *Settings) Problems() Problems {
 	s.l.mu.Lock()
 	defer s.l.mu.Unlock()
 	path := s.l.paths.Config
-	if rest, ok := strings.CutPrefix(path, s.l.home+string(filepath.Separator)); ok && s.l.home != "" {
+	if rest, ok := s.l.inHome(path); ok {
 		path = filepath.Join("~", rest)
 	}
-	return Problems{File: filepath.Base(path), Path: path, List: slices.Clone(s.l.ignored)}
+	return Problems{File: filepath.Base(path), Path: path, List: slices.Concat(s.l.ignored, s.l.warnings())}
+}
+
+// inHome returns where in the home directory path is, if it is in it.
+func (l *loaded) inHome(path string) (string, bool) {
+	rest, ok := strings.CutPrefix(path, l.home+string(filepath.Separator))
+	return rest, ok && l.home != ""
+}
+
+// goodToken is how many characters a token has before todomux stops warning
+// that it is short.
+const goodToken = 16
+
+// warnings are about what is in use but should be put right. None of them
+// says anything of a secret but that there is one.
+func (l *loaded) warnings() []Problem {
+	var out []Problem
+	if l.used.missing && l.named {
+		out = append(out, Problem{Warning: true, Wrong: "there is no such file", Using: "the defaults"})
+	}
+	if l.used.shared {
+		entries, _ := l.used.entries() // it was read before
+		if secrets := secretsIn(entries); len(secrets) > 0 {
+			out = append(out, Problem{
+				Warning: true,
+				Wrong:   "it holds " + strings.Join(secrets, " and ") + ", and others on this machine can read it",
+				Allowed: "`chmod 600 " + l.shellPath(l.paths.Config) + "` keeps it to you",
+			})
+		}
+	}
+	if n := len(l.cfg.Token); n > 0 && n < goodToken {
+		p := Problem{
+			Warning: true, Name: "token",
+			Wrong:   fmt.Sprintf("shorter than %d characters, so it may be guessed", goodToken),
+			Allowed: "`openssl rand -hex 32` makes a good one",
+		}
+		if o := l.origins["token"]; o.kind == fromEnv {
+			p.Name, p.Variable = o.name, true
+		}
+		out = append(out, p)
+	}
+	return out
+}
+
+// shellPath is path as a shell takes it in any directory, short where it is
+// in the home directory.
+func (l *loaded) shellPath(path string) string {
+	if abs, err := filepath.Abs(path); err == nil {
+		path = abs
+	}
+	if rest, ok := l.inHome(path); ok && plainWord.MatchString(rest) {
+		return "~/" + rest
+	}
+	return shellQuote(path)
 }
 
 // RemoveLines removes from the config file those of lines, each a
@@ -177,11 +240,18 @@ func (l *loaded) ignoredInFile() string {
 	return b.String()
 }
 
-// warn prints what is ignored of the configuration, a line each.
+// warn prints what is ignored of the configuration and the warnings about it,
+// a line each.
 func (l *loaded) warn(w io.Writer) {
-	for _, p := range l.ignored {
-		where := "config file " + l.paths.Config + ": "
-		if p.Line == "" {
+	printWarnings(w, l.paths.Config, slices.Concat(l.ignored, l.warnings()))
+}
+
+// printWarnings prints problems with the config file at path, or with
+// environment variables.
+func printWarnings(w io.Writer, path string, problems []Problem) {
+	for _, p := range problems {
+		where := "config file " + path + ": "
+		if p.Variable {
 			where = "environment variable "
 		}
 		fmt.Fprintln(w, quoted(fmt.Sprintf("Warning: %s%s", where, p)))

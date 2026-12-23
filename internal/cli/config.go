@@ -186,7 +186,9 @@ type setting struct {
 	boolean, integer bool
 	// secret is set for a value that is never printed, in an error or by
 	// `config show`: see [Secret]. Its problem mustn't repeat it either.
-	secret bool
+	// secretIs says what kind of thing it is, such as "a token".
+	secret   bool
+	secretIs string
 	// display is what `config show` prints in place of a secret that is
 	// set, if there is more to say than that it is.
 	display func(v string) string
@@ -195,8 +197,8 @@ type setting struct {
 // settings lists every key, in the order `config show` prints them.
 var settings = []setting{
 	{key: "db", label: "Database", flag: "db", want: "a file path", valid: isNonEmptyString},
-	{key: "server", label: "Server", def: "", secret: true, valid: func(v any) bool { return serverProblem(v) == "" }, problem: serverProblem, display: serverDisplay},
-	{key: "token", label: "Server token", def: "", secret: true, want: "a string of printable ASCII characters with no spaces", valid: isToken},
+	{key: "server", label: "Server", def: "", secret: true, secretIs: "a connection code", valid: func(v any) bool { return serverProblem(v) == "" }, problem: serverProblem, display: serverDisplay},
+	{key: "token", label: "Server token", def: "", secret: true, secretIs: "a token", want: "a string of printable ASCII characters with no spaces", valid: isToken},
 	oneOf("week_start", "monday", "sunday").named("Week starts on"),
 	oneOf("keymap", keymap.Presets()...).named("Keymap"),
 	{key: "keys", label: "Key bindings", def: map[string]any{}, noEnv: true, want: `action names with lists of keys, such as {"task.add": ["a", "n"]}`, valid: isObject},
@@ -396,6 +398,8 @@ type loaded struct {
 	// badServer is what is wrong with the config file's "server", if
 	// anything, and the configuration is then as without one.
 	badServer error
+	// named is set when the user chose the config file, with --config.
+	named bool
 }
 
 // An origin is where a setting's effective value came from.
@@ -439,7 +443,7 @@ func (o origin) overridden() bool {
 // that isn't JSON, or a bad value of one of the [atLaunch] settings, is an
 // error naming where it came from, the key and what is wanted. Anything else
 // wrong is ignored, and listed in the result: see [loaded.warn]. A missing
-// config file is fine.
+// config file is fine, but for a warning when the user named it.
 func load(env Environment, cmd *cobra.Command) (*loaded, error) {
 	l, err := loadForApp(env, cmd)
 	if err == nil && l.badServer != nil {
@@ -448,7 +452,8 @@ func load(env Environment, cmd *cobra.Command) (*loaded, error) {
 	return l, err
 }
 
-// loadAndWarn is load for a command that says on stderr what is ignored.
+// loadAndWarn is load for a command that says on stderr what is wrong with
+// the configuration.
 func loadAndWarn(env Environment, cmd *cobra.Command) (*loaded, error) {
 	l, err := load(env, cmd)
 	if err == nil {
@@ -482,7 +487,9 @@ func loadForApp(env Environment, cmd *cobra.Command) (*loaded, error) {
 type configFile struct {
 	data    []byte
 	missing bool
-	err     error
+	// shared is set when the file's group or others can read it.
+	shared bool
+	err    error
 }
 
 func readConfigFile(path string) configFile {
@@ -490,18 +497,30 @@ func readConfigFile(path string) configFile {
 	if errors.Is(err, fs.ErrNotExist) {
 		return configFile{missing: true}
 	}
-	return configFile{data: b, err: err}
+	return configFile{data: b, shared: err == nil && readableByOthers(path), err: err}
 }
+
+// readableByOthers reports whether path is an ordinary file that its group or
+// others can read. Windows has no such permissions, and Go makes some up.
+func readableByOthers(path string) bool {
+	info, err := os.Stat(path)
+	return err == nil && runtime.GOOS != "windows" && info.Mode().IsRegular() && info.Mode().Perm()&0o044 != 0
+}
+
+// blank reports whether the file has nothing in it but white space, which
+// counts as no settings.
+func (f configFile) blank() bool { return len(bytes.TrimSpace(f.data)) == 0 }
 
 // entries are the members of the file's JSON object.
 func (f configFile) entries() ([]jsonEntry, error) {
-	if data := bytes.TrimSpace(f.data); len(data) == 0 || isNull(data) {
+	if f.blank() || isNull(f.data) {
 		return nil, nil
 	}
 	return readObject(f.data)
 }
 
-// with is f with key set to value, as [setConfigKey] sets it.
+// with is f with key set to value, as [setConfigKey] sets it, which also
+// leaves a file holding a secret to its owner.
 func (f configFile) with(key string, value any) (configFile, error) {
 	entries, err := f.entries()
 	if err != nil {
@@ -515,9 +534,9 @@ func (f configFile) with(key string, value any) (configFile, error) {
 	return configFile{data: data}, err
 }
 
-// same reports whether f and other say the same.
+// same reports whether f and other say the same, to the same readers.
 func (f configFile) same(other configFile) bool {
-	return f.missing == other.missing && bytes.Equal(f.data, other.data) && fmt.Sprint(f.err) == fmt.Sprint(other.err)
+	return f.missing == other.missing && f.shared == other.shared && bytes.Equal(f.data, other.data) && fmt.Sprint(f.err) == fmt.Sprint(other.err)
 }
 
 // A fileError is what is wrong with the config file at path.
@@ -530,13 +549,11 @@ func (e *fileError) Error() string { return "config file " + e.path + ": " + e.e
 func (e *fileError) Unwrap() error { return e.err }
 
 // notJSON words err, Viper's failure to parse the config file's data, for
-// the user: what the file should hold, without the library's own words.
+// the user: what the file should hold, without the library's own words. The
+// data isn't blank.
 func notJSON(data []byte, err error) error {
 	data = bytes.TrimSpace(data)
-	switch {
-	case len(data) == 0:
-		return errors.New("the file is empty: put {} in it, or delete it")
-	case data[0] != '{':
+	if data[0] != '{' {
 		return errors.New(`it must be a JSON object, such as {"week_start": "sunday"}`)
 	}
 	why := strings.TrimPrefix(strings.TrimPrefix(err.Error(), "While parsing config: "), "json: ")
@@ -563,7 +580,7 @@ func merge(env Environment, cmd *cobra.Command, paths Paths, file configFile) (*
 		return nil, &fileError{paths.Config, file.err}
 	}
 	var says sifted
-	if !file.missing {
+	if !file.missing && !file.blank() {
 		// Viper says whether it is JSON, and then gets only what is good.
 		if err := v.ReadConfig(bytes.NewReader(file.data)); err != nil {
 			return nil, &fileError{paths.Config, notJSON(file.data, err)}
@@ -612,7 +629,7 @@ func merge(env Environment, cmd *cobra.Command, paths Paths, file configFile) (*
 		switch {
 		case !ok:
 		case !s.valid(val) && !slices.Contains(atLaunch, s.key):
-			badEnv = append(badEnv, Problem{Name: envName(s.key), Wrong: shown(strconv.Quote(val)) + " isn't valid", Allowed: s.want, key: s.key})
+			badEnv = append(badEnv, Problem{Variable: true, Name: envName(s.key), Wrong: shown(strconv.Quote(val)) + " isn't valid", Allowed: s.want, key: s.key})
 		default:
 			v.Set(s.key, val)
 			origins[s.key] = origin{kind: fromEnv, name: envName(s.key)}
@@ -671,7 +688,9 @@ func merge(env Environment, cmd *cobra.Command, paths Paths, file configFile) (*
 		cfg.DB = filepath.Join(home, rest)
 	}
 	paths.DB = cfg.DB
+	chosen := cmd.Flags().Lookup("config")
 	l := &loaded{
+		named: chosen != nil && chosen.Changed,
 		merge: again, file: file, used: file, ignored: append(says.all(), badEnv...),
 		cfg: cfg, paths: paths, home: home, v: v, origins: origins, badServer: badServer,
 	}

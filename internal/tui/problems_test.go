@@ -18,7 +18,12 @@ var (
 	badStyle   = tui.ConfigProblem{Name: "number_style", Wrong: `"big" isn't valid`, Allowed: "solid, thin or plain", Using: "solid", Line: "1"}
 	badColour  = tui.ConfigProblem{Name: "colour", Wrong: "not a setting todomux knows", Line: "2"}
 	badBinding = tui.ConfigProblem{Name: "keys: task.edit", Wrong: `"space" in checklist is already bound to task.toggle-check`, Using: "enter, e", Line: "3"}
-	badEnv     = tui.ConfigProblem{Name: "TODOMUX_SCROLL_INDICATOR", Wrong: `"markers" isn't valid`, Allowed: "both, scrollbar or position", Using: "both"}
+	badEnv     = tui.ConfigProblem{Name: "TODOMUX_SCROLL_INDICATOR", Wrong: `"markers" isn't valid`, Allowed: "both, scrollbar or position", Using: "both", Variable: true}
+
+	openFile = tui.ConfigProblem{Wrong: "it holds a token and a connection code, and others on this machine can read it",
+		Allowed: "`chmod 600 ~/.config/todomux/config.json` keeps it to you", Warning: true}
+	shortToken  = tui.ConfigProblem{Name: "TODOMUX_TOKEN", Wrong: "shorter than 16 characters, so it may be guessed", Allowed: "`openssl rand -hex 32` makes a good one", Variable: true, Warning: true}
+	missingFile = tui.ConfigProblem{Wrong: "there is no such file", Using: "the defaults", Warning: true}
 )
 
 func withProblems(list ...tui.ConfigProblem) *fakeSettings {
@@ -32,6 +37,7 @@ func TestGoldenConfigProblems(t *testing.T) {
 		"config-problems":          {badStyle, badColour},
 		"config-problems-all":      {badStyle, badColour, badBinding, badEnv},
 		"config-problems-variable": {badEnv},
+		"config-problems-warnings": {badColour, openFile, shortToken},
 	} {
 		goldenWith(t, name, []tui.Option{tui.WithSettings(withProblems(list...))}, nil, func(*harness) {})
 	}
@@ -102,6 +108,42 @@ func TestConfigProblemsVariable(t *testing.T) {
 		}
 		h.press("esc")
 		h.noScreen(problemsTitle)
+	})
+}
+
+// Warnings have no line to remove, and the window follows them until there is
+// nothing left to show.
+func TestConfigWarnings(t *testing.T) {
+	test(t, func(t *testing.T) {
+		f := withProblems(openFile, shortToken)
+		h := startTrips(t, f)
+		h.wantModal(problemsTitle, "These work, but should be put right:", "config.json it holds a token", "TODOMUX_TOKEN shorter than 16", "~/.config/todomux/config.json")
+		h.noScreen("ignored")
+		h.wantFooter("esc close · ? help")
+		h.press("d")
+		if f.removed != nil {
+			t.Errorf("removed %q, want nothing", f.removed)
+		}
+		f.problems.List = []tui.ConfigProblem{shortToken}
+		f.tell(nil)
+		h.later()
+		h.wantModal(problemsTitle, "This works, but should be put right:", "TODOMUX_TOKEN")
+		h.noScreen("config.json")
+		f.problems.List = nil
+		f.tell(nil)
+		h.later()
+		h.noScreen(problemsTitle)
+
+		// Beside a line, only the line goes.
+		f = withProblems(badColour, missingFile)
+		h = startTrips(t, f)
+		h.wantModal(problemsTitle, "This line in config.json was ignored:", "This works, but should be put right:", "there is no such file", "using the defaults")
+		h.wantFooter("d remove this line · esc close · ? help")
+		h.press("d")
+		h.wantFooter("Removed 1 line from config.json")
+		if want := []string{"2"}; !slices.Equal(f.removed, want) {
+			t.Errorf("removed %q, want %q", f.removed, want)
+		}
 	})
 }
 

@@ -70,6 +70,25 @@ func TestAssistant(t *testing.T) {
 	})
 }
 
+// Lines break at spaces only, so that paths stay whole where they fit.
+func TestAssistantWrapsAtSpaces(t *testing.T) {
+	const path = "/home/me/my-to-do-lists/on-this-very-machine/tasks.db"
+	setup := tui.AssistantSetup{Intro: "The tasks on this machine, in " + path + ".", Parts: []tui.SetupPart{{
+		Name: "Claude Code", Steps: "Look in the file that is at " + path + " first.",
+		Copy: "{\n    \"args\": \"mcp " + path + "\"\n}\nclaude mcp add --transport stdio -- todomux mcp --db " + path,
+	}}}
+	test(t, func(t *testing.T) {
+		h := start(t, localtest.New(t), 80, 30, withAssistant(setup, nil)...)
+		h.openAssistant()
+		if got := h.modal(assistantTitle); strings.Count(got, path) != 4 {
+			t.Errorf("window = %s, want %s whole four times", got, path)
+		}
+		h = start(t, localtest.New(t), 80, 30, withAssistant(tui.AssistantSetup{}, errors.New("there is nothing to be used at "+path))...)
+		h.openAssistant()
+		h.wantModal(assistantTitle, path)
+	})
+}
+
 // On a small terminal, the whole text can still be scrolled through.
 func TestAssistantSmall(t *testing.T) {
 	test(t, func(t *testing.T) {
@@ -80,7 +99,7 @@ func TestAssistantSmall(t *testing.T) {
 			h.press("pgdown")
 			seen += h.modal(assistantTitle)
 		}
-		for _, want := range []string{"An assistant can", "Claude Desktop", `"command"`, "Claude Code", "todomux.db"} {
+		for _, want := range []string{"An assistant can", "Claude Desktop", `"command"`, "Claude Code", "a-long-directory"} {
 			if !strings.Contains(seen, want) {
 				t.Errorf("scrolling never shows %q:\n%s", want, seen)
 			}

@@ -675,9 +675,14 @@ here updates the rule in the same commit, or doesn't break it.
   marks them, and an assistant hears of them from `list_settings`. Only a bad `db`, `server` or
   `token` (`atLaunch`), where a guess could show the wrong tasks or weaken security, and a file that
   isn't JSON stop startup, naming the file and key (`todomux mcp` starts, and tells the
-  assistant). A missing file is fine. A setting made of entries, as `keys` and `colors` are, checks
+  assistant). A missing file is fine, and an empty one has no settings. A setting made of entries, as `keys` and `colors` are, checks
   them one by one (`sifted.bind`, `sifted.color`). The value of a setting todomux doesn't know is
   never shown: it may be a mistyped `token`.
+- **What works but should be put right is a warning** (`loaded.warnings`): a file named with `--config`
+  that isn't there, a short `token`, and a file with a secret in it that others can read. Commands,
+  `config show` included, print it on stderr and the Config problems window lists it. It has no line to
+  remove, isn't told in the footer or to an assistant, and says of a secret only that there is one.
+  Reading the file never changes its permissions.
 - **An open app follows the config file** (`Settings.Changed`), by reading it every half second and
   taking what two looks in a row found, through the same `merge` as at startup. Ignored lines are
   told in the footer, once, when they change. A file that would stop startup changes nothing: the
@@ -690,7 +695,8 @@ here updates the rule in the same commit, or doesn't break it.
   viper's `WriteConfig` (it bakes defaults, env and flags into the file), and no `config set`
   command.
 - **Commands are built by factories, call only `todo.Service`, and print through the command's
-  writers**; errors print once to stderr and exit 1.
+  writers**; errors print once to stderr and exit 1. One that only holds others, such as `config`, takes
+  `showHelp` and `cobra.NoArgs`, or Cobra prints its help for a mistyped subcommand and exits 0.
 - **`todomux show` only reads, and what it prints follows the app**: dates and numbers through the
   app's own code (`values.Show`, `number.Text`), and colors from `widget/render.go`, in
   the app's theme, all of them chosen in `appLooks`. Whether stdout is a terminal, how wide and in
@@ -707,8 +713,8 @@ here updates the rule in the same commit, or doesn't break it.
   "todomux" as the app's name. The CLI prints the command in single quotes (`cli.quoted`, where
   errors and notes are printed, piped too); the app draws it in the accent color, the message's
   own color going on after it, in the footer and every dialog (`widget.Message`, and
-  `widget.MessageLines`, which wraps and measures without the marks); MCP passes the backticks
-  through. Help text is the CLI's alone and is written with the single quotes: a raw string can't
+  `widget.MessageLines`, which wraps and measures without the marks, or `widget.WholeWordLines`, which
+  breaks at spaces only, for text with paths in it); MCP passes the backticks through. Help text is the CLI's alone and is written with the single quotes: a raw string can't
   hold backticks, and pflag takes them in a flag's usage to name its value. Messages from Go, goose
   and cobra stay as they are. `TestCommandsInMessagesAreMarked` catches the usual unmarked ones.
 - **`show --json` is a format of its own**, documented in the README, never the network format. From
@@ -773,7 +779,8 @@ Product rules the maintainer chose or approved. Change one only with their say-s
   never later in a session. It lists every problem with what is allowed and what is used instead.
   `esc` or `enter` closes it and changes nothing. `d` or `delete` (`dd` or `delete` in vim) removes the
   lines it lists from the file, and nothing else ever does; a line put right meanwhile stays. A variable
-  is listed by its name and can't be removed, so `d` isn't offered for variables alone.
+  is listed by its name and can't be removed, so `d` isn't offered for variables alone. Warnings come
+  last, under a heading of their own, and can't be removed either; they too open the window.
 - **A change whose fate is unknown "may not have been saved"**, and is never made again by itself.
   A new task's draft stays open, saying to check first, and if the task turns out to have been
   added, the draft moves below it and the footer says so.

@@ -166,7 +166,7 @@ func NewRootCmd(env Environment, runTUI TUIRunner) *cobra.Command {
 	root.PersistentFlags().String("config", "", "config file (default $XDG_CONFIG_HOME/todomux/config.json)")
 	root.PersistentFlags().String("db", "", "local database file to use, even if a server is configured; only the app and serve create a missing one (default $XDG_DATA_HOME/todomux/todomux.db)")
 
-	root.AddCommand(newAddCmd(env), newShowCmd(env), newConfigCmd(env), newServeCmd(env), newMCPCmd(env), newUpdateCmd(env))
+	root.AddCommand(newAddCmd(env), newShowCmd(env), newConfigCmd(env), newServeCmd(env), newMCPCmd(env), newUpdateCmd(env), newVersionCmd(), newCompletionCmd())
 
 	// Cobra falls back to os.Args when args are nil.
 	args := env.Args
@@ -178,6 +178,25 @@ func NewRootCmd(env Environment, runTUI TUIRunner) *cobra.Command {
 	root.SetErr(env.Stderr)
 	return root
 }
+
+// newVersionCmd prints what --version does.
+func newVersionCmd() *cobra.Command {
+	return &cobra.Command{
+		Use:                   "version",
+		Short:                 "Print todomux's version",
+		Args:                  cobra.NoArgs,
+		DisableFlagsInUseLine: true,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			_, err := fmt.Fprintf(cmd.OutOrStdout(), "todomux version %s\n", cmd.Root().Version)
+			return err
+		},
+	}
+}
+
+// showHelp is the RunE of a command that only holds others. With one, and
+// with [cobra.NoArgs], a subcommand it doesn't have is an error; without,
+// Cobra prints the help for that too, and succeeds.
+func showHelp(cmd *cobra.Command, _ []string) error { return cmd.Help() }
 
 // runApp opens the interactive app on the tasks the configuration chooses.
 // When that is a server that can't be used, the app asks what to do, if

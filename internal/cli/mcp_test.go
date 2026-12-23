@@ -363,6 +363,7 @@ func TestMCPSetup(t *testing.T) {
 			if tt.config != "" {
 				h.writeConfig(filepath.Join(h.home, ".config", "todomux", "config.json"), at(tt.config))
 			}
+			h.writeConfig(filepath.Join(h.home, "other.json"), `{}`)
 			args := []string{"mcp", "setup"}
 			for _, a := range tt.args {
 				args = append(args, at(a))

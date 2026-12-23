@@ -210,7 +210,9 @@ func (a assistantSettings) List() (all []mcpserver.Setting, ignored []string, er
 	err = a.s.Refresh()
 	problems := a.s.Problems().List
 	for _, p := range problems {
-		ignored = append(ignored, p.String())
+		if !p.Warning {
+			ignored = append(ignored, p.String())
+		}
 	}
 	for _, in := range a.s.List() {
 		st, _ := lookupSetting(in.Key)

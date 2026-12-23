@@ -89,7 +89,8 @@ every setting, its value and where it comes from. The config file is JSON:
 
 An open todomux follows the file: save a change to it, key bindings included, and the app shows it
 within a second or two, or once you have finished what you are typing. Only `db`, `server` and `token`
-need a restart.
+need a restart. An empty file has no settings. To use another file, name it with `--config`: if it isn't
+there, todomux warns you and goes on with the defaults, and makes it when you change a setting in the app.
 
 A setting can also come from an environment variable: `TODOMUX_WEEK_START` for `week_start`, and so
 on.
@@ -109,6 +110,11 @@ a setting it doesn't know and a single bad key binding or color, and uses what i
   with a change to the file.
 - Commands such as `todomux add` print each as a warning on standard error.
 - `todomux config show` marks them as ignored.
+
+The same window and warnings tell you of three things that work but should be put right: a file named
+with `--config` that isn't there, a `token` of fewer than 16 characters, and a config file that holds a
+token or a connection code and that others on the machine can read. todomux leaves the last as it is
+and gives you the command that makes the file yours alone.
 
 Two things do stop todomux from starting: a bad `db`, `server` or `token`, as it could then show the
 wrong tasks, and a file that isn't valid JSON. (With a bad `server`, the app asks what to do instead.)
@@ -239,14 +245,15 @@ todomux show "Due this week"  # print what a view shows now
 todomux show -c Work          # print every task of a collection
 ```
 
-A checklist is printed as `[x] Title` lines, a table as aligned columns, and a number view as its
-number. Names are matched in full, ignoring case. In a terminal, long values are cut short and the
-last columns left out where they don't fit. Piped or redirected, every column is printed, without
-color. In a terminal the colors are those of the app's theme, options and statuses in their own, and
-`NO_COLOR` turns them off. A title or text of several lines is cut to its first.
+A checklist is printed as `[x] Title` lines, or as titles without boxes when the view has no Done
+when, a table as aligned columns, and a number view as its number. Names are matched in full,
+ignoring case. In a terminal, long values are cut short and the last columns left out where they
+don't fit. Piped or redirected, every column is printed, without color. In a terminal the colors are
+those of the app's theme, options and statuses in their own, and `NO_COLOR` turns them off. A title
+or text of several lines is cut to its first.
 
-Your shell can complete the names of views, collections and canvases: `todomux completion zsh --help`
-says how to set that up, and likewise for `bash` and `fish`.
+Your shell can complete the names of views, collections and canvases: `todomux completion --help` says
+how to set that up in bash, zsh and fish.
 
 ### In scripts
 
@@ -405,7 +412,7 @@ if you lose that file they all need a new code.
 
 To try the server out, or on a system without systemd, such as macOS, start it yourself:
 
-1. Make a token, a long random string:
+1. Make a token, a long random string (todomux warns about one of fewer than 16 characters):
 
    ```sh
    openssl rand -hex 32

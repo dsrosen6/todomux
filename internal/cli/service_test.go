@@ -683,6 +683,10 @@ func TestInstallTokens(t *testing.T) {
 	t.Run("in a file others can read", func(t *testing.T) {
 		m := newMachine(t)
 		m.writeConfig(m.configFile(), `{"token": "`+token+`"}`)
+		if err := os.Chmod(m.configFile(), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		// It puts that right, so it doesn't warn.
 		wantSuccess(t, m.run("serve", "install", "--listen", "127.0.0.1:"+freePort(t)))
 		if got := m.token(); got != token { // checks the permissions too
 			t.Errorf("token = %q, want it kept", got)
@@ -971,10 +975,7 @@ func TestServiceStatusAndRestart(t *testing.T) {
 	status("Version:    same as the installed")
 
 	// A changed token is the old server's until it restarts.
-	m.writeConfig(m.configFile(), `{"token": "new-token"}`)
-	if err := os.Chmod(m.configFile(), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	m.writeConfig(m.configFile(), `{"token": "another-token-of-the-server"}`)
 	status("refused the token")
 	wantSuccess(t, m.run("serve", "restart"))
 	status("Answering:  yes\n")
@@ -988,7 +989,7 @@ func TestServiceStatusAndRestart(t *testing.T) {
 	if m.pid != pid {
 		t.Error("the service was restarted")
 	}
-	m.writeConfig(m.configFile(), `{"token": "new-token"}`)
+	m.writeConfig(m.configFile(), `{"token": "another-token-of-the-server"}`)
 	m.halt()
 	stopped := func(want string) {
 		t.Helper()
@@ -1008,7 +1009,7 @@ func TestServiceStatusAndRestart(t *testing.T) {
 	if r.code != 1 || r.stderr != "the service isn't running: "+first+"\n" {
 		t.Errorf("status with a damaged config exits %d, stderr %q", r.code, r.stderr)
 	}
-	m.writeConfig(m.configFile(), `{"token": "new-token"}`)
+	m.writeConfig(m.configFile(), `{"token": "another-token-of-the-server"}`)
 	if err := os.Remove(m.binary()); err != nil {
 		t.Fatal(err)
 	}

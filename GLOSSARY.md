@@ -219,7 +219,7 @@ A complete, named set of the colors todomux is drawn in, one for each role, such
 _Avoid_: Color scheme, palette (which is the command palette), skin, appearance
 
 **Config problem**:
-A line of the config file, or an environment variable, that todomux can't use and goes on without. The app lists them in a window of that name each time it starts, which can also remove the lines from the file; commands print them as warnings. A bad database, server or token isn't one: it stops todomux.
+A line of the config file, or an environment variable, that todomux can't use and goes on without. The app lists them in a window of that name each time it starts, which can also remove the lines from the file; commands print them as warnings. A bad database, server or token isn't one: it stops todomux. The window and the commands also warn of what is in use but should be put right, such as a short token, which leaves no line to remove.
 _Avoid_: Config error, invalid line, warning (for the problem)
 
 **Keymap**:

@@ -112,9 +112,9 @@ const lookEvery = 500 * time.Millisecond
 // or another todomux, and returns nil once what it says now is in use (see
 // [Settings.Config]). An error says what is wrong with the file: either none
 // of it can be used, and everything stays as it was, or some lines are
-// ignored that weren't before (see [Settings.Problems]). When ctx is done it
-// returns ctx's error. What [Settings.Set] writes is no change of someone
-// else's.
+// ignored that weren't before (see [Settings.Problems]). A warning that came
+// or went is a change, but no error. When ctx is done it returns ctx's error.
+// What [Settings.Set] writes is no change of someone else's.
 func (s *Settings) Changed(ctx context.Context) error {
 	ticks := time.NewTicker(lookEvery)
 	defer ticks.Stop()
@@ -202,13 +202,13 @@ func (l *loaded) take(file configFile) (news bool, problem error) {
 		// A menu change to a file known to be bad is no news.
 		return !own || before == nil || before.Error() != err.Error(), err
 	}
-	was, told := l.cfg, l.told
+	was, told, warned := l.cfg, l.told, l.warnings()
 	l.adopt(next)
 	l.told = l.ignoredInFile()
 	if l.told != "" && (before != nil || l.told != told) {
 		problem = &ignoredError{filepath.Base(l.paths.Config), l.fileProblems()}
 	}
-	return before != nil || l.told != told || !reflect.DeepEqual(was, l.cfg), problem
+	return before != nil || l.told != told || !slices.Equal(warned, l.warnings()) || !reflect.DeepEqual(was, l.cfg), problem
 }
 
 // adopt takes over next, but for the settings that stay as they were at

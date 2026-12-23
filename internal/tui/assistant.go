@@ -4,7 +4,6 @@ import (
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/charmbracelet/x/ansi"
 
 	"github.com/dsrosen6/todomux/internal/tui/keymap"
 	"github.com/dsrosen6/todomux/internal/tui/widget"
@@ -129,27 +128,41 @@ func (d *assistantDialog) View(width, maxHeight int) string {
 	return widget.Block(lines[first:], width, maxHeight)
 }
 
-// lines draws all of the dialog, and returns the lines of each part.
+// lines draws all of the dialog, and returns the lines of each part. Lines
+// break at spaces only, so that paths stay whole where they can.
 func (d *assistantDialog) lines(width int) (lines []string, parts []widget.Span) {
 	if d.err != nil {
-		return explain(d.err, width, overlayMaxHeight), nil
+		return explainIn(widget.WholeWordLines, d.err, width, overlayMaxHeight), nil
 	}
-	lines = faintLines(d.setup.Intro, width)
+	lines = widget.WholeWordLines(widget.Faint, d.setup.Intro, width)
 	for i, p := range d.setup.Parts {
 		lines = append(lines, "")
 		head := len(lines)
 		lines = append(lines, widget.ListRow(p.Name, i == d.cursor, width))
-		lines = append(lines, indented(strings.Join(widget.MessageLines(nil, p.Steps, width-2), "\n"))...)
+		lines = append(lines, indented(widget.WholeWordLines(nil, p.Steps, width-2))...)
 		lines = append(lines, "")
-		lines = append(lines, indented(ansi.Hardwrap(p.Copy, width-2, true))...)
+		for l := range strings.SplitSeq(p.Copy, "\n") {
+			lines = append(lines, indented(codeLines(l, width-2))...)
+		}
 		parts = append(parts, widget.Span{First: head, Shown: len(lines) - head})
 	}
 	return lines, parts
 }
 
-// indented returns the lines of s, set in by two cells.
-func indented(s string) []string {
-	lines := strings.Split(s, "\n")
+// codeLines wraps a line of what is to be copied to width, each further line
+// set in as far as the first.
+func codeLines(line string, width int) []string {
+	text := strings.TrimLeft(line, " ")
+	in := strings.Repeat(" ", min(len(line)-len(text), max(0, width-1)))
+	lines := widget.WholeWordLines(nil, text, width-len(in))
+	for i, l := range lines {
+		lines[i] = in + l
+	}
+	return lines
+}
+
+// indented returns lines, set in by two cells.
+func indented(lines []string) []string {
 	for i, l := range lines {
 		lines[i] = "  " + l
 	}

@@ -84,11 +84,19 @@ var errFileChanged = errors.New("something else keeps writing to it")
 
 // hasSecret reports whether a config file's entries include a [Secret]
 // that is set.
-func hasSecret(entries []jsonEntry) bool {
-	return slices.ContainsFunc(entries, func(e jsonEntry) bool {
+func hasSecret(entries []jsonEntry) bool { return len(secretsIn(entries)) > 0 }
+
+// secretsIn says in words which [Secret] settings are set in a config file's
+// entries, such as "a token".
+func secretsIn(entries []jsonEntry) []string {
+	var out []string
+	for _, e := range entries {
 		s, ok := lookupSetting(strings.ToLower(e.key)) // as viper reads keys
-		return ok && s.secret && string(e.value) != `""`
-	})
+		if ok && s.secret && string(e.value) != `""` && !isNull(e.value) && !slices.Contains(out, s.secretIs) {
+			out = append(out, s.secretIs)
+		}
+	}
+	return out
 }
 
 // makePrivate leaves the config file at path to its owner alone.

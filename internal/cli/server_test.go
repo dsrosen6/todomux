@@ -55,7 +55,7 @@ func TestSourceOfTasks(t *testing.T) {
 		{"env", `{}`, map[string]string{"TODOMUX_SERVER": "SERVER"}, nil, there},
 		{"env beats file", `{"server": "ELSEWHERE"}`, map[string]string{"TODOMUX_SERVER": "SERVER"}, nil, there},
 		{"empty env turns the file's off", `{"server": "SERVER"}`, map[string]string{"TODOMUX_SERVER": ""}, nil, here},
-		{"the token here is another server's", `{"server": "SERVER", "token": "of-my-own"}`, nil, nil, there},
+		{"the token here is another server's", `{"server": "SERVER", "token": "a-token-of-my-own"}`, nil, nil, there},
 		{"a configured server beats a configured db", `{"server": "SERVER"}`, map[string]string{"TODOMUX_DB": "DB"}, nil, there},
 		{"--db beats the file's server", `{"server": "SERVER"}`, nil, []string{"--db", "DB"}, here},
 		{"--db beats env's server", `{}`, map[string]string{"TODOMUX_SERVER": "SERVER"}, []string{"--db", "DB"}, here},
@@ -289,9 +289,9 @@ func TestServeIsAlwaysLocal(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			h := newHarness(t)
-			h.writeConfig(h.configFile(), fmt.Sprintf(`{"token": "of-my-own", "server": %q}`, server))
+			h.writeConfig(h.configFile(), fmt.Sprintf(`{"token": "a-token-of-my-own", "server": %q}`, server))
 			s := h.serve("--listen", "127.0.0.1:0")
-			if status, body := s.do("POST", wire.CreateCollection.Path(), `{"name":"Mine"}`, "of-my-own"); status != http.StatusOK {
+			if status, body := s.do("POST", wire.CreateCollection.Path(), `{"name":"Mine"}`, "a-token-of-my-own"); status != http.StatusOK {
 				t.Fatalf("creating a collection = %d %s", status, body)
 			}
 			if got := taskCounts(t, h.service(h.defaultDB())); len(got) != 1 {

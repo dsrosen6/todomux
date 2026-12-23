@@ -134,6 +134,12 @@ func TestChangedFollowsTheFile(t *testing.T) {
 		}
 		f.wantChange("no file any more")
 		f.want("date_format", "iso")
+
+		h.writeConfig(h.configFile(), `{"date_format": "us"}`)
+		f.wantChange("a file again")
+		h.writeConfig(h.configFile(), ``)
+		f.wantChange("an empty file")
+		f.want("date_format", "iso")
 	})
 }
 
@@ -163,7 +169,6 @@ func TestChangedKeepsWhatIsInUse(t *testing.T) {
 	follow(t, h, good, func(f *follower) {
 		for _, tt := range []struct{ file, want string }{
 			{`{"date_format": "eu",`, "config.json not used"},
-			{``, "config.json not used"},
 			{`{"date_format": "eu", "db": ""}`, `key "db": got "", want a file path`},
 			{`{"date_format": "eu", "token": "hunter2 hunter2"}`, `key "token": want`},
 		} {

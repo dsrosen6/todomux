@@ -1,0 +1,40 @@
+╭─ Inbox ──────────────────────────────────────────────────────────────────────────────────────────────────── 0 tasks ─╮
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                           ╭─ Config problems ────────────────────────────────────────────╮                           │
+│                           │ This line in config.json was ignored:                        │                           │
+│                           │                                                              │                           │
+│                           │ colour          not a setting todomux knows                  │                           │
+│                           │                                                              │                           │
+│                           │ ~/.config/todomux/config.json                                │                           │
+│                           │                                                              │                           │
+│                           │ These work, but should be put right:                         │                           │
+│                           │                                                              │                           │
+│                           │ config.json     it holds a token and a connection code, and  │                           │
+│                           │                 others on this machine can read it           │                           │
+│                           │                 (chmod 600 ~/.config/todomux/config.json     │                           │
+│                           │                 keeps it to you)                             │                           │
+│                           │ TODOMUX_TOKEN   shorter than 16 characters, so it may be     │                           │
+│                           │                 guessed                                      │                           │
+│                           │                 (openssl rand -hex 32 makes a good one)      │                           │
+│                           ╰──────────────────────────────────────────────────────────────╯                           │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+ ◆ Main                                                                         d remove this line · esc close · ? help

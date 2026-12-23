@@ -497,15 +497,20 @@ func (d *connectDialog) doingLine() string {
 // explain words err in at most height lines: the problem, cut short if it
 // must be, and then the advice.
 func explain(err error, width, height int) []string {
+	return explainIn(widget.MessageLines, err, width, height)
+}
+
+// explainIn is explain with the text wrapped by wrap.
+func explainIn(wrap func(widget.Look, string, int) []string, err error, width, height int) []string {
 	problem, advice := capitalize(err.Error()), ""
 	if e, ok := errors.AsType[Explained](err); ok {
 		problem, advice = e.Problem(), e.Advice()
 	}
 	var after []string
 	if advice != "" {
-		after = widget.MessageLines(nil, advice, width)
+		after = wrap(nil, advice, width)
 	}
-	lines := widget.MessageLines(widget.Warning, problem, width)
+	lines := wrap(widget.Warning, problem, width)
 	if room := max(1, height-len(after)); len(lines) > room {
 		lines = lines[:room]
 		lines[room-1] = ansi.Truncate(lines[room-1], width-1, "") + widget.Warning.Render("…")

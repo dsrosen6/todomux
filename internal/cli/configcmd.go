@@ -12,6 +12,9 @@ func newConfigCmd(env Environment) *cobra.Command {
 		Use:   "config",
 		Short: "Inspect configuration",
 		Args:  cobra.NoArgs,
+		RunE:  showHelp,
+
+		DisableFlagsInUseLine: true,
 	}
 	cmd.AddCommand(&cobra.Command{
 		Use:   "path",
@@ -47,6 +50,7 @@ A server is used instead of the local database, unless --db is given.`,
 			if err != nil {
 				return err
 			}
+			printWarnings(cmd.ErrOrStderr(), l.paths.Config, l.warnings()) // what is ignored is marked below
 			tw := tabwriter.NewWriter(cmd.OutOrStdout(), 0, 0, 2, ' ', 0)
 			for _, s := range settings {
 				from := l.origins[s.key].String()

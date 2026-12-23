@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"cmp"
 	"fmt"
 	"strings"
 
@@ -11,7 +12,8 @@ import (
 	"github.com/dsrosen6/todomux/internal/tui/widget"
 )
 
-// ConfigProblems are what the app was given as settings but can't use.
+// ConfigProblems are what the app was given as settings but can't use, and
+// warnings about what it does use.
 type ConfigProblems struct {
 	// File is the config file's name, and Path where it is.
 	File, Path string
@@ -19,16 +21,20 @@ type ConfigProblems struct {
 }
 
 // A ConfigProblem is a line of the config file, or an environment variable,
-// that is ignored.
+// that is ignored, or a warning about something that is in use.
 type ConfigProblem struct {
-	// Name is the setting's or the environment variable's.
+	// Name is the setting's or the environment variable's, and empty for a
+	// warning about the config file as a whole.
 	Name string
 	// Wrong says what is wrong, Allowed what would be right, and Using
 	// what is used instead. The last two may be empty.
 	Wrong, Allowed, Using string
 	// Line is what [Settings.RemoveLines] knows the line by, empty for an
-	// environment variable.
+	// environment variable and for a warning.
 	Line string
+	// Variable is set for an environment variable, and Warning for a
+	// warning.
+	Variable, Warning bool
 }
 
 // lines are those of p that can be removed from the config file.
@@ -81,7 +87,7 @@ func (m *Model) linesRemoved(msg linesRemovedMsg) {
 
 // problemsDialog is the Config problems window: what is ignored of the
 // config file and the environment, what is used instead, and a way to remove
-// the lines from the file.
+// the lines from the file; and the warnings, which have no line to remove.
 type problemsDialog struct {
 	settings Settings
 	problems ConfigProblems
@@ -122,8 +128,9 @@ func (d *problemsDialog) Action(a keymap.Action, count int) (tea.Cmd, bool) {
 }
 
 // Update follows the config file. Once nothing in it is ignored any more,
-// because the lines were removed here or put right elsewhere, there is
-// nothing left to do in the window, and it closes.
+// because the lines were removed here or put right elsewhere, or there is
+// nothing at all to show, there is nothing left to do in the window, and it
+// closes.
 func (d *problemsDialog) Update(msg tea.Msg) tea.Cmd {
 	switch msg := msg.(type) {
 	case linesRemovedMsg:
@@ -137,7 +144,7 @@ func (d *problemsDialog) Update(msg tea.Msg) tea.Cmd {
 	}
 	had := len(d.problems.lines()) > 0
 	d.problems = d.settings.Problems()
-	if had && len(d.problems.lines()) == 0 {
+	if had && len(d.problems.lines()) == 0 || len(d.problems.List) == 0 {
 		return widget.Close
 	}
 	return nil
@@ -170,20 +177,24 @@ func (d *problemsDialog) View(width, maxHeight int) string {
 	return widget.Block(lines[first:], width, min(len(lines), maxHeight))
 }
 
-// lines draws all of the window: the file's lines, the variables, and where
-// the file is.
+// lines draws all of the window: the file's lines and where the file is, the
+// variables, and the warnings.
 func (d *problemsDialog) lines(width int) []string {
-	var file, variables []ConfigProblem
-	for _, p := range d.problems.List {
-		if p.Line != "" {
-			file = append(file, p)
-		} else {
-			variables = append(variables, p)
-		}
-	}
+	var file, variables, warnings []ConfigProblem
 	names := 0
+	warnsOfFile := false
 	for _, p := range d.problems.List {
+		p.Name = cmp.Or(p.Name, d.problems.File)
 		names = max(names, ansi.StringWidth(p.Name))
+		switch {
+		case p.Warning:
+			warnings = append(warnings, p)
+			warnsOfFile = warnsOfFile || !p.Variable
+		case p.Variable:
+			variables = append(variables, p)
+		default:
+			file = append(file, p)
+		}
 	}
 	names = min(names, width*2/5)
 
@@ -202,14 +213,21 @@ func (d *problemsDialog) lines(width int) []string {
 		lines = append(append(lines, wrapLines(head, width)...), "")
 		lines = append(lines, problemLines(list, names, width)...)
 	}
-	section("This line in "+d.problems.File+" was ignored:", "These lines in "+d.problems.File+" were ignored:", file)
-	if len(file) > 0 {
+	path := func() {
 		lines = append(lines, "")
 		for _, l := range strings.Split(ansi.Hardwrap(d.problems.Path, width, true), "\n") {
 			lines = append(lines, widget.Faint.Render(l))
 		}
 	}
+	section("This line in "+d.problems.File+" was ignored:", "These lines in "+d.problems.File+" were ignored:", file)
+	if len(file) > 0 {
+		path()
+	}
 	section("This environment variable was ignored:", "These environment variables were ignored:", variables)
+	section("This works, but should be put right:", "These work, but should be put right:", warnings)
+	if len(file) == 0 && warnsOfFile {
+		path()
+	}
 	return lines
 }
 
@@ -257,7 +275,8 @@ func problemLines(list []ConfigProblem, names, width int) []string {
 
 func usingText(p ConfigProblem) string { return "using " + p.Using }
 
-// wrapLines wraps s to width, any commands it names in the accent color.
+// wrapLines wraps s to width at its spaces, any commands it names in the
+// accent color.
 func wrapLines(s string, width int) []string {
-	return widget.MessageLines(nil, s, width)
+	return widget.WholeWordLines(nil, s, width)
 }

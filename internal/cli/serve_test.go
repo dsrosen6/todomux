@@ -22,7 +22,7 @@ import (
 	"github.com/dsrosen6/todomux/internal/wire"
 )
 
-const token = "s3cret-token"
+const token = "s3cret-token-of-the-server"
 
 // serving is a `todomux serve` in progress.
 type serving struct {
@@ -275,9 +275,9 @@ func TestTokenIsNeverPrinted(t *testing.T) {
 // server from starting.
 func TestServeWithABadLine(t *testing.T) {
 	h := newHarness(t)
-	h.writeConfig(h.configFile(), `{"token": "of-my-own", "number_style": "big", "tokn": "hunter2"}`)
+	h.writeConfig(h.configFile(), `{"token": "a-token-of-my-own", "number_style": "big", "tokn": "hunter2"}`)
 	s := h.serve("--listen", "127.0.0.1:0")
-	if status, body := s.do("POST", wire.CreateCollection.Path(), `{"name":"Mine"}`, "of-my-own"); status != http.StatusOK {
+	if status, body := s.do("POST", wire.CreateCollection.Path(), `{"name":"Mine"}`, "a-token-of-my-own"); status != http.StatusOK {
 		t.Fatalf("creating a collection = %d %s", status, body)
 	}
 	r := s.stop()

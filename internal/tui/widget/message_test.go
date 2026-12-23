@@ -42,6 +42,28 @@ func TestMessageColorsCommandsAndResumesItsOwn(t *testing.T) {
 	}
 }
 
+// WholeWordLines never breaks at a hyphen, and breaks a word that is longer
+// than a line where it must.
+func TestWholeWordLines(t *testing.T) {
+	const s = "the file at /my-to-do/list-one.json: run `chmod 600 /my-to-do/list-one.json` now"
+	for width, want := range map[int][]string{
+		26: {"the file at", "/my-to-do/list-one.json:", "run chmod 600", "/my-to-do/list-one.json", "now"},
+		12: {"the file at", "/my-to-do/li", "st-one.json:", "run chmod", "600", "/my-to-do/li", "st-one.json", "now"},
+	} {
+		lines := WholeWordLines(Faint, s, width)
+		for i, l := range lines {
+			lines[i] = ansi.Strip(l)
+		}
+		if !reflect.DeepEqual(lines, want) {
+			t.Errorf("width %d: lines %q, want %q", width, lines, want)
+		}
+	}
+	want := []string{Faint.Render("run ") + Accent.Render("chmod"), Accent.Render("a-b-c-d") + Faint.Render(" now")}
+	if got := WholeWordLines(Faint, "run `chmod a-b-c-d` now", 11); !reflect.DeepEqual(got, want) {
+		t.Errorf("lines = %q, want %q", got, want)
+	}
+}
+
 func TestMessageLinesWrapWithoutTheMarks(t *testing.T) {
 	s := "on the server, update todomux, then run `todomux serve restart` and `todomux serve code`, and put the code it prints here"
 	for _, width := range []int{10, 20, 30, 37, 44, 80} {

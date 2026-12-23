@@ -3,6 +3,7 @@ package cli_test
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"io"
 	"maps"
 	"os"
@@ -100,7 +101,7 @@ func (h *harness) writeConfig(path, content string) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		h.t.Fatal(err)
 	}
-	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
 		h.t.Fatal(err)
 	}
 }
@@ -400,9 +401,9 @@ func TestConfigPath(t *testing.T) {
 		},
 		{
 			name: "flags",
-			args: []string{"--config", "/etc/todomux.json", "--db", "/data/my.db"},
+			args: []string{"--config", "~/other.json", "--db", "/data/my.db"},
 			want: func(home string) string {
-				return "config:   /etc/todomux.json\n" +
+				return "config:   " + home + "/other.json\n" +
 					"database: /data/my.db\n" +
 					"state:    " + home + "/.local/state/todomux/state.json\n"
 			},
@@ -433,7 +434,12 @@ func TestConfigPath(t *testing.T) {
 			for k, v := range tt.env {
 				h.env[k] = v
 			}
-			r := h.run(append([]string{"config", "path"}, tt.args...)...)
+			h.writeConfig(filepath.Join(h.home, "other.json"), `{}`)
+			args := []string{"config", "path"}
+			for _, a := range tt.args {
+				args = append(args, strings.Replace(a, "~", h.home, 1))
+			}
+			r := h.run(args...)
 			wantSuccess(t, r)
 			if want := tt.want(h.home); r.stdout != want {
 				t.Errorf("stdout =\n%s\nwant\n%s", r.stdout, want)
@@ -488,7 +494,6 @@ func TestConfigThatStopsTodomux(t *testing.T) {
 		{"malformed JSON", `{"db": `, nil, []string{"config file ", "config.json: it isn't valid JSON (unexpected end of JSON input)"}},
 		{"not an object", `["db"]`, nil, []string{"config file ", `config.json: it must be a JSON object, such as {"week_start": "sunday"}`}},
 		{"more after the object", `{"mouse": true} {}`, nil, []string{"config file ", "it isn't valid JSON (invalid character '{' after top-level value)"}},
-		{"empty file", ``, nil, []string{"config file ", "config.json: the file is empty: put {} in it, or delete it"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -634,7 +639,25 @@ func TestWeekStart(t *testing.T) {
 
 func TestMissingConfigFileIsFine(t *testing.T) {
 	h := newHarness(t)
-	wantSuccess(t, h.run("config", "path", "--config", filepath.Join(h.home, "nope.json")))
+	wantSuccess(t, h.run("config", "path"))
+	wantSuccess(t, h.run("add", "Milk"))
+}
+
+// TestBlankConfigFile takes a file with nothing in it for one without
+// settings, which the Settings menu can then write to.
+func TestBlankConfigFile(t *testing.T) {
+	for _, content := range []string{"", " \n\t\n"} {
+		h := newHarness(t)
+		h.writeConfig(h.configFile(), content)
+		wantSuccess(t, h.run("add", "Milk"))
+		s := settingsOf(t, h, "") // as it is
+		if _, err := s.Set("date_format", "us"); err != nil {
+			t.Fatal(err)
+		}
+		if got, want := readFile(t, h.configFile()), "{\n  \"date_format\": \"us\"\n}\n"; got != want {
+			t.Errorf("after %q, the file is %q, want %q", content, got, want)
+		}
+	}
 }
 
 func TestBareLaunchRunsTUI(t *testing.T) {
@@ -649,21 +672,72 @@ func TestBareLaunchRunsTUI(t *testing.T) {
 }
 
 func TestVersion(t *testing.T) {
-	r := newHarness(t).run("--version")
-	wantSuccess(t, r)
-	if r.stdout != "todomux version dev\n" {
-		t.Errorf("stdout = %q, want %q", r.stdout, "todomux version dev\n")
+	for _, arg := range []string{"--version", "version"} {
+		r := newHarness(t).run(arg)
+		wantSuccess(t, r)
+		if r.stdout != "todomux version dev\n" {
+			t.Errorf("%s: stdout = %q, want %q", arg, r.stdout, "todomux version dev\n")
+		}
 	}
 }
 
+// TestCompletion prints a script for each shell that asks todomux in the way
+// that the scripts already installed do.
 func TestCompletion(t *testing.T) {
-	r := newHarness(t).run("completion", "zsh")
+	h := newHarness(t)
+	for shell, registers := range map[string]string{
+		"bash": "complete -o default -F __start_todomux todomux",
+		"zsh":  "compdef _todomux todomux",
+		"fish": "complete -c todomux",
+	} {
+		r := h.run("completion", shell)
+		wantSuccess(t, r)
+		wantIn(t, r.stdout, registers, "__complete ")
+		r = h.run("completion", shell, "--no-descriptions")
+		wantSuccess(t, r)
+		wantIn(t, r.stdout, registers, "__completeNoDesc ")
+	}
+	for _, ask := range []string{"__complete", "__completeNoDesc"} {
+		r := h.run(ask, "completion", "")
+		var got []string
+		for l := range strings.Lines(r.stdout) {
+			name, _, _ := strings.Cut(strings.TrimSpace(l), "\t")
+			got = append(got, name)
+		}
+		if want := []string{"bash", "fish", "zsh", ":4"}; r.code != 0 || !reflect.DeepEqual(got, want) {
+			t.Errorf("%s offers %q, want %q", ask, got, want)
+		}
+	}
+}
+
+func TestCompletionHelp(t *testing.T) {
+	h := newHarness(t)
+	r := h.run("completion", "--help")
 	wantSuccess(t, r)
-	if !strings.Contains(r.stdout, "compdef") {
-		t.Errorf("completion zsh output doesn't look like a zsh completion script")
+	wantIn(t, r.stdout, "~/.bashrc", "source <(todomux completion bash)", "~/.zshrc", "source <(todomux completion zsh)",
+		"todomux completion fish > ~/.config/fish/completions/todomux.fish")
+	if strings.Contains(strings.ToLower(r.stdout), "powershell") {
+		t.Errorf("the help offers PowerShell:\n%s", r.stdout)
+	}
+	r = h.run("completion", "zsh", "--help")
+	wantSuccess(t, r)
+	wantIn(t, r.stdout, "source <(todomux completion zsh)")
+	if strings.Contains(r.stdout, "bash") {
+		t.Errorf("the help for zsh is about bash too:\n%s", r.stdout)
 	}
 }
 
 func TestUnknownCommand(t *testing.T) {
-	wantFailure(t, newHarness(t).run("frobnicate"), `unknown command "frobnicate"`)
+	for _, args := range [][]string{{"bogus"}, {"config", "bogus"}, {"completion", "bogus"}, {"completion", "powershell"}, {"version", "bogus"}} {
+		r := newHarness(t).run(args...)
+		wantFailure(t, r, fmt.Sprintf("unknown command %q", args[len(args)-1]))
+		if r.stdout != "" {
+			t.Errorf("%v: stdout = %q, want nothing", args, r.stdout)
+		}
+	}
+	for _, group := range []string{"config", "completion"} {
+		r := newHarness(t).run(group)
+		wantSuccess(t, r)
+		wantIn(t, r.stdout, "Available Commands:")
+	}
 }

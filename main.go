@@ -130,7 +130,7 @@ func (s settings) Problems() tui.ConfigProblems {
 	p := s.s.Problems()
 	out := tui.ConfigProblems{File: p.File, Path: p.Path}
 	for _, c := range p.List {
-		out.List = append(out.List, tui.ConfigProblem{Name: c.Name, Wrong: c.Wrong, Allowed: c.Allowed, Using: c.Using, Line: c.Line})
+		out.List = append(out.List, tui.ConfigProblem{Name: c.Name, Wrong: c.Wrong, Allowed: c.Allowed, Using: c.Using, Line: c.Line, Variable: c.Variable, Warning: c.Warning})
 	}
 	return out
 }
