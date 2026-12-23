@@ -81,6 +81,7 @@ func clientOptions(cfg cli.Config) []tui.Option {
 		tui.WithDoneLinger(time.Duration(cfg.DoneLinger) * time.Second),
 		tui.WithTaskPageSize(tui.TaskPageSize(cfg.TaskPageSize)),
 		tui.WithBrowserSize(tui.BrowserSize(cfg.BrowserSize)),
+		tui.WithReleaseNotice(cfg.Updates == "notify"),
 	}
 }
 
@@ -101,6 +102,8 @@ func (u updater) Check(ctx context.Context) (tui.UpdateCheck, error) {
 	c, err := u.u.Check(ctx)
 	return tui.UpdateCheck(c), err
 }
+
+func (u updater) Newer(ctx context.Context) (string, error) { return u.u.Newer(ctx) }
 
 func (u updater) Install(ctx context.Context, version string) (tui.UpdateResult, error) {
 	r, err := u.u.Install(ctx, version)

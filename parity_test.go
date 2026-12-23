@@ -254,6 +254,7 @@ var settingParity = map[string]parity{
 	"done_linger":      tools("list_settings", "edit_settings"),
 	"task_page_size":   tools("list_settings", "edit_settings"),
 	"browser_size":     tools("list_settings", "edit_settings"),
+	"updates":          tools("list_settings", "edit_settings"),
 }
 
 // TestParity checks that everything todomux has is either in a tool or

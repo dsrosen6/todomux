@@ -49,6 +49,7 @@ type options struct {
 	assistant    func() (AssistantSetup, error)
 	about        func() About
 	updater      Updater
+	notice       bool
 	problem      error
 }
 
@@ -150,6 +151,13 @@ func WithTaskPageSize(s TaskPageSize) Option {
 // default is [BrowserLarge].
 func WithBrowserSize(s BrowserSize) Option {
 	return func(o *options) { o.browserSize = s }
+}
+
+// WithReleaseNotice has the app look for a newer release as it opens, with
+// its [Updater], and say so in the footer if there is one. The default is
+// off.
+func WithReleaseNotice(on bool) Option {
+	return func(o *options) { o.notice = on }
 }
 
 // WithTheme sets the colors the app is drawn in. The default is todomux's

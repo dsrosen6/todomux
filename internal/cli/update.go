@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/spf13/cobra"
 
@@ -74,6 +75,9 @@ type Updater struct {
 	// server, if set, is the todomux version of the server this machine
 	// is a client of, or empty when there is none or it can't be told.
 	server func(context.Context) string
+	// state is the state file, which [Updater.Newer] keeps the time of its
+	// last check in.
+	state string
 }
 
 // NewUpdater returns the Updater of env's machine. What restarting the
@@ -105,6 +109,46 @@ type UpdateCheck struct {
 // Check asks Go for the latest release, once it knows that go install
 // would replace this todomux: see [Updater.replaced].
 func (u *Updater) Check(ctx context.Context) (UpdateCheck, error) {
+	c, err := u.compare(ctx)
+	if err == nil && c.Due && u.server != nil {
+		if v := u.server(ctx); behind(v, c.Latest) {
+			c.ServerBehind = v
+		}
+	}
+	return c, err
+}
+
+// Newer is the latest release if it is newer than this todomux, for the app
+// to say so unasked, and otherwise empty. It looks once a day at most on
+// this machine, by its calendar, and a check that fails, or that the app
+// quits during, was that day's. It never looks for a development build, and
+// asks the server nothing.
+func (u *Updater) Newer(ctx context.Context) (string, error) {
+	if u.current == "dev" {
+		return "", nil
+	}
+	now := time.Now()
+	if sameDay(readState(u.state).LastReleaseCheck, now) {
+		return "", nil
+	}
+	// Written first: where it can't be, every start would check.
+	if err := updateState(u.state, func(s *state) { s.LastReleaseCheck = now }); err != nil {
+		return "", err
+	}
+	c, err := u.compare(ctx)
+	if err != nil || !c.Due {
+		return "", err
+	}
+	return c.Latest, nil
+}
+
+// sameDay reports whether a and b are on one day here.
+func sameDay(a, b time.Time) bool {
+	return a.Local().Format(time.DateOnly) == b.Local().Format(time.DateOnly)
+}
+
+// compare is [Updater.Check] without a word about the server.
+func (u *Updater) compare(ctx context.Context) (UpdateCheck, error) {
 	if _, err := u.replaced(ctx); err != nil {
 		return UpdateCheck{}, err
 	}
@@ -121,11 +165,6 @@ func (u *Updater) Check(ctx context.Context) (UpdateCheck, error) {
 	}
 	c := UpdateCheck{Current: u.current, Latest: mod.Version, Dev: u.current == "dev"}
 	c.Due = c.Dev || compareVersions(c.Latest, c.Current) > 0
-	if c.Due && u.server != nil {
-		if v := u.server(ctx); behind(v, c.Latest) {
-			c.ServerBehind = v
-		}
-	}
 	return c, nil
 }
 

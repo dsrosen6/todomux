@@ -235,6 +235,7 @@ func runApp(cmd *cobra.Command, env Environment, runTUI TUIRunner) (err error) {
 	// errors say what the app needs to.
 	if u, err := NewUpdater(env, io.Discard, io.Discard); err == nil {
 		u.server = func(context.Context) string { return serverVersion(conns.service()) }
+		u.state = l.paths.State
 		opts.Update = u
 	}
 	if err := conns.start(ctx); err != nil {

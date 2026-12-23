@@ -154,6 +154,7 @@ func (m *machine) command(_ context.Context, c daemon.Command) ([]byte, error) {
 	case line == "go env GOBIN GOPATH":
 		return fmt.Appendf(nil, "%s\n%s\n", m.goes.bin, m.home), nil
 	case line == "go list -m -json github.com/dsrosen6/todomux@latest":
+		m.goes.asked++
 		if m.goes.listErr != nil {
 			return nil, m.goes.listErr
 		}

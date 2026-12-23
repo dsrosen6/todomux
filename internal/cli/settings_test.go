@@ -49,13 +49,14 @@ func TestConfigShow(t *testing.T) {
 					"table_lines  fitted  (default)\n" +
 					"done_linger  2  (default)\n" +
 					"task_page_size  centered  (default)\n" +
-					"browser_size  large  (default)\n"
+					"browser_size  large  (default)\n" +
+					"updates  manual  (default)\n"
 			},
 			loose: true,
 		},
 		{
 			name: "file, env and flag",
-			file: `{"db": "/file/my.db", "week_start": "sunday", "keys": {"task.add": ["n"]}, "mouse": false, "number_style": "plain", "scroll_indicator": "position", "table_dividers": "grid", "done_linger": 5, "task_page_size": "side", "theme": "dark", "colors": {"border": 8}}`,
+			file: `{"db": "/file/my.db", "week_start": "sunday", "keys": {"task.add": ["n"]}, "mouse": false, "number_style": "plain", "scroll_indicator": "position", "table_dividers": "grid", "done_linger": 5, "task_page_size": "side", "updates": "notify", "theme": "dark", "colors": {"border": 8}}`,
 			env: map[string]string{
 				"TODOMUX_DB":             "/env/my.db",
 				"TODOMUX_NUMBER_STYLE":   "solid",
@@ -92,7 +93,8 @@ func TestConfigShow(t *testing.T) {
 					"table_lines       fitted              (default)\n" +
 					"done_linger       5                   (file)\n" +
 					"task_page_size    side                (file)\n" +
-					"browser_size      full                (env TODOMUX_BROWSER_SIZE)\n"
+					"browser_size      full                (env TODOMUX_BROWSER_SIZE)\n" +
+					"updates           notify              (file)\n"
 			},
 		},
 		{
@@ -124,7 +126,8 @@ func TestConfigShow(t *testing.T) {
 					"table_lines       fitted      (default)\n" +
 					"done_linger       0           (env TODOMUX_DONE_LINGER)\n" +
 					"task_page_size    centered    (default)\n" +
-					"browser_size      large       (default)\n"
+					"browser_size      large       (default)\n" +
+					"updates           manual      (default)\n"
 			},
 		},
 	}
@@ -197,6 +200,7 @@ func TestSettingsList(t *testing.T) {
 		{Key: "done_linger", Value: "2", Values: []string{"0", "1", "2", "3", "5", "10"}},
 		{Key: "task_page_size", Value: "centered", Values: []string{"centered", "side", "full"}},
 		{Key: "browser_size", Value: "large", Values: []string{"large", "full"}},
+		{Key: "updates", Value: "manual", Values: []string{"manual", "notify"}},
 	}
 	got := s.List()
 	if !slices.EqualFunc(got, want, func(a, b cli.SettingInfo) bool {

@@ -19,9 +19,28 @@ type updater struct {
 	// release lets an install finish, and installed counts those asked.
 	release   chan struct{}
 	installed []string
+	// newer is the newer release that the app is to say there is, or
+	// newerErr why that can't be told, and looked counts the times it
+	// asked. found, if set, holds the answer back until it is closed.
+	newer    string
+	newerErr error
+	looked   int
+	found    chan struct{}
 }
 
 func (u *updater) Check(context.Context) (tui.UpdateCheck, error) { return u.check, u.checkErr }
+
+func (u *updater) Newer(ctx context.Context) (string, error) {
+	u.looked++
+	if u.found != nil {
+		select {
+		case <-u.found:
+		case <-ctx.Done():
+			return "", ctx.Err()
+		}
+	}
+	return u.newer, u.newerErr
+}
 
 func (u *updater) Install(ctx context.Context, version string) (tui.UpdateResult, error) {
 	u.installed = append(u.installed, version)

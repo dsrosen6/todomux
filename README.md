@@ -53,6 +53,12 @@ installed, both say so and ask before going on (`--yes` in a script); a server t
 reached, or runs a development build, isn't asked about. Updating the server from a client is
 planned.
 
+todomux doesn't look for releases by itself unless you ask it to: set **Updates** in the Settings
+menu (`,`), or `updates` in the config file, to `notify` (the default is `manual`). The app then
+looks when you open it, in the background and once a day at most on each machine, and its bottom line
+says when a newer release is out. It installs nothing, and says nothing when it can't look, such as
+without Go or a network. A development build never looks, and nor does any command.
+
 ## Use
 
 ```sh

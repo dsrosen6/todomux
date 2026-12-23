@@ -168,6 +168,7 @@ func (m *Model) arrive() tea.Cmd {
 	next.pageSize, next.browserSize = m.pageSize, m.browserSize
 	next.settingsProblem, next.problemsShown = m.settingsProblem, m.problemsShown
 	next.light, next.asked = m.light, m.asked
+	next.newRelease, next.releaseSettled = m.newRelease, m.releaseSettled
 	*m = *next
 
 	now := "using the tasks on this machine"

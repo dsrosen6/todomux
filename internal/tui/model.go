@@ -118,6 +118,11 @@ type Model struct {
 	// until the footer can say so, and problemStatus the last it said.
 	settingsDue                    bool
 	settingsProblem, problemStatus string
+	// newRelease is a newer release that the footer is still to tell of, and
+	// releaseSettled is set once Update todomux has been chosen, which
+	// tells of it itself.
+	newRelease     string
+	releaseSettled bool
 	// light is set when the terminal last said that its background is, and
 	// asked while it has been asked as often as need be (see theme.go).
 	// background and foreground are the colors it said it has, if it has,
@@ -202,9 +207,9 @@ type expireMsg struct{}
 // the canvas, so no change made after the load is missed.
 func (m *Model) Init() tea.Cmd {
 	if m.env.Service == nil {
-		return m.session.track(tea.Batch(m.openConnection(), m.watchSettings(), m.askBackground()))
+		return tea.Batch(m.session.track(tea.Batch(m.openConnection(), m.watchSettings(), m.askBackground())), m.lookForRelease())
 	}
-	return m.session.track(tea.Batch(m.subscribe(), m.watchSettings(), m.showProblems(), m.askBackground()))
+	return tea.Batch(m.session.track(tea.Batch(m.subscribe(), m.watchSettings(), m.showProblems(), m.askBackground())), m.lookForRelease())
 }
 
 // Update implements [tea.Model].
@@ -223,6 +228,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if again := m.followSettings(); again != nil {
 		cmd = tea.Batch(cmd, again)
 	}
+	m.sayRelease()
 	if ask := m.askBackground(); ask != nil {
 		cmd = tea.Batch(cmd, ask)
 	}
@@ -237,6 +243,10 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case updateCheckedMsg:
 		return m, m.checked(msg)
+	case releaseMsg:
+		if !m.releaseSettled {
+			m.newRelease = string(msg)
+		}
 	case installMsg:
 		return m, m.install(msg.check)
 	case updatedMsg:

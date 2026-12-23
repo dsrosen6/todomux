@@ -177,6 +177,11 @@ here updates the rule in the same commit, or doesn't break it.
 - **`todomux update` works only from the file it replaces**: the running executable
   (`Host.Executable`) must be that path, resolved, or it refuses before asking Go anything else.
   Otherwise `./todomux` under `make try` would replace the real install and restart its service.
+- **Nothing looks for a release unasked but the app, with `updates` at `notify`**, as it opens and once
+  a calendar day at most on each machine (`Updater.Newer`). The day is written to the state file before
+  the check, so one that fails or is quit during counts. A development build never looks, why it
+  failed is never said, the server isn't asked about, and nothing is installed. The notice waits until
+  the footer has no message, window, question, typing or key sequence to serve (`Model.sayRelease`).
 - **A service installed by any older todomux goes on working after `serve restart`** alone, with its
   unit, address and token as they were. The exceptions are an address that means every network, until
   `serve install` changes it, and a database path with a `?`, until the config file has another:
@@ -202,7 +207,8 @@ here updates the rule in the same commit, or doesn't break it.
   file, switch; if a step fails, the source and the file stay as they were. `--db` or
   `TODOMUX_SERVER` forces the source, and the dialog then says so and changes nothing.
 - **Switching starts a fresh `Model`** (`tui/source.go`), so nothing of the old source stays in
-  memory. Every command is counted and its result tagged with its `session`. The app waits for the old
+  memory. Every command is counted and its result tagged with its `session`, but for the
+  look for a newer release, which isn't about the tasks (`lookForRelease`). The app waits for the old
   session's commands (5s at most, then cancels them and says a change may not have been saved)
   before it switches, and drops anything later. So a command that only waits (a timer, the next
   event) is bound to `Env.Waits`, never `Env.Ctx`, or the switch hangs until the limit; timers use

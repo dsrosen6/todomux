@@ -6,6 +6,8 @@ import (
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
+
+	"github.com/dsrosen6/todomux/internal/tui/keymap"
 )
 
 // An Updater updates todomux on this machine, as `todomux update` does: it
@@ -14,6 +16,11 @@ import (
 type Updater interface {
 	// Check asks for the latest release.
 	Check(ctx context.Context) (UpdateCheck, error)
+	// Newer returns the latest release if it is newer than this todomux,
+	// for the app to say so unasked. It is empty when there is nothing to
+	// say, such as when it was last called too short a time ago to look
+	// again.
+	Newer(ctx context.Context) (string, error)
 	// Install installs version, and restarts the service on this machine
 	// if it runs the file replaced.
 	Install(ctx context.Context, version string) (UpdateResult, error)
@@ -67,6 +74,7 @@ func (m *Model) updateTodomux() tea.Cmd {
 		m.status = "todomux can't update itself here"
 		return nil
 	}
+	m.newRelease, m.releaseSettled = "", true // this says it
 	m.status = "Checking for a newer todomux…"
 	ctx := m.ctx
 	return func() tea.Msg {
@@ -137,4 +145,41 @@ func (m *Model) updated(msg updatedMsg) {
 		where = " on this machine, not the server"
 	}
 	m.good(strings.Join(append([]string{fmt.Sprintf("Updated to %s%s: quit and reopen todomux to use it.", msg.result.Version, where)}, msg.result.Notes...), " "))
+}
+
+// releaseMsg names a release newer than this todomux.
+type releaseMsg string
+
+// lookForRelease looks for a newer release in the background, with
+// [WithReleaseNotice]. It is about this todomux and not the tasks, so it
+// belongs to no [session]: changing to another service neither waits for it
+// nor drops what it finds. Why it failed isn't said, as no one asked.
+func (m *Model) lookForRelease() tea.Cmd {
+	u, ctx := m.opts.updater, m.ctx
+	if u == nil || !m.opts.notice {
+		return nil
+	}
+	return func() tea.Msg {
+		version, err := u.Newer(ctx)
+		if err != nil || version == "" {
+			return nil
+		}
+		return releaseMsg(version)
+	}
+}
+
+// sayRelease says once that there is a newer release, when the footer has
+// nothing better to do: no message to show, nor the keys of a window, a
+// question, a text field or a key sequence.
+func (m *Model) sayRelease() {
+	if m.newRelease == "" || !m.opts.notice || m.status != "" || m.canvas == nil ||
+		m.confirm != nil || m.help != nil || m.overlay != nil || m.busy() {
+		return
+	}
+	how := "run `todomux update`"
+	if key := m.env.KeyFor(keymap.Palette, canvasStack); key != "" {
+		how = "choose Update todomux in the " + key + " palette"
+	}
+	m.good(fmt.Sprintf("todomux %s is out: %s", m.newRelease, how))
+	m.newRelease = ""
 }

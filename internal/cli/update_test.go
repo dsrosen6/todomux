@@ -11,6 +11,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
+	"time"
 
 	"github.com/dsrosen6/todomux/internal/cli"
 	"github.com/dsrosen6/todomux/internal/wire"
@@ -23,6 +25,8 @@ type fakeGo struct {
 	// bin is GOBIN, empty for GOPATH's bin.
 	bin               string
 	listErr, buildErr error
+	// asked counts the times it was asked for the latest tag.
+	asked int
 }
 
 func (m *machine) goesLatest() string {
@@ -518,4 +522,108 @@ func TestUpdateNotAheadOfTheServer(t *testing.T) {
 	m := newUpdatable(t, "v0.1.0", "v0.1.1")
 	m.onServer("v0.1.0")
 	wantSuccess(t, m.run("update", "--db", filepath.Join(m.home, "other.db")))
+}
+
+// newerInApp is the newer release that an app opened now would tell of.
+func (m *machine) newerInApp() (version string, err error) {
+	m.t.Helper()
+	m.inTUI = func(opts cli.TUIOptions) { version, err = opts.Update.Newer(m.t.Context()) }
+	defer func() { m.inTUI = nil }()
+	wantSuccess(m.t, m.run())
+	return version, err
+}
+
+func TestNewerRelease(t *testing.T) {
+	for _, tt := range []struct {
+		name, version, latest string
+		want                  string
+		asked                 int
+	}{
+		{"newer", "v0.1.0", "v0.2.0", "v0.2.0", 1},
+		{"same", "v0.2.0", "v0.2.0", "", 1},
+		{"older", "v0.3.0", "v0.2.0", "", 1},
+		{"development build", "dev", "v0.2.0", "", 0},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			m := newUpdatable(t, tt.version, tt.latest)
+			got, err := m.newerInApp()
+			if err != nil || got != tt.want {
+				t.Errorf("Newer = %q, %v, want %q", got, err, tt.want)
+			}
+			if m.goes.asked != tt.asked {
+				t.Errorf("asked Go %d times, want %d", m.goes.asked, tt.asked)
+			}
+			m.wantUntouched()
+		})
+	}
+}
+
+// TestNewerReleaseOnceADay looks once a day, however often the app opens
+// and whatever came of it, and remembers the last canvas beside that.
+func TestNewerReleaseOnceADay(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		m := newUpdatable(t, "v0.1.0", "v0.2.0")
+		want := func(when, version string, asked int) {
+			t.Helper()
+			got, err := m.newerInApp()
+			if err != nil || got != version {
+				t.Errorf("%s: Newer = %q, %v, want %q", when, got, err, version)
+			}
+			if m.goes.asked != asked {
+				t.Errorf("%s: asked Go %d times in all, want %d", when, m.goes.asked, asked)
+			}
+		}
+		want("at first", "v0.2.0", 1)
+		if err := m.tuiOpts.RememberCanvas("Work"); err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(time.Minute)
+		want("the same day", "", 1)
+		time.Sleep(24 * time.Hour)
+		want("a day later", "v0.2.0", 2)
+		if m.tuiOpts.Canvas != "Work" {
+			t.Errorf("opened %q, want the last canvas, Work", m.tuiOpts.Canvas)
+		}
+
+		time.Sleep(24 * time.Hour)
+		m.goes.listErr = errors.New("no network")
+		if got, err := m.newerInApp(); err == nil || got != "" {
+			t.Errorf("Newer without a network = %q, %v, want an error", got, err)
+		}
+		m.goes.listErr = nil
+		want("the day it failed", "", 3)
+		time.Sleep(24 * time.Hour)
+		want("the day after", "v0.2.0", 4)
+	})
+}
+
+// TestNewerReleaseUnrecorded doesn't look when it can't write down that it
+// did, as every start would then look.
+func TestNewerReleaseUnrecorded(t *testing.T) {
+	m := newUpdatable(t, "v0.1.0", "v0.2.0")
+	m.env["XDG_STATE_HOME"] = filepath.Join(m.home, "state")
+	m.writeConfig(filepath.Join(m.home, "state"), "a file, not a directory")
+	if got, err := m.newerInApp(); err == nil || got != "" || m.goes.asked != 0 {
+		t.Errorf("Newer = %q, %v, having asked Go %d times; want an error, and Go not asked", got, err, m.goes.asked)
+	}
+}
+
+// TestOnlyTheAppLooksForReleases runs commands with the setting on.
+func TestOnlyTheAppLooksForReleases(t *testing.T) {
+	m := newUpdatable(t, "v0.1.0", "v0.2.0")
+	m.writeConfig(m.configFile(), `{"updates": "notify"}`)
+	for _, args := range [][]string{{"add", "Milk"}, {"show", "Inbox"}, {"config", "show"}, {"version"}} {
+		r := m.run(args...)
+		wantSuccess(t, r)
+		if strings.Contains(r.stdout+r.stderr, "v0.2.0") {
+			t.Errorf("%v printed %q, %q", args, r.stdout, r.stderr)
+		}
+	}
+	if m.goes.asked != 0 {
+		t.Errorf("asked Go %d times, want never", m.goes.asked)
+	}
+	wantSuccess(t, m.run())
+	if m.tuiOpts.Config.Updates != "notify" {
+		t.Errorf("the app's updates setting is %q, want notify", m.tuiOpts.Config.Updates)
+	}
 }

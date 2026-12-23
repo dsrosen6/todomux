@@ -171,6 +171,7 @@ func (f *fakeSettings) Options() []tui.Option {
 		tui.WithTableLines(widget.Lines(f.value("table_lines"))),
 		tui.WithTaskPageSize(tui.TaskPageSize(f.value("task_page_size"))),
 		tui.WithBrowserSize(tui.BrowserSize(f.value("browser_size"))),
+		tui.WithReleaseNotice(f.index("updates") >= 0 && f.value("updates") == "notify"),
 	}
 }
 
