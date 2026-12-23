@@ -21,7 +21,7 @@ Issues: $ARGUMENTS (when empty, every open issue labelled `ready-for-agent`).
 3. **Leave out** what an unattended session would build badly, and say why for each:
    - an issue without the `ready-for-agent` label, or with an open question in its body or comments;
    - an issue that turns on a new look or a feel, which is better built with the maintainer there (`CODING_STANDARDS.md` says what needs their say-so);
-   - what doesn't fit: each issue costs a build and a full race run of about a quarter of an hour, and the maintainer's usage limit ends the cook early. When the list is long, say where you would cut it.
+   - what doesn't fit: each issue costs a build and a run of the tests, about a quarter of an hour together, with one full race run of twenty minutes after the last, and the maintainer's usage limit ends the cook early. When the list is long, say where you would cut it.
 
 4. **Dry run.** Run `.claude/cook/cook --dry-run <issues in order>` and fix the order until it would build every issue you mean it to.
 

@@ -28,14 +28,30 @@ BACK=1
 # on"), and a cook changes neither the remote nor the issues.
 GUARD='go[[:space:]]+install|go/bin/todomux|todomux[[:space:]]+(update|serve[[:space:]]+(install|restart|uninstall))|systemctl|git[[:space:]]+push|gh[[:space:]]+(issue|pr|release|label)[[:space:]]+(close|reopen|edit|comment|create|delete|lock|transfer|merge)'
 
-# The check a commit must pass to land, run in the issue's worktree with
-# COOK_BRANCH set: CODING_STANDARDS.md's vet and one full race run, which
-# internal/tui alone can take past Go's default limit with. A commit of
-# Markdown only skips both, but for the tests that read docs/keys.md.
+# The check a commit must pass to land on the cook branch, run in the issue's
+# worktree with COOK_BRANCH set: vet and the tests without -race, which take
+# a couple of minutes where the race run takes twenty. A commit of Markdown
+# only skips both, but for the tests that read docs/keys.md.
 GATE_TIMEOUT=90m
 gate() {
 	local changed
 	changed=$(git diff --name-only "$COOK_BRANCH...HEAD")
+	if ! grep -qv '\.md$' <<<"$changed"; then
+		if grep -qx 'docs/keys.md' <<<"$changed"; then
+			go test ./internal/tui ./internal/cli -run TestKeysPage
+		fi
+		return
+	fi
+	go vet ./... && go test ./...
+}
+
+# The check the cook branch must pass before any of it lands on the base, run
+# once in its worktree with BASE set, after the last issue: CODING_STANDARDS.md's
+# vet and full race run, which internal/tui alone can take past Go's default
+# limit with. A branch of Markdown only skips it, as above.
+race() {
+	local changed
+	changed=$(git diff --name-only "$BASE...HEAD")
 	if ! grep -qv '\.md$' <<<"$changed"; then
 		if grep -qx 'docs/keys.md' <<<"$changed"; then
 			go test ./internal/tui ./internal/cli -run TestKeysPage

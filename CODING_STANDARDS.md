@@ -35,10 +35,13 @@ here updates the rule in the same commit, or doesn't break it.
   (`go install …@v0.1.0` reports `v0.1.0`), with the ldflags `cli.version` as an override; a
   build from no tag (`(devel)`, empty, or a pseudo-version from a commit), or with local changes
   (`+dirty`, even at a tag), reports `dev`.
-- **Before a commit lands on `main` or a `let-him-cook` branch, `go vet ./...` and
+- **Before a commit lands on `main`, `go vet ./...` and
   `go test -race -timeout 40m ./...` (`make vet test`) pass on its code**, once: not again for code that
   has passed. `internal/tui` alone can take longer than Go's default limit of 10 minutes. There is no
-  CI to catch it. A commit that changes only Markdown files skips both; if it touches `docs/keys.md`,
+  CI to catch it. A `let-him-cook` branch takes each issue's commit on vet and the tests without
+  `-race`, and passes the race run once, on the last of its commits that lands (`gate` and `race` in
+  `.claude/cook/config.sh`): under `-race` `internal/tui` takes twenty minutes, ten times as long as
+  without, and a cook would pay that for every issue. A commit that changes only Markdown files skips both; if it touches `docs/keys.md`,
   run the tests that read it: `go test ./internal/tui ./internal/cli -run TestKeysPage`.
 
 ## Domain and service contract

@@ -10,9 +10,15 @@
 # Nothing is carried from one issue to the next but git and the notes files,
 # so no session's context grows with the run.
 #
+# After the last issue it checks the cook branch as a whole, once (config.sh's
+# `race`: the slow check that would cost each issue as much again as building
+# it), and asks a session to fix what fails. Nothing on the branch may land on
+# the base before that has passed.
+#
 # It never touches the base branch, the remote or the issues. What it did is
 # in .claude/cook/runs/<cook branch>/: report.md, notes/<issue>.md written by
-# each session for the maintainer, review.md, and logs/.
+# each session for the maintainer, raced (the commit of the cook branch that
+# passed `race`), review.md, and logs/.
 #
 # It ends by starting an ordinary `claude` in the main checkout with back.md,
 # which gets the results ready and waits there for the maintainer.
@@ -63,6 +69,7 @@ REVIEW=1
 BACK=1
 GUARD=
 gate() { :; }
+race() { :; }
 # shellcheck source=/dev/null
 source "$here/config.sh"
 MODEL=${model:-$MODEL}
@@ -72,7 +79,7 @@ COOK_BRANCH=$(git -C "$main" for-each-ref --no-merged "$BASE" --sort=-committerd
 	--format='%(refname:short)' "refs/heads/${COOK_PREFIX}*" | head -n 1)
 COOK_BRANCH=${COOK_BRANCH:-$COOK_PREFIX$(date +%F)}
 export COOK_BRANCH BASE
-export -f gate
+export -f gate race
 
 trees="$main/.claude/worktrees"
 cook_wt="$trees/$COOK_BRANCH"
@@ -233,6 +240,7 @@ if ((dry)); then
 	done
 	echo
 	echo "each session: claude -p <prompt.md> $(claude_args | tr '\n' ' ')"
+	echo "after them:   config.sh's race, once, on $COOK_BRANCH"
 	((BACK)) && echo "at the end:   claude <back.md>, in $main, waiting for the maintainer"
 	exit 0
 fi
@@ -275,6 +283,40 @@ for n in "$@"; do
 		fi
 	fi
 done
+
+# The race check: once for the branch, whenever its last commit isn't the one
+# that passed before. A fix goes into the commit it belongs to, so the branch
+# keeps one commit an issue.
+tip() { git -C "$cook_wt" rev-parse HEAD; }
+if [[ $(tip) != "$(git -C "$main" rev-parse "$BASE")" && $(tip) != "$(cat "$run/raced" 2>/dev/null)" ]]; then
+	say "- race check of \`$COOK_BRANCH\`"
+	count=$(git -C "$cook_wt" rev-list --count "$BASE..HEAD")
+	try=0
+	while :; do
+		log="logs/race.$try.txt"
+		if (cd "$cook_wt" && timeout "$GATE_TIMEOUT" bash -c race) >"$run/$log" 2>&1; then
+			tip >"$run/raced"
+			say "- race check passed on $(git -C "$cook_wt" rev-parse --short HEAD)"
+			break
+		fi
+		if ((stop)) || ((try++ >= RETRIES)); then
+			say "- The race check fails ($log). Nothing on \`$COOK_BRANCH\` may land on \`$BASE\` before it passes."
+			break
+		fi
+		say "- race check failed ($log): asking for a fix"
+		why=
+		ask "$cook_wt" "$run/logs/race.fix.$try.json" "You are on the branch \`$COOK_BRANCH\`, where an unattended run has landed one commit an issue (\`git log $BASE..HEAD\`). Each passed \`go vet\` and the tests without \`-race\`; the check of the whole branch, \`go vet ./... && go test -race -timeout 40m ./...\`, has now failed. Nobody is here to answer. Read \`CLAUDE.md\` and \`CODING_STANDARDS.md\`, find the cause and fix it in the commit it belongs to (\`git commit --fixup\`, then \`git rebase --autosquash $BASE\`), so that the branch still has its $count commits in their order and a clean worktree. Run the tests that failed, with \`-race\`, before you stop: the script runs the whole check again. Change nothing else: not \`$BASE\`, not the remote, not the issues. Write what failed, why and what you changed to $run/notes/race.md, for the maintainer. The end of the check's output:
+
+$(tail -n 80 "$run/$log")" || failed $? "logs/race.fix.$try.json"
+		if [[ -z $why && ($(git -C "$cook_wt" rev-list --count "$BASE..HEAD") -ne $count || -n $(git -C "$cook_wt" status --porcelain)) ]]; then
+			why="the fix left \`$COOK_BRANCH\` with other than its $count commits, or with changes that aren't committed"
+		fi
+		if [[ -n $why ]]; then
+			say "- The race check fails ($log), and $why. Nothing on \`$COOK_BRANCH\` may land on \`$BASE\` before it passes."
+			break
+		fi
+	done
+fi
 
 if ((REVIEW)) && ((!stop)) && [[ ${#built[@]} -gt 0 ]]; then
 	say "- reviewing ${built[*]/#/#}"

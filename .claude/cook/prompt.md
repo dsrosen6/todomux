@@ -1,6 +1,6 @@
 Build GitHub issue #{{ISSUE}} of this repo, unattended. Nobody is here to answer: the maintainer is away for hours and reads your notes when they are back.
 
-You are in a git worktree on the branch `issue-{{ISSUE}}`, made from `{{COOK_BRANCH}}`, where earlier issues of this run have landed. A script started you and takes over when you stop: it runs `go vet ./...` and the full race tests on your commit, asks you to fix what fails, and lands the commit on `{{COOK_BRANCH}}`.
+You are in a git worktree on the branch `issue-{{ISSUE}}`, made from `{{COOK_BRANCH}}`, where earlier issues of this run have landed. A script started you and takes over when you stop: it runs `go vet ./...` and the tests on your commit, asks you to fix what fails, and lands the commit on `{{COOK_BRANCH}}`. After the last issue it runs the full race tests once, on the whole branch.
 
 ## Before the first change
 
@@ -18,7 +18,7 @@ You are in a git worktree on the branch `issue-{{ISSUE}}`, made from `{{COOK_BRA
 ## Build
 
 - Test-first where you can.
-- Before you commit, `go vet ./...` and the tests of the packages you touched pass, without `-race`: the script runs the full race tests once.
+- Before you commit, `go vet ./...` and the tests of the packages you touched pass, without `-race`: the script runs every package's tests on your commit, and the full race tests once at the end. Where your change starts a goroutine or shares state between two, run that package's tests with `-race` yourself.
 - **Exactly one commit on this branch**, as `CLAUDE.md` says under Commits, with the docs that describe the change in it, and a clean worktree after it.
 - Then check the commit against the issue point by point, and fix what falls short by amending it.
 
