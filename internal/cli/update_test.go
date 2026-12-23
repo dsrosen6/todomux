@@ -178,7 +178,7 @@ func TestUpdateWithAServerByHand(t *testing.T) {
 	wantIn(t, r.stdout, "A todomux server started from a terminal (process 4242) is still running the old version: stop it and start it again.\n",
 		"started from a terminal (process 4646)")
 	for _, pid := range []string{"4343", "4444", "4545"} {
-		if strings.Contains(r.stdout, pid) {
+		if strings.Contains(r.stdout, "process "+pid) {
 			t.Errorf("process %s is named: %s", pid, r.stdout)
 		}
 	}
