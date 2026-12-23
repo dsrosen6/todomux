@@ -374,7 +374,7 @@ func (d *connectDialog) short() {}
 
 // connectHeight fits the menu at launch with a reason and advice of
 // several lines. What is longer is cut short.
-const connectHeight = 13
+const connectHeight = 14
 
 func (d *connectDialog) View(width, maxHeight int) string {
 	lines := d.formLines(width)

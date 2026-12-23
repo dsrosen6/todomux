@@ -198,7 +198,9 @@ here updates the rule in the same commit, or doesn't break it.
   `widget.After`, not `tea.Tick`. Only state that outlives a source (the options, the screen's size)
   is carried over, in `arrive`.
 - **A connection code is never shown**, not even in part: dots in its field, and errors name the
-  server and addresses only. An error with advice is a `cli.ConnectionError` (`tui.Explained`).
+  server and addresses only. An error with advice is a `cli.ConnectionError` (`tui.Explained`):
+  the dialog shows its advice, and `cli.Execute` prints it on a second line, worded for a shell
+  (`commandAdvice`) where the dialog's wording only makes sense there.
 - **`internal/httpclient` never sends a write twice**, and neither may anything above it: a lost
   reply may mean the change was made. Its errors say which it is: `todo.ErrUnreachable` alone
   means nothing was changed, `ErrMaybeSaved` with it means nobody knows, and `ErrRefused` (the
@@ -736,8 +738,9 @@ Product rules the maintainer chose or approved. Change one only with their say-s
 - **A server that can't be used at launch opens the Server connection dialog** over an empty screen
   with the reason, and the app never falls back to this machine's tasks by itself. Quitting there
   leaves the config alone and exits 1 with the error. Without a terminal, and for commands such as
-  `todomux add`, it is an error at once. A bad `server` in the config file counts as one; a bad `db`, `token` or
-  `TODOMUX_SERVER`, and a config file that isn't JSON, stop startup.
+  `todomux add`, it is an error at once, with what to do about it. A bad `server` in the config file
+  counts as one; a bad `db`, `token` or `TODOMUX_SERVER`, and a config file that isn't JSON, stop
+  startup.
 - **The Config problems window** opens over the canvas at every launch while something in the config
   file or the environment is ignored, after the Server connection dialog if that comes first, and
   never later in a session. It lists every problem with what is allowed and what is used instead.

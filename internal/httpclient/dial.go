@@ -147,4 +147,12 @@ func (e *DialError) Answered() bool {
 	})
 }
 
+// Refused reports whether a machine at one of the addresses refused the
+// connection, as one does that is there with nothing listening.
+func (e *DialError) Refused() bool {
+	return slices.ContainsFunc(e.errs, func(err error) bool {
+		return errors.Is(err, syscall.ECONNREFUSED)
+	})
+}
+
 func (e *DialError) Unwrap() []error { return e.errs }

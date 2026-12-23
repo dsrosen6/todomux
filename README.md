@@ -487,7 +487,8 @@ that, then choose **Server connection** to connect again, with a new code if it 
 
 If the server can't be used when todomux starts, it says why and asks: try again, change the address,
 connect with another code, or use the tasks on this machine, which removes the code. It never shows
-this machine's tasks without being told to. `todomux add` and `todomux show` fail with the reason.
+this machine's tasks without being told to. `todomux add` and `todomux show` fail with the reason,
+and say what to do about it.
 
 ### Starting from tasks you already have
 

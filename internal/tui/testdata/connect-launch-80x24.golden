@@ -1,7 +1,6 @@
 
 
 
-
         ╭─ Server connection ──────────────────────────────────────────╮
         │ ✕ Not connected to nas                                       │
         │                                                              │
@@ -9,8 +8,9 @@
         │ or 100.101.102.103:8636 (connection refused) or              │
         │ 10.9.0.1:8636 (no route to host) or 172.17.0.1:8636          │
         │ (connection refused).                                        │
-        │ Is this machine on the same network or VPN as the server? If │
-        │ the server's address changed, change it here.                │
+        │ Connection refused means that a machine answered there, but  │
+        │ no todomux server is running on it. Check with todomux serve │
+        │ status on the server.                                        │
         │                                                              │
         │ › Try again                                                  │
         │   Change the address                                         │

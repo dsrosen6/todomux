@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"net/http/httptrace"
 	"net/url"
+	"os"
 	"slices"
 	"sync"
 	"sync/atomic"
@@ -415,7 +416,10 @@ func reason(err error) string {
 		return "it closed the connection"
 	}
 	if e, ok := errors.AsType[*net.OpError](err); ok && e.Op == "dial" {
-		return e.Err.Error() // the rest only repeats the address
+		err = e.Err // the rest only repeats the address
+		if e, ok := errors.AsType[*os.SyscallError](err); ok {
+			err = e.Err // without the system call's name, as in "connect: connection refused"
+		}
 	}
 	return err.Error()
 }

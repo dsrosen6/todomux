@@ -8,9 +8,11 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"os"
 	"path/filepath"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -44,7 +46,7 @@ func (h *hosts) dial(ctx context.Context, _, addr string) (net.Conn, error) {
 	dial := h.at[addr]
 	h.mu.Unlock()
 	if dial == nil {
-		return nil, errors.New("connection refused")
+		return nil, &net.OpError{Op: "dial", Net: "tcp", Err: os.NewSyscallError("connect", syscall.ECONNREFUSED)}
 	}
 	c, err := dial(ctx)
 	if err != nil {
@@ -168,6 +170,8 @@ func TestOnlyTheServerIsTold(t *testing.T) {
 		{"other", "other", "", false, "a different server answered at 10.0.0.1:8636, so nothing was sent to it"},
 		{"others", "other", "junk", false, "a different server answered at 10.0.0.1:8636 and 10.0.0.2:8636, so nothing was sent to it"},
 		{"nobody", "nothing", "silent", false, "no answer from 10.0.0.1:8636 (connection refused) or 10.0.0.2:8636 (it didn't answer in time)"},
+		{"nothing listens", "nothing", "nothing", false, "no answer from 10.0.0.1:8636 (connection refused) or 10.0.0.2:8636 (connection refused)"},
+		{"silence", "silent", "silent", false, "no answer from 10.0.0.1:8636 (it didn't answer in time) or 10.0.0.2:8636 (it didn't answer in time)"},
 		{"hangs up", "hangup", "", false, "no answer from 10.0.0.1:8636 (it closed the connection)"},
 		{"other and nobody", "nothing", "other", false, "a different server answered at 10.0.0.2:8636, so nothing was sent to it; no answer from 10.0.0.1:8636 (connection refused)"},
 		{"older todomux", "plain", "", false, "what answers at 10.0.0.1:8636 doesn't encrypt, so nothing was sent to it: if it is todomux, update it there and run `todomux serve restart`"},
@@ -221,6 +225,9 @@ func TestOnlyTheServerIsTold(t *testing.T) {
 					}
 					if want := "can't reach the todomux server on nas: " + tt.want; fmt.Sprint(err) != want {
 						t.Errorf("Connect = %v\nwant %s", err, want)
+					}
+					if dial, ok := errors.AsType[*httpclient.DialError](err); !ok || dial.Refused() != (tt.a == "nothing" || tt.b == "nothing") {
+						t.Errorf("Connect = %v, want a DialError that knows whether an address refused", err)
 					}
 				}
 				h.wantOpen(t, "afterwards", nil)

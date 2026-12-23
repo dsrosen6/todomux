@@ -1,13 +1,13 @@
 ╭─ Groceries ──────────────────────────────────────────────────────── 2 tasks ─╮
 │  [ ] Milk                                                                    │
 │  [ ] Eggs                                                                    │
-│                                                                              │
 │       ╭─ Connect to a server ────────────────────────────────────────╮       │
 │       │ Code     todomux_••••••••••••••••  ✓                         │       │
 │       │ Address  192.168.1.20:8636                                   │       │
 │       │                                                              │       │
 │       │ The address came with the code. Change it only if this       │       │
 │       │ machine reaches the server at another one.                   │       │
+│       │                                                              │       │
 │       │                                                              │       │
 │       │                                                              │       │
 │       │                                                              │       │

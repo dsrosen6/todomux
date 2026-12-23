@@ -1,12 +1,12 @@
 ╭─ Groceries ──────────────────────────────────────────────────────── 2 tasks ─╮
 │  [ ] Milk                                                                    │
 │  [ ] Eggs                                                                    │
-│                                                                              │
 │       ╭─ Connect to a server ────────────────────────────────────────╮       │
 │       │ Code                                                         │       │
 │       │                                                              │       │
 │       │ Paste the connection code from your server. To see it there, │       │
 │       │ run todomux serve code.                                      │       │
+│       │                                                              │       │
 │       │                                                              │       │
 │       │                                                              │       │
 │       │                                                              │       │

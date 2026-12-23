@@ -69,10 +69,14 @@ type SourceInfo struct {
 type ConnectionError struct {
 	err             error
 	problem, advice string
-	atAddress       bool
+	// commandAdvice is the advice where there is no dialog to follow it
+	// in. It is empty when err says what to do itself.
+	commandAdvice string
+	atAddress     bool
 }
 
-// Error is the error in one line, for the command line.
+// Error is the error in one line, without the advice. [Execute] prints the
+// advice for the command line below it.
 func (e *ConnectionError) Error() string { return e.err.Error() }
 func (e *ConnectionError) Unwrap() error { return e.err }
 
@@ -218,7 +222,7 @@ func (c *Connections) Retry(ctx context.Context) error {
 	}
 	o, err := openServer(ctx, code)
 	if e, ok := errors.AsType[*ConnectionError](err); ok && errors.Is(err, wire.ErrUnauthorized) {
-		e.err = fmt.Errorf("%w in the connection code from %s: it has changed on the server, where `todomux serve code` prints the new code", e.err, from)
+		e.err = fmt.Errorf("%w in the connection code from %s", e.err, from)
 	}
 	if err != nil {
 		return err
@@ -389,12 +393,23 @@ func openServer(ctx context.Context, code wire.ConnectionCode) (opened, error) {
 	case errors.Is(err, wire.ErrUnauthorized):
 		e.problem = fmt.Sprintf("%s refused the token in the code.", cmp.Or(code.Name, code.Addresses[0]))
 		e.advice = "It has changed there since. Get a new code with `todomux serve code`."
+		e.commandAdvice = e.advice
 	case dial != nil:
 		e.problem, e.atAddress = sentence(dial), true
-		if errors.Is(err, httpclient.ErrDifferentServer) {
+		switch {
+		case errors.Is(err, httpclient.ErrDifferentServer):
 			e.advice = "If yours was set up again, get a new code from it. Otherwise, check the address."
-		} else if !dial.Answered() {
-			e.advice = "Is this machine on the same network or VPN as the server? If the server's address changed, change it here."
+			e.commandAdvice = e.advice
+		case dial.Answered(): // by what doesn't encrypt: the problem says what to do
+		case dial.Refused():
+			// The problem has "connection refused" beside the addresses
+			// that this is about.
+			e.advice = "Connection refused means that a machine answered there, but no todomux server is running on it. Check with `todomux serve status` on the server."
+			e.commandAdvice = e.advice
+		default:
+			const network = "Is this machine on the same network or VPN as the server? If the server's address changed, "
+			e.advice = network + "change it here."
+			e.commandAdvice = network + "get a new code with `todomux serve code` on the server."
 		}
 	default:
 		e.problem = sentence(err)

@@ -1,6 +1,7 @@
 package cli_test
 
 import (
+	"errors"
 	"fmt"
 	"net"
 	"net/http"
@@ -98,7 +99,7 @@ func TestSourceOfTasks(t *testing.T) {
 }
 
 // TestServerErrors are launches that must stop with one clear line, and
-// without falling back to a local database.
+// one of advice where there is some, without falling back to a local database.
 func TestServerErrors(t *testing.T) {
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -122,18 +123,22 @@ func TestServerErrors(t *testing.T) {
 	tests := []struct {
 		name, code string
 		want       []string
+		advice     string
 	}{
-		{"unreachable", codeFor(t, real.home, nobody, token), []string{"can't reach the todomux server on nas: no answer from " + nobody, "connection refused"}},
-		{"another server there", codeFor(t, real.home, other.addr, token), []string{"can't reach the todomux server on nas: a different server answered at " + other.addr + ", so nothing was sent to it"}},
-		{"token changed", codeFor(t, real.home, real.addr, "hunter2"), []string{"the todomux server on nas refused the token in the connection code from SOURCE", "'todomux serve code' prints the new code"}},
-		{"newer server", api(wire.APIVersion + 1), []string{"1.2.3", "update this todomux"}},
-		{"older server", api(-1), []string{"1.2.3", "update todomux on the server"}},
-		{"something else", api(0), []string{"something else seems to answer there"}},
+		{"unreachable", codeFor(t, real.home, nobody, token), []string{"can't reach the todomux server on nas: no answer from " + nobody, "connection refused"},
+			"Connection refused means that a machine answered there, but no todomux server is running on it. Check with 'todomux serve status' on the server."},
+		{"another server there", codeFor(t, real.home, other.addr, token), []string{"can't reach the todomux server on nas: a different server answered at " + other.addr + ", so nothing was sent to it"},
+			"If yours was set up again, get a new code from it. Otherwise, check the address."},
+		{"token changed", codeFor(t, real.home, real.addr, "hunter2"), []string{"the todomux server on nas refused the token in the connection code from SOURCE"},
+			"It has changed there since. Get a new code with 'todomux serve code'."},
+		{"newer server", api(wire.APIVersion + 1), []string{"1.2.3", "update this todomux"}, ""},
+		{"older server", api(-1), []string{"1.2.3", "update todomux on the server"}, ""},
+		{"something else", api(0), []string{"something else seems to answer there"}, ""},
 	}
 	for _, tt := range tests {
 		for _, source := range []string{"file", "env"} {
 			t.Run(tt.name+" from "+source, func(t *testing.T) {
-				for _, args := range [][]string{{}, {"add", "Task"}} {
+				for _, args := range [][]string{{}, {"add", "Task"}, {"show", "Today"}} {
 					h := newHarness(t)
 					from := "config file " + h.configFile()
 					if source == "file" {
@@ -143,13 +148,16 @@ func TestServerErrors(t *testing.T) {
 						from = "environment variable TODOMUX_SERVER"
 					}
 					r := h.run(args...)
-					for _, want := range tt.want {
-						wantFailure(t, r, strings.ReplaceAll(want, "SOURCE", from))
-					}
 					for _, secret := range []string{token, "hunter2", tt.code[10:30]} {
 						if strings.Contains(r.stdout+r.stderr, secret) {
 							t.Errorf("the output holds a secret: %q", r.stderr)
 						}
+					}
+					if tt.advice != "" {
+						r = wantAdvice(t, r, tt.advice)
+					}
+					for _, want := range tt.want {
+						wantFailure(t, r, strings.ReplaceAll(want, "SOURCE", from))
 					}
 					if h.tuiRan {
 						t.Error("the app ran")
@@ -159,6 +167,81 @@ func TestServerErrors(t *testing.T) {
 			})
 		}
 	}
+}
+
+// wantAdvice fails the test unless the last line of stderr is advice, and
+// returns r without it.
+func wantAdvice(t *testing.T, r result, advice string) result {
+	t.Helper()
+	rest, ok := strings.CutSuffix(r.stderr, "\n"+advice+"\n")
+	if !ok {
+		t.Errorf("stderr = %q, want it to end with the advice %q", r.stderr, advice)
+		return r
+	}
+	r.stderr = rest + "\n"
+	return r
+}
+
+// TestNoServerAdvice shows what is advised when no address leads to a
+// server: it depends on whether a machine is there at all.
+func TestNoServerAdvice(t *testing.T) {
+	const notRunning = "Connection refused means that a machine answered there, but no todomux server is running on it. Check with `todomux serve status` on the server."
+	const network = "Is this machine on the same network or VPN as the server? If the server's address changed, "
+	s, _ := served(t)
+	other, _ := served(t)
+	refused, refused2, silent, silent2 := nowhere(t), nowhere(t), hangsUp(t), hangsUp(t)
+	for _, tt := range []struct {
+		name            string
+		addresses       []string
+		inApp, commands string
+	}{
+		{"all refused", []string{refused, refused2}, notRunning, notRunning},
+		{"all silent", []string{silent, silent2}, network + "change it here.", network + "get a new code with `todomux serve code` on the server."},
+		{"one refused", []string{silent, refused, silent2}, notRunning, notRunning},
+		{"a different server too", []string{refused, other.addr},
+			"If yours was set up again, get a new code from it. Otherwise, check the address.",
+			"If yours was set up again, get a new code from it. Otherwise, check the address."},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			code, err := wire.ParseConnectionCode(s.code())
+			if err != nil {
+				t.Fatal(err)
+			}
+			code.Addresses = tt.addresses
+			h := newHarness(t)
+			h.writeConfig(h.configFile(), fmt.Sprintf(`{"server": %q}`, code.Encode()))
+			h.inApp(func(c *cli.Connections) {
+				e, ok := errors.AsType[*cli.ConnectionError](c.Retry(t.Context()))
+				if !ok || e.Advice() != tt.inApp || !e.AtAddress() {
+					t.Errorf("Retry = %+v, want the advice %q", e, tt.inApp)
+				}
+			})
+			r := h.run("show", "Today")
+			wantNoSecret(t, r.stdout+r.stderr)
+			wantFailure(t, wantAdvice(t, r, strings.ReplaceAll(tt.commands, "`", "'")), "can't reach the todomux server on nas: ")
+		})
+	}
+}
+
+// hangsUp returns an address where connections are taken and closed without
+// a word, which counts as no answer, and takes no time to find out.
+func hangsUp(t *testing.T) string {
+	t.Helper()
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { ln.Close() })
+	go func() {
+		for {
+			conn, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			conn.Close()
+		}
+	}()
+	return ln.Addr().String()
 }
 
 func TestServerSettingErrors(t *testing.T) {

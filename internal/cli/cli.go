@@ -105,10 +105,14 @@ type TUIOptions struct {
 }
 
 // Execute runs the command line and returns the process exit code. An
-// error is printed once to env.Stderr.
+// error is printed once to env.Stderr, and below it what to do about a
+// server that can't be used, unless ctx being done is what stopped it.
 func Execute(ctx context.Context, env Environment, runTUI TUIRunner) int {
 	if err := NewRootCmd(env, runTUI).ExecuteContext(ctx); err != nil {
 		fmt.Fprintln(env.Stderr, quoted(err.Error()))
+		if e, ok := errors.AsType[*ConnectionError](err); ok && e.commandAdvice != "" && ctx.Err() == nil {
+			fmt.Fprintln(env.Stderr, quoted(e.commandAdvice))
+		}
 		return 1
 	}
 	return 0

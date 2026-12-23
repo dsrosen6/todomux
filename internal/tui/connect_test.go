@@ -846,7 +846,7 @@ func TestGoldenConnect(t *testing.T) {
 			m.press("enter")
 		}},
 		{"failed", func(m *machine) {
-			m.c.fail = explained{"No answer from 192.168.1.20:8636 (connection refused).", "Is this machine on the same network or VPN as the server? If the server's address changed, change it here.", true}
+			m.c.fail = explained{"No answer from 192.168.1.20:8636 (connection refused).", "Connection refused means that a machine answered there, but no todomux server is running on it. Check with `todomux serve status` on the server.", true}
 			m.paste(nasCode)
 			m.press("enter")
 		}},
@@ -869,7 +869,7 @@ func TestGoldenConnect(t *testing.T) {
 	})
 	t.Run("launch", func(t *testing.T) {
 		test(t, func(t *testing.T) {
-			m := startBroken(t, explained{"No answer from 192.168.1.20:8636 (it didn't answer in time) or 100.101.102.103:8636 (connection refused) or 10.9.0.1:8636 (no route to host) or 172.17.0.1:8636 (connection refused).", "Is this machine on the same network or VPN as the server? If the server's address changed, change it here.", true})
+			m := startBroken(t, explained{"No answer from 192.168.1.20:8636 (it didn't answer in time) or 100.101.102.103:8636 (connection refused) or 10.9.0.1:8636 (no route to host) or 172.17.0.1:8636 (connection refused).", "Connection refused means that a machine answered there, but no todomux server is running on it. Check with `todomux serve status` on the server.", true})
 			tuitest.Golden(t, "connect-launch-80x24", m.m.View().Content)
 		})
 	})
