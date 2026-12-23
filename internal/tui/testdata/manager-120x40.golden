@@ -8,11 +8,11 @@
 │                                                          ││                                                          │
 │                                                          ││                                                          │
 │                           ╭─ Collections ────────────────────────────────────────────────╮                           │
+│                           │ / search                                                     │                           │
 │                           │   Groceries   1 task · 1 view                                │                           │
 │                           │ › Work        0 tasks · 2 views                              │                           │
 │                           │   + New collection…                                          │                           │
 │                           │   Trash       empty                                          │                           │
-│                           │                                                              │                           │
 │                           │                                                              │                           │
 │                           │                                                              │                           │
 │                           │                                                              │                           │
@@ -37,4 +37,4 @@
 │                                                          ││                                                          │
 │                                                          ││                                                          │
 ╰──────────────────────────────────────────────────────────╯╰──────────────────────────────────────────────────────────╯
- ◆ Main                                              enter settings · r rename · d delete · a add · esc cancel · ? help
+ ◆ Main                                   enter settings · r rename · d delete · a add · / search · esc cancel · ? help

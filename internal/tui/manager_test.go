@@ -44,11 +44,11 @@ func TestManagerLists(t *testing.T) {
 			"│   Work        0 tasks · 2 views ",
 			"│   + New collection… ",
 			"│   Trash       empty ",
-			"enter settings · r rename · d delete · a add · esc cancel")
+			"enter settings · r rename · d delete · a add · / search · esc cancel")
 		h.press("end")
-		h.wantScreen("enter open · esc cancel")
+		h.wantScreen("enter open · / search · esc cancel")
 		h.press("up")
-		h.wantScreen("enter new collection · esc cancel")
+		h.wantScreen("enter new collection · / search · esc cancel")
 		h.press("esc")
 		h.noScreen("─ Collections ─")
 	})
@@ -204,7 +204,7 @@ func TestCollectionSettingsViewsAssign(t *testing.T) {
 		h.wantScreen("Work                        Checklist  unused",
 			"Everything                  Table      unused")
 		h.press("down", "down", "down", "down")
-		h.wantScreen("enter show · r rename · d delete · a new view · esc close")
+		h.wantScreen("enter show · r rename · d delete · a new view · / search · esc close")
 		// enter shows it in the focused widget and closes the page and
 		// the manager under it.
 		h.press("enter")
@@ -237,7 +237,7 @@ func TestCollectionSettingsViewsWithoutWidget(t *testing.T) {
 		h.press("M", "enter", "down", "down", "down")
 		// No widget to fill: no show hint on a view, and enter does
 		// nothing.
-		h.wantScreen("Groceries · collection settings", "r rename · d delete · a new view · esc close")
+		h.wantScreen("Groceries · collection settings", "r rename · d delete · a new view · / search · esc close")
 		h.noScreen("enter show")
 		h.press("enter")
 		h.wantScreen("Groceries · collection settings")
@@ -288,7 +288,7 @@ func TestCollectionSettingsNewView(t *testing.T) {
 	test(t, func(t *testing.T) {
 		h, s := startManaged(t)
 		h.press("down", "enter", "down", "down", "down", "down", "down")
-		h.wantScreen("› + New view…", "enter new view · esc close")
+		h.wantScreen("› + New view…", "enter new view · / search · esc close")
 		// It asks for the type only; esc closes the list.
 		h.press("enter")
 		h.wantScreen("› Checklist", "Table", "Number", "enter choose · esc back")

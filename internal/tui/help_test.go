@@ -71,7 +71,7 @@ func TestFooterHints(t *testing.T) {
 		{
 			name:    "empty widget",
 			arrange: arrangeEmptyWidget,
-			want:    "enter select · ? help",
+			want:    "enter select · / search · ? help",
 		},
 		{
 			name:    "checklist",
@@ -184,7 +184,7 @@ func TestHelpSearches(t *testing.T) {
 		h.press("?")
 		h.wantFooter("/ search · esc cancel · ? help")
 		h.press("/")
-		h.wantFooter("enter save · esc cancel")
+		h.wantFooter("enter close search · esc clear search")
 		// Every word must match a binding's description, keys or heading,
 		// ignoring case; q and ? are text here.
 		h.typeText("CANVAS NE?q")

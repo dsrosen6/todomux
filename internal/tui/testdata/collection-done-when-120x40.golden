@@ -9,6 +9,7 @@
 │                                                                                                                      │
 │                           ╭─ Work · collection settings ─────────────────────────────────╮                           │
 │                           │ Done when                                                    │                           │
+│                           │ / search                                                     │                           │
 │                           │   None                                                       │                           │
 │                           │   Done                                                       │                           │
 │                           │ › Status is in Not started                                   │                           │
@@ -18,7 +19,6 @@
 │                           │   Status is Doing                                            │                           │
 │                           │   Status is Done                                             │                           │
 │                           │   Status is Cancelled                                        │                           │
-│                           │                                                              │                           │
 │                           │                                                              │                           │
 │                           │                                                              │                           │
 │                           │                                                              │                           │
@@ -37,4 +37,4 @@
 │                                                                                                                      │
 │                                                                                                                      │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
- ◆ Main                                                                                enter choose · esc back · ? help
+ ◆ Main                                                                     enter choose · / search · esc back · ? help

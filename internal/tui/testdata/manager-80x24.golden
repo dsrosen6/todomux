@@ -1,6 +1,7 @@
 ╭─ Groceries ───────────────── 1 task ─╮╭─ Groceries ───────────────── 1 task ─╮
 │  [ ] Milk                            ││ ›[ ] Milk                            │
 │       ╭─ Collections ────────────────────────────────────────────────╮       │
+│       │ / search                                                     │       │
 │       │   Groceries   1 task · 1 view                                │       │
 │       │ › Work        0 tasks · 2 views                              │       │
 │       │   + New collection…                                          │       │
@@ -17,8 +18,7 @@
 │       │                                                              │       │
 │       │                                                              │       │
 │       │                                                              │       │
-│       │                                                              │       │
 │       ╰──────────────────────────────────────────────────────────────╯       │
 │                                      ││                                      │
 ╰──────────────────────────────────────╯╰──────────────────────────────────────╯
- ◆ Main      enter settings · r rename · d delete · a add · esc cancel · ? help
+ ◆ Main        enter settings · r rename · d delete · a add · / search · ? help

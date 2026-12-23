@@ -4,7 +4,8 @@
 // "+ New collection…", which asks for a name, creates the collection and
 // goes straight to choosing its first view's type. Step two lists the
 // chosen collection's views with their types, then "+ New view…", which
-// asks only for the type. `esc` goes back a step.
+// asks only for the type. `esc` goes back a step. Collections are searched by
+// name, and views by name and type.
 //
 // The lists are for choosing what the widget shows, so they have no keys to
 // rename, delete or move what is in them, nor one to add beside their last row:
@@ -21,6 +22,7 @@ import (
 
 	"github.com/dsrosen6/todomux/internal/todo"
 	"github.com/dsrosen6/todomux/internal/tui/keymap"
+	"github.com/dsrosen6/todomux/internal/tui/search"
 	"github.com/dsrosen6/todomux/internal/tui/textfield"
 	"github.com/dsrosen6/todomux/internal/tui/widget"
 )
@@ -62,6 +64,8 @@ type Model struct {
 	collectionCursor, viewCursor int
 	// viewport is the current step's list's scroll position.
 	viewport widget.Viewport
+	// search is of the collections or views the current step lists.
+	search search.List
 
 	// name is the new collection's name while naming.
 	name textfield.Field
@@ -103,20 +107,35 @@ func (m *Model) viewsOf(c todo.CollectionID) []todo.View {
 	return out
 }
 
-// rows is the number of rows in the current step's list. The list of
-// collections ends with "+ New collection…", and a collection's views
+// rows are the rows of the current step's list, as a search reads them. The
+// list of collections ends with "+ New collection…", and a collection's views
 // with "+ New view…".
-func (m *Model) rows() int {
+func (m *Model) rows() []search.Row {
+	var out []search.Row
 	switch m.step {
 	case choosingType:
-		return len(widget.ViewTypes)
-	case choosingView:
-		return len(m.viewsOf(m.chosen)) + 1
+		return make([]search.Row, len(widget.ViewTypes)) // fixed choices
 	case naming:
-		return 0
+		return nil
+	case choosingView:
+		for _, v := range m.viewsOf(m.chosen) {
+			out = append(out, search.Row{Key: v.ID, Texts: []string{v.Name, widget.TypeName(v.Type)}})
+		}
+	default:
+		for _, c := range m.collections {
+			out = append(out, search.Row{Key: c.ID, Texts: []string{c.Name}})
+		}
 	}
-	return len(m.collections) + 1
+	return append(out, search.Row{})
 }
+
+// goTo goes to step s with the cursor on row cursor, and nothing searched for.
+func (m *Model) goTo(s step, cursor int) {
+	m.step, m.cursor, m.search = s, cursor, search.List{}
+}
+
+// settle puts the cursor on a row that shows.
+func (m *Model) settle() { m.cursor = m.search.Settle(m.rows(), m.cursor) }
 
 type loadedMsg struct {
 	views       []todo.View
@@ -155,10 +174,15 @@ func (m *Model) Init() tea.Cmd {
 
 // Contexts implements [widget.Widget].
 func (m *Model) Contexts() []keymap.Context {
-	if m.step == naming {
+	switch {
+	case m.step == naming:
 		return []keymap.Context{keymap.Prompt, keymap.List}
+	case m.step == choosingType:
+		return []keymap.Context{keymap.List}
+	case m.search.Typing():
+		return []keymap.Context{keymap.Searching, keymap.Searchable, keymap.List}
 	}
-	return []keymap.Context{keymap.List}
+	return []keymap.Context{keymap.Searchable, keymap.List}
 }
 
 // Action implements [widget.Widget]. An action it handles shows the
@@ -187,6 +211,10 @@ func (m *Model) action(a keymap.Action, count int) (tea.Cmd, bool) {
 	if m.step == naming {
 		return m.namingAction(a)
 	}
+	if m.step != choosingType && m.search.Action(a) {
+		m.settle()
+		return nil, true
+	}
 	switch a {
 	case keymap.Select:
 		if !m.loaded || m.busy {
@@ -196,7 +224,7 @@ func (m *Model) action(a keymap.Action, count int) (tea.Cmd, bool) {
 	case keymap.Cancel:
 		return nil, m.back()
 	}
-	i, ok := widget.MoveCursor(a, count, m.cursor, m.rows(), m.viewport.RowsShown())
+	i, ok := m.search.Move(a, count, m.rows(), m.cursor, m.viewport.RowsShown())
 	m.cursor = i
 	return nil, ok
 }
@@ -207,11 +235,12 @@ func (m *Model) selectRow() tea.Cmd {
 	case choosingCollection:
 		m.collectionCursor = m.cursor
 		if m.cursor == len(m.collections) {
-			m.step, m.name = naming, textfield.Field{}
+			m.goTo(naming, 0)
+			m.name = textfield.Field{}
 			return nil
 		}
 		m.chosen = m.collections[m.cursor].ID
-		m.step, m.cursor = choosingView, 0
+		m.goTo(choosingView, 0)
 	case choosingView:
 		m.viewCursor = m.cursor
 		views := m.viewsOf(m.chosen)
@@ -219,7 +248,7 @@ func (m *Model) selectRow() tea.Cmd {
 			view := views[m.cursor]
 			return func() tea.Msg { return widget.AssignViewMsg{View: view} }
 		}
-		m.step, m.cursor = choosingType, 0
+		m.goTo(choosingType, 0)
 	case choosingType:
 		c, ok := m.collection()
 		if !ok {
@@ -234,9 +263,9 @@ func (m *Model) selectRow() tea.Cmd {
 func (m *Model) back() bool {
 	switch m.step {
 	case choosingView:
-		m.step, m.cursor = choosingCollection, m.collectionCursor
+		m.goTo(choosingCollection, m.collectionCursor)
 	case choosingType:
-		m.step, m.cursor = choosingView, m.viewCursor
+		m.goTo(choosingView, m.viewCursor)
 	default:
 		return false
 	}
@@ -257,7 +286,7 @@ func (m *Model) namingAction(a keymap.Action) (tea.Cmd, bool) {
 		return m.createCollection(name), true
 	case keymap.CancelEdit:
 		if !m.busy {
-			m.step, m.cursor = choosingCollection, m.collectionCursor
+			m.goTo(choosingCollection, m.collectionCursor)
 		}
 	case keymap.DeleteWord, keymap.DeleteToStart:
 		m.name.Delete(a)
@@ -296,14 +325,20 @@ func (m *Model) createView(c todo.Collection, typ todo.ViewType) tea.Cmd {
 
 // Text implements [widget.Widget].
 func (m *Model) Text(msg tea.KeyPressMsg) tea.Cmd {
-	if m.step == naming && !m.busy {
-		m.name.Key(msg)
+	if m.step == naming {
+		if !m.busy {
+			m.name.Key(msg)
+		}
+		return nil
 	}
+	m.search.Key(msg)
+	m.settle()
+	m.viewport.Follow()
 	return nil
 }
 
 // menuTop is the body row of a list's first entry, below the heading and
-// a blank line.
+// a line that is blank, or the search while there is one.
 const menuTop = 2
 
 // Click implements [widget.Widget]. Clicking a list entry moves the cursor
@@ -312,7 +347,7 @@ func (m *Model) Click(_, y int) (tea.Cmd, keymap.Action) {
 	if m.step == naming || !m.loaded {
 		return nil, ""
 	}
-	return nil, m.viewport.Click(y, &m.cursor, keymap.Select)
+	return nil, m.search.Click(&m.viewport, y, m.rows(), &m.cursor, keymap.Select)
 }
 
 // Update implements [widget.Widget].
@@ -322,9 +357,9 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 		m.views, m.collections, m.loaded = msg.views, msg.collections, true
 		if _, ok := m.collection(); !ok && (m.step == choosingView || m.step == choosingType) {
 			// The chosen collection has gone.
-			m.step, m.cursor = choosingCollection, m.collectionCursor
+			m.goTo(choosingCollection, m.collectionCursor)
 		}
-		m.cursor = max(0, min(m.cursor, m.rows()-1))
+		m.settle()
 	case todo.Event:
 		switch msg.Kind {
 		case todo.TaskCreated, todo.TaskUpdated, todo.TaskDeleted, todo.CanvasCreated, todo.CanvasUpdated:
@@ -339,18 +374,23 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 		m.busy = false
 		m.collections = append(m.collections, c)
 		m.chosen, m.collectionCursor, m.viewCursor = c.ID, len(m.collections)-1, 0
-		m.step, m.cursor = choosingType, 0
+		m.goTo(choosingType, 0)
 	case createdMsg:
 		m.busy = false
-		m.step, m.cursor = choosingCollection, m.collectionCursor
+		m.goTo(choosingCollection, m.collectionCursor)
 		return func() tea.Msg { return widget.AssignViewMsg{View: msg.view} }
 	case createFailedMsg:
 		m.busy = false
 		return widget.ErrorCmd(msg.err)
 	case tea.PasteMsg:
-		if m.step == naming && !m.busy {
-			m.name.Paste(msg.Content)
+		if m.step == naming {
+			if !m.busy {
+				m.name.Paste(msg.Content)
+			}
+			return nil
 		}
+		m.search.Paste(msg.Content)
+		m.settle()
 	}
 	return nil
 }
@@ -365,14 +405,20 @@ func (m *Model) Hints() []keymap.Action {
 	switch m.step {
 	case naming:
 		return []keymap.Action{keymap.SaveEdit, keymap.CancelEdit}
-	case choosingView, choosingType:
+	case choosingType:
 		return []keymap.Action{keymap.Select, keymap.Cancel}
+	case choosingView:
+		return m.search.Hints([]keymap.Action{keymap.Select, keymap.Cancel})
 	}
-	return []keymap.Action{keymap.Select}
+	return m.search.Hints([]keymap.Action{keymap.Select})
 }
 
-// HintLabel implements [widget.HintLabeler]: esc goes back a step.
+// HintLabel implements [widget.HintLabeler]: esc goes back a step, once there
+// is no search to clear.
 func (m *Model) HintLabel(a keymap.Action) string {
+	if l := m.search.HintLabel(a); l != "" {
+		return l
+	}
 	if a == keymap.Cancel && (m.step == choosingView || m.step == choosingType) {
 		return "back"
 	}
@@ -447,12 +493,19 @@ func (m *Model) menuRows(names, details []string, focused bool, width int) []str
 // detailGap is between a list entry's name and its detail.
 const detailGap = "   "
 
-// menu draws a list under its heading (bold, then faint more) and a blank
-// line (menuTop rows), scrolled so the cursor row shows.
+// menu draws a list under its heading (bold, then faint more) and a line that
+// is blank, or the search while there is one (menuTop rows), scrolled so the
+// cursor row shows. rows are all the list's; the search leaves some.
 func (m *Model) menu(heading, more string, rows []string, width, height int) string {
 	lines := []string{widget.Fit(" "+widget.Bold.Render(heading)+widget.Faint.Render(more), width), ""}
-	first := m.viewport.Place(m.cursor, len(rows), height-menuTop, menuTop)
-	lines = append(lines, rows[first:first+m.viewport.Scroll().Shown]...)
+	if m.search.Active() {
+		lines[1] = " " + m.search.Line("", width-1)
+	}
+	shown := m.search.Shown(m.rows())
+	first := m.viewport.Place(slices.Index(shown, m.cursor), len(shown), height-menuTop, menuTop)
+	for _, i := range shown[first : first+m.viewport.Scroll().Shown] {
+		lines = append(lines, rows[i])
+	}
 	return widget.Block(lines, width, height)
 }
 

@@ -36,7 +36,7 @@ var quitPlaces = []quitPlace{
 	{"palette", keymap.CommandPalette, func(h *harness) { h.press(":"); h.typeText("abc") }},
 	{"help", keymap.HelpPage, func(h *harness) { h.press("?") }},
 	{"help, searched", keymap.HelpPage, func(h *harness) { h.press("?", "/"); h.typeText("canvas"); h.press("enter") }},
-	{"help's search", keymap.Prompt, func(h *harness) { h.press("?", "/"); h.typeText("canvas") }},
+	{"help's search", keymap.Searching, func(h *harness) { h.press("?", "/"); h.typeText("canvas") }},
 	{"help over a window", keymap.HelpPage, func(h *harness) { h.press("M", "?") }},
 	{"question", keymap.Confirm, func(h *harness) { h.runEntry("split right"); h.runEntry("close widget") }},
 	{"question over a window", keymap.Confirm, func(h *harness) { h.press("M"); h.delete() }},
@@ -47,6 +47,8 @@ var quitPlaces = []quitPlace{
 		h.press("enter", "down")
 	}},
 	{"collections", keymap.ManagerList, func(h *harness) { h.press("M") }},
+	{"collections, searched", keymap.ManagerList, func(h *harness) { h.press("M", "/"); h.typeText("wo"); h.press("enter") }},
+	{"collections' search", keymap.Searching, func(h *harness) { h.press("M", "/"); h.typeText("wo") }},
 	{"collection's name", keymap.Editing, func(h *harness) { h.press("M", "r"); h.typeText("X") }},
 	{"canvases", keymap.CanvasList, func(h *harness) { h.runEntry("canvas picker") }},
 	{"canvas's name", keymap.Editing, func(h *harness) { h.runEntry("canvas picker"); h.press("r"); h.typeText("X") }},
@@ -62,7 +64,22 @@ var quitPlaces = []quitPlace{
 	}},
 	{"trash's search", keymap.Searching, func(h *harness) { h.delete(); h.runEntry("trash"); h.press("/"); h.typeText("rep") }},
 	{"view settings", keymap.ViewForm, func(h *harness) { h.press("v") }},
+	{"view settings' columns to sort by", keymap.Choosing, func(h *harness) {
+		h.press("v")
+		h.toRow("Sort")
+		h.press("enter", "/")
+		h.typeText("stage")
+		h.press("enter")
+	}},
+	{"a condition's columns", keymap.Choosing, func(h *harness) {
+		h.press("v")
+		h.toRow("Filter")
+		h.press("enter", "/")
+		h.typeText("stage")
+		h.press("enter")
+	}},
 	{"collection settings", keymap.CollectionForm, func(h *harness) { h.press("C") }},
+	{"collection settings, searched", keymap.CollectionForm, func(h *harness) { h.press("C", "/"); h.typeText("stage"); h.press("enter") }},
 	{"options", keymap.OptionEditor, func(h *harness) { h.openOptions("Priority") }},
 	{"option colors", keymap.Choosing, func(h *harness) { h.openOptions("Priority"); h.press("c") }},
 	{"statuses", keymap.OptionEditor, func(h *harness) { h.openOptions("Stage") }},
@@ -209,7 +226,7 @@ func TestQuitKeysGoBack(t *testing.T) {
 // canvas's own (resizing columns is a mode of a Table, not a window), so that a new window is tried too.
 func TestQuitPlacesAreAll(t *testing.T) {
 	canvas := []keymap.Context{
-		keymap.Checklist, keymap.Table, keymap.Number, keymap.ColumnResizing, keymap.List, keymap.Widget, keymap.Canvas, keymap.Base, keymap.Global,
+		keymap.Checklist, keymap.Table, keymap.Number, keymap.ColumnResizing, keymap.Searchable, keymap.List, keymap.Widget, keymap.Canvas, keymap.Base, keymap.Global,
 		keymap.OptionColor, // never in front
 	}
 	for c := range tui.ContextTitles {

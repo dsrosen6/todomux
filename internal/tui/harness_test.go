@@ -199,9 +199,20 @@ func (h *harness) noScreen(unwanted ...string) {
 }
 
 // modal returns the text inside the modal titled title, its lines joined
-// with spaces and runs of spaces collapsed, or "" when none is open.
+// with spaces and runs of spaces collapsed, or "" when none is open. A search
+// line with nothing searched for, which a list always has above it, is left
+// out.
 func (h *harness) modal(title string) string {
-	return collapse(h.modalLines(title))
+	return collapse(h.listLines(title))
+}
+
+// listLines is modalLines less a search line with nothing searched for.
+func (h *harness) listLines(title string) []string {
+	lines := h.modalLines(title)
+	if len(lines) > 0 && strings.TrimSpace(lines[0]) == "/ search" {
+		return lines[1:]
+	}
+	return lines
 }
 
 // collapse joins lines with spaces, runs of spaces collapsed.
@@ -243,10 +254,10 @@ func (h *harness) modalAll(title string) string {
 	h.t.Helper()
 	b := h.box(title)
 	x, y := b.x+b.w/2, b.y+b.h/2
-	page := h.modalLines(title)
+	page := h.listLines(title)
 	for range 1000 {
 		h.wheel(x, y, tea.MouseWheelUp)
-		next := h.modalLines(title)
+		next := h.listLines(title)
 		if slices.Equal(next, page) {
 			break
 		}
@@ -255,7 +266,7 @@ func (h *harness) modalAll(title string) string {
 	all := slices.Clone(page)
 	for range 1000 {
 		h.wheel(x, y, tea.MouseWheelDown)
-		next := h.modalLines(title)
+		next := h.listLines(title)
 		if slices.Equal(next, page) {
 			break
 		}

@@ -43,6 +43,11 @@ func NewQuery(s string) Query {
 // matches.
 func (q Query) Empty() bool { return len(q.words) == 0 }
 
+// same reports whether q and o have the same words.
+func (q Query) same(o Query) bool {
+	return slices.EqualFunc(q.words, o.words, func(a, b word) bool { return slices.Equal(a.runes, b.runes) })
+}
+
 // Matches reports whether every word matches in at least one of texts.
 func (q Query) Matches(texts []string) bool {
 	folded := make([][]rune, len(texts))

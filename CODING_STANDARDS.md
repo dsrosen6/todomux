@@ -414,7 +414,8 @@ here updates the rule in the same commit, or doesn't break it.
   `m.openOver`, never `m.openOverlay`, which drops what is open.
 - **Key hints live only in the footer.** An overlay lists them in `Hints` and words them in its
   own terms with `widget.HintLabeler`, as a widget does; nothing prints keys inside its box, a
-  confirm's answers included.
+  confirm's answers included. The one exception is the search line of a window's list, which names the
+  key that searches it (`search.List.Line`).
 - **Every scrolling list uses the shared scrolling.** A widget or overlay whose list can be longer
   than its space implements `widget.Scroller` with a `widget.Viewport`: `Place` as it draws,
   `Follow` when it handles an action, and `Click` for a click. It never draws its own
@@ -475,6 +476,17 @@ here updates the rule in the same commit, or doesn't break it.
   made" under Behaviour decisions. Its line in `listPlaces` says which of add, rename, delete and
   reorder it has (`made`), and `TestListsOfThingsTheUserMade` presses each of their keys; what it
   leaves out, its doc comment gives the reason for.
+- **A list whose length follows the user's data can be searched with `item.filter`**, by the task rule,
+  with `keymap.Searching` while typing. Lists of fixed choices are exempt. Typing at once is only for
+  the palette and the option picker. It narrows in every keymap; only a widget's tasks are searched in
+  place. A window always draws its search line, with the key from the keymap, the one hint allowed inside a
+  box; a widget draws it only while there is a search. All of it is `search.List`, which keeps the
+  cursor on a row that shows: the list says what a search reads of each row (`search.Row`), nothing for
+  one that isn't data, such as `+ New view…`, which then stays. A list without a context of its own puts
+  `keymap.Searchable` on its stack, and one in place of a page is a `picker.Picker` with `Searched` set.
+  Its line in `listPlaces` has a `search`, and `TestListsSearch` tries it. Not searched so far: the
+  editors of options and statuses, the list of what becomes of a deleted category's statuses, a default's
+  options, and View settings' own page.
 
 ## Rendering and chrome
 
@@ -771,7 +783,7 @@ Product rules the maintainer chose or approved. Change one only with their say-s
   in as many columns as fit side by side (up to 4) while that makes it shorter and it is taller
   than half the screen. `/` searches it as the command palette does: every word typed matches
   a binding's description, keys or heading fuzzily, its letters in order within that one field,
-  best matches first. The search line is always drawn, so searching never resizes the box.
+  best matches first, and `up` and `down` scroll it while typing. The search line is always drawn, so searching never resizes the box.
 - **Popups keep one height while open**: Collection settings, View settings (its pickers
   included), Settings, the command palette, the canvas picker and the manager open as tall as
   the centered task page (the canvas less 2 lines above and below) but at most 20 rows, borders
@@ -803,7 +815,7 @@ Product rules the maintainer chose or approved. Change one only with their say-s
   `enter` opens the collection's
   Collection settings over the manager (`esc` comes back to it); `r` renames, `d` deletes and `a` on any
   row names a new one. It
-  has no tree, folding or filter: finding a view by name across collections is the command
+  has no tree or folding, and `/` finds collections only: finding a view by name across collections is the command
   palette's job ("Show view: …").
 - **Collection settings has the collection's "Done when"**, third after the name and "Browse
   tasks", in View settings' words and with its picker, `picker.DoneWhen`
@@ -886,8 +898,21 @@ Product rules the maintainer chose or approved. Change one only with their say-s
   opens empty, and `enter` on an empty one goes on with the search before it. Then `n` and `N` go
   from match to match, in a Table to the task's first matching cell, with a count too; `esc` or `:noh`
   clears the search and leaves the cursor. The match under the cursor has its own look
-  (`widget.CurrentMatch`). Adding a task keeps the search. Pickers, help and the palette still
-  narrow.
+  (`widget.CurrentMatch`). Adding a task keeps the search. Pickers, help, the palette, the Trash and
+  the other lists that aren't of tasks still narrow, and have no `n` or `N`.
+- **`/` searches the lists of what the user made** too, by the same rule and in both keymaps: the manager,
+  the canvas picker, the empty widget's collections and views, Collection settings, the Trash, and View
+  settings' lists of collections, of columns, of what can mark tasks done and of a condition's options.
+  It reads names, and types and kinds where the list shows them, never counts. Letters are the list's
+  own keys until `/` is pressed. While typing, `up`/`down` move the cursor, `enter` keeps the search and `esc`
+  clears it, as `esc` on the rows does, before it closes anything. Rows that aren't data (`+ New
+  collection…`, the manager's Trash, "None", Collection settings' name) stay whatever is typed, and the
+  defaults of new tasks go with their columns. The cursor stays on its row while that matches, and else goes
+  to the first match. Adding something ends the search; what is renamed so that it no longer matches stays
+  until the cursor leaves it. In a window the search line is always there, naming the key (`/ search`), so the
+  rows never shift as a search opens; the empty widget has it in the blank line under its heading, only
+  while there is a search. Settings and other fixed choices (themes, colors, types, operators, Wrap) have
+  no search.
 - **`enter` on a blank name or title keeps the field open and says that it can't be empty**
   (`widget.EmptyCmd`). A blank value, and a Number view's blank title, clears it, and a new task's blank
   draft ends adding.

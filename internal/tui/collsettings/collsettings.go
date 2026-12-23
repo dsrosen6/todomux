@@ -29,6 +29,9 @@
 // stays relative and is resolved when each task is created; other dates
 // are fixed when typed.
 //
+// The page is searched by the names and types of its views and columns. The
+// defaults go with their columns, and the other rows stay.
+//
 // Column order belongs to each view, not the collection, and views have no
 // order of the user's own, so the page has no reordering: that of columns
 // stays in View settings. Every change is saved at
@@ -48,22 +51,24 @@ import (
 	"github.com/dsrosen6/todomux/internal/tui/connection"
 	"github.com/dsrosen6/todomux/internal/tui/keymap"
 	"github.com/dsrosen6/todomux/internal/tui/picker"
+	"github.com/dsrosen6/todomux/internal/tui/search"
 	"github.com/dsrosen6/todomux/internal/tui/statusedit"
 	"github.com/dsrosen6/todomux/internal/tui/textfield"
 	"github.com/dsrosen6/todomux/internal/tui/widget"
 )
 
-// Keymap stacks, without Global: browsing the page, typing in a text
-// field, naming something new, typing the body's default, editing a column's
+// Keymap stacks, without Global: browsing the page, typing a search, typing in
+// a text field, naming something new, typing the body's default, editing a column's
 // options, and choosing a default's. A list of types has the shared
 // [picker.Contexts].
 var (
-	contexts        = []keymap.Context{keymap.CollectionForm, keymap.List}
-	editingContexts = []keymap.Context{keymap.Editing, keymap.CollectionForm, keymap.List}
-	askingContexts  = []keymap.Context{keymap.Prompt, keymap.CollectionForm, keymap.List}
-	areaContexts    = []keymap.Context{keymap.EditingLines, keymap.CollectionForm, keymap.List}
-	optionContexts  = []keymap.Context{keymap.OptionEditor, keymap.OptionColor, keymap.List}
-	valueContexts   = []keymap.Context{keymap.Picker, keymap.List}
+	contexts          = []keymap.Context{keymap.CollectionForm, keymap.List}
+	searchingContexts = []keymap.Context{keymap.Searching, keymap.CollectionForm, keymap.List}
+	editingContexts   = []keymap.Context{keymap.Editing, keymap.CollectionForm, keymap.List}
+	askingContexts    = []keymap.Context{keymap.Prompt, keymap.CollectionForm, keymap.List}
+	areaContexts      = []keymap.Context{keymap.EditingLines, keymap.CollectionForm, keymap.List}
+	optionContexts    = []keymap.Context{keymap.OptionEditor, keymap.OptionColor, keymap.List}
+	valueContexts     = []keymap.Context{keymap.Picker, keymap.List}
 )
 
 // columnTypes are the types a column can have, in the order offered.
@@ -119,6 +124,7 @@ type Model struct {
 	// the page's scroll position.
 	cursor   int
 	viewport widget.Viewport
+	search   search.List
 	// follow is a column the cursor moves to once it is loaded;
 	// followView is a view it moves to.
 	follow     todo.ColumnID
@@ -239,8 +245,44 @@ func (m *Model) defaultsStart() int { return m.addIndex() + 1 }
 // selected returns the item under the cursor.
 func (m *Model) selected() item {
 	items := m.items()
-	m.cursor = max(0, min(m.cursor, len(items)-1))
+	m.cursor = m.search.Settle(m.rows(), m.cursor)
 	return items[m.cursor]
+}
+
+// rowKey tells a row from the others, for the search.
+type rowKey struct {
+	kind itemKind
+	col  todo.ColumnID
+	view todo.ViewID
+}
+
+func (it item) key() rowKey { return rowKey{it.kind, it.col.ID, it.view.ID} }
+
+// rows are the items as a search reads them: views and columns, with the
+// columns' defaults.
+func (m *Model) rows() []search.Row {
+	items := m.items()
+	out := make([]search.Row, len(items))
+	for i, it := range items {
+		out[i].Key = it.key()
+		switch it.kind {
+		case viewItem:
+			out[i].Texts = []string{it.view.Name, widget.TypeName(it.view.Type)}
+		case builtinItem, bodyItem:
+			out[i].Texts = []string{it.col.Name, builtIn}
+		case columnItem, defaultItem:
+			out[i].Texts = []string{it.col.Name, it.col.Type.String()}
+		}
+	}
+	return out
+}
+
+// builtIn is what the page says of a built-in column.
+const builtIn = "built-in"
+
+// browsing reports whether nothing is open on the page.
+func (m *Model) browsing() bool {
+	return m.pick == nil && m.newView == nil && m.opts == nil && m.edit == nil && m.choose == nil && m.status == nil && m.area == nil && m.doneWhen == nil
 }
 
 // target says which row shows a text field.
@@ -334,9 +376,10 @@ func (d doneMsg) LostText() string {
 // reopen opens a body's default that couldn't be saved, unless something
 // is open.
 func (m *Model) reopen() {
-	if m.unsaved == nil || m.status != nil || m.edit != nil || m.area != nil || m.pick != nil || m.newView != nil || m.opts != nil || m.choose != nil || m.doneWhen != nil {
+	if m.unsaved == nil || !m.browsing() {
 		return
 	}
+	m.search.Stop() // which may hide its row
 	m.area, m.unsaved = m.unsaved, nil
 	m.cursor = len(m.items()) - 1 // its row is the last
 	m.viewport.Follow()
@@ -409,7 +452,9 @@ func (m *Model) Contexts() []keymap.Context {
 		return editingContexts
 	case m.area != nil:
 		return areaContexts
-	case m.pick != nil, m.newView != nil, m.doneWhen != nil:
+	case m.doneWhen != nil:
+		return m.doneWhen.Contexts()
+	case m.pick != nil, m.newView != nil:
 		return picker.Contexts
 	case m.opts != nil && m.opts.color != nil:
 		return picker.Contexts
@@ -417,6 +462,8 @@ func (m *Model) Contexts() []keymap.Context {
 		return optionContexts
 	case m.choose != nil:
 		return valueContexts
+	case m.search.Typing():
+		return searchingContexts
 	}
 	return contexts
 }
@@ -482,8 +529,10 @@ func (m *Model) Click(_, y int) (tea.Cmd, keymap.Action) {
 	if !m.loaded || m.edit != nil || m.area != nil || m.status != nil && m.status.Naming() {
 		return nil, ""
 	}
-	cursor := &m.cursor
+	var cursor *int
 	switch {
+	case m.browsing():
+		return nil, m.search.Click(&m.viewport, y, m.rows(), &m.cursor, keymap.Select)
 	case m.status != nil:
 		cursor = m.status.Cursor()
 	case m.pick != nil:
@@ -532,11 +581,18 @@ func (m *Model) action(a keymap.Action, count int) (tea.Cmd, bool) {
 	case !m.loaded:
 		return nil, false
 	}
-	if moved, ok := widget.MoveCursor(a, count, m.cursor, len(m.items()), m.viewport.RowsShown()); ok {
+	if m.search.Action(a) {
+		m.selected() // moves the cursor to a match
+		return nil, true
+	}
+	if moved, ok := m.search.Move(a, count, m.rows(), m.cursor, m.viewport.RowsShown()); ok {
 		m.cursor = moved
 		return nil, true
 	}
 	it := m.selected()
+	if a != keymap.DeleteItem {
+		m.search.Hold(it.key()) // whatever it is changed to
+	}
 	switch a {
 	case keymap.Select:
 		switch it.kind {
@@ -580,7 +636,6 @@ func (m *Model) action(a keymap.Action, count int) (tea.Cmd, bool) {
 		if it.kind == viewItem || it.kind == newViewItem {
 			m.startNewView()
 		} else {
-			m.cursor = m.addIndex()
 			m.startAdd()
 		}
 	case keymap.ChangeType:
@@ -773,8 +828,10 @@ type viewTypePicker struct {
 	cursor int
 }
 
-// startNewView opens the list of types for a new view, under its row.
+// startNewView opens the list of types for a new view, under its row. A search
+// ends, as it does when a task is added.
 func (m *Model) startNewView() {
+	m.search.Stop()
 	m.cursor = viewsStart + len(m.views)
 	m.newView = &viewTypePicker{}
 }
@@ -815,12 +872,15 @@ func (m *Model) createView(typ todo.ViewType) tea.Cmd {
 	}
 }
 
-// startAdd opens the name field of a new column, on "+ Add column".
+// startAdd opens the name field of a new column, on "+ Add column". A search
+// ends, as it does when a task is added.
 func (m *Model) startAdd() {
 	m.startAddWith("")
 }
 
 func (m *Model) startAddWith(name string) {
+	m.search.Stop()
+	m.cursor = m.addIndex()
 	m.edit = &editor{field: textfield.New(name), on: target{kind: addItem}, done: func(text string) tea.Cmd {
 		name := strings.TrimSpace(text)
 		m.edit = nil
@@ -1091,6 +1151,12 @@ func (m *Model) Text(msg tea.KeyPressMsg) tea.Cmd {
 	case m.area != nil:
 		m.area.Key(msg)
 		m.viewport.Follow()
+	case m.doneWhen != nil:
+		m.doneWhen.Text(msg)
+	case m.browsing():
+		m.search.Key(msg)
+		m.selected() // moves the cursor to a match
+		m.viewport.Follow()
 	}
 	return nil
 }
@@ -1179,6 +1245,11 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 			m.edit.field.Paste(msg.Content)
 		case m.area != nil:
 			m.area.Paste(msg.Content)
+		case m.doneWhen != nil:
+			m.doneWhen.Paste(msg.Content)
+		case m.browsing():
+			m.search.Paste(msg.Content)
+			m.selected() // moves the cursor to a match
 		}
 	}
 	return nil
@@ -1287,9 +1358,15 @@ func (m *Model) show(msg loadedMsg) {
 // Hints lists what the keys do now, for the footer, which words them
 // with HintLabel.
 func (m *Model) Hints() []keymap.Action {
+	if m.doneWhen != nil {
+		return m.doneWhen.Hints()
+	}
 	var out []keymap.Action
 	for _, h := range m.hints() {
 		out = append(out, h.action)
+	}
+	if m.loaded && m.browsing() {
+		return m.search.Hints(out)
 	}
 	return out
 }
@@ -1297,6 +1374,16 @@ func (m *Model) Hints() []keymap.Action {
 // HintLabel words a hint as the page means it now ("rename", "browse"),
 // or "" for the action's own description.
 func (m *Model) HintLabel(a keymap.Action) string {
+	if m.doneWhen != nil {
+		if l := m.doneWhen.HintLabel(a); l != "" {
+			return l
+		}
+	}
+	if m.browsing() {
+		if l := m.search.HintLabel(a); l != "" {
+			return l
+		}
+	}
 	for _, h := range m.hints() {
 		if h.action == a {
 			return h.desc
@@ -1427,10 +1514,11 @@ func pad(s string, width int) string {
 // heading styles a section heading.
 var heading = widget.Faint.Bold()
 
-// View renders the page, scrolled so that the cursor row shows.
+// View renders the page under the search line, scrolled so that the cursor row
+// shows.
 func (m *Model) View(width, maxHeight int) string {
 	if l := m.list(); l != nil {
-		return l.View(width, maxHeight)
+		return l.View(m.env, width, maxHeight)
 	}
 	var lines []string
 	var stops []int
@@ -1448,9 +1536,10 @@ func (m *Model) View(width, maxHeight int) string {
 	if open.Shown > 0 && len(stops) > 0 && cursorLine == stops[0] {
 		lead = open.First // the list's first entry shows with the row it is under
 	}
-	first := m.viewport.PlaceOpen(open, lead, cursorLine, len(lines), max(1, maxHeight), 0)
+	head := m.search.Line(m.env.KeyFor(keymap.FilterItems, contexts), width)
+	first := m.viewport.PlaceOpen(open, lead, cursorLine, len(lines), max(1, maxHeight-1), 1)
 	m.viewport.SetStops(stops)
-	out := lines[first : first+m.viewport.Scroll().Shown]
+	out := append([]string{head}, lines[first:first+m.viewport.Scroll().Shown]...)
 	return widget.Block(out, width, len(out))
 }
 
@@ -1460,7 +1549,14 @@ func (m *Model) View(width, maxHeight int) string {
 func (m *Model) page(width int) (lines []string, stops []int, cursorLine int, open widget.Span) {
 	nameW := min(22, max(8, width-28))
 	cur := m.selected()
-	browsing := m.pick == nil && m.newView == nil && m.opts == nil && m.edit == nil && m.choose == nil && m.status == nil && m.area == nil
+	browsing := m.browsing()
+	// hidden reports whether the search leaves a row out.
+	shown := map[rowKey]bool{}
+	rows := m.rows()
+	for _, i := range m.search.Shown(rows) {
+		shown[rows[i].Key.(rowKey)] = true
+	}
+	hidden := func(it item) bool { return !shown[it.key()] }
 	// row adds a selectable row, marked and highlighted under the cursor.
 	row := func(it item, text string) {
 		if browsing {
@@ -1494,7 +1590,6 @@ func (m *Model) page(width int) (lines []string, stops []int, cursorLine int, op
 		return e.field.View(w), true
 	}
 
-	lines = append(lines, "")
 	name := widget.Bold.Render(m.collection.Name)
 	if f, ok := field(target{kind: nameItem}, width-labelWidth-2); ok {
 		name = f
@@ -1505,6 +1600,9 @@ func (m *Model) page(width int) (lines []string, stops []int, cursorLine int, op
 
 	lines = append(lines, "", "  "+heading.Render("VIEWS"))
 	for _, v := range m.views {
+		if hidden(item{kind: viewItem, view: v}) {
+			continue
+		}
 		if f, ok := field(target{kind: viewItem, view: v.ID}, width-4); ok {
 			cursorLine = len(lines)
 			lines = append(lines, "› "+f)
@@ -1531,15 +1629,21 @@ func (m *Model) page(width int) (lines []string, stops []int, cursorLine int, op
 		return widget.Accent.Render(pad(Icon(t), 4)) + pad(widget.Fit(name, nameW), nameW+2) + detail
 	}
 	for _, b := range m.collection.BuiltIns() {
+		if hidden(item{kind: builtinItem, col: b}) {
+			continue
+		}
 		if f, ok := field(target{kind: builtinItem, col: b.ID}, width-6); ok {
 			cursorLine = len(lines)
 			lines = append(lines, "› "+widget.Accent.Render(pad(Icon(b.Type), 4))+f)
 		} else {
-			row(item{kind: builtinItem, col: b}, column(b.Type, b.Name, widget.Fainter.Render("built-in")))
+			row(item{kind: builtinItem, col: b}, column(b.Type, b.Name, widget.Fainter.Render(builtIn)))
 		}
 	}
 	for _, c := range m.columns {
 		it := item{kind: columnItem, col: c}
+		if hidden(it) {
+			continue
+		}
 		if f, ok := field(target{kind: columnItem, col: c.ID}, width-6); ok {
 			cursorLine = len(lines)
 			lines = append(lines, "› "+widget.Accent.Render(pad(Icon(c.Type), 4))+f)
@@ -1573,6 +1677,9 @@ func (m *Model) page(width int) (lines []string, stops []int, cursorLine int, op
 
 	lines = append(lines, "", "  "+heading.Render("NEW TASKS START WITH"))
 	for _, c := range m.columns {
+		if hidden(item{kind: defaultItem, col: c}) {
+			continue
+		}
 		if f, ok := field(target{kind: defaultItem, col: c.ID}, width-nameW-8); ok {
 			cursorLine = len(lines)
 			lines = append(lines, "› "+widget.Accent.Render(pad(Icon(c.Type), 4))+pad(widget.Fit(c.Name, nameW), nameW+2)+f)
@@ -1588,6 +1695,9 @@ func (m *Model) page(width int) (lines []string, stops []int, cursorLine int, op
 	}
 
 	body := m.collection.Body()
+	if hidden(item{kind: bodyItem, col: body}) {
+		return lines, stops, cursorLine, open
+	}
 	row(item{kind: bodyItem, col: body}, column(body.Type, body.Name, m.bodyDefaultView(width-nameW-8)))
 	if m.area != nil {
 		const indent = "      "

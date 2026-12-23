@@ -260,7 +260,7 @@ func TestPickerRenamesCanvas(t *testing.T) {
 
 		// One that isn't open is renamed where it is, and the picker stays.
 		h.press("ctrl+w", "s", "down")
-		h.wantFooter("enter open · r rename · d delete · a add · esc cancel · ? help")
+		h.wantFooter("enter open · r rename · d delete · a add · / search · ? help")
 		h.press("r")
 		h.wantFooter("enter save · esc cancel edit")
 		h.press("ctrl+w")
@@ -276,7 +276,7 @@ func TestPickerRenamesCanvas(t *testing.T) {
 			t.Errorf("the picker reads %q", got)
 		}
 		h.wantTabs("◆ Main  Job")
-		h.wantFooter("enter open · r rename · d delete · a add · esc cancel · ? help")
+		h.wantFooter("enter open · r rename · d delete · a add · / search · ? help")
 		if got := r.last(); got != "Main" {
 			t.Errorf("remembered %q, want the open canvas, Main", got)
 		}
@@ -340,7 +340,7 @@ func TestPickerRenamesOneThatGoes(t *testing.T) {
 		if got := h.modal("Canvases"); got != "◆ Main Third + New canvas…" {
 			t.Errorf("the picker reads %q", got)
 		}
-		h.wantFooter("enter open · r rename · d delete · a add · esc cancel · ? help")
+		h.wantFooter("enter open · r rename · d delete · a add · / search · ? help")
 	})
 }
 
@@ -353,7 +353,7 @@ func TestPickerNewCanvas(t *testing.T) {
 			twoCanvases(t, svc)
 			h := start(t, svc, 80, 24)
 			h.press("ctrl+w", "s", "end")
-			h.wantFooter("enter new canvas · esc cancel · ? help")
+			h.wantFooter("enter new canvas · / search · esc cancel · ? help")
 			h.press("home")
 			h.press(keys...)
 			h.typeText("work")

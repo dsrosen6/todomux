@@ -27,6 +27,9 @@ type listPlace struct {
 	// made are the kinds of things the user made that are listed there; see
 	// [TestListsOfThingsTheUserMade].
 	made []madeThings
+	// search is set for a list whose length follows the user's data, which
+	// can be searched; see [TestListsSearch].
+	search *listSearch
 }
 
 // listScreen is the size of the screen the lists are opened on, small enough
@@ -40,8 +43,10 @@ var listScreen = struct{ w, h int }{100, 16}
 var listPlaces = []listPlace{
 	{name: "checklist", top: keymap.Checklist, open: func(h *harness) { h.runEntry("show view: checks") }, made: []madeThings{checklistTasks}},
 	{name: "table", top: keymap.Table, open: func(h *harness) {}, made: []madeThings{tableTasks}},
-	{name: "collections of an empty widget", top: keymap.List, open: func(h *harness) { h.runEntry("split right") }},
-	{name: "views of an empty widget", top: keymap.List, open: func(h *harness) { h.runEntry("split right"); h.press("enter") }},
+	{name: "collections of an empty widget", top: keymap.Searchable, open: func(h *harness) { h.runEntry("split right") },
+		search: &listSearch{text: "tion 07", finds: "› Collection 07", stays: "+ New collection…", hides: "Collection 01"}},
+	{name: "views of an empty widget", top: keymap.Searchable, open: func(h *harness) { h.runEntry("split right"); h.press("enter") },
+		search: &listSearch{text: "07 table", finds: "› View 07", stays: "+ New view…", hides: "View 01"}},
 	{name: "view types of an empty widget", top: keymap.List, short: true, open: func(h *harness) {
 		h.runEntry("split right")
 		h.press("enter", "end", "enter")
@@ -55,14 +60,17 @@ var listPlaces = []listPlace{
 		h.press(slices.Repeat([]string{"down"}, 5)...)
 		h.press("enter")
 	}},
-	{name: "collections", top: keymap.ManagerList, open: func(h *harness) { h.press("M") }, made: []madeThings{madeCollections}},
-	{name: "canvases", top: keymap.CanvasList, open: func(h *harness) { h.runEntry("canvas picker") }, made: []madeThings{madeCanvases}},
+	{name: "collections", top: keymap.ManagerList, open: func(h *harness) { h.press("M") }, made: []madeThings{madeCollections},
+		search: &listSearch{text: "tion 07", finds: "› Collection 07", stays: "+ New collection…", hides: "Collection 01"}},
+	{name: "canvases", top: keymap.CanvasList, open: func(h *harness) { h.runEntry("canvas picker") }, made: []madeThings{madeCanvases},
+		search: &listSearch{text: "vas 07", finds: "Canvas 07", stays: "+ New canvas…", hides: "Canvas 01"}},
 	{name: "trash", top: keymap.TrashList, open: func(h *harness) {
 		for range 20 {
 			h.delete()
 		}
 		h.runEntry("trash")
-	}, made: []madeThings{deletedThings}},
+	}, made: []madeThings{deletedThings},
+		search: &listSearch{text: "task 07", finds: "› Task 07", hides: "Task 12"}},
 	{name: "assistant", top: keymap.AssistantSetup, scrolls: true, open: (*harness).openAssistant},
 	{name: "config problems", top: keymap.ConfigProblems, scrolls: true},
 	{name: "server connection", top: keymap.List, short: true, open: func(h *harness) { h.press("ctrl+w", "S") }},
@@ -72,18 +80,31 @@ var listPlaces = []listPlace{
 		h.press("v")
 		h.toRow("Collection")
 		h.press("enter")
+	}, search: &listSearch{text: "tion 07", finds: "› Collection 07", hides: "Collection 02"}},
+	{name: "view settings' check", top: keymap.Choosing, open: func(h *harness) { h.press("v"); h.toRow("Done when"); h.press("enter") },
+		search: &listSearch{text: "group 03", finds: "› Stage is in Group 03", stays: "None", hides: "Group 01"}},
+	{name: "view settings' sorts", top: keymap.Choosing, short: true, open: func(h *harness) { h.press("v"); h.toRow("Sort"); h.press("enter") },
+		search: &listSearch{text: "siz", finds: "› Size", hides: "Created"}},
+	{name: "view settings' columns to filter by", top: keymap.Choosing, short: true, open: func(h *harness) { h.press("v"); h.toRow("Filter"); h.press("enter") },
+		search: &listSearch{text: "size sel", finds: "Size · Select", hides: "Created"}},
+	{name: "view settings' operators", top: keymap.Choosing, short: true, open: func(h *harness) {
+		h.press("v")
+		h.toRow("Filter")
+		h.press("enter", "enter")
 	}},
-	{name: "view settings' check", top: keymap.Choosing, open: func(h *harness) { h.press("v"); h.toRow("Done when"); h.press("enter") }},
-	{name: "view settings' sorts", top: keymap.Choosing, short: true, open: func(h *harness) { h.press("v"); h.toRow("Sort"); h.press("enter") }},
+	{name: "view settings' options to filter by", top: keymap.Picker, open: func(h *harness) { h.toLabels() },
+		search: &listSearch{text: "07", finds: "[ ] Size 07", hides: "Size 01"}},
 	{name: "view settings' wrapping", top: keymap.Choosing, short: true, open: func(h *harness) { h.press("v"); h.toRow("Columns"); h.press("w") }},
 
-	{name: "collection settings", top: keymap.CollectionForm, open: func(h *harness) { h.press("C") }, made: []madeThings{collectionViews, collectionColumns}},
+	{name: "collection settings", top: keymap.CollectionForm, open: func(h *harness) { h.press("C") }, made: []madeThings{collectionViews, collectionColumns},
+		search: &listSearch{text: "w 07", finds: "› View 07", stays: "+ New view…", hides: "View 01"}},
 	{name: "types of a new view", top: keymap.Choosing, short: true, open: func(h *harness) {
 		h.press("C")
 		h.toRow("+ New view…")
 		h.press("enter")
 	}},
-	{name: "what marks tasks done", top: keymap.Choosing, open: func(h *harness) { h.press("C", "down", "down", "enter") }},
+	{name: "what marks tasks done", top: keymap.Choosing, open: func(h *harness) { h.press("C", "down", "down", "enter") },
+		search: &listSearch{text: "group 03", finds: "› Stage is in Group 03", stays: "None", hides: "Group 01"}},
 	{name: "a column's type", top: keymap.Choosing, short: true, open: func(h *harness) { h.press("C"); h.toColumn("Size"); h.press("t") }},
 	{name: "a date column's time of day", top: keymap.Choosing, short: true, open: func(h *harness) {
 		h.press("C")
@@ -210,6 +231,16 @@ func (h *harness) toRow(label string) {
 		h.press("down")
 	}
 	h.t.Fatalf("no row %q:\n%s", label, h.screen())
+}
+
+// toLabels opens the options a condition on Size asks for in View settings.
+func (h *harness) toLabels() {
+	h.t.Helper()
+	h.press("v")
+	h.toRow("Filter")
+	h.press("enter")
+	h.toRow("            Size")
+	h.press("enter", "enter")
 }
 
 // drawn is the screen with its styles, which show where a cursor is.

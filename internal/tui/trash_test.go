@@ -293,7 +293,7 @@ func TestTrash(t *testing.T) {
 		h.typeText("trash")
 		h.press("enter")
 		h.wantScreen("─ Trash ─", "› Store", "column · Groceries", "30 days left", "Tea", "task · Groceries", "27 days left",
-			"enter restore · d delete for good · E empty · esc cancel")
+			"enter restore · d delete for good · E empty · / search · ? help")
 
 		// Searching goes by name, kind and collection.
 		h.press("/")
@@ -306,7 +306,7 @@ func TestTrash(t *testing.T) {
 		h.press("enter", "enter")
 		h.wantFooter(`Restored "Tea"`)
 		h.wantTasks(s.view, "Milk", "Tea")
-		h.press("esc")
+		h.press("esc", "home")
 		h.wantScreen("› Store", "Hobbies")
 
 		// Deleting for good asks, with what goes with it.

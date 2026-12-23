@@ -13,7 +13,10 @@
 // a view shows (docs/adr/0001-service-computes-view-results.md): it is
 // never saved, and filters stay in the service.
 //
-// Its matching, [Query], is also how an option picker filters its options.
+// Every other list that is searched, such as the manager's, has a [List].
+//
+// The matching of both, [Query], is also how an option picker filters its
+// options.
 package search
 
 import (
@@ -240,7 +243,7 @@ func (s *Search) Paste(text string) {
 // as they were, such as left, change nothing.
 func (s *Search) typed() {
 	q := NewQuery(s.field.Value())
-	if !slices.EqualFunc(q.words, s.query.words, func(a, b word) bool { return slices.Equal(a.runes, b.runes) }) {
+	if !q.same(s.query) {
 		s.query, s.held = q, 0
 		if s.inPlace {
 			s.moving = ToMatch

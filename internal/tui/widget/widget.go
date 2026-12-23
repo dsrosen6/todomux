@@ -567,7 +567,7 @@ func Stack(w Widget) []keymap.Context {
 // browsing are the first contexts of a widget with no menu and no text field
 // open. A new view type's goes here.
 var browsing = []keymap.Context{
-	keymap.Checklist, keymap.Table, keymap.Number, keymap.ColumnResizing, keymap.List,
+	keymap.Checklist, keymap.Table, keymap.Number, keymap.ColumnResizing, keymap.Searchable, keymap.List,
 }
 
 // TypeTag is a view type in lower case, as a list of views shows it

@@ -604,10 +604,10 @@ func inBox(box widget.Box, x, y int) (int, bool) {
 // view renders the menu in height lines, or [minMenuHeight] if that is more:
 // a framed box of lines, the title above the list. A list too long for that
 // scrolls under the title.
-func (mu *menu) view(height int) string {
+func (mu *menu) view(env widget.Env, height int) string {
 	room := max(minMenuHeight, height) - menuStyle().GetVerticalFrameSize()
 	if list := mu.colors(); list != nil {
-		return menuStyle().Render(list.View(menuWidth, room))
+		return menuStyle().Render(list.View(env, menuWidth, room))
 	}
 	var title string
 	var entries []string

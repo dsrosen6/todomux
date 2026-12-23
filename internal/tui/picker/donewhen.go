@@ -32,7 +32,7 @@ func DoneWhen(cols []todo.Column, cur todo.Check, chosen func(todo.Check) tea.Cm
 			}
 		}
 	}
-	return &Picker{Title: "Done when", Choices: names, Cursor: max(0, slices.Index(checks, cur)),
+	return &Picker{Title: "Done when", Choices: names, Searched: true, Always: 1, Cursor: max(0, slices.Index(checks, cur)),
 		Chosen: func(i int) tea.Cmd { return chosen(checks[i]) }}
 }
 

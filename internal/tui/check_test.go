@@ -129,11 +129,11 @@ func TestCollectionSettingsDoneWhen(t *testing.T) {
 		done := doneColumn(t, h.svc, v.Collection)
 		check := func() todo.Check { return mustListCollections(t, h.svc)[0].Check }
 		h.press("C", "down", "down")
-		h.wantScreen("› Done when   Done", "enter choose · esc close")
+		h.wantScreen("› Done when   Done", "enter choose · / search · esc close")
 
 		h.press("enter")
 		h.wantModal("Work · collection settings", "Done when", "None", "› Done", "Status is in Not started", "Status is in Complete", "Status is To do", "Status is Cancelled")
-		h.wantFooter("enter choose · esc back · ? help")
+		h.wantFooter("enter choose · / search · esc back · ? help")
 		h.press("down", "down", "down", "enter")
 		h.wantScreen("› Done when   Status is in Complete")
 		complete := todo.Check{Column: status.ID, Category: status.Categories[2].ID}

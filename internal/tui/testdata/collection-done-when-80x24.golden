@@ -2,8 +2,9 @@
 │  Title                ▏ Done ▏ Status                                        │
 │ ▁▁▁▁▁▁╭─ Work · collection settings ─────────────────────────────────╮▁▁▁▁▁▁ │
 │  Repor│ Done when                                                    │       │
-│  Taxes│   None                                                       │       │
-│  Dishe│   Done                                                       │       │
+│  Taxes│ / search                                                     │       │
+│  Dishe│   None                                                       │       │
+│       │   Done                                                       │       │
 │       │ › Status is in Not started                                   │       │
 │       │   Status is in In progress                                   │       │
 │       │   Status is in Complete                                      │       │
@@ -17,8 +18,7 @@
 │       │                                                              │       │
 │       │                                                              │       │
 │       │                                                              │       │
-│       │                                                              │       │
 │       ╰──────────────────────────────────────────────────────────────╯       │
 │                                                                              │
 ╰──────────────────────────────────────────────────────────────────────────────╯
- ◆ Main                                        enter choose · esc back · ? help
+ ◆ Main                             enter choose · / search · esc back · ? help

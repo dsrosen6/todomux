@@ -6,14 +6,25 @@
 package picker
 
 import (
+	"slices"
+
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/dsrosen6/todomux/internal/tui/keymap"
+	"github.com/dsrosen6/todomux/internal/tui/search"
 	"github.com/dsrosen6/todomux/internal/tui/widget"
 )
 
-// Contexts is the keymap stack while a picker is open.
+// Contexts is the keymap stack while a list of fixed choices is open. That of
+// a [Picker], which may be searched, is [Picker.Contexts].
 var Contexts = []keymap.Context{keymap.Choosing, keymap.List}
+
+// The keymap stacks of a picker that is searched: choosing, and typing the
+// search.
+var (
+	searchedContexts  = []keymap.Context{keymap.Choosing, keymap.Searchable, keymap.List}
+	searchingContexts = append([]keymap.Context{keymap.Searching}, searchedContexts...)
+)
 
 // Picker is an open list.
 type Picker struct {
@@ -21,6 +32,13 @@ type Picker struct {
 	Choices []string
 	// Looks are what each of Choices is drawn in, if they aren't plain.
 	Looks []widget.Look
+	// Searched is set for a list whose length follows the user's data, such
+	// as one of columns, which can be searched. A list of fixed choices
+	// can't.
+	Searched bool
+	// Always is how many of the first choices aren't the user's data, such as
+	// "None": every search leaves them.
+	Always int
 	// Cursor is the index of the entry under the cursor.
 	Cursor int
 	// Chosen is called with the index of the entry chosen, as the picker
@@ -29,18 +47,51 @@ type Picker struct {
 
 	// viewport is the choices' scroll position.
 	viewport widget.Viewport
+	search   search.List
+}
+
+// Contexts is the keymap stack while the picker is open.
+func (p *Picker) Contexts() []keymap.Context {
+	switch {
+	case !p.Searched:
+		return Contexts
+	case p.search.Typing():
+		return searchingContexts
+	}
+	return searchedContexts
+}
+
+// rows are the choices as a search reads them.
+func (p *Picker) rows() []search.Row {
+	out := make([]search.Row, len(p.Choices))
+	for i, c := range p.Choices {
+		out[i].Key = i
+		if i >= p.Always {
+			out[i].Texts = []string{c}
+		}
+	}
+	return out
 }
 
 // Action handles an action, with the count typed before it, reporting
 // whether the picker is still open and whether it handled it.
 func (p *Picker) Action(a keymap.Action, count int) (cmd tea.Cmd, open, ok bool) {
+	rows := p.rows()
+	if p.Searched && p.search.Action(a) {
+		p.Cursor = p.search.Settle(rows, p.Cursor)
+		p.viewport.Follow()
+		return nil, true, true
+	}
 	switch a {
 	case keymap.Select:
+		if !p.search.Shows(rows, p.Cursor) {
+			return nil, true, true // nothing matches
+		}
 		return p.Chosen(p.Cursor), false, true
 	case keymap.Cancel:
 		return nil, false, true
 	default:
-		i, ok := widget.MoveCursor(a, count, p.Cursor, len(p.Choices), p.viewport.RowsShown())
+		i, ok := p.search.Move(a, count, rows, p.Cursor, p.viewport.RowsShown())
 		if !ok {
 			return nil, true, false
 		}
@@ -50,10 +101,36 @@ func (p *Picker) Action(a keymap.Action, count int) (cmd tea.Cmd, open, ok bool)
 	return nil, true, true
 }
 
+// Text types a key into the search.
+func (p *Picker) Text(msg tea.KeyPressMsg) {
+	p.search.Key(msg)
+	p.Cursor = p.search.Settle(p.rows(), p.Cursor)
+	p.viewport.Follow()
+}
+
+// Paste types pasted text into the search.
+func (p *Picker) Paste(text string) {
+	p.search.Paste(text)
+	p.Cursor = p.search.Settle(p.rows(), p.Cursor)
+	p.viewport.Follow()
+}
+
+// Hints are what the keys do in the picker.
+func (p *Picker) Hints() []keymap.Action {
+	hints := []keymap.Action{keymap.Select, keymap.Cancel}
+	if !p.Searched {
+		return hints
+	}
+	return p.search.Hints(hints)
+}
+
+// HintLabel words the hints of its search, or returns "" for any other.
+func (p *Picker) HintLabel(a keymap.Action) string { return p.search.HintLabel(a) }
+
 // Click moves the cursor to the entry on line y of the list as last drawn, its
 // title's being 0. It returns what to do then: see [widget.Viewport.Click].
 func (p *Picker) Click(y int) keymap.Action {
-	return p.viewport.Click(y, &p.Cursor, keymap.Select)
+	return p.search.Click(&p.viewport, y, p.rows(), &p.Cursor, keymap.Select)
 }
 
 // Scroll and ScrollTo are those of a [widget.Scroller].
@@ -62,16 +139,25 @@ func (p *Picker) Scroll() widget.Scroll { return p.viewport.Scroll() }
 // ScrollTo scrolls the list so that entry first is the first shown.
 func (p *Picker) ScrollTo(first int) { p.viewport.ScrollTo(first) }
 
-// View renders the list, scrolled so that the cursor shows.
-func (p *Picker) View(width, maxHeight int) string {
+// View renders the list, scrolled so that the cursor shows, under its title
+// and, if it can be searched, the search line, which names env's key for that.
+func (p *Picker) View(env widget.Env, width, maxHeight int) string {
 	lines := []string{widget.Bold.Render(widget.Fit(p.Title, width))}
-	first := p.viewport.Place(p.Cursor, len(p.Choices), maxHeight-1, len(lines))
-	for i, c := range p.Choices[first : first+p.viewport.Scroll().Shown] {
+	if p.Searched {
+		lines = append(lines, p.search.Line(env.KeyFor(keymap.FilterItems, searchedContexts), width))
+	}
+	shown := p.search.Shown(p.rows())
+	first := p.viewport.Place(max(0, slices.Index(shown, p.Cursor)), len(shown), maxHeight-len(lines), len(lines))
+	if len(shown) == 0 {
+		lines = append(lines, "  "+widget.Faint.Render(search.NothingMatches))
+	}
+	for _, i := range shown[first : first+p.viewport.Scroll().Shown] {
+		c := p.Choices[i]
 		if p.Looks != nil {
-			c = p.Looks[first+i].Render(c)
+			c = p.Looks[i].Render(c)
 		}
 		s := "  " + c
-		if first+i == p.Cursor {
+		if i == p.Cursor {
 			s = widget.Highlight(widget.Accent.Render("›")+" "+c, width)
 		}
 		lines = append(lines, s)

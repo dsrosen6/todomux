@@ -30,11 +30,15 @@ import (
 	"github.com/dsrosen6/todomux/internal/tui/widget"
 )
 
-// Keymap stacks, without Global: browsing the form, and typing in one of
-// its text fields.
+// Keymap stacks, without Global: browsing the form, typing in one of its text
+// fields, and choosing a filter condition's column, operator and options, the
+// first and last of which can be searched.
 var (
 	contexts        = []keymap.Context{keymap.ViewForm, keymap.List}
 	editingContexts = []keymap.Context{keymap.Editing, keymap.ViewForm, keymap.List}
+
+	filterColumnContexts = []keymap.Context{keymap.Choosing, keymap.Searchable, keymap.List}
+	filterLabelContexts  = []keymap.Context{keymap.Picker, keymap.Searchable, keymap.List}
 )
 
 // viewTypes are the view types in the order the Show as row cycles
@@ -110,6 +114,8 @@ type row struct {
 	// enter is what enter does on the row, for the footer, or "" for the
 	// action's own description.
 	enter string
+	// found is what a search reads of a filter condition's column or option.
+	found []string
 }
 
 // New returns View settings for the view with the given ID. It loads in
@@ -169,7 +175,9 @@ func (m *Model) Contexts() []keymap.Context {
 	case m.edit != nil:
 		return editingContexts
 	case m.pick != nil:
-		return picker.Contexts
+		return m.pick.Contexts()
+	case m.draft != nil:
+		return m.draftContexts()
 	}
 	return contexts
 }
@@ -325,7 +333,7 @@ func (m *Model) openCollectionPicker() {
 			cursor = i
 		}
 	}
-	m.pick = &picker.Picker{Title: "Collection", Choices: names, Cursor: cursor, Chosen: func(i int) tea.Cmd {
+	m.pick = &picker.Picker{Title: "Collection", Choices: names, Searched: true, Cursor: cursor, Chosen: func(i int) tea.Cmd {
 		if collections[i].ID == m.view.Collection {
 			return nil
 		}
@@ -687,6 +695,9 @@ func (m *Model) Click(_, y int) (tea.Cmd, keymap.Action) {
 	case m.pick != nil:
 		return nil, m.pick.Click(y)
 	}
+	if m.searchable() {
+		return nil, m.draft.search.Click(&m.viewport, y, m.found(), &m.cursor, keymap.Select)
+	}
 	return nil, m.viewport.Click(y, &m.cursor, keymap.Select)
 }
 
@@ -700,11 +711,24 @@ func (m *Model) action(a keymap.Action, count int) (tea.Cmd, bool) {
 	if !m.loaded {
 		return nil, false
 	}
+	if m.searchable() && m.draft.search.Action(a) {
+		m.settle()
+		return nil, true
+	}
 	if m.draft != nil && a == keymap.Cancel {
 		m.filterBack()
 		return nil, true
 	}
 	rows := m.active()
+	if m.searchable() {
+		if i, ok := m.draft.search.Move(a, count, m.found(), m.cursor, m.viewport.RowsShown()); ok {
+			m.cursor = i
+			return nil, true
+		}
+		if !m.draft.search.Shows(m.found(), m.cursor) {
+			return nil, true // nothing matches
+		}
+	}
 	if m.cursor < len(rows) {
 		if cmd, ok := rows[m.cursor].act(a); ok {
 			return cmd, true
@@ -744,10 +768,17 @@ func (m *Model) editAction(a keymap.Action) (tea.Cmd, bool) {
 	return nil, true
 }
 
-// Text types into the open text field.
+// Text types into the open text field, or the search.
 func (m *Model) Text(msg tea.KeyPressMsg) tea.Cmd {
-	if m.edit != nil {
+	switch {
+	case m.edit != nil:
 		m.edit.field.Key(msg)
+	case m.pick != nil:
+		m.pick.Text(msg)
+	case m.searchable():
+		m.draft.search.Key(msg)
+		m.settle()
+		m.viewport.Follow()
 	}
 	return nil
 }
@@ -759,6 +790,7 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 		m.view, m.collections, m.columns, m.loaded = msg.view, msg.collections, msg.columns, true
 		m.last = msg
 		m.moveTo(m.cursor, len(m.active()))
+		m.settle()
 	case retargetMsg:
 		return m.retargeted(msg)
 	case savedMsg:
@@ -792,8 +824,14 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 			return m.Init()
 		}
 	case tea.PasteMsg:
-		if m.edit != nil {
+		switch {
+		case m.edit != nil:
 			m.edit.field.Paste(msg.Content)
+		case m.pick != nil:
+			m.pick.Paste(msg.Content)
+		case m.searchable():
+			m.draft.search.Paste(msg.Content)
+			m.settle()
 		}
 	}
 	return nil
@@ -805,19 +843,30 @@ func (m *Model) Hints() []keymap.Action {
 		return []keymap.Action{keymap.SaveEdit, keymap.CancelEdit}
 	}
 	if m.pick != nil {
-		return []keymap.Action{keymap.Select, keymap.Cancel}
+		return m.pick.Hints()
 	}
 	var hints []keymap.Action
 	if rows := m.active(); m.cursor < len(rows) {
 		hints = rows[m.cursor].hints
 	}
-	return append(slices.Clone(hints), keymap.Cancel)
+	hints = append(slices.Clone(hints), keymap.Cancel)
+	if m.searchable() {
+		return m.draft.search.Hints(hints)
+	}
+	return hints
 }
 
 // HintLabel implements [widget.HintLabeler]: what enter does on the row
 // under the cursor.
 func (m *Model) HintLabel(a keymap.Action) string {
-	if a != keymap.Select || m.edit != nil || m.pick != nil {
+	switch {
+	case m.edit != nil:
+		return ""
+	case m.pick != nil:
+		return m.pick.HintLabel(a)
+	case a != keymap.Select && m.searchable():
+		return m.draft.search.HintLabel(a)
+	case a != keymap.Select:
 		return ""
 	}
 	if rows := m.active(); m.cursor < len(rows) {
@@ -832,7 +881,10 @@ func (m *Model) View(width, maxHeight int) string {
 		return widget.Block([]string{widget.Faint.Render("Loading…")}, width, 1)
 	}
 	if m.pick != nil {
-		return m.pick.View(width, maxHeight)
+		return m.pick.View(m.env, width, maxHeight)
+	}
+	if m.draft != nil {
+		return m.draftView(width, maxHeight)
 	}
 	var lines []string
 	var stops []int

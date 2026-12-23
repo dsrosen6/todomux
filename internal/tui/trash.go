@@ -12,7 +12,6 @@ import (
 	"github.com/dsrosen6/todomux/internal/todo"
 	"github.com/dsrosen6/todomux/internal/tui/keymap"
 	"github.com/dsrosen6/todomux/internal/tui/search"
-	"github.com/dsrosen6/todomux/internal/tui/textfield"
 	"github.com/dsrosen6/todomux/internal/tui/widget"
 )
 
@@ -20,8 +19,8 @@ import (
 // [todo.TrashDays] days, newest first, each with its kind, where it came
 // from and the days it has left. It restores things, or deletes one or all
 // of them for good, which it asks about first; nothing can be opened or
-// edited there, so nothing can be added, renamed or moved either. `/` searches it by name, kind and collection, as a task
-// search matches.
+// edited there, so nothing can be added, renamed or moved either. It is searched
+// by name, kind and collection.
 type trash struct {
 	env widget.Env
 
@@ -31,9 +30,8 @@ type trash struct {
 	// left the list.
 	going []todo.TrashRef
 
-	// typing is set while field, the search, is typed into.
-	typing   bool
-	field    textfield.Field
+	search search.List
+	// cursor is an index into entries.
 	cursor   int
 	viewport widget.Viewport
 }
@@ -86,7 +84,7 @@ func (t *trash) Init() tea.Cmd {
 }
 
 func (t *trash) Contexts() []keymap.Context {
-	if t.typing {
+	if t.search.Typing() {
 		return trashSearchingContexts
 	}
 	return trashContexts
@@ -98,26 +96,23 @@ func (t *trash) Title() string { return "Trash" }
 func (t *trash) Scroll() widget.Scroll { return t.viewport.Scroll() }
 func (t *trash) ScrollTo(first int)    { t.viewport.ScrollTo(first) }
 
-// shown returns the entries the search leaves, in order.
-func (t *trash) shown() []todo.TrashEntry {
-	q := search.NewQuery(t.field.Value())
-	var out []todo.TrashEntry
-	for _, e := range t.entries {
-		if q.Empty() || q.Matches([]string{e.Name, string(e.Kind), e.CollectionName}) {
-			out = append(out, e)
-		}
+// rows are the entries as a search reads them.
+func (t *trash) rows() []search.Row {
+	out := make([]search.Row, len(t.entries))
+	for i, e := range t.entries {
+		out[i] = search.Row{Key: e.TrashRef, Texts: []string{e.Name, string(e.Kind), e.CollectionName}}
 	}
 	return out
 }
 
 // current returns the entry under the cursor.
 func (t *trash) current() (todo.TrashEntry, bool) {
-	shown := t.shown()
-	t.cursor = max(0, min(t.cursor, len(shown)-1))
-	if len(shown) == 0 {
+	rows := t.rows()
+	t.cursor = t.search.Settle(rows, t.cursor)
+	if !t.search.Shows(rows, t.cursor) {
 		return todo.TrashEntry{}, false
 	}
-	return shown[t.cursor], true
+	return t.entries[t.cursor], true
 }
 
 // Action handles an action, showing the cursor row again if the list was
@@ -133,27 +128,16 @@ func (t *trash) Action(a keymap.Action, count int) (tea.Cmd, bool) {
 // Click implements [clicker]. As in a Checklist or Table, it works while a
 // search is typed.
 func (t *trash) Click(_, y int) (tea.Cmd, keymap.Action) {
-	return nil, t.viewport.Click(y, &t.cursor, keymap.RestoreItem)
+	return nil, t.search.Click(&t.viewport, y, t.rows(), &t.cursor, keymap.RestoreItem)
 }
 
 func (t *trash) action(a keymap.Action, count int) (tea.Cmd, bool) {
+	if t.search.Action(a) {
+		t.current() // moves the cursor to a match
+		return nil, true
+	}
 	e, ok := t.current()
 	switch a {
-	case keymap.FilterItems:
-		t.typing = true
-	case keymap.SaveEdit:
-		t.typing = false
-	case keymap.CancelEdit:
-		t.typing = false
-		t.search("")
-	case keymap.DeleteWord, keymap.DeleteToStart:
-		t.field.Delete(a)
-		t.cursor = 0
-	case keymap.Cancel:
-		if t.field.Value() == "" {
-			return nil, false // the root closes the Trash
-		}
-		t.search("")
 	case keymap.RestoreItem, keymap.Select:
 		if ok {
 			return t.restore(e), true
@@ -167,17 +151,11 @@ func (t *trash) action(a keymap.Action, count int) (tea.Cmd, bool) {
 			return widget.Confirm(emptyTrashPrompt(t.entries), t.empty()), true
 		}
 	default:
-		i, ok := widget.MoveCursor(a, count, t.cursor, len(t.shown()), t.viewport.RowsShown())
+		i, ok := t.search.Move(a, count, t.rows(), t.cursor, t.viewport.RowsShown())
 		t.cursor = i
 		return nil, ok
 	}
 	return nil, true
-}
-
-// search makes s the search, with the cursor on its first match.
-func (t *trash) search(s string) {
-	t.field = textfield.New(s)
-	t.cursor = 0
 }
 
 // leaving takes the entries of refs off the list while they are restored
@@ -248,12 +226,9 @@ func (t *trash) empty() tea.Cmd {
 
 // Text types into the search.
 func (t *trash) Text(msg tea.KeyPressMsg) tea.Cmd {
-	before := t.field.Value()
-	t.field.Key(msg)
-	if t.field.Value() != before {
-		t.cursor = 0
-		t.viewport.Follow()
-	}
+	t.search.Key(msg)
+	t.current() // moves the cursor to a match
+	t.viewport.Follow()
 	return nil
 }
 
@@ -278,10 +253,8 @@ func (t *trash) Update(msg tea.Msg) tea.Cmd {
 			return t.Init()
 		}
 	case tea.PasteMsg:
-		if t.typing {
-			t.field.Paste(msg.Content)
-			t.cursor = 0
-		}
+		t.search.Paste(msg.Content)
+		t.current() // moves the cursor to a match
 	}
 	return nil
 }
@@ -293,7 +266,7 @@ func (t *trash) load(entries []todo.TrashEntry) {
 	t.entries = slices.DeleteFunc(slices.Clone(entries), func(e todo.TrashEntry) bool {
 		return slices.Contains(t.going, e.TrashRef)
 	})
-	if i := slices.IndexFunc(t.shown(), func(e todo.TrashEntry) bool { return e.TrashRef == on.TrashRef }); i >= 0 {
+	if i := slices.IndexFunc(t.entries, func(e todo.TrashEntry) bool { return e.TrashRef == on.TrashRef }); i >= 0 {
 		t.cursor = i
 	}
 	t.current() // clamps the cursor
@@ -301,9 +274,6 @@ func (t *trash) load(entries []todo.TrashEntry) {
 
 // Hints lists what the keys do on the entry under the cursor.
 func (t *trash) Hints() []keymap.Action {
-	if t.typing {
-		return []keymap.Action{keymap.SaveEdit, keymap.CancelEdit}
-	}
 	var hints []keymap.Action
 	if _, ok := t.current(); ok {
 		hints = append(hints, keymap.RestoreItem, keymap.DeleteItem)
@@ -311,7 +281,7 @@ func (t *trash) Hints() []keymap.Action {
 	if len(t.entries) > 0 {
 		hints = append(hints, keymap.EmptyTrash)
 	}
-	return append(hints, keymap.Cancel)
+	return t.search.Hints(append(hints, keymap.Cancel))
 }
 
 // HintLabel implements [widget.HintLabeler].
@@ -321,12 +291,8 @@ func (t *trash) HintLabel(a keymap.Action) string {
 		return "delete for good"
 	case a == keymap.EmptyTrash:
 		return "empty"
-	case a == keymap.SaveEdit:
-		return "keep search"
-	case a == keymap.CancelEdit, a == keymap.Cancel && t.field.Value() != "":
-		return "clear search"
 	}
-	return ""
+	return t.search.HintLabel(a)
 }
 
 // View lists the entries under the search line: each one's name, its kind
@@ -335,20 +301,18 @@ func (t *trash) View(width, maxHeight int) string {
 	if !t.loaded {
 		return widget.Block([]string{widget.Faint.Render("Loading…")}, width, 1)
 	}
-	var head string
-	switch {
-	case t.typing:
-		head = widget.Accent.Render("/ ") + t.field.View(width-2)
-	case t.field.Value() != "":
-		head = widget.Accent.Render("/ ") + widget.Fit(t.field.Value(), width-2)
-	case len(t.entries) > 0:
-		head = widget.Faint.Render("/ search")
-	}
-	shown := t.shown()
 	t.current() // clamps the cursor
+	var shown []todo.TrashEntry
+	cursor := 0
+	for _, i := range t.search.Shown(t.rows()) {
+		if i == t.cursor {
+			cursor = len(shown)
+		}
+		shown = append(shown, t.entries[i])
+	}
 	room := max(1, maxHeight-1)
-	first := t.viewport.Place(t.cursor, len(shown), room, 1)
-	lines := []string{head}
+	first := t.viewport.Place(cursor, len(shown), room, 1)
+	lines := []string{t.search.Line(t.env.KeyFor(keymap.FilterItems, trashContexts), width)}
 	if len(shown) == 0 {
 		empty := "The Trash is empty"
 		if len(t.entries) > 0 {
@@ -367,7 +331,7 @@ func (t *trash) View(width, maxHeight int) string {
 	detailW = min(detailW, width/3)
 	nameW := max(8, width-2-detailW-daysW-4)
 	for i := first; i < first+t.viewport.Scroll().Shown; i++ {
-		marker, on := "  ", i == t.cursor
+		marker, on := "  ", i == cursor
 		if on {
 			marker = "› "
 		}

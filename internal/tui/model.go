@@ -551,7 +551,7 @@ func (m *Model) action(a keymap.Action, count int) tea.Cmd {
 		}
 		return m.cycleCanvas(-1)
 	case keymap.CanvasPicker:
-		return m.openOverlay(newCanvasPicker(m.canvasList), 0)
+		return m.openOverlay(newCanvasPicker(m.env, m.canvasList), 0)
 	case keymap.RenameCanvas:
 		return m.askRenameCanvas()
 	case keymap.Manager:
@@ -744,8 +744,10 @@ func (m *Model) hints() []hint {
 	// A focused widget or open overlay may word its own hints.
 	labeler, _ := w.(widget.HintLabeler)
 	switch {
-	case m.confirm != nil || m.help != nil:
+	case m.confirm != nil:
 		labeler = nil
+	case m.help != nil:
+		labeler = m.help
 	case m.overlay != nil:
 		labeler, _ = m.overlay.overlay.(widget.HintLabeler)
 	}

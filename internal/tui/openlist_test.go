@@ -84,7 +84,7 @@ func TestListsOpenInSight(t *testing.T) {
 					h.press(map[string]string{settings: "C", page: "o"}[tt.window])
 					// shown are the window's lines without cursor, marks and extra spaces.
 					shown := func() []string {
-						lines := h.modalLines(tt.window)
+						lines := h.listLines(tt.window)
 						for i, l := range lines {
 							lines[i] = strings.TrimPrefix(collapse([]string{l}), "› ")
 						}
@@ -126,11 +126,11 @@ func TestLongListScrollsInPage(t *testing.T) {
 		h.openOptions("Size")
 		const window = "Work · collection settings"
 		h.press("end")
-		if lines := h.modalLines(window); !strings.Contains(lines[len(lines)-1], "+ New option…") || !strings.Contains(lines[0], "Size") {
+		if lines := h.modalLines(window); !strings.Contains(lines[len(lines)-1], "+ New option…") || !strings.Contains(lines[1], "Size") {
 			t.Errorf("at the end, the list doesn't fill the page:\n%s", h.screen())
 		}
 		h.press("home")
-		if lines := h.modalLines(window); !strings.Contains(lines[0], "▾   Size") || !strings.Contains(lines[1], "› Size 00") {
+		if lines := h.modalLines(window); !strings.Contains(lines[1], "▾   Size") || !strings.Contains(lines[2], "› Size 00") {
 			t.Errorf("at the top, the list isn't under its column:\n%s", h.screen())
 		}
 	})

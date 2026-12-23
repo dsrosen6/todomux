@@ -4,7 +4,8 @@
 // counts. Collections are renamed, deleted and created here (`a` on any row
 // does what "+ New collection…" does), and `enter` on one opens its settings page over the manager, where its views are
 // listed. Finding a view by name across collections is the command
-// palette's job. The last row opens the Trash.
+// palette's job; here they are searched by theirs. The last row opens the
+// Trash.
 //
 // Deleting a collection moves it to the Trash, and asks first, with what
 // goes with it.
@@ -20,16 +21,18 @@ import (
 
 	"github.com/dsrosen6/todomux/internal/todo"
 	"github.com/dsrosen6/todomux/internal/tui/keymap"
+	"github.com/dsrosen6/todomux/internal/tui/search"
 	"github.com/dsrosen6/todomux/internal/tui/textfield"
 	"github.com/dsrosen6/todomux/internal/tui/widget"
 )
 
-// Keymap stacks, without Global: browsing the list, renaming, and
-// naming a new collection.
+// Keymap stacks, without Global: browsing the list, typing a search,
+// renaming, and naming a new collection.
 var (
-	contexts        = []keymap.Context{keymap.ManagerList, keymap.List}
-	editingContexts = []keymap.Context{keymap.Editing, keymap.ManagerList, keymap.List}
-	askingContexts  = []keymap.Context{keymap.Prompt, keymap.ManagerList, keymap.List}
+	contexts          = []keymap.Context{keymap.ManagerList, keymap.List}
+	searchingContexts = []keymap.Context{keymap.Searching, keymap.ManagerList, keymap.List}
+	editingContexts   = []keymap.Context{keymap.Editing, keymap.ManagerList, keymap.List}
+	askingContexts    = []keymap.Context{keymap.Prompt, keymap.ManagerList, keymap.List}
 )
 
 // Model is the manager overlay.
@@ -47,6 +50,7 @@ type Model struct {
 	// the list's scroll position.
 	cursor   int
 	viewport widget.Viewport
+	search   search.List
 
 	// edit is the open text field, if any: a rename, or a new
 	// collection's name.
@@ -91,8 +95,21 @@ func (m *Model) items() []item {
 // selected returns the item under the cursor.
 func (m *Model) selected() item {
 	items := m.items()
-	m.cursor = max(0, min(m.cursor, len(items)-1))
+	m.cursor = m.search.Settle(m.rows(), m.cursor)
 	return items[m.cursor]
+}
+
+// rows are the items as a search reads them.
+func (m *Model) rows() []search.Row {
+	items := m.items()
+	out := make([]search.Row, len(items))
+	for i, it := range items {
+		out[i].Key = it.id()
+		if it.kind == collectionItem {
+			out[i].Texts = []string{it.collection.Name}
+		}
+	}
+	return out
 }
 
 // editor is the open text field. done is called with the trimmed text,
@@ -150,6 +167,8 @@ func (m *Model) Init() tea.Cmd {
 // Contexts returns the overlay's keymap contexts.
 func (m *Model) Contexts() []keymap.Context {
 	switch {
+	case m.search.Typing():
+		return searchingContexts
 	case m.edit == nil:
 		return contexts
 	case m.edit.on == (item{kind: newCollectionItem}).id():
@@ -191,7 +210,7 @@ func (m *Model) Click(_, y int) (tea.Cmd, keymap.Action) {
 	if m.edit != nil {
 		return nil, ""
 	}
-	return nil, m.viewport.Click(y, &m.cursor, keymap.Select)
+	return nil, m.search.Click(&m.viewport, y, m.rows(), &m.cursor, keymap.Select)
 }
 
 func (m *Model) action(a keymap.Action, count int) (tea.Cmd, bool) {
@@ -200,13 +219,15 @@ func (m *Model) action(a keymap.Action, count int) (tea.Cmd, bool) {
 		return m.editAction(a)
 	case !m.loaded:
 		return nil, false
+	case m.search.Action(a):
+		m.selected() // moves the cursor to a match
+		return nil, true
 	}
 	it := m.selected()
 	switch a {
 	case keymap.Select:
 		return m.choose(it), true
 	case keymap.AddItem:
-		m.cursor = len(m.collections)
 		m.startNew()
 		return nil, true
 	case keymap.RenameItem:
@@ -214,7 +235,7 @@ func (m *Model) action(a keymap.Action, count int) (tea.Cmd, bool) {
 	case keymap.DeleteItem:
 		return m.askDelete(it), true
 	}
-	i, ok := widget.MoveCursor(a, count, m.cursor, len(m.items()), m.viewport.RowsShown())
+	i, ok := m.search.Move(a, count, m.rows(), m.cursor, m.viewport.RowsShown())
 	m.cursor = i
 	return nil, ok
 }
@@ -234,8 +255,12 @@ func (m *Model) choose(it item) tea.Cmd {
 	return nil
 }
 
-// startNew opens the field naming a new collection, on its row.
+// startNew opens the field naming a new collection, on its row. The search
+// ends, as it does when a task is added.
 func (m *Model) startNew() {
+	m.search.Stop()
+	m.cursor = len(m.collections)
+	m.selected() // settles the cursor there
 	env := m.env
 	m.edit = &editor{field: textfield.New(""), on: item{kind: newCollectionItem}.id(), done: func(name string) tea.Cmd {
 		return func() tea.Msg {
@@ -252,6 +277,7 @@ func (m *Model) startRename(it item) bool {
 		return false
 	}
 	env, id := m.env, it.collection.ID
+	m.search.Hold(it.id())
 	m.edit = &editor{field: textfield.New(it.collection.Name), on: it.id(), done: func(name string) tea.Cmd {
 		return func() tea.Msg {
 			_, err := env.Service.RenameCollection(env.Ctx, id, name)
@@ -290,11 +316,15 @@ func (m *Model) askDelete(it item) tea.Cmd {
 	return widget.Confirm(deleteCollectionPrompt(c, m.views, m.canvases), widget.Delete(todo.InTrash(c.ID), c.Name, done))
 }
 
-// Text types into the open text field.
+// Text types into the open text field, or the search.
 func (m *Model) Text(msg tea.KeyPressMsg) tea.Cmd {
 	if m.edit != nil {
 		m.edit.field.Key(msg)
+		return nil
 	}
+	m.search.Key(msg)
+	m.selected() // moves the cursor to a match
+	m.viewport.Follow()
 	return nil
 }
 
@@ -316,7 +346,10 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 	case tea.PasteMsg:
 		if m.edit != nil {
 			m.edit.field.Paste(msg.Content)
+			return nil
 		}
+		m.search.Paste(msg.Content)
+		m.selected() // moves the cursor to a match
 	}
 	return nil
 }
@@ -344,17 +377,20 @@ func (m *Model) Hints() []keymap.Action {
 		return []keymap.Action{keymap.Cancel}
 	}
 	if m.selected().kind != collectionItem {
-		return []keymap.Action{keymap.Select, keymap.Cancel}
+		return m.search.Hints([]keymap.Action{keymap.Select, keymap.Cancel})
 	}
-	return []keymap.Action{keymap.Select, keymap.RenameItem, keymap.DeleteItem, keymap.AddItem, keymap.Cancel}
+	return m.search.Hints([]keymap.Action{keymap.Select, keymap.RenameItem, keymap.DeleteItem, keymap.AddItem, keymap.Cancel})
 }
 
 // HintLabel implements [widget.HintLabeler]: enter on a collection opens
 // its settings, on the row below them makes one, and on the last row opens
 // the Trash.
 func (m *Model) HintLabel(a keymap.Action) string {
-	if a != keymap.Select || m.edit != nil || !m.loaded {
+	if m.edit != nil || !m.loaded {
 		return ""
+	}
+	if a != keymap.Select {
+		return m.search.HintLabel(a)
 	}
 	switch m.selected().kind {
 	case newCollectionItem:
@@ -365,7 +401,8 @@ func (m *Model) HintLabel(a keymap.Action) string {
 	return "settings"
 }
 
-// View renders the list, scrolled so that the cursor row shows.
+// View renders the list under the search line, scrolled so that the cursor row
+// shows.
 func (m *Model) View(width, maxHeight int) string {
 	if !m.loaded {
 		return widget.Block([]string{widget.Faint.Render("Loading…")}, width, 1)
@@ -378,9 +415,14 @@ func (m *Model) View(width, maxHeight int) string {
 	}
 	nameW = min(nameW, max(12, width/2))
 
+	m.selected() // clamps the cursor
 	var lines []string
-	for i, it := range m.items() {
-		cursor := i == m.cursor
+	at, items := 0, m.items()
+	for _, i := range m.search.Shown(m.rows()) {
+		it, cursor := items[i], i == m.cursor
+		if cursor {
+			at = len(lines)
+		}
 		switch it.kind {
 		case collectionItem:
 			c := it.collection
@@ -398,10 +440,10 @@ func (m *Model) View(width, maxHeight int) string {
 		}
 	}
 
-	room := max(1, maxHeight)
-	first := m.viewport.Place(min(m.cursor, len(lines)-1), len(lines), room, 0)
+	head := m.search.Line(m.env.KeyFor(keymap.FilterItems, contexts), width)
+	first := m.viewport.Place(at, len(lines), max(1, maxHeight-1), 1)
 	shown := m.viewport.Scroll().Shown
-	return widget.Block(lines[first:first+shown], width, shown)
+	return widget.Block(append([]string{head}, lines[first:first+shown]...), width, 1+shown)
 }
 
 // viewCount is the number of views of collection c.

@@ -11,6 +11,8 @@ import (
 
 	"github.com/dsrosen6/todomux/internal/todo"
 	"github.com/dsrosen6/todomux/internal/tui/keymap"
+	"github.com/dsrosen6/todomux/internal/tui/picker"
+	"github.com/dsrosen6/todomux/internal/tui/search"
 	"github.com/dsrosen6/todomux/internal/tui/textfield"
 	"github.com/dsrosen6/todomux/internal/tui/widget"
 )
@@ -19,7 +21,7 @@ import (
 // once there are two. `a` adds a condition and `enter` edits one, each
 // through a short series of choices that takes over the form: the column,
 // then the operator, then the operand (typed, or ticked option labels).
-// `esc` steps back. `d` deletes a condition. A condition has no name to change,
+// `esc` steps back. Columns, by name and type, and labels can be searched. `d` deletes a condition. A condition has no name to change,
 // and none can be moved, as their order makes no difference. Every change saves
 // at once.
 
@@ -43,6 +45,109 @@ type filterDraft struct {
 	typed string
 	// back is the form's cursor to return to.
 	back int
+	// search is of the columns or labels the step lists.
+	search search.List
+}
+
+// goTo goes to step s, with nothing searched for.
+func (d *filterDraft) goTo(s filterStep) { d.step, d.search = s, search.List{} }
+
+// searchable reports whether the open step lists what can be searched, with
+// nothing else open.
+func (m *Model) searchable() bool {
+	if m.draft == nil || m.edit != nil || m.pick != nil {
+		return false
+	}
+	return m.draft.step == pickColumn || m.draft.step == pickLabels && len(m.labelChoices()) > 0
+}
+
+// draftContexts is the keymap stack while a condition is being added or
+// edited, with no text field open.
+func (m *Model) draftContexts() []keymap.Context {
+	stack := contexts
+	switch m.draft.step {
+	case pickColumn:
+		stack = filterColumnContexts
+	case pickOperator:
+		stack = picker.Contexts
+	case pickLabels:
+		if !m.searchable() {
+			return []keymap.Context{keymap.Picker, keymap.List}
+		}
+		stack = filterLabelContexts
+	}
+	if m.draft.search.Typing() {
+		return append([]keymap.Context{keymap.Searching}, stack...)
+	}
+	return stack
+}
+
+// found are the columns or labels listed, as a search reads them.
+func (m *Model) found() []search.Row {
+	rows := m.active()
+	out := make([]search.Row, len(rows))
+	for i, r := range rows {
+		out[i].Texts = r.found
+		if len(r.found) > 0 {
+			out[i].Key = r.found[0]
+		}
+	}
+	return out
+}
+
+// settle puts the cursor on a column or label that shows.
+func (m *Model) settle() {
+	if m.searchable() {
+		m.cursor = m.draft.search.Settle(m.found(), m.cursor)
+	}
+}
+
+// draftView renders the open step: what is chosen so far, the search line if
+// there is one, and the choices, scrolled under both.
+func (m *Model) draftView(width, maxHeight int) string {
+	sections := m.draftSections()
+	head, choices := sections[0], sections[1]
+	lines := []string{m.line(head[0], false, width), ""}
+	if m.searchable() {
+		lines[1] = m.draft.search.Line(m.env.KeyFor(keymap.FilterItems, m.draftContexts()), width)
+		var left []row
+		cursor := 0
+		for _, i := range m.draft.search.Shown(m.found()) {
+			if i == m.cursor {
+				cursor = len(left)
+			}
+			left = append(left, choices[i])
+		}
+		label := choices[0].label
+		if choices = left; len(choices) == 0 {
+			choices = []row{{value: widget.Faint.Render(search.NothingMatches)}}
+		}
+		choices[0].label = label
+		return m.drawChoices(lines, choices, cursor, width, maxHeight)
+	}
+	return m.drawChoices(lines, choices, m.cursor, width, maxHeight)
+}
+
+// drawChoices renders choices under head, with the cursor on the cursor-th of
+// those that take actions.
+func (m *Model) drawChoices(head []string, choices []row, cursor, width, maxHeight int) string {
+	var lines []string
+	var stops []int
+	at := 0
+	for _, r := range choices {
+		on := r.act != nil && len(stops) == cursor
+		if on {
+			at = len(lines)
+		}
+		if r.act != nil {
+			stops = append(stops, len(lines))
+		}
+		lines = append(lines, m.line(r, on, width))
+	}
+	first := m.viewport.Place(at, len(lines), max(1, maxHeight-len(head)), len(head))
+	m.viewport.SetStops(stops)
+	shown := m.viewport.Scroll().Shown
+	return widget.Block(append(head, lines[first:first+shown]...), width, len(head)+shown)
 }
 
 // filter is the Filter section.
@@ -214,7 +319,7 @@ func (m *Model) filterColumnRows() []row {
 	var rows []row
 	for _, id := range m.columnChoices() {
 		col, _ := m.findColumn(id)
-		r := row{value: col.Name + widget.Faint.Render(" · "+col.Type.String()), hints: []keymap.Action{keymap.Select}}
+		r := row{value: col.Name + widget.Faint.Render(" · "+col.Type.String()), hints: []keymap.Action{keymap.Select}, found: []string{col.Name, col.Type.String()}}
 		r.act = func(a keymap.Action) (tea.Cmd, bool) {
 			if a != keymap.Select {
 				return nil, false
@@ -223,7 +328,7 @@ func (m *Model) filterColumnRows() []row {
 			if id != d.cond.Column {
 				d.cond = todo.Condition{Column: id}
 			}
-			d.step = pickOperator
+			d.goTo(pickOperator)
 			m.cursor = max(0, slices.Index(todo.Operators(col.Type), d.cond.Op))
 			return nil, true
 		}
@@ -266,13 +371,13 @@ func (m *Model) chooseOperator(op todo.Operator, t todo.ColumnType) tea.Cmd {
 	m.cursor = 0
 	switch t {
 	case todo.TypeSelect, todo.TypeMultiSelect, todo.TypeStatus:
-		d.step = pickLabels
+		d.goTo(pickLabels)
 		if len(d.cond.Labels) > 0 {
 			m.cursor = max(0, slices.IndexFunc(m.labelChoices(), func(l string) bool { return strings.EqualFold(l, d.cond.Labels[0]) }))
 		}
 		return nil
 	}
-	d.step = typeOperand
+	d.goTo(typeOperand)
 	d.typed = ""
 	// Editing a condition on the same column starts from its operand.
 	if d.index >= 0 && d.index < len(m.view.Filter.Conditions) {
@@ -421,7 +526,7 @@ func (m *Model) labelRows() []row {
 	var rows []row
 	for _, l := range choices {
 		ticked := slices.ContainsFunc(d.cond.Labels, func(c string) bool { return strings.EqualFold(c, l) })
-		r := row{value: "[ ] " + l, hints: []keymap.Action{keymap.ToggleItem, keymap.Select}}
+		r := row{value: "[ ] " + l, hints: []keymap.Action{keymap.ToggleItem, keymap.Select}, found: []string{l}}
 		if ticked {
 			r.value = "[x] " + l
 		}
@@ -497,10 +602,10 @@ func (m *Model) filterBack() {
 	case pickColumn:
 		m.draft, m.cursor = nil, d.back
 	case pickOperator:
-		d.step = pickColumn
+		d.goTo(pickColumn)
 		m.cursor = max(0, slices.IndexFunc(m.columnChoices(), func(c todo.ColumnID) bool { return c == d.cond.Column }))
 	default:
-		d.step = pickOperator
+		d.goTo(pickOperator)
 		m.cursor = max(0, slices.Index(todo.Operators(m.draftType()), d.cond.Op))
 	}
 }

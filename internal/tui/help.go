@@ -10,7 +10,7 @@ import (
 
 	"github.com/dsrosen6/todomux/internal/tui/keymap"
 	"github.com/dsrosen6/todomux/internal/tui/layout"
-	"github.com/dsrosen6/todomux/internal/tui/textfield"
+	"github.com/dsrosen6/todomux/internal/tui/search"
 	"github.com/dsrosen6/todomux/internal/tui/widget"
 )
 
@@ -28,10 +28,11 @@ type help struct {
 	sections []helpSection
 	// of is the context stack it is about.
 	of []keymap.Context
-	// filter is the search field while it is typed into; query is the
-	// search applied, "" for none.
-	filter *textfield.Field
-	query  string
+	// searchKey is the key that searches it.
+	searchKey string
+	// search is the search field. Which bindings it leaves is help's own
+	// business (see [help.shown]).
+	search search.List
 	// rows scroll when the content is taller than the box. Help has no
 	// cursor: keys scroll it as the wheel does.
 	rows widget.Viewport
@@ -41,15 +42,15 @@ type help struct {
 
 // helpStack is the keymap context stack while help is open: `/`
 // searches it, rows scroll it, and global keys close it. While the
-// search is typed into, every key but those editing binds is text.
+// search is typed into, up and down still scroll, and other keys are text.
 var (
 	helpStack       = []keymap.Context{keymap.HelpPage, keymap.List, keymap.Global}
-	helpTypingStack = []keymap.Context{keymap.Prompt}
+	helpTypingStack = []keymap.Context{keymap.Searching}
 )
 
 // stack is help's keymap context stack.
 func (h *help) stack() []keymap.Context {
-	if h.filter != nil {
+	if h.search.Typing() {
 		return helpTypingStack
 	}
 	return helpStack
@@ -58,7 +59,7 @@ func (h *help) stack() []keymap.Context {
 // openHelp opens help for the context stack focused now.
 func (m *Model) openHelp() {
 	stack := m.stack()
-	m.help = &help{sections: helpSections(m.env.Keymap, stack), of: stack}
+	m.help = &help{sections: helpSections(m.env.Keymap, stack), of: stack, searchKey: m.env.KeyFor(keymap.FilterItems, helpStack)}
 }
 
 // helpAction handles an action while help is open: `/` opens the search,
@@ -67,31 +68,14 @@ func (m *Model) openHelp() {
 // it, both closing the field. Other actions are ignored.
 func (m *Model) helpAction(a keymap.Action, count int) tea.Cmd {
 	h := m.help
-	if h.filter != nil {
-		switch a {
-		case keymap.SaveEdit, keymap.SaveEditNext:
-			h.filter = nil
-		case keymap.CancelEdit:
-			h.filter = nil
-			h.search("")
-		case keymap.DeleteWord, keymap.DeleteToStart:
-			h.filter.Delete(a)
-			h.search(h.filter.Value())
-		}
+	before := h.search.Value()
+	if h.search.Action(a) {
+		h.searched(before)
 		return nil
 	}
 	switch a {
-	case keymap.FilterItems:
-		f := textfield.New(h.query)
-		h.filter = &f
-	case keymap.Help:
+	case keymap.Help, keymap.Cancel:
 		m.help = nil
-	case keymap.Cancel:
-		if h.query != "" {
-			h.search("")
-		} else {
-			m.help = nil
-		}
 	default:
 		scrollRows(&h.rows, a, count)
 	}
@@ -100,24 +84,23 @@ func (m *Model) helpAction(a keymap.Action, count int) tea.Cmd {
 
 // text types a key into the search field, if it is open.
 func (h *help) text(msg tea.KeyPressMsg) {
-	if h.filter != nil {
-		h.filter.Key(msg)
-		h.search(h.filter.Value())
-	}
+	before := h.search.Value()
+	h.search.Key(msg)
+	h.searched(before)
 }
 
 // paste types pasted text into the search field, if it is open.
 func (h *help) paste(text string) {
-	if h.filter != nil {
-		h.filter.Paste(text)
-		h.search(h.filter.Value())
-	}
+	before := h.search.Value()
+	h.search.Paste(text)
+	h.searched(before)
 }
 
-// search applies q as the search, scrolled to the top.
-func (h *help) search(q string) {
-	h.query = strings.TrimSpace(q)
-	h.rows.ScrollTo(0)
+// searched scrolls to the top if the search is no longer before.
+func (h *help) searched(before string) {
+	if h.search.Value() != before {
+		h.rows.ScrollTo(0)
+	}
 }
 
 // shown is the sections as the search leaves them. As in the command
@@ -127,7 +110,7 @@ func (h *help) search(q string) {
 // ("splt" finds "split right", "tedl" nothing); see [fuzzyScore]. Entries go best match first, and sections by their best
 // entry; ties keep help's order. Sections left with no entry go.
 func (h *help) shown() []helpSection {
-	words := strings.Fields(strings.ToLower(h.query))
+	words := strings.Fields(strings.ToLower(h.search.Value()))
 	if len(words) == 0 {
 		return h.sections
 	}
@@ -222,6 +205,7 @@ var contextTitles = map[keymap.Context]string{
 	keymap.OptionColor:    "Options and statuses",
 	keymap.CollectionForm: "Collection settings",
 	keymap.Choosing:       "Choosing",
+	keymap.Searchable:     "Lists to choose from",
 	keymap.Picker:         "Options",
 	keymap.TaskPage:       "Task page",
 	keymap.Browser:        "Collection browser",
@@ -360,12 +344,12 @@ func (h *help) Action(keymap.Action, int) (tea.Cmd, bool) { return nil, false }
 func (h *help) Text(tea.KeyPressMsg) tea.Cmd              { return nil }
 func (h *help) Update(tea.Msg) tea.Cmd                    { return nil }
 func (h *help) Hints() []keymap.Action {
-	if h.filter != nil {
-		return []keymap.Action{keymap.SaveEdit, keymap.CancelEdit}
-	}
-	return []keymap.Action{keymap.FilterItems, keymap.Cancel}
+	return h.search.Hints([]keymap.Action{keymap.Cancel})
 }
-func (h *help) Title() string { return "Help" }
+
+// HintLabel implements [widget.HintLabeler].
+func (h *help) HintLabel(a keymap.Action) string { return h.search.HintLabel(a) }
+func (h *help) Title() string                    { return "Help" }
 
 // Scroll and ScrollTo implement [widget.Scroller].
 func (h *help) Scroll() widget.Scroll { return h.rows.Scroll() }
@@ -427,15 +411,7 @@ func layoutHelp(sections []helpSection, maxWidth, maxHeight int) helpLayout {
 // the box or moves the lines.
 func (h *help) View(width, maxHeight int) string {
 	height := min(maxHeight, 1+colRows(layoutHelp(h.sections, width, maxHeight-1).cols))
-	var head []string
-	switch {
-	case h.filter != nil:
-		head = []string{widget.Accent.Render("/ ") + h.filter.View(width-2)}
-	case h.query != "":
-		head = []string{widget.Accent.Render("/ ") + widget.Fit(h.query, width-2)}
-	default:
-		head = []string{widget.Faint.Render(widget.Fit("/ search", width))}
-	}
+	head := []string{h.search.Line(h.searchKey, width)}
 	room := max(1, height-len(head))
 	sections := h.shown()
 	if len(sections) == 0 {

@@ -51,7 +51,7 @@ var standardBindings = []entry{
 	{CommandPalette, DeleteWord, []string{"ctrl+w"}},
 	{CommandPalette, DeleteToStart, []string{"ctrl+u"}},
 
-	// Searching tasks: typing searches, and up and down move through the
+	// Searching a list: typing searches, and up and down move through the
 	// rows meanwhile.
 	{Searching, SaveEdit, []string{"enter"}},
 	{Searching, CancelEdit, []string{"esc", "ctrl+c"}},
@@ -97,10 +97,12 @@ var standardBindings = []entry{
 	{ManagerList, AddItem, []string{"a"}},
 	{ManagerList, RenameItem, []string{"r"}},
 	{ManagerList, DeleteItem, []string{"d", "delete"}},
+	{ManagerList, FilterItems, []string{"/"}},
 	{HelpPage, FilterItems, []string{"/"}},
 	{CanvasList, AddItem, []string{"a"}},
 	{CanvasList, RenameItem, []string{"r"}},
 	{CanvasList, DeleteItem, []string{"d", "delete"}},
+	{CanvasList, FilterItems, []string{"/"}},
 	{TrashList, RestoreItem, []string{"enter"}},
 	{TrashList, DeleteItem, []string{"d", "delete"}},
 	{TrashList, EmptyTrash, []string{"E"}},
@@ -122,12 +124,14 @@ var standardBindings = []entry{
 	{OptionEditor, MoveItemDown, []string{"shift+down"}},
 	{OptionColor, SetColor, []string{"c"}},
 	{Choosing, Select, []string{"enter", "space"}},
+	{Searchable, FilterItems, []string{"/"}},
 	{Picker, ToggleItem, []string{"space"}},
 	{CollectionForm, ChangeType, []string{"t"}},
 	{CollectionForm, EditOptions, []string{"o"}},
 	{CollectionForm, AddItem, []string{"a"}},
 	{CollectionForm, DeleteItem, []string{"d", "delete"}},
 	{CollectionForm, RenameItem, []string{"r"}},
+	{CollectionForm, FilterItems, []string{"/"}},
 	{TaskPage, EditField, []string{"enter", "e"}},
 	{TaskPage, ToggleCell, []string{"space"}},
 	{TaskPage, DeleteTask, []string{"d", "delete"}},

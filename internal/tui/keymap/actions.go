@@ -180,7 +180,8 @@ const (
 	ConfirmYes Action = "confirm.yes"
 	ConfirmNo  Action = "confirm.no"
 	// FilterItems searches what is listed, narrowing it to what matches as
-	// it is typed: help's bindings, or a Checklist's or Table's tasks.
+	// it is typed: help's bindings, a Checklist's or Table's tasks, or the
+	// rows of a list of things the user made, such as the manager's.
 	// In a keymap that is [Keymap.LikeVim], searching tasks highlights what
 	// matches instead.
 	FilterItems Action = "item.filter"

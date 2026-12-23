@@ -171,6 +171,7 @@ func (m *Model) reconfigure() bool {
 		m.resolver = keymap.NewResolver(m.opts.keymap)
 		if m.help != nil {
 			m.help.sections = helpSections(m.env.Keymap, m.help.of)
+			m.help.searchKey = m.env.KeyFor(keymap.FilterItems, helpStack)
 		}
 	}
 	m.env.QueryOptions = m.opts.query
@@ -357,7 +358,7 @@ const minSettingLabel = 8
 // read-only row), when there is room.
 func (s *settingsMenu) View(width, maxHeight int) string {
 	if s.themes != nil {
-		return s.themes.View(width, maxHeight)
+		return s.themes.View(widget.Env{}, width, maxHeight) // it isn't searched, so it names no key
 	}
 	labelWidth, valueWidth := 0, 0
 	for _, st := range s.list {

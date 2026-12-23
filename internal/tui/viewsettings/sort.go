@@ -110,7 +110,7 @@ func (m *Model) openSortPicker(at, row int) tea.Cmd {
 	if len(ids) == 0 {
 		return widget.ErrorCmd(errors.New("the view already sorts by every column"))
 	}
-	m.pick = &picker.Picker{Title: "Sort by", Choices: names, Chosen: func(i int) tea.Cmd {
+	m.pick = &picker.Picker{Title: "Sort by", Choices: names, Searched: true, Chosen: func(i int) tea.Cmd {
 		v := m.view
 		v.Sorts = slices.Insert(slices.Clone(v.Sorts), at, todo.Sort{Column: ids[i]})
 		m.cursor = row

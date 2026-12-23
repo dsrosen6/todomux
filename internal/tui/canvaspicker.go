@@ -8,6 +8,7 @@ import (
 
 	"github.com/dsrosen6/todomux/internal/todo"
 	"github.com/dsrosen6/todomux/internal/tui/keymap"
+	"github.com/dsrosen6/todomux/internal/tui/search"
 	"github.com/dsrosen6/todomux/internal/tui/textfield"
 	"github.com/dsrosen6/todomux/internal/tui/widget"
 )
@@ -15,12 +16,14 @@ import (
 // canvasPicker is the canvas picker overlay: every canvas, to open, rename or
 // move to the Trash one, then "+ New canvas…", which names a new one and opens
 // it. It shows the root's live list of canvases, in creation order: they have
-// none of the user's own, so none can be moved.
+// none of the user's own, so none can be moved. They are searched by name.
 type canvasPicker struct {
+	env widget.Env
 	// list returns every canvas and the open one's index, or -1.
 	list     func() ([]canvasRef, int)
 	cursor   int // the number of canvases is "+ New canvas…"
 	viewport widget.Viewport
+	search   search.List
 	// edit is the open text field, if any, which the root closes once the
 	// name is saved (see [Model.closeNaming]).
 	edit *canvasNaming
@@ -33,26 +36,32 @@ type canvasNaming struct {
 	id    todo.CanvasID
 }
 
-// Keymap stacks of the canvas picker, without Global: browsing it, renaming a
-// canvas, and naming a new one.
+// Keymap stacks of the canvas picker, without Global: browsing it, typing a
+// search, renaming a canvas, and naming a new one.
 var (
-	pickerContexts         = []keymap.Context{keymap.CanvasList, keymap.List}
-	pickerRenamingContexts = []keymap.Context{keymap.Editing, keymap.CanvasList, keymap.List}
-	pickerAskingContexts   = []keymap.Context{keymap.Prompt, keymap.CanvasList, keymap.List}
+	pickerContexts          = []keymap.Context{keymap.CanvasList, keymap.List}
+	pickerSearchingContexts = []keymap.Context{keymap.Searching, keymap.CanvasList, keymap.List}
+	pickerRenamingContexts  = []keymap.Context{keymap.Editing, keymap.CanvasList, keymap.List}
+	pickerAskingContexts    = []keymap.Context{keymap.Prompt, keymap.CanvasList, keymap.List}
 )
 
 var _ widget.HintLabeler = (*canvasPicker)(nil)
 
-func newCanvasPicker(list func() ([]canvasRef, int)) *canvasPicker {
+func newCanvasPicker(env widget.Env, list func() ([]canvasRef, int)) *canvasPicker {
 	_, current := list()
-	return &canvasPicker{list: list, cursor: max(0, current)}
+	return &canvasPicker{env: env, list: list, cursor: max(0, current)}
 }
+
+// Reconfigure implements [widget.Reconfigurer].
+func (p *canvasPicker) Reconfigure(env widget.Env) { p.env = env }
 
 func (p *canvasPicker) Init() tea.Cmd { return nil }
 
 func (p *canvasPicker) Contexts() []keymap.Context {
 	p.canvases()
 	switch {
+	case p.search.Typing():
+		return pickerSearchingContexts
 	case p.edit == nil:
 		return pickerContexts
 	case p.edit.id == 0:
@@ -76,7 +85,17 @@ func (p *canvasPicker) canvases() ([]canvasRef, int) {
 			p.edit, p.cursor = nil, 0
 		}
 	}
+	p.cursor = p.search.Settle(canvasRows(canvases), p.cursor)
 	return canvases, current
+}
+
+// canvasRows are the picker's rows as a search reads them.
+func canvasRows(canvases []canvasRef) []search.Row {
+	out := make([]search.Row, len(canvases)+1)
+	for i, c := range canvases {
+		out[i] = search.Row{Key: c.id, Texts: []string{c.name}}
+	}
+	return out
 }
 
 // Action handles an action, showing the cursor row again if the list was
@@ -98,7 +117,8 @@ func (p *canvasPicker) Click(_, y int) (tea.Cmd, keymap.Action) {
 	if p.edit != nil {
 		return nil, ""
 	}
-	return nil, p.viewport.Click(y, &p.cursor, keymap.Select)
+	canvases, _ := p.canvases()
+	return nil, p.search.Click(&p.viewport, y, canvasRows(canvases), &p.cursor, keymap.Select)
 }
 
 func (p *canvasPicker) action(a keymap.Action, count int) (tea.Cmd, bool) {
@@ -106,14 +126,18 @@ func (p *canvasPicker) action(a keymap.Action, count int) (tea.Cmd, bool) {
 	if p.edit != nil {
 		return p.editAction(a)
 	}
+	if p.search.Action(a) {
+		p.canvases() // moves the cursor to a match
+		return nil, true
+	}
 	onNew := p.cursor == len(canvases)
 	switch a {
 	case keymap.AddItem:
-		p.cursor, p.edit = len(canvases), &canvasNaming{}
+		p.startNew()
 		return nil, true
 	case keymap.Select:
 		if onNew {
-			p.edit = &canvasNaming{}
+			p.startNew()
 			return nil, true
 		}
 		c := canvases[p.cursor]
@@ -122,6 +146,7 @@ func (p *canvasPicker) action(a keymap.Action, count int) (tea.Cmd, bool) {
 		if !onNew {
 			c := canvases[p.cursor]
 			p.edit = &canvasNaming{field: textfield.New(c.name), id: c.id}
+			p.search.Hold(c.id)
 		}
 		return nil, true
 	case keymap.DeleteItem:
@@ -131,9 +156,17 @@ func (p *canvasPicker) action(a keymap.Action, count int) (tea.Cmd, bool) {
 		c := canvases[p.cursor]
 		return func() tea.Msg { return deleteCanvasMsg{id: c.id} }, true
 	}
-	i, ok := widget.MoveCursor(a, count, p.cursor, len(canvases)+1, p.viewport.RowsShown())
+	i, ok := p.search.Move(a, count, canvasRows(canvases), p.cursor, p.viewport.RowsShown())
 	p.cursor = i
 	return nil, ok
+}
+
+// startNew asks for a new canvas's name. The search ends, as it does when a
+// task is added.
+func (p *canvasPicker) startNew() {
+	p.search.Stop()
+	p.edit = &canvasNaming{}
+	p.canvases() // moves the cursor to its row
 }
 
 // editAction handles an action while a canvas is being named.
@@ -161,13 +194,22 @@ func (p *canvasPicker) editAction(a keymap.Action) (tea.Cmd, bool) {
 func (p *canvasPicker) Text(msg tea.KeyPressMsg) tea.Cmd {
 	if p.edit != nil {
 		p.edit.field.Key(msg)
+		return nil
 	}
+	p.search.Key(msg)
+	p.canvases() // moves the cursor to a match
+	p.viewport.Follow()
 	return nil
 }
 
 func (p *canvasPicker) Update(msg tea.Msg) tea.Cmd {
-	if paste, ok := msg.(tea.PasteMsg); ok && p.edit != nil {
-		p.edit.field.Paste(paste.Content)
+	if paste, ok := msg.(tea.PasteMsg); ok {
+		if p.edit != nil {
+			p.edit.field.Paste(paste.Content)
+			return nil
+		}
+		p.search.Paste(paste.Content)
+		p.canvases() // moves the cursor to a match
 	}
 	return nil
 }
@@ -180,9 +222,9 @@ func (p *canvasPicker) Hints() []keymap.Action {
 	case p.edit != nil:
 		return []keymap.Action{keymap.SaveEdit, keymap.CancelEdit}
 	case p.cursor == len(canvases):
-		return []keymap.Action{keymap.Select, keymap.Cancel}
+		return p.search.Hints([]keymap.Action{keymap.Select, keymap.Cancel})
 	}
-	return []keymap.Action{keymap.Select, keymap.RenameItem, keymap.DeleteItem, keymap.AddItem, keymap.Cancel}
+	return p.search.Hints([]keymap.Action{keymap.Select, keymap.RenameItem, keymap.DeleteItem, keymap.AddItem, keymap.Cancel})
 }
 
 // HintLabel implements [widget.HintLabeler]: enter opens a canvas, and on the
@@ -190,22 +232,25 @@ func (p *canvasPicker) Hints() []keymap.Action {
 func (p *canvasPicker) HintLabel(a keymap.Action) string {
 	canvases, _ := p.canvases()
 	switch {
-	case a != keymap.Select:
+	case p.edit != nil:
 		return ""
+	case a != keymap.Select:
+		return p.search.HintLabel(a)
 	case p.cursor == len(canvases):
 		return "new canvas"
 	}
 	return "open"
 }
 
-// View lists the canvases numbered as the tabs are, the open one marked, then
-// "+ New canvas…". The cursor row is reversed, or shows the open text field, and
+// View lists the canvases in the order of the tabs, the open one marked, then
+// "+ New canvas…", all under the search line. The cursor row is reversed, or shows the open text field, and
 // the list scrolled to keep it in view.
 func (p *canvasPicker) View(width, maxHeight int) string {
 	canvases, current := p.canvases()
-	top := p.viewport.Place(p.cursor, len(canvases)+1, maxHeight, 0)
-	var lines []string
-	for i := top; i < top+p.viewport.Scroll().Shown; i++ {
+	shown := p.search.Shown(canvasRows(canvases))
+	top := p.viewport.Place(slices.Index(shown, p.cursor), len(shown), maxHeight-1, 1)
+	lines := []string{p.search.Line(p.env.KeyFor(keymap.FilterItems, pickerContexts), width)}
+	for _, i := range shown[top : top+p.viewport.Scroll().Shown] {
 		mark, name := "  ", "+ New canvas…"
 		if i == current {
 			mark = widget.Accent.Render("◆") + " "

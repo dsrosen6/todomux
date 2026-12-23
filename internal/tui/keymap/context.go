@@ -18,7 +18,7 @@ const (
 	// it, so printable keys are text and ctrl+w deletes a word.
 	Editing Context = "editing"
 	// Prompt is a text field that asks for something: the name of a new
-	// column or canvas, or what to find in help. It is a text context too.
+	// column or canvas. It is a text context too.
 	// Leaving one never keeps what was typed, so it is apart from Editing,
 	// where a keymap may save.
 	Prompt Context = "prompt"
@@ -29,9 +29,9 @@ const (
 	// list. It is a text context too, binding the keys that move
 	// through and run the list itself.
 	CommandPalette Context = "palette"
-	// Searching is the search field over a Checklist's or Table's rows.
-	// It is a text context too, binding the keys that move the cursor
-	// through the rows meanwhile.
+	// Searching is the search field over the rows of a Checklist or Table,
+	// help's, or those of a list that is searched. It is a text context too,
+	// binding the keys that move through the rows meanwhile.
 	Searching Context = "searching"
 	// OptionFilter is the filter line of a Select, Multi-select or Status
 	// value's picker. It is a text context too, binding the keys that move
@@ -72,6 +72,11 @@ const (
 	// Choosing is a list to choose one entry from, where space chooses as
 	// enter does: a Table's column menu, or the types of a column.
 	Choosing Context = "choosing"
+	// Searchable goes behind the context of a list to choose from, or stands
+	// alone for one without any, where the list is of things the user made,
+	// and so can be searched: the columns or collections View settings asks
+	// for, or an empty widget's lists.
+	Searchable Context = "searchable"
 	// Picker is a list of options to choose for a value, in front of
 	// OptionFilter while nothing is typed there, or of a default's.
 	Picker Context = "picker"
@@ -112,7 +117,7 @@ const (
 )
 
 var contexts = []Context{
-	Editing, Prompt, EditingLines, CommandPalette, Searching, OptionFilter, ServerForm, AssistantSetup, ConfigProblems, Confirm, SettingsMenu, ThemeList, ManagerList, CanvasList, TrashList, ViewForm, OptionEditor, OptionColor, CollectionForm, Choosing, Picker, TaskPage, Browser, HelpPage,
+	Editing, Prompt, EditingLines, CommandPalette, Searching, OptionFilter, ServerForm, AssistantSetup, ConfigProblems, Confirm, SettingsMenu, ThemeList, ManagerList, CanvasList, TrashList, ViewForm, OptionEditor, OptionColor, CollectionForm, Choosing, Searchable, Picker, TaskPage, Browser, HelpPage,
 	Checklist, Table, Number, ColumnResizing, List, Widget, Canvas, Base, Global,
 }
 
