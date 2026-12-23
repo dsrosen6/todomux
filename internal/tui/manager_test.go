@@ -44,7 +44,7 @@ func TestManagerLists(t *testing.T) {
 			"│   Work        0 tasks · 2 views ",
 			"│   + New collection… ",
 			"│   Trash       empty ",
-			"enter settings · r rename · d delete · esc cancel")
+			"enter settings · r rename · d delete · a add · esc cancel")
 		h.press("end")
 		h.wantScreen("enter open · esc cancel")
 		h.press("up")
@@ -105,6 +105,19 @@ func TestManagerCreateCollection(t *testing.T) {
 		}
 		h.wantList("Groceries 1 task · 1 view Work 0 tasks · 2 views Home 0 tasks · 0 views › + New collection… Trash empty")
 	})
+}
+
+// a names a new collection from any row.
+func TestManagerAddKey(t *testing.T) {
+	for _, row := range []string{"home", "end"} {
+		test(t, func(t *testing.T) {
+			h, _ := startManaged(t)
+			h.press(row, "a")
+			h.typeText("Home")
+			h.press("enter")
+			h.wantList("Groceries 1 task · 1 view Work 0 tasks · 2 views Home 0 tasks · 0 views › + New collection… Trash empty")
+		})
+	}
 }
 
 func TestManagerDeletesCollection(t *testing.T) {
@@ -191,7 +204,7 @@ func TestCollectionSettingsViewsAssign(t *testing.T) {
 		h.wantScreen("Work                        Checklist  unused",
 			"Everything                  Table      unused")
 		h.press("down", "down", "down", "down")
-		h.wantScreen("enter show · r rename · d delete · esc close")
+		h.wantScreen("enter show · r rename · d delete · a new view · esc close")
 		// enter shows it in the focused widget and closes the page and
 		// the manager under it.
 		h.press("enter")
@@ -224,7 +237,7 @@ func TestCollectionSettingsViewsWithoutWidget(t *testing.T) {
 		h.press("M", "enter", "down", "down", "down")
 		// No widget to fill: no show hint on a view, and enter does
 		// nothing.
-		h.wantScreen("Groceries · collection settings", "r rename · d delete · esc close")
+		h.wantScreen("Groceries · collection settings", "r rename · d delete · a new view · esc close")
 		h.noScreen("enter show")
 		h.press("enter")
 		h.wantScreen("Groceries · collection settings")
@@ -302,4 +315,44 @@ func TestCollectionSettingsNewView(t *testing.T) {
 			t.Errorf("views = %+v, want Work Table 2", views)
 		}
 	})
+}
+
+// In Collection settings a adds a view among the views, and a column anywhere
+// else.
+func TestCollectionSettingsAddsBySection(t *testing.T) {
+	for _, tt := range []struct {
+		row  string
+		view bool
+	}{
+		{"Name", false}, {"Tasks", false}, {"Done when", false},
+		{"Everything", true}, {"+ New view…", true},
+		{"Aa Title", false}, {"☑ Done", false}, {"+ Add column", false}, {"Aa Notes", false},
+	} {
+		test(t, func(t *testing.T) {
+			h, s := startManaged(t)
+			h.press("down", "enter")
+			for range 30 {
+				if strings.Contains(h.modal("Work · collection settings"), "› "+tt.row) {
+					break
+				}
+				h.press("down")
+			}
+			views, columns := len(mustListViews(t, h.svc)), len(h.columns(s.work.ID))
+			h.press("a")
+			if tt.view {
+				h.wantScreen("› Checklist", "enter choose · esc back")
+				h.press("down", "enter")
+				h.wantScreen("› Work Table ")
+				views++
+			} else {
+				h.typeText("Size")
+				h.press("enter", "enter")
+				h.wantScreen("› Aa  Size ")
+				columns++
+			}
+			if v, c := len(mustListViews(t, h.svc)), len(h.columns(s.work.ID)); v != views || c != columns {
+				t.Errorf("a on %s: %d views and %d columns, want %d and %d", tt.row, v, c, views, columns)
+			}
+		})
+	}
 }

@@ -194,7 +194,7 @@ func changes(a keymap.Action, stack []keymap.Context) string {
 	}
 	switch a {
 	case keymap.Select, keymap.ToggleItem, keymap.PrevChoice, keymap.NextChoice:
-		if a == keymap.Select && stack[0] == keymap.ManagerList {
+		if a == keymap.Select && (stack[0] == keymap.ManagerList || stack[0] == keymap.CanvasList) {
 			return cantOpen
 		}
 		if slices.Contains(forms, stack[0]) {
@@ -264,7 +264,7 @@ func (m *Model) layoutLost(s layoutState) tea.Cmd {
 	if i := m.canvasIndex(); i >= 0 {
 		m.canvases[i].name = c.name
 	}
-	m.unsaved = append(m.unsaved, newRenamePrompt(s.name))
+	m.unsaved = append(m.unsaved, newRenamePrompt(c.id, s.name))
 	return m.remember(c.name)
 }
 

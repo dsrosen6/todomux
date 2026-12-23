@@ -11,7 +11,8 @@
 // collection's views in creation order, each with its type and the
 // canvases showing it (or "unused"), to put one in the widget the page
 // was opened from (when there is one), rename or delete it, or make a new
-// one of a type chosen from a list; lists its columns in creation order,
+// one of a type chosen from a list (`a` on a view's row does so too, and
+// anywhere else on the page adds a column); lists its columns in creation order,
 // after the built-in columns (Title, Created, Updated and the body), which
 // can only be renamed; adds
 // custom columns (name, then
@@ -28,8 +29,9 @@
 // stays relative and is resolved when each task is created; other dates
 // are fixed when typed.
 //
-// Column order belongs to each view, not the collection, so the page has
-// no reordering: that stays in View settings. Every change is saved at
+// Column order belongs to each view, not the collection, and views have no
+// order of the user's own, so the page has no reordering: that of columns
+// stays in View settings. Every change is saved at
 // once.
 package collsettings
 
@@ -532,7 +534,7 @@ func (m *Model) action(a keymap.Action, count int) (tea.Cmd, bool) {
 			v := it.view
 			return func() tea.Msg { return widget.AssignViewMsg{View: v} }, true
 		case newViewItem:
-			m.newView = &viewTypePicker{}
+			m.startNewView()
 		case defaultItem:
 			return m.editDefault(it.col), true
 		case bodyItem:
@@ -549,8 +551,12 @@ func (m *Model) action(a keymap.Action, count int) (tea.Cmd, bool) {
 			return nil, false
 		}
 	case keymap.AddItem:
-		m.cursor = m.addIndex()
-		m.startAdd()
+		if it.kind == viewItem || it.kind == newViewItem {
+			m.startNewView()
+		} else {
+			m.cursor = m.addIndex()
+			m.startAdd()
+		}
 	case keymap.ChangeType:
 		if it.kind != columnItem {
 			return nil, false
@@ -739,6 +745,12 @@ func (m *Model) deleteView(v todo.View) tea.Cmd {
 // viewTypePicker is the list of view types, open under "+ New view…".
 type viewTypePicker struct {
 	cursor int
+}
+
+// startNewView opens the list of types for a new view, under its row.
+func (m *Model) startNewView() {
+	m.cursor = viewsStart + len(m.views)
+	m.newView = &viewTypePicker{}
 }
 
 // newViewAction handles an action while the list of view types is open:
@@ -941,6 +953,10 @@ func (m *Model) optionAction(a keymap.Action, count int) (tea.Cmd, bool) {
 	}
 	onOption := o.cursor < len(opts)
 	switch a {
+	case keymap.RenameItem:
+		if onOption {
+			return m.optionAction(keymap.Select, count)
+		}
 	case keymap.Select:
 		if onOption {
 			i := o.cursor
@@ -1288,7 +1304,7 @@ func (m *Model) hints() []hint {
 	case m.opts != nil && m.opts.color != nil:
 		return []hint{{keymap.Select, "choose"}, {keymap.Cancel, "back"}}
 	case m.opts != nil && m.opts.cursor == len(m.opts.col.Options):
-		return []hint{{keymap.AddItem, "add"}, {keymap.Cancel, "done"}}
+		return []hint{{keymap.Select, "new option"}, {keymap.Cancel, "done"}}
 	case m.opts != nil:
 		return []hint{{keymap.AddItem, "add"}, {keymap.Select, "rename"}, {keymap.SetColor, "color"}, {keymap.DeleteItem, "delete"},
 			{keymap.MoveItemUp, "move"}, {keymap.Cancel, "done"}}
@@ -1304,14 +1320,16 @@ func (m *Model) hints() []hint {
 		return []hint{{keymap.Select, "browse"}, {keymap.Cancel, "close"}}
 	case doneWhenItem:
 		return []hint{{keymap.Select, "choose"}, {keymap.Cancel, "close"}}
-	case nameItem, builtinItem:
+	case nameItem:
 		return []hint{{keymap.Select, "rename"}, {keymap.Cancel, "close"}}
+	case builtinItem:
+		return []hint{{keymap.Select, "rename"}, {keymap.AddItem, "add column"}, {keymap.Cancel, "close"}}
 	case viewItem:
 		var out []hint
 		if m.canAssign {
 			out = append(out, hint{keymap.Select, "show"})
 		}
-		return append(out, hint{keymap.RenameItem, "rename"}, hint{keymap.DeleteItem, "delete"}, hint{keymap.Cancel, "close"})
+		return append(out, hint{keymap.RenameItem, "rename"}, hint{keymap.DeleteItem, "delete"}, hint{keymap.AddItem, "new view"}, hint{keymap.Cancel, "close"})
 	case newViewItem:
 		return []hint{{keymap.Select, "new view"}, {keymap.Cancel, "close"}}
 	case columnItem:
@@ -1322,7 +1340,7 @@ func (m *Model) hints() []hint {
 		case it.col.Type == todo.TypeStatus:
 			out = append(out, hint{keymap.EditOptions, "statuses"})
 		}
-		return append(out, hint{keymap.DeleteItem, "delete"}, hint{keymap.Cancel, "close"})
+		return append(out, hint{keymap.DeleteItem, "delete"}, hint{keymap.AddItem, "add column"}, hint{keymap.Cancel, "close"})
 	case defaultItem:
 		set := "set"
 		switch {

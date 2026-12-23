@@ -1,11 +1,14 @@
 package tui_test
 
 import (
+	"context"
 	"errors"
 	"reflect"
 	"strings"
 	"sync"
 	"testing"
+
+	tea "charm.land/bubbletea/v2"
 
 	"github.com/dsrosen6/todomux/internal/local/localtest"
 	"github.com/dsrosen6/todomux/internal/todo"
@@ -248,6 +251,129 @@ func TestCanvasPicker(t *testing.T) {
 	})
 }
 
+func TestPickerRenamesCanvas(t *testing.T) {
+	test(t, func(t *testing.T) {
+		svc := localtest.New(t)
+		twoCanvases(t, svc)
+		var r remembered
+		h := start(t, svc, 80, 24, r.option())
+
+		// One that isn't open is renamed where it is, and the picker stays.
+		h.press("ctrl+w", "s", "down")
+		h.wantFooter("enter open · r rename · d delete · a add · esc cancel · ? help")
+		h.press("r")
+		h.wantFooter("enter save · esc cancel edit")
+		h.press("ctrl+w")
+		h.press("enter")
+		h.wantScreen("the name can't be empty")
+		h.typeText("MAIN")
+		h.press("enter")
+		h.wantScreen(`canvas "MAIN" already exists`, "─ Canvases ")
+		h.press("ctrl+w")
+		h.typeText("Job")
+		h.press("enter")
+		if got := h.modal("Canvases"); got != "◆ Main Job + New canvas…" {
+			t.Errorf("the picker reads %q", got)
+		}
+		h.wantTabs("◆ Main  Job")
+		h.wantFooter("enter open · r rename · d delete · a add · esc cancel · ? help")
+		if got := r.last(); got != "Main" {
+			t.Errorf("remembered %q, want the open canvas, Main", got)
+		}
+
+		// esc leaves the name there was.
+		h.press("r")
+		h.typeText("X")
+		h.press("esc")
+		h.wantTabs("◆ Main  Job")
+
+		// The open one is remembered by its new name, with its layout kept.
+		h.press("home", "r")
+		h.send(tea.PasteMsg{Content: " two"})
+		h.press("enter")
+		h.wantTabs("◆ Main two  Job")
+		if got := r.last(); got != "Main two" {
+			t.Errorf("remembered %q, want Main two", got)
+		}
+		cs := mustListCanvases(t, svc)
+		if cs[0].Name != "Main two" || cs[1].Name != "Job" {
+			t.Errorf("canvases = %+v, want both renamed", cs)
+		}
+		if _, ok := cs[0].Root.(todo.Split); !ok {
+			t.Error("renaming the open canvas lost its layout")
+		}
+		if n, ok := cs[1].Root.(todo.WidgetNode); !ok || n.ViewID == 0 {
+			t.Error("renaming the other canvas lost its layout")
+		}
+	})
+}
+
+// A canvas renamed right after a change to its layout keeps that change.
+func TestPickerRenameKeepsLayoutChanges(t *testing.T) {
+	test(t, func(t *testing.T) {
+		svc := localtest.New(t)
+		twoCanvases(t, svc)
+		h := start(t, svc, 80, 24)
+		h.press("]", "ctrl+w", "|", "[", "ctrl+w", "s", "down", "r")
+		h.typeText(" two")
+		h.press("enter")
+		work := mustListCanvases(t, svc)[1]
+		if _, ok := work.Root.(todo.Split); !ok || work.Name != "Work two" {
+			t.Errorf("Work = %+v, want it split and renamed", work)
+		}
+	})
+}
+
+// A canvas deleted elsewhere while it is being renamed closes its field, and
+// the keys don't go to another canvas's name.
+func TestPickerRenamesOneThatGoes(t *testing.T) {
+	test(t, func(t *testing.T) {
+		svc := localtest.New(t)
+		_, work := twoCanvases(t, svc)
+		mustSaveCanvas(t, svc, todo.Canvas{Name: "Third"})
+		h := start(t, svc, 80, 24)
+		h.press("ctrl+w", "s", "down", "r")
+		if err := svc.DeleteCanvas(t.Context(), work.ID); err != nil {
+			t.Fatal(err)
+		}
+		h.settle()
+		if got := h.modal("Canvases"); got != "◆ Main Third + New canvas…" {
+			t.Errorf("the picker reads %q", got)
+		}
+		h.wantFooter("enter open · r rename · d delete · a add · esc cancel · ? help")
+	})
+}
+
+// a and "+ New canvas…" name a canvas in the picker and open it, as the new
+// canvas prompt does.
+func TestPickerNewCanvas(t *testing.T) {
+	for _, keys := range [][]string{{"a"}, {"end", "enter"}} {
+		test(t, func(t *testing.T) {
+			svc := localtest.New(t)
+			twoCanvases(t, svc)
+			h := start(t, svc, 80, 24)
+			h.press("ctrl+w", "s", "end")
+			h.wantFooter("enter new canvas · esc cancel · ? help")
+			h.press("home")
+			h.press(keys...)
+			h.typeText("work")
+			h.press("enter")
+			h.wantScreen(`canvas "work" already exists`, "─ Canvases ")
+			h.press("esc")
+			h.wantScreen("+ New canvas…")
+			h.press("enter")
+			h.typeText("Home")
+			h.press("enter")
+			h.noScreen("─ Canvases ")
+			h.wantTabs("Main  Work  ◆ Home")
+			h.wantScreen("Choose a collection")
+			if got := canvasNames(t, svc); !reflect.DeepEqual(got, []string{"Main", "Work", "Home"}) {
+				t.Errorf("canvases = %v, want Home added", got)
+			}
+		})
+	}
+}
+
 func TestPickerDeletesCanvas(t *testing.T) {
 	test(t, func(t *testing.T) {
 		svc := localtest.New(t)
@@ -325,6 +451,55 @@ func TestOpensNamedCanvasAtLaunch(t *testing.T) {
 		h := start(t, svc, 80, 24, tui.WithCanvas("Gone"))
 		h.wantTabs("◆ Main  Work")
 	})
+}
+
+// heldSaves holds back every save of a canvas called name until release is
+// closed.
+type heldSaves struct {
+	todo.Service
+	name    string
+	release chan struct{}
+}
+
+func (s *heldSaves) SaveCanvas(ctx context.Context, c todo.Canvas) (todo.Canvas, error) {
+	if c.Name == s.name {
+		select {
+		case <-s.release:
+		case <-ctx.Done():
+			return todo.Canvas{}, ctx.Err()
+		}
+	}
+	return s.Service.SaveCanvas(ctx, c)
+}
+
+// A rename that ends late closes only what names that canvas, never a prompt
+// opened since for another.
+func TestLateRenameLeavesOtherPrompts(t *testing.T) {
+	for _, tt := range []struct{ name, key, title string }{
+		{"new", "c", "New canvas"},
+		{"rename", "r", "Rename canvas"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			test(t, func(t *testing.T) {
+				local := localtest.New(t)
+				twoCanvases(t, local)
+				svc := &heldSaves{Service: local, name: "Workshop", release: make(chan struct{})}
+				h := start(t, svc, 80, 24)
+				h.press("ctrl+w", "s", "j", "r")
+				h.typeText("shop")
+				h.press("enter", "esc", "esc")
+				h.noScreen("Canvases")
+				h.press("ctrl+w", tt.key)
+				h.typeText("Half")
+				h.wantScreen(tt.title, "Half")
+
+				close(svc.release)
+				h.settle()
+				h.wantTabs("◆ Main  Workshop")
+				h.wantScreen(tt.title, "Half")
+			})
+		})
+	}
 }
 
 func TestRememberErrorShows(t *testing.T) {

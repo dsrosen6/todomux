@@ -28,6 +28,13 @@ type canvasCreatedMsg struct {
 	err    error
 }
 
+// canvasRenamedMsg reports the end of renaming a canvas that isn't open.
+type canvasRenamedMsg struct {
+	id   todo.CanvasID
+	name string
+	err  error
+}
+
 // Requests from the canvas picker and the name prompt, which the root
 // carries out (see [Model.canvasRequest]).
 type (
@@ -37,8 +44,11 @@ type (
 	deleteCanvasMsg struct{ id todo.CanvasID }
 	// createCanvasMsg creates a canvas with one empty widget and opens it.
 	createCanvasMsg struct{ name string }
-	// renameCanvasMsg renames the open canvas.
-	renameCanvasMsg struct{ name string }
+	// renameCanvasMsg renames a canvas.
+	renameCanvasMsg struct {
+		id   todo.CanvasID
+		name string
+	}
 )
 
 // canvasRequest carries out a request from the picker or the name prompt.
@@ -55,7 +65,7 @@ func (m *Model) canvasRequest(msg tea.Msg) tea.Cmd {
 	case createCanvasMsg:
 		return m.createCanvas(msg.name)
 	case renameCanvasMsg:
-		return m.renameCanvas(msg.name)
+		return m.renameCanvas(msg.id, msg.name)
 	}
 	return nil
 }
@@ -183,8 +193,8 @@ func (m *Model) createCanvas(name string) tea.Cmd {
 	}
 }
 
-// created handles the end of creating a canvas: on success the prompt
-// closes and the new canvas opens; on failure the prompt stays open.
+// created handles the end of creating a canvas: on success the prompt, or the
+// picker naming it, closes and the new canvas opens; on failure it stays open.
 func (m *Model) created(msg canvasCreatedMsg) tea.Cmd {
 	if msg.err != nil {
 		if connection.Lost(msg.err) {
@@ -194,17 +204,30 @@ func (m *Model) created(msg canvasCreatedMsg) tea.Cmd {
 		}
 		return nil
 	}
-	m.closePrompt()
+	m.closeNaming(0)
 	return m.switchTo(msg.canvas.ID)
 }
 
-// closePrompt closes the name prompt if it is open.
-func (m *Model) closePrompt() {
+// closeNaming closes what names canvas id, if it is open: its name prompt, or
+// its field in the canvas picker, which stays, as the manager does. For a new
+// canvas, id 0, the picker closes too, as the canvas opens.
+func (m *Model) closeNaming(id todo.CanvasID) {
 	if m.overlay == nil {
 		return
 	}
-	if _, ok := m.overlay.overlay.(*namePrompt); ok {
-		m.closeOverlay()
+	switch o := m.overlay.overlay.(type) {
+	case *namePrompt:
+		if o.id == id {
+			m.closeOverlay()
+		}
+	case *canvasPicker:
+		switch {
+		case o.edit == nil || o.edit.id != id:
+		case id == 0:
+			m.closeOverlay()
+		default:
+			o.edit = nil
+		}
 	}
 }
 
@@ -213,38 +236,72 @@ func (m *Model) askRenameCanvas() tea.Cmd {
 	if m.canvas == nil {
 		return nil
 	}
-	return m.openOverlay(newRenamePrompt(m.canvas.name), 0)
+	return m.openOverlay(newRenamePrompt(m.canvas.id, m.canvas.name), 0)
 }
 
-// newRenamePrompt returns the prompt renaming the open canvas, holding
-// name.
-func newRenamePrompt(name string) *namePrompt {
+// newRenamePrompt returns the prompt renaming canvas id, holding name.
+func newRenamePrompt(id todo.CanvasID, name string) *namePrompt {
 	return &namePrompt{
 		title:   "Rename canvas",
-		renames: true,
+		id:      id,
 		field:   textfield.New(name),
-		request: func(name string) tea.Msg { return renameCanvasMsg{name: name} },
+		request: func(name string) tea.Msg { return renameCanvasMsg{id: id, name: name} },
 	}
 }
 
-// renameCanvas renames the open canvas, saves it and remembers the new
-// name.
-func (m *Model) renameCanvas(name string) tea.Cmd {
-	c := m.canvas
-	if c == nil {
-		m.closePrompt()
+// renameCanvas renames a canvas and saves it. The open one has its new name at
+// once, which is remembered. One that has gone isn't renamed.
+func (m *Model) renameCanvas(id todo.CanvasID, name string) tea.Cmd {
+	index := slices.IndexFunc(m.canvases, func(c canvasRef) bool { return c.id == id })
+	if index < 0 {
+		m.closeNaming(id)
 		return nil
 	}
-	if m.nameTaken(name, c.id) {
+	if m.nameTaken(name, id) {
 		m.status = fmt.Sprintf("canvas %q already exists", name)
 		return nil
 	}
-	m.closePrompt()
+	c := m.canvas
+	if c == nil || c.id != id {
+		return m.renameSaved(id, name)
+	}
+	m.closeNaming(id)
 	c.name = name
 	if i := m.canvasIndex(); i >= 0 {
 		m.canvases[i].name = name
 	}
 	return tea.Batch(m.saveCanvas(), m.remember(name))
+}
+
+// renameSaved renames a canvas that isn't open, once pending saves, which may
+// be of its layout, have finished.
+func (m *Model) renameSaved(id todo.CanvasID, name string) tea.Cmd {
+	env := m.env
+	return m.whenSaved(func() tea.Msg {
+		c, err := env.Service.GetCanvas(env.Ctx, id)
+		if err == nil {
+			c.Name = name
+			_, err = env.Service.SaveCanvas(env.Ctx, c)
+		}
+		return canvasRenamedMsg{id: id, name: name, err: err}
+	})
+}
+
+// renamed handles the end of renaming a canvas that wasn't open: the field
+// closes, or on failure stays open.
+func (m *Model) renamed(msg canvasRenamedMsg) {
+	switch {
+	case connection.Lost(msg.err):
+		m.report(msg.err)
+		return
+	case msg.err != nil:
+		m.status = fmt.Sprintf("renaming canvas: %v", msg.err)
+		return
+	}
+	m.closeNaming(msg.id)
+	if i := slices.IndexFunc(m.canvases, func(c canvasRef) bool { return c.id == msg.id }); i >= 0 {
+		m.canvases[i].name = msg.name
+	}
 }
 
 // deleteCanvas moves a canvas to the Trash, keeping its views, once pending

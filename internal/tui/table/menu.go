@@ -212,7 +212,7 @@ func (mu *menu) hints() []keymap.Action {
 		return []keymap.Action{keymap.SaveEdit, keymap.CancelEdit}
 	case options:
 		if mu.onNewOption() {
-			return []keymap.Action{keymap.AddItem, keymap.Cancel}
+			return []keymap.Action{keymap.Select, keymap.Cancel}
 		}
 		return []keymap.Action{keymap.AddItem, keymap.Select, keymap.SetColor, keymap.DeleteItem, keymap.MoveItemUp, keymap.Cancel}
 	}
@@ -334,7 +334,7 @@ func (m *Model) menuAction(a keymap.Action, count int) (tea.Cmd, bool) {
 	switch a {
 	case keymap.Select:
 		return m.choose(), true
-	case keymap.AddItem, keymap.DeleteItem, keymap.MoveItemUp, keymap.MoveItemDown, keymap.SetColor:
+	case keymap.AddItem, keymap.RenameItem, keymap.DeleteItem, keymap.MoveItemUp, keymap.MoveItemDown, keymap.SetColor:
 		if mu.stage != options {
 			return nil, false
 		}

@@ -89,7 +89,7 @@ const (
 	Select       Action = "list.select"
 )
 
-// Task actions in Checklist and Table views.
+// Task actions in Checklist and Table views. DeleteTask is the task page's too.
 const (
 	AddTask     Action = "task.add"
 	DeleteTask  Action = "task.delete"
@@ -158,7 +158,10 @@ const (
 )
 
 // Overlay item actions: the manager, canvas picker, View settings, option
-// pickers and the Settings menu.
+// pickers and the Settings menu. A list of things the user made offers
+// AddItem, RenameItem and DeleteItem on the row under the cursor, and
+// MoveItemUp and MoveItemDown where the order is the user's; one that leaves
+// any out says why in its doc comment.
 const (
 	RenameItem   Action = "item.rename"
 	DeleteItem   Action = "item.delete"

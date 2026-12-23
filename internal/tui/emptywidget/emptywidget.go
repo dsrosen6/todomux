@@ -5,6 +5,10 @@
 // goes straight to choosing its first view's type. Step two lists the
 // chosen collection's views with their types, then "+ New view…", which
 // asks only for the type. `esc` goes back a step.
+//
+// The lists are for choosing what the widget shows, so they have no keys to
+// rename, delete or move what is in them, nor one to add beside their last row:
+// the manager and Collection settings do.
 package emptywidget
 
 import (

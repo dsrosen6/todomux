@@ -24,6 +24,9 @@ type listPlace struct {
 	// scrolls is set where the page keys scroll the text, as there is no
 	// cursor or it is on more than a line.
 	scrolls bool
+	// made are the kinds of things the user made that are listed there; see
+	// [TestListsOfThingsTheUserMade].
+	made []madeThings
 }
 
 // listScreen is the size of the screen the lists are opened on, small enough
@@ -35,8 +38,8 @@ var listScreen = struct{ w, h int }{100, 16}
 // listPlaces are every list, opened from the Table of arrangeLists in the vim
 // keymap, which has all the keys that move through one.
 var listPlaces = []listPlace{
-	{name: "checklist", top: keymap.Checklist, open: func(h *harness) { h.runEntry("show view: checks") }},
-	{name: "table", top: keymap.Table, open: func(h *harness) {}},
+	{name: "checklist", top: keymap.Checklist, open: func(h *harness) { h.runEntry("show view: checks") }, made: []madeThings{checklistTasks}},
+	{name: "table", top: keymap.Table, open: func(h *harness) {}, made: []madeThings{tableTasks}},
 	{name: "collections of an empty widget", top: keymap.List, open: func(h *harness) { h.runEntry("split right") }},
 	{name: "views of an empty widget", top: keymap.List, open: func(h *harness) { h.runEntry("split right"); h.press("enter") }},
 	{name: "view types of an empty widget", top: keymap.List, short: true, open: func(h *harness) {
@@ -52,14 +55,19 @@ var listPlaces = []listPlace{
 		h.press(slices.Repeat([]string{"down"}, 5)...)
 		h.press("enter")
 	}},
-	{name: "collections", top: keymap.ManagerList, open: func(h *harness) { h.press("M") }},
-	{name: "canvases", top: keymap.CanvasList, open: func(h *harness) { h.runEntry("canvas picker") }},
-	{name: "trash", top: keymap.TrashList, open: func(h *harness) { h.press("2", "0", "d", "d"); h.runEntry("trash") }},
+	{name: "collections", top: keymap.ManagerList, open: func(h *harness) { h.press("M") }, made: []madeThings{madeCollections}},
+	{name: "canvases", top: keymap.CanvasList, open: func(h *harness) { h.runEntry("canvas picker") }, made: []madeThings{madeCanvases}},
+	{name: "trash", top: keymap.TrashList, open: func(h *harness) {
+		for range 20 {
+			h.delete()
+		}
+		h.runEntry("trash")
+	}, made: []madeThings{deletedThings}},
 	{name: "assistant", top: keymap.AssistantSetup, scrolls: true, open: (*harness).openAssistant},
 	{name: "config problems", top: keymap.ConfigProblems, scrolls: true},
 	{name: "server connection", top: keymap.List, short: true, open: func(h *harness) { h.press("ctrl+w", "S") }},
 
-	{name: "view settings", top: keymap.ViewForm, open: func(h *harness) { h.press("v") }},
+	{name: "view settings", top: keymap.ViewForm, open: func(h *harness) { h.press("v") }, made: []madeThings{viewSorts, viewConditions}},
 	{name: "view settings' collections", top: keymap.Choosing, open: func(h *harness) {
 		h.press("v")
 		h.toRow("Collection")
@@ -69,7 +77,7 @@ var listPlaces = []listPlace{
 	{name: "view settings' sorts", top: keymap.Choosing, short: true, open: func(h *harness) { h.press("v"); h.toRow("Sort"); h.press("enter") }},
 	{name: "view settings' wrapping", top: keymap.Choosing, short: true, open: func(h *harness) { h.press("v"); h.toRow("Columns"); h.press("w") }},
 
-	{name: "collection settings", top: keymap.CollectionForm, open: func(h *harness) { h.press("C") }},
+	{name: "collection settings", top: keymap.CollectionForm, open: func(h *harness) { h.press("C") }, made: []madeThings{collectionViews, collectionColumns}},
 	{name: "types of a new view", top: keymap.Choosing, short: true, open: func(h *harness) {
 		h.press("C")
 		h.toRow("+ New view…")
@@ -82,17 +90,17 @@ var listPlaces = []listPlace{
 		h.toColumn("Size")
 		h.press("t", "home", "down", "down", "enter")
 	}},
-	{name: "options", top: keymap.OptionEditor, open: func(h *harness) { h.openOptions("Size") }},
+	{name: "options", top: keymap.OptionEditor, open: func(h *harness) { h.openOptions("Size") }, made: []madeThings{columnOptions}},
 	{name: "option colors", top: keymap.Choosing, open: func(h *harness) { h.openOptions("Size"); h.press("c") }},
-	{name: "statuses", top: keymap.OptionEditor, open: func(h *harness) { h.openOptions("Stage") }},
+	{name: "statuses", top: keymap.OptionEditor, open: func(h *harness) { h.openOptions("Stage") }, made: []madeThings{columnStatuses}},
 	{name: "status colors", top: keymap.Choosing, open: func(h *harness) { h.openOptions("Stage"); h.press("down", "c") }},
 	{name: "what becomes of a category's statuses", top: keymap.Choosing, open: func(h *harness) { h.openOptions("Stage"); h.press("d", "d") }},
 	{name: "a default's options", top: keymap.Picker, open: func(h *harness) { h.press("C", "end", "up", "up", "enter") }},
 	{name: "a default's statuses", top: keymap.Picker, open: func(h *harness) { h.press("C", "end", "up", "enter") }},
 
-	{name: "browser", top: keymap.Browser, open: func(h *harness) { h.press("C", "down", "enter") }},
+	{name: "browser", top: keymap.Browser, open: func(h *harness) { h.press("C", "down", "enter") }, made: []madeThings{tableTasks}},
 	{name: "browser's column menu", top: keymap.Choosing, short: true, open: func(h *harness) { h.press("C", "down", "enter", "m") }},
-	{name: "task page", top: keymap.TaskPage, open: func(h *harness) { h.press("enter") }},
+	{name: "task page", top: keymap.TaskPage, open: func(h *harness) { h.runEntry("open task") }, made: []madeThings{pageTask}},
 	{name: "task page's options", top: keymap.Picker, open: func(h *harness) { h.press("enter", "down", "down", "enter") }},
 	{name: "task page's statuses", top: keymap.Picker, open: func(h *harness) { h.press("enter", "down", "down", "down", "enter") }},
 
@@ -113,11 +121,11 @@ var listPlaces = []listPlace{
 		h.press(slices.Repeat([]string{"down"}, 20)...) // to the last that Title can have
 		h.press("enter")
 	}},
-	{name: "column menu's options", top: keymap.OptionEditor, open: func(h *harness) { h.press("right", "right", "m", "down", "down", "enter") }},
+	{name: "column menu's options", top: keymap.OptionEditor, open: func(h *harness) { h.press("right", "right", "m", "down", "down", "enter") }, made: []madeThings{columnOptions}},
 	{name: "column menu's option colors", top: keymap.Choosing, open: func(h *harness) {
 		h.press("right", "right", "m", "down", "down", "enter", "c")
 	}},
-	{name: "column menu's statuses", top: keymap.OptionEditor, open: func(h *harness) { h.press("right", "right", "right", "m", "down", "down", "enter") }},
+	{name: "column menu's statuses", top: keymap.OptionEditor, open: func(h *harness) { h.press("right", "right", "right", "m", "down", "down", "enter") }, made: []madeThings{columnStatuses}},
 }
 
 // noList are the contexts without a list that has pages: text fields (a

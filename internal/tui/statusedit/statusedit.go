@@ -3,8 +3,10 @@
 // Table's column menu: each category, its statuses indented under it,
 // then "+ New category…".
 //
-// enter renames the entry under the cursor (or adds a category, on the
-// last row); a adds a status to the cursor's category; c chooses a
+// enter, or r, renames the entry under the cursor (and enter on the last row
+// adds a category); a adds a status to the cursor's category, not what the last
+// row adds, as each category has statuses of its own and one more row for each
+// would crowd the list; c chooses a
 // status's color from a list; d deletes; the move keys reorder. Moving a
 // status past the first or last place in its category moves it into the
 // neighbouring category, so a status can change category. Deleting a
@@ -238,7 +240,7 @@ func (e *Editor) Action(a keymap.Action, count, shown int) (tea.Cmd, bool) {
 		return nil, true
 	}
 	switch a {
-	case keymap.Select, keymap.AddItem, keymap.DeleteItem, keymap.MoveItemUp, keymap.MoveItemDown, keymap.SetColor:
+	case keymap.Select, keymap.RenameItem, keymap.AddItem, keymap.DeleteItem, keymap.MoveItemUp, keymap.MoveItemDown, keymap.SetColor:
 		if e.busy {
 			return nil, true
 		}
@@ -246,6 +248,12 @@ func (e *Editor) Action(a keymap.Action, count, shown int) (tea.Cmd, bool) {
 		return nil, false
 	}
 	r := e.current()
+	if a == keymap.RenameItem {
+		if r.kind == newCategoryRow {
+			return nil, true
+		}
+		a = keymap.Select
+	}
 	switch a {
 	case keymap.Select:
 		switch r.kind {

@@ -19,16 +19,17 @@ var vimChanges = []entry{
 	{Editing, CancelEdit, []string{"ctrl+c"}},
 
 	// A single d never deletes anything.
-	{ManagerList, DeleteItem, []string{"d d"}},
-	{CanvasList, DeleteItem, []string{"d d"}},
-	{TrashList, DeleteItem, []string{"d d"}},
-	{ViewForm, DeleteItem, []string{"d d"}},
-	{OptionEditor, DeleteItem, []string{"d d"}},
-	{CollectionForm, DeleteItem, []string{"d d"}},
+	{ManagerList, DeleteItem, []string{"d d", "delete"}},
+	{CanvasList, DeleteItem, []string{"d d", "delete"}},
+	{TrashList, DeleteItem, []string{"d d", "delete"}},
+	{ViewForm, DeleteItem, []string{"d d", "delete"}},
+	{OptionEditor, DeleteItem, []string{"d d", "delete"}},
+	{CollectionForm, DeleteItem, []string{"d d", "delete"}},
 
 	{TaskPage, EditField, []string{"enter", "a", "e"}},
 	{TaskPage, EditAtStart, []string{"i"}},
 	{TaskPage, ClearEdit, []string{"c c"}},
+	{TaskPage, DeleteTask, []string{"d d", "delete"}},
 	{TaskPage, Copy, []string{"y y"}},
 
 	{Checklist, EditTask, []string{"a", "e"}},

@@ -110,7 +110,7 @@ func TestTaskPageSelectAddsOption(t *testing.T) {
 		h.typeText("Some day")
 		h.press("enter")
 		h.wantPageText("Priority: Some day Tags:")
-		h.wantFooter("enter edit field · esc cancel · z change size · ? help")
+		h.wantFooter("enter edit field · d delete task · esc cancel · z change size · ? help")
 		h.wantPicked(v, "Report", "Priority", "Some day")
 		h.wantOptions(v, "Priority", "Low", "Med", "High", "Some day")
 
@@ -305,7 +305,7 @@ func TestTaskPagePickerFollowsColumn(t *testing.T) {
 		}
 		h.settle()
 		h.wantPageText("Report")
-		h.wantFooter("enter edit field · esc cancel · z change size · ? help")
+		h.wantFooter("enter edit field · d delete task · esc cancel · z change size · ? help")
 	})
 	test(t, func(t *testing.T) {
 		// Its type changed: likewise.
@@ -321,7 +321,7 @@ func TestTaskPagePickerFollowsColumn(t *testing.T) {
 		}
 		h.settle()
 		h.wantPageText("Priority: empty Tags:")
-		h.wantFooter("enter edit field · esc cancel · z change size · ? help")
+		h.wantFooter("enter edit field · d delete task · esc cancel · z change size · ? help")
 	})
 }
 

@@ -20,7 +20,8 @@ import (
 // column, since a Table's cursor can't reach one. Pinning a column pins
 // the run up to it, and pinning one already pinned unpins them all. Title,
 // Text and Multi-select columns also choose how they wrap (see
-// [Model.openWrapPicker]), marked when they do.
+// [Model.openWrapPicker]), marked when they do. Columns are the collection's,
+// so they are added, renamed and deleted in Collection settings, not here.
 func (m *Model) columnRows() []row {
 	if m.view.Type != todo.ViewTable {
 		return nil

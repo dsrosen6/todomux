@@ -15,14 +15,15 @@ import (
 // sorts is the Sort section: one row per sort key, first key first, then
 // "+ Add sort…". On a sort's row, enter or space flips its direction, d
 // deletes it, shift+up/down moves it up or down the priority order and a
-// adds a sort after it.
+// adds a sort after it. A sort has no name of its own to change.
 func (m *Model) sorts() []row {
 	sorts := m.view.Sorts
 	rows := make([]row, 0, len(sorts)+1)
 	for i, s := range sorts {
 		r := row{
 			value: m.sortName(s.Column) + widget.Faint.Render(" · "+direction(s.Desc)),
-			hints: []keymap.Action{keymap.ToggleItem, keymap.DeleteItem, keymap.MoveItemUp, keymap.AddItem},
+			hints: []keymap.Action{keymap.Select, keymap.DeleteItem, keymap.MoveItemUp, keymap.AddItem},
+			enter: "reverse",
 		}
 		r.act = func(a keymap.Action) (tea.Cmd, bool) {
 			switch a {
@@ -46,7 +47,7 @@ func (m *Model) sorts() []row {
 		}
 		rows = append(rows, r)
 	}
-	add := row{value: "+ Add sort…", hints: []keymap.Action{keymap.Select}}
+	add := row{value: "+ Add sort…", hints: []keymap.Action{keymap.Select}, enter: "add sort"}
 	add.act = func(a keymap.Action) (tea.Cmd, bool) {
 		if a != keymap.Select && a != keymap.ToggleItem && a != keymap.AddItem {
 			return nil, false

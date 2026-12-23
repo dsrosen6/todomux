@@ -192,7 +192,7 @@ func TestUndoCanvasDelete(t *testing.T) {
 		h.wantScreen("Task A", "Task B", "Task C")
 
 		// One that wasn't open comes back to the list alone.
-		h.press("ctrl+w", "s", "end", "d", "u", "esc")
+		h.press("ctrl+w", "s", "end", "up", "d", "u", "esc")
 		h.wantTabs("◆ Main  Work")
 	})
 }

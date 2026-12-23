@@ -10,7 +10,7 @@
 │                           ╭─ Canvases ───────────────────────────────────────────────────╮                           │
 │                           │ ◆ Main                                                       │                           │
 │                           │   Work                                                       │                           │
-│                           │                                                              │                           │
+│                           │   + New canvas…                                              │                           │
 │                           │                                                              │                           │
 │                           │                                                              │                           │
 │                           │                                                              │                           │
@@ -37,4 +37,4 @@
 │                                                          ││                                                          │
 │                                                          ││                                                          │
 ╰──────────────────────────────────────────────────────────╯╰──────────────────────────────────────────────────────────╯
- ◆ Main  Work                                                             enter select · d delete · esc cancel · ? help
+ ◆ Main  Work                                            enter open · r rename · d delete · a add · esc cancel · ? help

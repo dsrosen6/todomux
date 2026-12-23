@@ -19,7 +19,9 @@ import (
 // once there are two. `a` adds a condition and `enter` edits one, each
 // through a short series of choices that takes over the form: the column,
 // then the operator, then the operand (typed, or ticked option labels).
-// `esc` steps back. `d` deletes a condition. Every change saves at once.
+// `esc` steps back. `d` deletes a condition. A condition has no name to change,
+// and none can be moved, as their order makes no difference. Every change saves
+// at once.
 
 // filterStep is a step of adding or editing a condition.
 type filterStep int
@@ -64,7 +66,7 @@ func (m *Model) filter() []row {
 		rows = append(rows, join)
 	}
 	for i, c := range f.Conditions {
-		r := row{value: m.describe(c), hints: []keymap.Action{keymap.Select, keymap.DeleteItem, keymap.AddItem}}
+		r := row{value: m.describe(c), hints: []keymap.Action{keymap.Select, keymap.DeleteItem, keymap.AddItem}, enter: "edit"}
 		r.act = func(a keymap.Action) (tea.Cmd, bool) {
 			switch a {
 			case keymap.Select:
@@ -81,7 +83,7 @@ func (m *Model) filter() []row {
 		}
 		rows = append(rows, r)
 	}
-	add := row{value: "+ Add condition", hints: []keymap.Action{keymap.AddItem}}
+	add := row{value: "+ Add condition", hints: []keymap.Action{keymap.Select}, enter: "add condition"}
 	add.act = func(a keymap.Action) (tea.Cmd, bool) {
 		if a != keymap.Select && a != keymap.AddItem {
 			return nil, false

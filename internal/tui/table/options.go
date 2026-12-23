@@ -22,7 +22,7 @@ type optionsSavedMsg struct {
 	err    error
 }
 
-// optionAction handles add, color, delete and move in the menu's option list.
+// optionAction handles add, rename, color, delete and move in the menu's option list.
 // Every change is saved at once.
 func (m *Model) optionAction(a keymap.Action) tea.Cmd {
 	mu := m.menu
@@ -38,6 +38,8 @@ func (m *Model) optionAction(a keymap.Action) tea.Cmd {
 	}
 	opts, i := slices.Clone(mu.member.Options), mu.cursor
 	switch a {
+	case keymap.RenameItem:
+		return m.choose()
 	case keymap.SetColor:
 		mu.stage, mu.option, mu.color = coloring, opts[i].ID, colors.Color(opts[i], m.setColor)
 	case keymap.DeleteItem:

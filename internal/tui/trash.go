@@ -20,7 +20,7 @@ import (
 // [todo.TrashDays] days, newest first, each with its kind, where it came
 // from and the days it has left. It restores things, or deletes one or all
 // of them for good, which it asks about first; nothing can be opened or
-// edited there. `/` searches it by name, kind and collection, as a task
+// edited there, so nothing can be added, renamed or moved either. `/` searches it by name, kind and collection, as a task
 // search matches.
 type trash struct {
 	env widget.Env

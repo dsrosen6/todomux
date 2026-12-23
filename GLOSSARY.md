@@ -17,7 +17,7 @@ A typed field defined on a collection. Title, Created, Updated and the body are 
 _Avoid_: Property, field, attribute
 
 **Task page**:
-A task read and edited in full, in a modal over the canvas: its title, then every custom column of its collection in creation order (hidden ones included), each value wrapped in full, then, dimmed under an "Info" heading, what can't be edited: Created, Updated and which Checklist and Table views include the task now ("Shown in", marking a view on no canvas), and below them all its body in a large text area. Like a Notion page it has sizes: centered, side panel (docked right) and full screen. Opened from a Checklist or Table row, or from the collection browser, over which it then draws.
+A task read and edited in full, in a modal over the canvas: its title, then every custom column of its collection in creation order (hidden ones included), each value wrapped in full, then, dimmed under an "Info" heading, what can't be edited: Created, Updated and which Checklist and Table views include the task now ("Shown in", marking a view on no canvas), and below them all its body in a large text area. Like a Notion page it has sizes: centered, side panel (docked right) and full screen. The task can be deleted there too, which closes the page. Opened from a Checklist or Table row, or from the collection browser, over which it then draws.
 _Avoid_: Detail view, peek, task view, card
 
 **Created**, **Updated**:

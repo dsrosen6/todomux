@@ -24,6 +24,10 @@
 // How big the page is (centered, side panel or full screen) is the
 // app's to choose: the page draws in whatever size it is given.
 //
+// Deleting the task moves it to the Trash and closes the page, back to what it
+// was opened from. The fields are the collection's columns, which are added,
+// renamed and deleted in Collection settings.
+//
 // Every change is saved at once through the service, so every widget and
 // window showing the task follows; the page follows changes made
 // elsewhere, and closes if the task is deleted.
@@ -80,6 +84,8 @@ type Model struct {
 	// gone is set once the task is found deleted while the user is typing
 	// with a remote service: the page stays until they are done.
 	gone bool
+	// deleting is set once the task is being deleted here.
+	deleting bool
 
 	// cursor is the index of the field under the cursor (see fields);
 	// viewport is the page's scroll position.
@@ -160,6 +166,21 @@ func (s savedMsg) LostText() string {
 
 // goneMsg reports that the task has been deleted.
 type goneMsg struct{}
+
+// deletedMsg reports the end of deleting the task.
+type deletedMsg struct {
+	err error
+}
+
+// delete moves the task to the Trash, once however often it is asked to. The
+// page then closes.
+func (m *Model) delete() tea.Cmd {
+	if m.deleting {
+		return nil
+	}
+	m.deleting = true
+	return widget.DeleteTasks([]todo.Task{m.task}, func(err error) tea.Msg { return deletedMsg{err} })
+}
 
 // errGone is what the page says when its task has gone while the user was
 // typing.
@@ -289,7 +310,7 @@ func (m *Model) Hints() []keymap.Action {
 	case m.pick != nil:
 		return m.pick.Hints()
 	}
-	return []keymap.Action{keymap.EditField, keymap.Cancel, keymap.CycleSize}
+	return []keymap.Action{keymap.EditField, keymap.DeleteTask, keymap.Cancel, keymap.CycleSize}
 }
 
 // HintLabel implements [widget.HintLabeler]: an open picker's keys say what
@@ -340,6 +361,8 @@ func (m *Model) action(a keymap.Action, count int) (tea.Cmd, bool) {
 		if c := m.selected(); c.Type == todo.TypeCheckbox && !todo.IsBuiltIn(c.ID) {
 			return m.edit(c, widget.AtEnd), true
 		}
+	case keymap.DeleteTask:
+		return m.delete(), true
 	case keymap.Copy:
 		c := m.selected()
 		return widget.Copy(values.Show(c, m.value(c), m.env.Dates), c.Name), true
@@ -511,6 +534,12 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 		if e := m.typed(); m.env.Remote && e != nil && e.text() != e.start {
 			m.gone = true
 			return widget.ErrorCmd(errGone)
+		}
+		return widget.Close
+	case deletedMsg:
+		if msg.err != nil {
+			m.deleting = false
+			return widget.ErrorCmd(msg.err)
 		}
 		return widget.Close
 	case savedMsg:

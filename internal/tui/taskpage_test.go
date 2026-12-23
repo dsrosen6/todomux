@@ -200,7 +200,7 @@ func TestTaskPageOpensAndCloses(t *testing.T) {
 		h, _ := pageApp(t)
 		h.press("o")
 		h.wantPageText("Report", "Memo: Send to Sam by Friday. Attach the Q3 figures.", "Priority: High", "Stage: Doing", "Stage: Doing Info ─", "Created:", "Updated:")
-		h.wantFooter("enter edit field · esc cancel · z change size · ? help")
+		h.wantFooter("enter edit field · d delete task · esc cancel · z change size · ? help")
 		h.press("esc")
 		if got := h.page(); got != "" {
 			t.Errorf("after esc, the task page is still open: %q", got)
@@ -475,5 +475,61 @@ func TestTaskPageWrapsWithinItsWidth(t *testing.T) {
 			}
 			h.press("esc", "z", "esc")
 		}
+	})
+}
+
+// Deleting the task closes the page to what it was opened from, and undoing
+// that restores the task without opening the page again.
+func TestTaskPageDeletes(t *testing.T) {
+	test(t, func(t *testing.T) {
+		h, v := pageApp(t)
+		n := len(h.query(v).Tasks)
+		h.press("o", "down", "d")
+		h.noScreen("─ Work · task ")
+		h.wantFooter(`Deleted "Report" · u to undo`)
+		if got := len(h.query(v).Tasks); got != n-1 {
+			t.Errorf("%d tasks are left, want %d", got, n-1)
+		}
+		h.press("u")
+		h.wantFooter(`Restored "Report"`)
+		h.noScreen("─ Work · task ")
+		taskTitled(t, h.svc, v, "Report")
+
+		// Over the browser, it goes back to that.
+		h.press("C", "down", "enter", "o")
+		h.wantScreen("─ Work · task ")
+		h.press("delete")
+		h.noScreen("─ Work · task ")
+		h.wantScreen("Work · all tasks", `Deleted "Report" · u to undo`)
+		h.press("u")
+		h.wantScreen("Work · all tasks", `Restored "Report"`)
+		h.noScreen("─ Work · task ")
+	})
+}
+
+// In a field of the page d is text, and delete deletes a character.
+func TestTaskPageDeleteKeysInFields(t *testing.T) {
+	test(t, func(t *testing.T) {
+		h, v := pageApp(t)
+		h.press("o", "enter", "d", "home", "delete", "enter")
+		h.wantScreen("─ Work · task ")
+		taskTitled(t, h.svc, v, "eportd")
+	})
+}
+
+// A task that couldn't be deleted for want of the server keeps its page, to
+// try again.
+func TestTaskPageDeleteLost(t *testing.T) {
+	test(t, func(t *testing.T) {
+		o, v := onlineChecklist(t, "Milk", "Eggs")
+		o.press("o")
+		o.r.cutNext(cutBefore)
+		o.press("d")
+		o.wantFooterHas(notSaved)
+		o.wantScreen("─ Groceries · task ")
+		o.restore()
+		o.press("d")
+		o.noScreen("─ Groceries · task ")
+		o.wantTasks(v, "Eggs")
 	})
 }

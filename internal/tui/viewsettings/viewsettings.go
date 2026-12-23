@@ -107,6 +107,9 @@ type row struct {
 	act func(a keymap.Action) (tea.Cmd, bool)
 	// hints are the actions the row takes, for the footer.
 	hints []keymap.Action
+	// enter is what enter does on the row, for the footer, or "" for the
+	// action's own description.
+	enter string
 }
 
 // New returns View settings for the view with the given ID. It loads in
@@ -796,6 +799,18 @@ func (m *Model) Hints() []keymap.Action {
 		hints = rows[m.cursor].hints
 	}
 	return append(slices.Clone(hints), keymap.Cancel)
+}
+
+// HintLabel implements [widget.HintLabeler]: what enter does on the row
+// under the cursor.
+func (m *Model) HintLabel(a keymap.Action) string {
+	if a != keymap.Select || m.edit != nil || m.pick != nil {
+		return ""
+	}
+	if rows := m.active(); m.cursor < len(rows) {
+		return rows[m.cursor].enter
+	}
+	return ""
 }
 
 // View renders the form, scrolled so that the cursor row shows.

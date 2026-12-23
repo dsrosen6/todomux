@@ -49,6 +49,8 @@ var quitPlaces = []quitPlace{
 	{"collections", keymap.ManagerList, func(h *harness) { h.press("M") }},
 	{"collection's name", keymap.Editing, func(h *harness) { h.press("M", "r"); h.typeText("X") }},
 	{"canvases", keymap.CanvasList, func(h *harness) { h.runEntry("canvas picker") }},
+	{"canvas's name", keymap.Editing, func(h *harness) { h.runEntry("canvas picker"); h.press("r"); h.typeText("X") }},
+	{"new canvas in the picker", keymap.Prompt, func(h *harness) { h.runEntry("canvas picker"); h.press("a"); h.typeText("X") }},
 	{"new canvas", keymap.Prompt, func(h *harness) { h.runEntry("new canvas"); h.typeText("X") }},
 	{"trash", keymap.TrashList, func(h *harness) { h.runEntry("trash") }},
 	{"trash, searched", keymap.TrashList, func(h *harness) {

@@ -1,7 +1,8 @@
-// Package manager is the manager overlay (`M`): every collection, to
+// Package manager is the manager overlay (`M`): every collection, in
+// creation order (they have none of the user's own, so none can be moved), to
 // find and tidy them. Each row is a collection with its task and view
-// counts. Collections are renamed, deleted and created here, and `enter`
-// on one opens its settings page over the manager, where its views are
+// counts. Collections are renamed, deleted and created here (`a` on any row
+// does what "+ New collection…" does), and `enter` on one opens its settings page over the manager, where its views are
 // listed. Finding a view by name across collections is the command
 // palette's job. The last row opens the Trash.
 //
@@ -78,8 +79,7 @@ func (it item) id() [2]int64 {
 	return [2]int64{int64(it.kind), int64(it.collection.ID)}
 }
 
-// items lists the rows in order: each collection, in the collections'
-// order, then the new-collection row and the Trash.
+// items lists the rows in order: each collection, in creation order, then the new-collection row and the Trash.
 func (m *Model) items() []item {
 	out := make([]item, 0, len(m.collections)+2)
 	for _, c := range m.collections {
@@ -196,6 +196,10 @@ func (m *Model) action(a keymap.Action, count int) (tea.Cmd, bool) {
 	switch a {
 	case keymap.Select:
 		return m.choose(it), true
+	case keymap.AddItem:
+		m.cursor = len(m.collections)
+		m.startNew()
+		return nil, true
 	case keymap.RenameItem:
 		return nil, m.startRename(it)
 	case keymap.DeleteItem:
@@ -216,15 +220,20 @@ func (m *Model) choose(it item) tea.Cmd {
 	case trashItem:
 		return func() tea.Msg { return widget.TrashMsg{} }
 	case newCollectionItem:
-		env := m.env
-		m.edit = &editor{field: textfield.New(""), on: it.id(), done: func(name string) tea.Cmd {
-			return func() tea.Msg {
-				_, err := env.Service.CreateCollection(env.Ctx, name)
-				return doneMsg{err: err}
-			}
-		}}
+		m.startNew()
 	}
 	return nil
+}
+
+// startNew opens the field naming a new collection, on its row.
+func (m *Model) startNew() {
+	env := m.env
+	m.edit = &editor{field: textfield.New(""), on: item{kind: newCollectionItem}.id(), done: func(name string) tea.Cmd {
+		return func() tea.Msg {
+			_, err := env.Service.CreateCollection(env.Ctx, name)
+			return doneMsg{err: err}
+		}
+	}}
 }
 
 // startRename opens a field to rename a collection, reporting whether
@@ -328,7 +337,7 @@ func (m *Model) Hints() []keymap.Action {
 	if m.selected().kind != collectionItem {
 		return []keymap.Action{keymap.Select, keymap.Cancel}
 	}
-	return []keymap.Action{keymap.Select, keymap.RenameItem, keymap.DeleteItem, keymap.Cancel}
+	return []keymap.Action{keymap.Select, keymap.RenameItem, keymap.DeleteItem, keymap.AddItem, keymap.Cancel}
 }
 
 // HintLabel implements [widget.HintLabeler]: enter on a collection opens

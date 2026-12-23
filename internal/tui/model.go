@@ -319,6 +319,8 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.setCanvases(msg.list)
 	case canvasCreatedMsg:
 		return m, m.created(msg)
+	case canvasRenamedMsg:
+		m.renamed(msg)
 	case canvasDeletedMsg:
 		return m, m.deleted(msg)
 	case deletedMsg:

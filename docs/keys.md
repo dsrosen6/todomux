@@ -145,7 +145,7 @@ Places where you type: Command palette, Filtering options, Server connection, Se
 | `list.select` | select | Command palette, Filtering options, Server connection, Rows | `enter` |
 | `list.select` | select | Themes, Options and statuses, Choosing | `enter`, `space` |
 | `task.add` | add task | Checklist, Table | `a` |
-| `task.delete` | delete task | Checklist, Table | `d`, `delete` |
+| `task.delete` | delete task | Task page, Checklist, Table | `d`, `delete` |
 | `task.toggle-check` | toggle done | Checklist | `space` |
 | `task.edit` | edit title | Checklist | `enter`, `e` |
 | `edit.start` | edit at the start | Checklist, Table, Task page | no key |
@@ -177,11 +177,11 @@ Places where you type: Command palette, Filtering options, Server connection, Se
 | `column.wrap` | wrap | View settings | `w` |
 | `column.change-type` | change type | Collection settings | `t` |
 | `column.options` | edit options | Collection settings | `o` |
-| `item.rename` | rename | Collections, Collection settings | `r` |
-| `item.delete` | delete | Collections, Canvases, Trash, View settings, Options and statuses, Collection settings | `d` |
+| `item.rename` | rename | Collections, Canvases, Options and statuses, Collection settings | `r` |
+| `item.delete` | delete | Collections, Canvases, Trash, View settings, Options and statuses, Collection settings | `d`, `delete` |
 | `item.restore` | restore | Trash | `enter`, `r` |
 | `trash.empty` | empty trash | Trash | `E` |
-| `item.add` | add | View settings, Options and statuses, Collection settings | `a` |
+| `item.add` | add | Collections, Canvases, View settings, Options and statuses, Collection settings | `a` |
 | `item.toggle` | toggle | View settings, Options | `space` |
 | `item.filter` | search | Help, Trash, Checklist, Table | `/` |
 | `search.next` | next match | Checklist, Table | no key |

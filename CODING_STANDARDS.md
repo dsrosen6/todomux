@@ -462,6 +462,10 @@ here updates the rule in the same commit, or doesn't break it.
   `listPlaces` (`internal/tui/list_test.go`). The rows shown are `Viewport.RowsShown`: a list with
   lines the cursor skips, such as a form's headings, says which it stops on with
   `Viewport.SetStops`.
+- **A list of things the user made offers what every other one does**: see "Lists of things the user
+  made" under Behaviour decisions. Its line in `listPlaces` says which of add, rename, delete and
+  reorder it has (`made`), and `TestListsOfThingsTheUserMade` presses each of their keys; what it
+  leaves out, its doc comment gives the reason for.
 
 ## Rendering and chrome
 
@@ -723,6 +727,17 @@ Product rules the maintainer chose or approved. Change one only with their say-s
   nothing. If collections exist but no canvas does, `Main` opens with an empty widget. There is
   always at least one canvas in the app. If there are canvases but no collections, those being in the
   Trash, `add` makes only `Inbox` and its view, and leaves the canvases as they are.
+- **Lists of things the user made** (collections, canvases, views, columns, options, statuses, a view's
+  sorts and conditions) take the same keys on the row under the cursor: `a` adds (`item.add`), as a last
+  `+ New <thing>…` row does; `r` renames (`item.rename`); `d` and the `delete` key delete (`item.delete`;
+  `dd` and `delete` in vim); `shift+up`/`down` move, where the order is the user's to set; and `enter`
+  does the row's main thing, which the footer names. Only a status differs: `a` adds one to the cursor's
+  category, and the last row adds a category. What is made keeps to creation order where it has no order
+  of the user's own (collections, canvases, views). Tasks have actions of their own (`task.add`,
+  `task.delete`), with the same keys for deleting. A list for choosing one, such as an empty widget's, only chooses.
+- **The canvas picker** lists the canvases, then `+ New canvas…`. `enter` opens the canvas under the
+  cursor; `r` renames any canvas, open or not, in its row, and the picker stays. `a` and the last row ask for
+  a name in that row and then open the new canvas, closing the picker, as `ctrl+w c` does.
 - **View settings save on every change**, with no Save button, so every widget showing the view
   follows live. Duplicate view switches the widget it was opened from to the copy.
 - **A Settings change is written before it applies, and rebuilds every widget** (cursors reset).
@@ -769,7 +784,8 @@ Product rules the maintainer chose or approved. Change one only with their say-s
 - **The manager lists collections only** (`M`), in the collections' order, each row
   `Work   48 tasks · 7 views`, then `+ New collection…` and the Trash with how many things are in it.
   `enter` opens the collection's
-  Collection settings over the manager (`esc` comes back to it); `r` renames and `d` deletes. It
+  Collection settings over the manager (`esc` comes back to it); `r` renames, `d` deletes and `a` on any
+  row names a new one. It
   has no tree, folding or filter: finding a view by name across collections is the command
   palette's job ("Show view: …").
 - **Collection settings has the collection's "Done when"**, third after the name and "Browse
@@ -780,9 +796,10 @@ Product rules the maintainer chose or approved. Change one only with their say-s
   tasks", in creation order: each with its type and the canvases showing it, or a faint `unused`
   when no widget does, then `+ New view…`. `enter` on a view puts it in the widget the page (or
   the manager under it) was opened from, when there is one, and closes back to the canvas; `r`
-  renames and `d` deletes it. `+ New view…` asks only for
+  renames and `d` deletes it. `+ New view…`, or `a` on a view, asks only for
   the type and makes a view named after the collection (plus its type unless a Checklist, a
-  number added when taken), which the cursor goes to; it fills no widget.
+  number added when taken), which the cursor goes to; it fills no widget. Anywhere else on the page
+  `a` adds a column. `enter` on a column renames it, as `r` does.
 - **The empty widget picks a collection, then a view.** "Choose a collection" lists every
   collection (those with no views too) with its view count (`Work   7 views`), then
   `+ New collection…`, which asks for a name, makes the collection and goes straight to its
@@ -791,7 +808,8 @@ Product rules the maintainer chose or approved. Change one only with their say-s
   cursor. View settings doesn't say where the view is shown; deleting a collection still
   says how many widgets it empties.
 - **The task page** opens with `o` on a Checklist or Table row, or by double-clicking a task's
-  title, as an overlay over the canvas; `esc` closes it. It lists the title, then every custom
+  title, as an overlay over the canvas; `esc` closes it. `d` (`dd` in vim) or `delete` deletes the task
+  and closes the page to what it was opened from; undoing that doesn't open it again. It lists the title, then every custom
   column of the collection in creation order (hidden ones included), values wrapped in full; then
   under a faint "Info" heading, labels and values dimmed and skipped by the cursor, Created,
   Updated and "Shown in"; then the body under a heading of its name, as wide as the page (the last

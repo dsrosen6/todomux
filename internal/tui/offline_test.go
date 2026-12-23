@@ -2,6 +2,7 @@ package tui_test
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -399,6 +400,12 @@ func TestChangesRefusedWhileDisconnected(t *testing.T) {
 		{"task page title", []string{"o", "enter", "x"}, []string{"enter"}, cantSave},
 		{"new collection", []string{"M", "end", "up", "enter", "x"}, []string{"enter"}, cantSave},
 		{"manager rename", []string{"M"}, []string{"r"}, cantChange},
+		{"task page delete", []string{"o"}, []string{"d"}, cantChange},
+		{"manager add", []string{"M"}, []string{"a"}, cantChange},
+		{"picker add", []string{"ctrl+w", "s"}, []string{"a"}, cantChange},
+		{"picker new canvas", []string{"ctrl+w", "s", "end"}, []string{"enter"}, cantOpen},
+		{"picker rename", []string{"ctrl+w", "s"}, []string{"r"}, cantChange},
+		{"picker new name", []string{"ctrl+w", "s", "a", "x"}, []string{"enter"}, cantSave},
 		{"canvas name", []string{"ctrl+w", "c", "x"}, []string{"enter"}, cantSave},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -578,6 +585,31 @@ func TestRenamedCanvasLost(t *testing.T) {
 		o.press("enter")
 		o.wantTabs("◆ Main two  Work")
 	})
+}
+
+// A name typed in the canvas picker stays open when it couldn't be saved for
+// want of the server.
+func TestPickerNamesLost(t *testing.T) {
+	for _, keys := range [][]string{{"down", "r"}, {"a"}} {
+		test(t, func(t *testing.T) {
+			svc := localtest.New(t)
+			twoCanvases(t, svc)
+			o := startOnline(t, svc, 80, 24)
+			o.press("ctrl+w", "s")
+			o.press(keys...)
+			o.press("ctrl+w")
+			o.typeText("Home")
+			o.r.cutNext(cutBefore)
+			o.press("enter")
+			o.wantFooterHas(notSaved)
+			o.wantScreen("─ Canvases ", "Home")
+			o.restore()
+			o.press("enter")
+			if got := canvasNames(t, svc); !slices.Contains(got, "Home") {
+				t.Errorf("%v: canvases = %v, want Home", keys, got)
+			}
+		})
+	}
 }
 
 func TestLaunchWhileItDrops(t *testing.T) {

@@ -355,7 +355,7 @@ func TestVimLists(t *testing.T) {
 		twoCanvases(t, svc)
 		h := startVim(t, svc, 80, 24)
 		h.press("ctrl+w", "t")
-		h.keys("Gd")
+		h.keys("Gkd")
 		h.press("esc") // ends the sequence
 		h.wantTabs("◆ Main  Work")
 		h.keys("dd")
