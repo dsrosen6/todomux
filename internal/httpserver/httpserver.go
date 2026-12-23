@@ -182,13 +182,13 @@ func readRequest(w http.ResponseWriter, r *http.Request, req any) error {
 		return &wire.Error{Code: wire.CodeTooLarge, Message: fmt.Sprintf("the request is over the server's limit of %d MB", maxBody>>20)}
 	}
 	if err != nil {
-		return fmt.Errorf("reading the request: %v: %w", err, todo.ErrInvalid)
+		return todo.Invalidf("reading the request: %v", err)
 	}
 	if len(body) == 0 {
 		return nil
 	}
 	if err := wire.UnmarshalRequest(body, req); err != nil {
-		return fmt.Errorf("reading the request: %v: %w", err, todo.ErrInvalid)
+		return todo.Invalidf("reading the request: %v", err)
 	}
 	return nil
 }

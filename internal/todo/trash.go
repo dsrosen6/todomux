@@ -1,6 +1,9 @@
 package todo
 
-import "time"
+import (
+	"strings"
+	"time"
+)
 
 // TrashDays is how many days a deleted thing stays in the Trash before it
 // is removed for good.
@@ -67,6 +70,33 @@ type TrashEntry struct {
 	// and views, and the tasks with a value in a column.
 	Tasks int `json:"tasks,omitzero"`
 	Views int `json:"views,omitzero"`
+	// ViewNames are the names of a collection's views, in creation order:
+	// those that Views counts, and any deleted before the collection.
+	ViewNames []string `json:"view_names,omitzero"`
+}
+
+// FindTrashed finds a thing of the given kind by name, ignoring case, in
+// trash, as [Service.ListTrash] gives it. It returns the thing's own name
+// and the entry that brings it back: its own, or for a view that has none,
+// the entry of the collection it is in, so of another kind. With several of
+// one name, it is the one deleted last.
+func FindTrashed(trash []TrashEntry, kind TrashKind, name string) (string, TrashEntry, bool) {
+	name = strings.TrimSpace(name)
+	for _, e := range trash {
+		if e.Kind == kind && strings.EqualFold(e.Name, name) {
+			return e.Name, e, true
+		}
+	}
+	if kind == TrashView {
+		for _, e := range trash {
+			for _, v := range e.ViewNames {
+				if strings.EqualFold(v, name) {
+					return v, e, true
+				}
+			}
+		}
+	}
+	return "", TrashEntry{}, false
 }
 
 // Trashed is a thing in the Trash as it is stored, from which the service

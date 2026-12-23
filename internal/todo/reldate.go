@@ -98,38 +98,38 @@ func (d DateOperand) Range(now time.Time, weekStart time.Weekday) (first, last D
 func (d DateOperand) check(within bool) error {
 	switch {
 	case d.IsZero():
-		return fmt.Errorf("no date: %w", ErrInvalid)
+		return Invalidf("there is no date to compare with")
 	case d.Relative == "":
 		if d.Offset != 0 {
-			return fmt.Errorf("a fixed date has no offset: %w", ErrInvalid)
+			return Invalidf("a fixed date has no offset")
 		}
 		if d.Day.HasTime {
-			return fmt.Errorf("dates compare by day, not time: %w", ErrInvalid)
+			return Invalidf("dates compare by day, not time")
 		}
 	case !d.Day.IsZero():
-		return fmt.Errorf("relative date %q also has a fixed day: %w", d.Relative, ErrInvalid)
+		return Invalidf("relative date %q also has a fixed day", d.Relative)
 	}
 	switch d.Relative {
 	case "", RelDay:
 	case RelWeek, RelMonth:
 		if d.Offset < -1 || d.Offset > 1 {
-			return fmt.Errorf("relative %s offset %d: want -1, 0 or 1: %w", d.Relative, d.Offset, ErrInvalid)
+			return Invalidf("relative %s offset %d: want -1, 0 or 1", d.Relative, d.Offset)
 		}
 	case RelPastDays, RelNextDays:
 		if d.Offset < 1 {
-			return fmt.Errorf("relative %s offset %d: want at least 1: %w", d.Relative, d.Offset, ErrInvalid)
+			return Invalidf("relative %s offset %d: want at least 1", d.Relative, d.Offset)
 		}
 	default:
-		return fmt.Errorf("unknown relative date %q: %w", d.Relative, ErrInvalid)
+		return Invalidf("unknown relative date %q", d.Relative)
 	}
 	if d.Offset < -maxOffset || d.Offset > maxOffset {
-		return fmt.Errorf("relative date offset %d: want at most %d days: %w", d.Offset, maxOffset, ErrInvalid)
+		return Invalidf("relative date offset %d: want at most %d days", d.Offset, maxOffset)
 	}
 	if within && !d.IsRange() {
-		return fmt.Errorf("%q is a single day; is within takes a range such as this week: %w", d, ErrInvalid)
+		return Invalidf("%q is a single day; is within takes a range such as this week", d)
 	}
 	if !within && d.IsRange() {
-		return fmt.Errorf("%q is a range; only is within takes one: %w", d, ErrInvalid)
+		return Invalidf("%q is a range; only is within takes one", d)
 	}
 	return nil
 }

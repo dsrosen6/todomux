@@ -270,7 +270,7 @@ func (op Operator) Label(t ColumnType) string {
 // operator's existence checked. Errors wrap [ErrInvalid].
 func (f Filter) Check(columns []ViewColumn) error {
 	if f.Join != "" && f.Join != And && f.Join != Or {
-		return fmt.Errorf("filter join %q: %w", f.Join, ErrInvalid)
+		return Invalidf("a filter joins its conditions with %q or %q, not %q", And, Or, f.Join)
 	}
 	for _, c := range f.Conditions {
 		if err := c.check(columns); err != nil {
@@ -292,12 +292,12 @@ func (c Condition) check(columns []ViewColumn) error {
 	col, ok := FindColumn(columns, c.Column)
 	if !ok {
 		if !slices.Contains(allOperators, c.Op) {
-			return fmt.Errorf("filter operator %q: %w", c.Op, ErrInvalid)
+			return Invalidf("there is no filter operator %q", c.Op)
 		}
 		return nil
 	}
 	if !slices.Contains(Operators(col.Type), c.Op) {
-		return fmt.Errorf("filter on %s column %q: no operator %q: %w", col.Type, col.Name, c.Op, ErrInvalid)
+		return Invalidf("%s column %q has no filter operator %q", col.Type, col.Name, c.Op)
 	}
 	if !c.Op.TakesOperand() {
 		return nil
@@ -309,7 +309,7 @@ func (c Condition) check(columns []ViewColumn) error {
 		}
 	case TypeSelect, TypeMultiSelect, TypeStatus:
 		if len(c.Labels) == 0 {
-			return fmt.Errorf("filter on %q has no options: %w", col.Name, ErrInvalid)
+			return Invalidf("filter on %q has no options", col.Name)
 		}
 	}
 	return nil

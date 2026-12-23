@@ -3,6 +3,7 @@
 package datefmt
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -76,7 +77,8 @@ func (f Format) Example(withTime bool) string {
 // Parse reads a typed date: ISO ("2026-12-15", "2026-12-15 14:30" or
 // "2026-12-15T14:30") or the configured order ("12/15/2026"), optionally
 // followed by a time in either clock ("14:30", "2:30 PM", "2pm"). Blank
-// text is the zero Date. The result has a time only when one was typed.
+// text is the zero Date, and the day that would be one too is
+// [todo.ErrNoDay]. The result has a time only when one was typed.
 func (f Format) Parse(s string) (todo.Date, error) {
 	s = strings.TrimSpace(s)
 	if s == "" {
@@ -89,6 +91,9 @@ func (f Format) Parse(s string) (todo.Date, error) {
 	day, ok := f.parseDate(datePart)
 	if !ok {
 		return todo.Date{}, f.errorFor(s)
+	}
+	if err := todo.DateOf(day, false).CheckDay(); err != nil {
+		return todo.Date{}, err
 	}
 	timePart = strings.TrimSpace(timePart)
 	if timePart == "" {
@@ -110,8 +115,8 @@ func (f Format) Parse(s string) (todo.Date, error) {
 // isn't.
 func (f Format) ParseAt(s string, now time.Time, weekStart time.Weekday, withTime bool) (todo.Date, error) {
 	s = strings.TrimSpace(s)
-	if d, err := f.Parse(s); err == nil {
-		return d, nil
+	if d, err := f.Parse(s); err == nil || errors.Is(err, todo.ErrNoDay) {
+		return d, err
 	}
 	if d, ok := todo.ParseDay(s, now, weekStart); ok {
 		return d, nil

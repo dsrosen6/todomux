@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"context"
 	"errors"
-	"fmt"
 	"reflect"
 	"slices"
 	"strings"
@@ -44,6 +43,57 @@ func trashedIDs[ID ~int64](ctx context.Context, store Store, kind todo.TrashKind
 		ids[ID(t.ID)] = true
 	}
 	return ids, nil
+}
+
+// missing returns err, met in finding the thing ref names, unless err wraps
+// [todo.ErrNotFound] and the thing is in the Trash, by itself or with its
+// collection: then it returns one that says so. What has been there too
+// long to be restored is gone.
+func (s *Service) missing(ctx context.Context, store Store, ref todo.TrashRef, err error) error {
+	if !errors.Is(err, todo.ErrNotFound) {
+		return err
+	}
+	trash, terr := store.ListTrash(ctx, ref.Kind, todo.TrashCollection)
+	if terr != nil {
+		return terr
+	}
+	now := s.now()
+	find := func(ref todo.TrashRef) (todo.Trashed, bool) {
+		i := slices.IndexFunc(trash, func(t todo.Trashed) bool { return t.TrashRef == ref })
+		if i < 0 || !now.Before(expiry(trash[i])) {
+			return todo.Trashed{}, false
+		}
+		return trash[i], true
+	}
+	t, found := find(ref)
+	with := t.Collection
+	if ref.Kind == todo.TrashTask {
+		// One deleted with its collection has no mark of its own.
+		if with, terr = store.TaskCollection(ctx, todo.TaskID(ref.ID)); terr != nil {
+			return err
+		}
+	}
+	if with != 0 {
+		if c, ok := find(todo.InTrash(with)); ok {
+			return todo.NotFoundf("%s %d is in collection %q, which is in the Trash and can be restored from there", ref.Kind, ref.ID, c.Name)
+		}
+	}
+	if !found {
+		return err
+	}
+	return todo.NotFoundf("%s %d is in the Trash and can be restored from there", ref.Kind, ref.ID)
+}
+
+// task returns the task with the given ID, its times in UTC.
+func (s *Service) task(ctx context.Context, id todo.TaskID) (todo.Task, error) {
+	t, err := s.store.GetTask(ctx, id)
+	return t, s.missing(ctx, s.store, todo.InTrash(id), err)
+}
+
+// column returns the custom column with the given ID.
+func (s *Service) column(ctx context.Context, store Store, id todo.ColumnID) (todo.Column, error) {
+	c, err := store.GetColumn(ctx, id)
+	return c, s.missing(ctx, store, todo.InTrash(id), err)
 }
 
 // hideColumns returns v, as stored, without its references to columns in
@@ -150,8 +200,11 @@ func (s *Service) entries(ctx context.Context, store Store) ([]todo.TrashEntry, 
 			e.CollectionName = collections[i].Name
 		}
 		for _, v := range trash {
-			if t.Kind == todo.TrashCollection && v.WithCollection && int64(v.Collection) == t.ID {
-				e.Views++
+			if t.Kind == todo.TrashCollection && v.Kind == todo.TrashView && int64(v.Collection) == t.ID {
+				e.ViewNames = append(e.ViewNames, v.Name)
+				if v.WithCollection {
+					e.Views++
+				}
 			}
 		}
 		const day = 24 * time.Hour
@@ -178,7 +231,7 @@ func (s *Service) entry(ctx context.Context, store Store, ref todo.TrashRef) (to
 	}
 	i := slices.IndexFunc(entries, func(e todo.TrashEntry) bool { return e.TrashRef == ref })
 	if i < 0 {
-		return todo.TrashEntry{}, fmt.Errorf("%s %d is not in the Trash: %w", ref.Kind, ref.ID, todo.ErrNotFound)
+		return todo.TrashEntry{}, todo.NotFoundf("%s %d is not in the Trash", ref.Kind, ref.ID)
 	}
 	return entries[i], nil
 }
@@ -336,7 +389,7 @@ func (s *Service) DeleteForGood(ctx context.Context, ref todo.TrashRef) error {
 	}
 	return s.purge(ctx, func(trash []todo.Trashed, t todo.Trashed) bool {
 		return t.TrashRef == ref && listed(trash, t)
-	}, fmt.Errorf("%s %d is not in the Trash: %w", ref.Kind, ref.ID, todo.ErrNotFound))
+	}, todo.NotFoundf("%s %d is not in the Trash", ref.Kind, ref.ID))
 }
 
 // EmptyTrash implements [todo.Service].

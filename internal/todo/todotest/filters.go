@@ -1,7 +1,6 @@
 package todotest
 
 import (
-	"errors"
 	"reflect"
 	"slices"
 	"testing"
@@ -145,12 +144,12 @@ func testFilters(t *testing.T, newService func(t *testing.T) todo.Service) {
 			"unknown relative date":     {Column: due.ID, Op: todo.OpIs, Date: todo.DateOperand{Relative: "someday"}},
 		} {
 			v := todo.View{Name: "X", Type: todo.ViewChecklist, Collection: home.ID, Filter: todo.Filter{Conditions: []todo.Condition{c}}}
-			if _, err := svc.SaveView(t.Context(), v); !errors.Is(err, todo.ErrInvalid) {
+			if _, err := svc.SaveView(t.Context(), v); !isKind(err, todo.ErrInvalid) {
 				t.Errorf("SaveView with %s: error = %v, want ErrInvalid", name, err)
 			}
 		}
 		bad := todo.View{Name: "X", Type: todo.ViewChecklist, Collection: home.ID, Filter: todo.Filter{Join: "xor"}}
-		if _, err := svc.SaveView(t.Context(), bad); !errors.Is(err, todo.ErrInvalid) {
+		if _, err := svc.SaveView(t.Context(), bad); !isKind(err, todo.ErrInvalid) {
 			t.Errorf("SaveView with join xor: error = %v, want ErrInvalid", err)
 		}
 		if n := len(mustListViews(t, svc)); n != 0 {

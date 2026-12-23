@@ -457,3 +457,24 @@ func TestNotFoundHasNoSQLInIt(t *testing.T) {
 		t.Errorf("GetView = %v, want only that it wasn't found", err)
 	}
 }
+
+// TestFailedConstraintHasNoSQLInIt breaks the schema's own rules, which the
+// service checks before: another process may have written in between.
+func TestFailedConstraintHasNoSQLInIt(t *testing.T) {
+	s, err := sqlite.Open(t.Context(), filepath.Join(t.TempDir(), "todomux.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	if _, err := s.CreateCollection(t.Context(), "Work"); err != nil {
+		t.Fatal(err)
+	}
+	_, err = s.CreateCollection(t.Context(), "work")
+	if want := `creating collection "work": the name is already taken`; !errors.Is(err, todo.ErrConflict) || err.Error() != want {
+		t.Errorf("a name twice: error = %v, want ErrConflict saying %q", err, want)
+	}
+	_, err = s.CreateTask(t.Context(), todo.Task{CollectionID: 99, Title: "Milk"}, time.Now())
+	if want := "creating task in collection 99: the collection doesn't exist"; !errors.Is(err, todo.ErrNotFound) || err.Error() != want {
+		t.Errorf("a task of no collection: error = %v, want ErrNotFound saying %q", err, want)
+	}
+}

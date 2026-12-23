@@ -55,7 +55,7 @@ func (s *Store) UpdateCanvas(ctx context.Context, c todo.Canvas) error {
 		return fmt.Errorf("updating canvas %d: %w", c.ID, mapErr(err))
 	}
 	if n == 0 {
-		return fmt.Errorf("canvas %d: %w", c.ID, todo.ErrNotFound)
+		return todo.NotFoundf("there is no canvas %d", c.ID)
 	}
 	return nil
 }
@@ -68,7 +68,7 @@ func (s *Store) DeleteCanvas(ctx context.Context, id todo.CanvasID) error {
 		return fmt.Errorf("deleting canvas %d: %w", id, err)
 	}
 	if n == 0 {
-		return fmt.Errorf("canvas %d: %w", id, todo.ErrNotFound)
+		return todo.NotFoundf("there is no canvas %d", id)
 	}
 	return nil
 }
@@ -78,7 +78,7 @@ func (s *Store) DeleteCanvas(ctx context.Context, id todo.CanvasID) error {
 func (s *Store) GetCanvas(ctx context.Context, id todo.CanvasID) (todo.Canvas, error) {
 	row, err := s.q.GetCanvas(ctx, int64(id))
 	if err != nil {
-		return todo.Canvas{}, fmt.Errorf("canvas %d: %w", id, mapErr(err))
+		return todo.Canvas{}, rowErr("canvas", id, err)
 	}
 	return decodeCanvas(row)
 }

@@ -4,7 +4,7 @@ Deleting a task, collection, view, canvas or column moves it to the Trash for 30
 
 **A delete only sets a mark.** Each of the five tables has a `deleted_at` time, and the Store leaves marked rows out of everything it reads. What refers to a deleted thing isn't touched. We chose this over removing the references and keeping what was removed, to be put back. That would need a record for every kind of reference, and a rule for merging each back into a view or canvas that has changed since; a new view field that names a column would have to be added to both.
 
-**The service hides the references as it reads.** The Store never returns a task's value in, a collection's default for, or a collection's Done when that names, a deleted column. `internal/local` drops a view's references to deleted columns (`hideColumns`) and empties the widgets that show a deleted view (`hideViews`). To every client a deleted thing looks gone, and its ID is `ErrNotFound`. Restoring takes the mark away, and the references are visible again.
+**The service hides the references as it reads.** The Store never returns a task's value in, a collection's default for, or a collection's Done when that names, a deleted column. `internal/local` drops a view's references to deleted columns (`hideColumns`) and empties the widgets that show a deleted view (`hideViews`). To every client a deleted thing looks gone, and its ID is `ErrNotFound`, though the message says that it is in the Trash. Restoring takes the mark away, and the references are visible again.
 
 **Views and canvases are saved whole by clients**, which never saw what was hidden, so a save must not lose it:
 

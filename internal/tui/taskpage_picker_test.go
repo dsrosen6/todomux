@@ -226,7 +226,7 @@ func TestTaskPageNewOptionFails(t *testing.T) {
 		}
 		h.press("enter")
 		h.wantPageText("› + Someday")
-		if f := h.footer(); !strings.Contains(f, `column "Priority": not found`) {
+		if f := h.footer(); !strings.Contains(f, `column "Priority" isn't there anymore`) {
 			t.Errorf("footer = %q, want the error", f)
 		}
 		// The field still takes text, and esc leaves it.

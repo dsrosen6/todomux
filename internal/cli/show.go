@@ -106,7 +106,8 @@ all of its text and values.`,
 }
 
 // queryView asks for what the view named name shows, ignoring case. An
-// unknown name is an error listing the views there are.
+// unknown name is an error listing the views there are, or saying that it
+// is in the Trash.
 func queryView(ctx context.Context, svc todo.Service, name string, opts todo.QueryOptions) (todo.ViewResult, error) {
 	views, err := svc.ListViews(ctx)
 	if err != nil {
@@ -120,10 +121,31 @@ func queryView(ctx context.Context, svc todo.Service, name string, opts todo.Que
 		}
 		names[i] = oneLine(v.Name)
 	}
+	if err := inTrash(ctx, svc, todo.TrashView, name); err != nil {
+		return todo.ViewResult{}, err
+	}
 	if len(names) == 0 {
 		return todo.ViewResult{}, fmt.Errorf("no view named %q: there are no views yet (run `todomux` to create one)", name)
 	}
 	return todo.ViewResult{}, fmt.Errorf("no view named %q; views: %s", name, strings.Join(names, ", "))
+}
+
+// inTrash returns an error saying so if a thing of the given kind named
+// name, ignoring case, is in the Trash, by itself or with its collection. It
+// is for a name that nothing else has.
+func inTrash(ctx context.Context, svc todo.Service, kind todo.TrashKind, name string) error {
+	trash, err := svc.ListTrash(ctx)
+	if err != nil {
+		return err
+	}
+	name, e, ok := todo.FindTrashed(trash, kind, name)
+	switch {
+	case !ok:
+		return nil
+	case e.Kind != kind:
+		return fmt.Errorf("%s %q is in collection %q, which is in the Trash and can be restored from there", kind, name, e.Name)
+	}
+	return fmt.Errorf("%s %q is in the Trash and can be restored from there", kind, name)
 }
 
 // queryCollection asks for every task of the collection named name.
@@ -132,7 +154,7 @@ func queryCollection(ctx context.Context, svc todo.Service, name string, opts to
 	if err != nil {
 		return todo.ViewResult{}, err
 	}
-	c, err := findCollection(cs, name)
+	c, err := findCollection(ctx, svc, cs, name)
 	if err != nil {
 		return todo.ViewResult{}, err
 	}

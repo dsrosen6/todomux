@@ -50,11 +50,11 @@ var ErrUnauthorized = errors.New("unauthorized")
 
 // An Error is a failed request's reply, with the status of its code:
 //
-//	{"error": {"code": "conflict", "message": "view \"Today\" already exists: conflict"}}
+//	{"error": {"code": "conflict", "message": "view \"Today\" already exists"}}
 //
-// It reads as its message alone, which already ends with the text of the
-// error it wraps, and [errors.Is] finds that error (such as
-// [todo.ErrConflict]) as it would in the server.
+// It reads as its message alone, which doesn't name the kind of error: that
+// is the code's to say. By the code, [errors.Is] finds the error it stands
+// for (such as [todo.ErrConflict]) as it would in the server.
 type Error struct {
 	Code    Code   `json:"code"`
 	Message string `json:"message"`

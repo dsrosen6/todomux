@@ -51,9 +51,13 @@ here updates the rule in the same commit, or doesn't break it.
   clock and `todotest.RunClocked` on a settable one (timestamps, clients in other
   zones); any `todo.Service` implementation must pass both, and a new method gets contract tests there.
 - **The rules live in `local`, not the Store,** so every adapter behaves the same. Errors wrap
-  `todo.ErrNotFound`, `ErrInvalid` or `ErrConflict`. Over the network each has its own code and
-  HTTP status (`wire.ErrorOf`), and an error wrapping none of them reaches the client as a bare
-  500, so one the user should read must wrap one.
+  `todo.ErrNotFound`, `ErrInvalid` or `ErrConflict`, and are made with `todo.NotFoundf`, `Invalidf`
+  or `Conflictf`, whose message is all the user reads: a whole sentence that says what is wrong
+  ("there is no task 100"), never the kind (`TestErrorsDontNameTheirKind`). An ID that a client gave
+  and that isn't found goes through `Service.missing`, which says when the thing is in the Trash.
+  A client that looks a thing up by name asks `todo.FindTrashed` when nothing has it.
+  Over the network each has its own code and HTTP status (`wire.ErrorOf`), and an error wrapping
+  none of them reaches the client as a bare 500, so one the user should read must wrap one.
 - **Names are unique ignoring case and trimmed spaces** (collections, views, and a collection's
   columns including its built-in names). `local` checks with `strings.EqualFold` under
   `Service.mu`; the schema's `UNIQUE COLLATE NOCASE` is a backstop mapped to `ErrConflict`.

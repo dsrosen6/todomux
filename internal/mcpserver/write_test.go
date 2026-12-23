@@ -144,7 +144,7 @@ func TestCompleteTasks(t *testing.T) {
 		a.fails("complete_tasks", object{"ids": ids, "done_when": object{"column": "Status", "status": "Done", "category": "Complete"}}, "both a status and a category", "not both", `"To do", "Doing", "Done", "Cancelled"`, `"Complete"`)
 		a.fails("complete_tasks", object{"ids": ids, "done_when": object{"column": "Status"}}, "nothing says", "not both", `"To do", "Doing", "Done", "Cancelled"`, `"Complete"`)
 		a.fails("complete_tasks", object{"ids": ids, "done_when": object{"column": "Client"}}, "can't mark tasks done")
-		a.fails("complete_tasks", object{"ids": []any{999}}, "not found")
+		a.fails("complete_tasks", object{"ids": []any{999}}, "there is no task 999")
 
 		home := must(a.svc.CreateCollection(ctx, "Home"))(t)
 		milk := must(a.svc.CreateTask(ctx, todo.Task{CollectionID: home.ID, Title: "Milk"}, todo.QueryOptions{}))(t)
@@ -266,7 +266,7 @@ func TestTwoSteps(t *testing.T) {
 		r := a.ask("delete_for_good", object{"items": []object{two, one, two}, "code": code})
 		wantJSON(t, "deleted", r["deleted_for_good"], []object{two, one})
 		left(1)
-		a.fails("restore_from_trash", object{"items": []object{one}}, "not found")
+		a.fails("restore_from_trash", object{"items": []object{one}}, "is not in the Trash")
 		r = a.ask("empty_trash", object{"code": codeFor("empty_trash", nil)})
 		wantJSON(t, "emptied", r["deleted_for_good"], []object{trash("task", w.call.ID)})
 		left(0)

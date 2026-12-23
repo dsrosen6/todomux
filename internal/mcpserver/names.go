@@ -2,6 +2,7 @@ package mcpserver
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -28,9 +29,40 @@ func byName[T any](kind, where, name string, things []T, nameOf func(T) string) 
 	}
 	var none T
 	if len(names) == 0 {
-		return none, fmt.Errorf("there is no %s%s called %q: there are none at all", kind, where, name)
+		return none, unknownName{kind, name, fmt.Sprintf("there is no %s%s called %q: there are none at all", kind, where, name)}
 	}
-	return none, fmt.Errorf("there is no %s%s called %q; there is %s", kind, where, name, quoted(names))
+	return none, unknownName{kind, name, fmt.Sprintf("there is no %s%s called %q; there is %s", kind, where, name, quoted(names))}
+}
+
+// An unknownName is the error for a name that no thing of a kind has.
+type unknownName struct{ kind, name, text string }
+
+func (e unknownName) Error() string { return e.text }
+
+// orInTrash returns err, adding to it, if it is that no view, collection or
+// canvas has a name, that one in the Trash does, by itself or with its
+// collection: the one deleted last.
+func (s *server) orInTrash(ctx context.Context, err error) error {
+	unknown, ok := errors.AsType[unknownName](err)
+	if !ok {
+		return err
+	}
+	switch kind := todo.TrashKind(unknown.kind); kind {
+	case todo.TrashView, todo.TrashCollection, todo.TrashCanvas:
+		trash, terr := s.svc.ListTrash(ctx)
+		if terr != nil {
+			return terr
+		}
+		name, e, ok := todo.FindTrashed(trash, kind, unknown.name)
+		switch {
+		case !ok:
+		case e.Kind != kind:
+			return fmt.Errorf("%w. The %s %q is in the collection %q, which is in the Trash: restore_from_trash brings that collection back, given its ID, %d", err, kind, name, e.Name, e.ID)
+		default:
+			return fmt.Errorf("%w. The %s %q is in the Trash: restore_from_trash brings it back, given its ID, %d", err, kind, name, e.ID)
+		}
+	}
+	return err
 }
 
 // maxListed is how many names an error lists.
@@ -55,7 +87,8 @@ func (s *server) collection(ctx context.Context, name string) (todo.Collection, 
 	if err != nil {
 		return todo.Collection{}, err
 	}
-	return byName("collection", "", name, all, func(c todo.Collection) string { return c.Name })
+	c, err := byName("collection", "", name, all, func(c todo.Collection) string { return c.Name })
+	return c, s.orInTrash(ctx, err)
 }
 
 // view returns the view called name.
@@ -64,7 +97,8 @@ func (s *server) view(ctx context.Context, name string) (todo.View, error) {
 	if err != nil {
 		return todo.View{}, err
 	}
-	return byName("view", "", name, all, func(v todo.View) string { return v.Name })
+	v, err := byName("view", "", name, all, func(v todo.View) string { return v.Name })
+	return v, s.orInTrash(ctx, err)
 }
 
 // A table is a collection with its custom columns: what is needed to read
@@ -99,7 +133,7 @@ func (ts *tables) of(ctx context.Context, id todo.CollectionID) (table, error) {
 	}
 	i := slices.IndexFunc(all, func(c todo.Collection) bool { return c.ID == id })
 	if i < 0 {
-		return table{}, fmt.Errorf("its collection is gone: %w", todo.ErrNotFound)
+		return table{}, todo.NotFoundf("its collection is gone")
 	}
 	t, err := ts.s.table(ctx, all[i])
 	if err == nil {

@@ -5,7 +5,6 @@ package local
 
 import (
 	"context"
-	"fmt"
 	"maps"
 	"strings"
 	"sync"
@@ -94,6 +93,9 @@ type Store interface {
 	ListTrashedTasks(ctx context.Context, collection todo.CollectionID) ([]todo.Task, error)
 	ListTrashedViews(ctx context.Context) ([]todo.View, error)
 	ListTrashedCanvases(ctx context.Context) ([]todo.Canvas, error)
+	// TaskCollection returns the collection of a task, whether or not either
+	// is in the Trash.
+	TaskCollection(ctx context.Context, id todo.TaskID) (todo.CollectionID, error)
 
 	CreateCanvas(ctx context.Context, c todo.Canvas) (todo.Canvas, error)
 	UpdateCanvas(ctx context.Context, c todo.Canvas) error
@@ -166,7 +168,7 @@ func (s *Service) CreateCollection(ctx context.Context, name string) (todo.Colle
 	}
 	for _, c := range existing {
 		if strings.EqualFold(c.Name, name) {
-			return todo.Collection{}, fmt.Errorf("collection %q already exists: %w", c.Name, todo.ErrConflict)
+			return todo.Collection{}, todo.Conflictf("collection %q already exists", c.Name)
 		}
 	}
 	var c todo.Collection
@@ -198,14 +200,14 @@ func (s *Service) CreateTask(ctx context.Context, t todo.Task, opts todo.QueryOp
 	t.Title = strings.TrimSpace(oneLine(t.Title))
 	t.Body = lines(t.Body)
 	if t.Title == "" {
-		return todo.Task{}, fmt.Errorf("task title is empty: %w", todo.ErrInvalid)
+		return todo.Task{}, todo.Invalidf("task title is empty")
 	}
 	t.ID = 0
 
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	coll, err := collection(ctx, s.store, t.CollectionID)
+	coll, err := s.collection(ctx, s.store, t.CollectionID)
 	if err != nil {
 		return todo.Task{}, err
 	}
@@ -246,14 +248,14 @@ func (s *Service) UpdateTask(ctx context.Context, id todo.TaskID, p todo.TaskPat
 	if p.Title != nil {
 		title = strings.TrimSpace(oneLine(*p.Title))
 		if title == "" {
-			return todo.Task{}, fmt.Errorf("task title is empty: %w", todo.ErrInvalid)
+			return todo.Task{}, todo.Invalidf("task title is empty")
 		}
 	}
 
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	t, err := s.store.GetTask(ctx, id)
+	t, err := s.task(ctx, id)
 	if err != nil {
 		return todo.Task{}, err
 	}
@@ -268,7 +270,7 @@ func (s *Service) UpdateTask(ctx context.Context, id todo.TaskID, p todo.TaskPat
 		}
 		for _, id := range p.Clear {
 			if _, ok := cols[id]; !ok {
-				return todo.Task{}, fmt.Errorf("column %d not in collection %d: %w", id, t.CollectionID, todo.ErrInvalid)
+				return todo.Task{}, todo.Invalidf("column %d is not in collection %d", id, t.CollectionID)
 			}
 			delete(values, id)
 		}
@@ -313,7 +315,7 @@ func inLocation(t todo.Task, loc *time.Location) todo.Task {
 
 // GetTask implements [todo.Service].
 func (s *Service) GetTask(ctx context.Context, id todo.TaskID, opts todo.QueryOptions) (todo.Task, error) {
-	t, err := s.store.GetTask(ctx, id)
+	t, err := s.task(ctx, id)
 	if err != nil {
 		return todo.Task{}, err
 	}
@@ -324,7 +326,7 @@ func (s *Service) GetTask(ctx context.Context, id todo.TaskID, opts todo.QueryOp
 func (s *Service) DeleteTask(ctx context.Context, id todo.TaskID) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	t, err := s.store.GetTask(ctx, id)
+	t, err := s.task(ctx, id)
 	if err != nil {
 		return err
 	}
@@ -345,7 +347,7 @@ func taskEvent(kind todo.EventKind, t todo.Task) todo.Event {
 func cleanName(what, name string) (string, error) {
 	name = strings.TrimSpace(oneLine(name))
 	if name == "" {
-		return "", fmt.Errorf("%s name is empty: %w", what, todo.ErrInvalid)
+		return "", todo.Invalidf("%s name is empty", what)
 	}
 	return name, nil
 }

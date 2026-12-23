@@ -121,7 +121,7 @@ func (s *server) deleteForGood(ctx context.Context, in deleteForGoodArgs) (any, 
 		switch {
 		case i < 0:
 			missing = append(missing, fmt.Errorf("%s %d isn't in the Trash", item.Kind, item.ID))
-		case !slices.Contains(picked, entries[i]):
+		case !slices.ContainsFunc(picked, func(e todo.TrashEntry) bool { return e.TrashRef == item.ref() }):
 			picked = append(picked, entries[i])
 		}
 	}

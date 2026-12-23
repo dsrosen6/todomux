@@ -44,16 +44,19 @@ func (s *Service) SaveCanvas(ctx context.Context, c todo.Canvas) (todo.Canvas, e
 	if c.ID != 0 {
 		i := slices.IndexFunc(canvases, func(o todo.Canvas) bool { return o.ID == c.ID })
 		if i < 0 {
-			return todo.Canvas{}, fmt.Errorf("canvas %d: %w", c.ID, todo.ErrNotFound)
+			return todo.Canvas{}, s.missing(ctx, s.store, todo.InTrash(c.ID), todo.NotFoundf("there is no canvas %d", c.ID))
 		}
 		old = canvases[i]
 	}
 	if c.Root != nil {
 		// A client that hasn't heard yet that a view on the canvas was
 		// deleted still shows it there.
-		err := checkNode(c.Root, func(id todo.ViewID) bool {
+		err := checkNode(c.Root, func(id todo.ViewID) error {
 			n, _ := todo.Usage([]todo.Canvas{old}, id)
-			return exists[id] || trashed[id] && n > 0
+			if exists[id] || trashed[id] && n > 0 {
+				return nil
+			}
+			return s.missing(ctx, s.store, todo.InTrash(id), todo.NotFoundf("there is no view %d", id))
 		})
 		if err != nil {
 			return todo.Canvas{}, fmt.Errorf("canvas %q: %w", c.Name, err)
@@ -65,7 +68,7 @@ func (s *Service) SaveCanvas(ctx context.Context, c todo.Canvas) (todo.Canvas, e
 
 	for _, other := range canvases {
 		if other.ID != c.ID && strings.EqualFold(other.Name, c.Name) {
-			return todo.Canvas{}, fmt.Errorf("canvas %q already exists: %w", other.Name, todo.ErrConflict)
+			return todo.Canvas{}, todo.Conflictf("canvas %q already exists", other.Name)
 		}
 	}
 
@@ -82,31 +85,31 @@ func (s *Service) SaveCanvas(ctx context.Context, c todo.Canvas) (todo.Canvas, e
 	return hideViews(c, trashed), nil
 }
 
-// checkNode validates a layout tree: splits are well formed and every
-// widget's view exists.
-func checkNode(n todo.Node, exists func(todo.ViewID) bool) error {
+// checkNode validates a layout tree: splits are well formed and
+// checkView finds nothing wrong with any widget's view.
+func checkNode(n todo.Node, checkView func(todo.ViewID) error) error {
 	switch n := n.(type) {
 	case todo.Split:
 		if !n.Dir.Valid() {
-			return fmt.Errorf("split direction %q: %w", n.Dir, todo.ErrInvalid)
+			return todo.Invalidf("there is no split direction %q", n.Dir)
 		}
 		if !(n.Ratio > 0 && n.Ratio < 1) {
-			return fmt.Errorf("split ratio %v is not between 0 and 1: %w", n.Ratio, todo.ErrInvalid)
+			return todo.Invalidf("split ratio %v is not between 0 and 1", n.Ratio)
 		}
 		if n.A == nil || n.B == nil {
-			return fmt.Errorf("split is missing a child: %w", todo.ErrInvalid)
+			return todo.Invalidf("split is missing a child")
 		}
-		if err := checkNode(n.A, exists); err != nil {
+		if err := checkNode(n.A, checkView); err != nil {
 			return err
 		}
-		return checkNode(n.B, exists)
+		return checkNode(n.B, checkView)
 	case todo.WidgetNode:
-		if n.ViewID != 0 && !exists(n.ViewID) {
-			return fmt.Errorf("widget view %d: %w", n.ViewID, todo.ErrNotFound)
+		if n.ViewID == 0 {
+			return nil
 		}
-		return nil
+		return checkView(n.ViewID)
 	}
-	return fmt.Errorf("unknown layout node %T: %w", n, todo.ErrInvalid)
+	return todo.Invalidf("unknown layout node %T", n)
 }
 
 // DeleteCanvas implements [todo.Service].
@@ -114,7 +117,7 @@ func (s *Service) DeleteCanvas(ctx context.Context, id todo.CanvasID) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if err := s.store.Trash(ctx, todo.InTrash(id), s.now(), false); err != nil {
-		return err
+		return s.missing(ctx, s.store, todo.InTrash(id), err)
 	}
 	s.events.publish(todo.Event{Kind: todo.CanvasDeleted, CanvasID: id})
 	return nil
@@ -124,7 +127,7 @@ func (s *Service) DeleteCanvas(ctx context.Context, id todo.CanvasID) error {
 func (s *Service) GetCanvas(ctx context.Context, id todo.CanvasID) (todo.Canvas, error) {
 	c, err := s.store.GetCanvas(ctx, id)
 	if err != nil {
-		return todo.Canvas{}, err
+		return todo.Canvas{}, s.missing(ctx, s.store, todo.InTrash(id), err)
 	}
 	trashed, err := trashedIDs[todo.ViewID](ctx, s.store, todo.TrashView)
 	if err != nil {

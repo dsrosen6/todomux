@@ -188,7 +188,7 @@ func (s *server) canvas(ctx context.Context, name string) (c todo.Canvas, only b
 		return todo.Canvas{}, false, err
 	}
 	c, err = byName("canvas", "", name, all, func(c todo.Canvas) string { return c.Name })
-	return c, len(all) == 1, err
+	return c, len(all) == 1, s.orInTrash(ctx, err)
 }
 
 type newCanvas struct {
@@ -211,7 +211,7 @@ func (s *server) createCanvases(ctx context.Context, in createCanvasesArgs) (any
 		if a.Layout.set {
 			t, err := a.Layout.tile(views, nil)
 			if err != nil {
-				return nil, err
+				return nil, s.orInTrash(ctx, err)
 			}
 			c.Root = t.node()
 		}
@@ -338,7 +338,7 @@ func (s *server) editCanvas(ctx context.Context, id todo.CanvasID, e canvasEdit)
 	if e.Layout.set {
 		t, err := e.Layout.tile(views, before)
 		if err != nil {
-			return nil, fmt.Errorf("%w. Nothing was changed", err)
+			return nil, fmt.Errorf("%w. Nothing was changed", s.orInTrash(ctx, err))
 		}
 		c.Root = t.node()
 		if !reflect.DeepEqual(c.Root, old.Root) {
@@ -349,7 +349,7 @@ func (s *server) editCanvas(ctx context.Context, id todo.CanvasID, e canvasEdit)
 	if len(e.Widgets) > 0 {
 		t, err := before.changed(e.Widgets, views)
 		if err != nil {
-			return nil, fmt.Errorf("%w. Nothing was changed", err)
+			return nil, fmt.Errorf("%w. Nothing was changed", s.orInTrash(ctx, err))
 		}
 		c.Root = t.node()
 	}

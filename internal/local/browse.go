@@ -2,7 +2,6 @@ package local
 
 import (
 	"context"
-	"fmt"
 	"slices"
 	"strconv"
 	"strings"
@@ -17,7 +16,7 @@ func (s *Service) QueryCollection(ctx context.Context, id todo.CollectionID, opt
 
 // FindTasks implements [todo.Service].
 func (s *Service) FindTasks(ctx context.Context, id todo.CollectionID, q todo.TaskQuery, opts todo.QueryOptions) (todo.ViewResult, error) {
-	coll, err := collection(ctx, s.store, id)
+	coll, err := s.collection(ctx, s.store, id)
 	if err != nil {
 		return todo.ViewResult{}, err
 	}
@@ -53,7 +52,7 @@ func checkQuery(v todo.View, columns []todo.Column) error {
 	var err error
 	missing := func(id todo.ColumnID) {
 		if err == nil && stray(id) {
-			err = fmt.Errorf("collection %q has no column %d: %w", v.Name, id, todo.ErrInvalid)
+			err = todo.Invalidf("collection %q has no column %d", v.Name, id)
 		}
 	}
 	v.Filter.Rewrite(func(c todo.Condition) (todo.Condition, bool) {
@@ -129,7 +128,7 @@ func collectionView(c todo.Collection, columns []todo.Column) todo.View {
 
 // MatchingViews implements [todo.Service].
 func (s *Service) MatchingViews(ctx context.Context, id todo.TaskID, opts todo.QueryOptions) ([]todo.View, error) {
-	t, err := s.store.GetTask(ctx, id)
+	t, err := s.task(ctx, id)
 	if err != nil {
 		return nil, err
 	}

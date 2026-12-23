@@ -1,7 +1,6 @@
 package todotest
 
 import (
-	"errors"
 	"reflect"
 	"testing"
 	"time"
@@ -116,7 +115,7 @@ func testDates(t *testing.T, newService func(t *testing.T) todo.Service) {
 	t.Run("RejectsTimeInDateOnlyColumn", func(t *testing.T) {
 		svc, c, _, due, _ := setup(t)
 		_, err := svc.CreateTask(t.Context(), todo.Task{CollectionID: c.ID, Title: "Report", Values: values{due.ID: todo.NewDateTime(2026, time.December, 15, 14, 30)}}, todo.QueryOptions{})
-		if !errors.Is(err, todo.ErrInvalid) {
+		if !isKind(err, todo.ErrInvalid) {
 			t.Errorf("CreateTask with a time in a date-only column: error = %v, want ErrInvalid", err)
 		}
 	})
@@ -204,7 +203,7 @@ func testOptions(t *testing.T, newService func(t *testing.T) todo.Service) {
 					svc := newService(t)
 					c := mustCreateCollection(t, svc, "Work")
 					col := todo.Column{CollectionID: c.ID, Name: "Priority", Type: typ, Options: tt.opts}
-					if _, err := svc.AddColumn(t.Context(), col); !errors.Is(err, todo.ErrInvalid) {
+					if _, err := svc.AddColumn(t.Context(), col); !isKind(err, todo.ErrInvalid) {
 						t.Errorf("AddColumn(%+v) error = %v, want ErrInvalid", col, err)
 					}
 				})
@@ -253,7 +252,7 @@ func testOptions(t *testing.T, newService func(t *testing.T) todo.Service) {
 				svc, _, v, prio, _ := setup(t)
 				changed := prio
 				changed.Options = tt.change(append([]todo.Option(nil), prio.Options...))
-				if _, err := svc.UpdateColumn(t.Context(), changed); !errors.Is(err, todo.ErrInvalid) {
+				if _, err := svc.UpdateColumn(t.Context(), changed); !isKind(err, todo.ErrInvalid) {
 					t.Errorf("UpdateColumn(%+v) error = %v, want ErrInvalid", changed.Options, err)
 				}
 				if cols := mustQuery(t, svc, v.ID).Columns; !reflect.DeepEqual(cols[0].Column, prio) {
@@ -314,7 +313,7 @@ func testOptions(t *testing.T, newService func(t *testing.T) todo.Service) {
 		for _, tt := range tests {
 			t.Run(tt.name, func(t *testing.T) {
 				svc, c, _, prio, tags := setup(t)
-				if _, err := svc.CreateTask(t.Context(), todo.Task{CollectionID: c.ID, Title: "Report", Values: tt.set(prio, tags)}, todo.QueryOptions{}); !errors.Is(err, todo.ErrInvalid) {
+				if _, err := svc.CreateTask(t.Context(), todo.Task{CollectionID: c.ID, Title: "Report", Values: tt.set(prio, tags)}, todo.QueryOptions{}); !isKind(err, todo.ErrInvalid) {
 					t.Errorf("CreateTask error = %v, want ErrInvalid", err)
 				}
 			})
@@ -352,7 +351,7 @@ func testOptions(t *testing.T, newService func(t *testing.T) todo.Service) {
 		if got, want := mustQueryTasks(t, svc, v.ID), []todo.Task{a, b, d}; !reflect.DeepEqual(got, want) {
 			t.Errorf("after deleting options, tasks = %+v, want %+v", got, want)
 		}
-		if _, err := svc.UpdateTask(t.Context(), b.ID, todo.TaskPatch{Set: values{prio.ID: todo.Select(med)}}, todo.QueryOptions{}); !errors.Is(err, todo.ErrInvalid) {
+		if _, err := svc.UpdateTask(t.Context(), b.ID, todo.TaskPatch{Set: values{prio.ID: todo.Select(med)}}, todo.QueryOptions{}); !isKind(err, todo.ErrInvalid) {
 			t.Errorf("setting a deleted option: error = %v, want ErrInvalid", err)
 		}
 	})

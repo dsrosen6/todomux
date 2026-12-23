@@ -2,7 +2,6 @@ package local
 
 import (
 	"context"
-	"fmt"
 	"slices"
 
 	"github.com/dsrosen6/todomux/internal/todo"
@@ -13,7 +12,7 @@ func (s *Service) SetCheck(ctx context.Context, id todo.CollectionID, c todo.Che
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	coll, err := collection(ctx, s.store, id)
+	coll, err := s.collection(ctx, s.store, id)
 	if err != nil {
 		return todo.Collection{}, err
 	}
@@ -24,10 +23,10 @@ func (s *Service) SetCheck(ctx context.Context, id todo.CollectionID, c todo.Che
 		}
 		i := slices.IndexFunc(cols, func(col todo.Column) bool { return col.ID == c.Column })
 		if i < 0 {
-			return todo.Collection{}, fmt.Errorf("collection %q has no column %d to check tasks with: %w", coll.Name, c.Column, todo.ErrInvalid)
+			return todo.Collection{}, todo.Invalidf("collection %q has no column %d to check tasks with", coll.Name, c.Column)
 		}
 		if !c.Fits(cols[i]) {
-			return todo.Collection{}, fmt.Errorf("collection %q can't check tasks with column %q like that: %w", coll.Name, cols[i].Name, todo.ErrInvalid)
+			return todo.Collection{}, todo.Invalidf("collection %q can't check tasks with column %q like that", coll.Name, cols[i].Name)
 		}
 	}
 	// None is written even over none, which may be one that comes back with

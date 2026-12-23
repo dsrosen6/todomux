@@ -2,7 +2,6 @@ package local
 
 import (
 	"context"
-	"fmt"
 	"maps"
 	"reflect"
 	"time"
@@ -17,7 +16,7 @@ func (s *Service) SetDefault(ctx context.Context, id todo.ColumnID, d todo.Defau
 
 	var c todo.Collection
 	err := s.store.InTx(ctx, func(tx Store) error {
-		col, err := tx.GetColumn(ctx, id)
+		col, err := s.column(ctx, tx, id)
 		if err != nil {
 			return err
 		}
@@ -43,7 +42,7 @@ func (s *Service) SetBodyDefault(ctx context.Context, id todo.CollectionID, body
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	c, err := collection(ctx, s.store, id)
+	c, err := s.collection(ctx, s.store, id)
 	if err != nil {
 		return todo.Collection{}, err
 	}
@@ -63,14 +62,14 @@ func (s *Service) SetBodyDefault(ctx context.Context, id todo.CollectionID, body
 func cleanDefault(c todo.Column, d todo.Default) (todo.Default, error) {
 	if d.Day != "" {
 		if c.Type != todo.TypeDate {
-			return todo.Default{}, fmt.Errorf("column %q is %s: only a Date column's default can be a relative day: %w", c.Name, c.Type, todo.ErrInvalid)
+			return todo.Default{}, todo.Invalidf("column %q is %s: only a Date column's default can be a relative day", c.Name, c.Type)
 		}
 		if !todo.IsEmpty(d.Value) {
-			return todo.Default{}, fmt.Errorf("column %q: a default is a value or a relative day, not both: %w", c.Name, todo.ErrInvalid)
+			return todo.Default{}, todo.Invalidf("column %q: a default is a value or a relative day, not both", c.Name)
 		}
 		day, ok := todo.RelativeDay(d.Day)
 		if !ok {
-			return todo.Default{}, fmt.Errorf("column %q: %q isn't a relative day like today, tomorrow or fri: %w", c.Name, d.Day, todo.ErrInvalid)
+			return todo.Default{}, todo.Invalidf("column %q: %q isn't a relative day like today, tomorrow or fri", c.Name, d.Day)
 		}
 		return todo.Default{Day: day}, nil
 	}

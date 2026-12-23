@@ -1,7 +1,7 @@
 package todotest
 
 import (
-	"errors"
+	"fmt"
 	"reflect"
 	"slices"
 	"testing"
@@ -51,7 +51,7 @@ func testTrash(t *testing.T, newService func(t *testing.T) todo.Service) {
 			got[i].Deleted, got[i].DaysLeft = time.Time{}, 0
 		}
 		want := []todo.TrashEntry{
-			{TrashRef: todo.InTrash(work.ID), Name: "Work", Tasks: 1, Views: 1},
+			{TrashRef: todo.InTrash(work.ID), Name: "Work", Tasks: 1, Views: 1, ViewNames: []string{"Work"}},
 			{TrashRef: todo.InTrash(est.ID), Name: "Est", Collection: home.ID, CollectionName: "House", Tasks: 2},
 			{TrashRef: todo.InTrash(canvas.ID), Name: "Main"},
 			{TrashRef: todo.InTrash(v.ID), Name: "Table", Collection: home.ID, CollectionName: "House"},
@@ -59,7 +59,7 @@ func testTrash(t *testing.T, newService func(t *testing.T) todo.Service) {
 		}
 		// Things deleted at the same instant come in no promised order.
 		for _, w := range want {
-			if !slices.Contains(got, w) {
+			if !slices.ContainsFunc(got, func(e todo.TrashEntry) bool { return reflect.DeepEqual(e, w) }) {
 				t.Errorf("ListTrash lacks %+v", w)
 			}
 		}
@@ -78,7 +78,7 @@ func testTrash(t *testing.T, newService func(t *testing.T) todo.Service) {
 		before := mustQuery(t, svc, v.ID)
 		mustDelete(t, svc, milk.ID)
 		mustCreateTask(t, svc, home.ID, "Milk") // a title isn't a name
-		if _, err := svc.MatchingViews(t.Context(), milk.ID, todo.QueryOptions{}); !errors.Is(err, todo.ErrNotFound) {
+		if _, err := svc.MatchingViews(t.Context(), milk.ID, todo.QueryOptions{}); !isKind(err, todo.ErrNotFound) {
 			t.Errorf("MatchingViews of a deleted task: error = %v, want ErrNotFound", err)
 		}
 		if r, err := svc.QueryCollection(t.Context(), home.ID, todo.QueryOptions{}); err != nil || len(r.Tasks) != 2 {
@@ -153,7 +153,7 @@ func testTrash(t *testing.T, newService func(t *testing.T) todo.Service) {
 			// The view was never on this one.
 			"SaveCanvas": second(svc.SaveCanvas(t.Context(), todo.Canvas{Name: "New", Root: shown})),
 		} {
-			if !errors.Is(err, todo.ErrNotFound) {
+			if !isKind(err, todo.ErrNotFound) {
 				t.Errorf("%s with a deleted view: error = %v, want ErrNotFound", what, err)
 			}
 		}
@@ -272,11 +272,11 @@ func testTrash(t *testing.T, newService func(t *testing.T) todo.Service) {
 			"SetDefault":       second(svc.SetDefault(t.Context(), est.ID, todo.Default{})),
 			"DeleteColumn":     svc.DeleteColumn(t.Context(), est.ID),
 		} {
-			if !errors.Is(err, todo.ErrNotFound) {
+			if !isKind(err, todo.ErrNotFound) {
 				t.Errorf("%s with a deleted column: error = %v, want ErrNotFound", what, err)
 			}
 		}
-		if _, err := svc.UpdateTask(t.Context(), milk.ID, todo.TaskPatch{Clear: []todo.ColumnID{est.ID}}, todo.QueryOptions{}); !errors.Is(err, todo.ErrInvalid) {
+		if _, err := svc.UpdateTask(t.Context(), milk.ID, todo.TaskPatch{Clear: []todo.ColumnID{est.ID}}, todo.QueryOptions{}); !isKind(err, todo.ErrInvalid) {
 			t.Errorf("UpdateTask with a deleted column: error = %v, want ErrInvalid", err)
 		}
 		// Its name is free: for another column, and for a built-in one.
@@ -378,6 +378,8 @@ func testTrash(t *testing.T, newService func(t *testing.T) todo.Service) {
 
 		if got := mustListTrash(t, svc); len(got) != 1 || got[0].TrashRef != todo.InTrash(work.ID) || got[0].Tasks != 1 || got[0].Views != 1 {
 			t.Errorf("ListTrash = %+v, want only Work, with 1 task and 1 view", got)
+		} else if want := []string{"Work", "Gone"}; !slices.Equal(got[0].ViewNames, want) {
+			t.Errorf("ViewNames = %q, want %q: the view deleted before its collection too", got[0].ViewNames, want)
 		}
 		for what, err := range map[string]error{
 			"GetTask":          second(svc.GetTask(t.Context(), report.ID, todo.QueryOptions{})),
@@ -406,7 +408,7 @@ func testTrash(t *testing.T, newService func(t *testing.T) todo.Service) {
 			"DeleteForGood a column": svc.DeleteForGood(t.Context(), todo.InTrash(old.ID)),
 			"DeleteForGood a view":   svc.DeleteForGood(t.Context(), todo.InTrash(v.ID)),
 		} {
-			if !errors.Is(err, todo.ErrNotFound) {
+			if !isKind(err, todo.ErrNotFound) {
 				t.Errorf("%s in a deleted collection: error = %v, want ErrNotFound", what, err)
 			}
 		}
@@ -444,7 +446,7 @@ func testTrash(t *testing.T, newService func(t *testing.T) todo.Service) {
 		v := mustSaveView(t, svc, todo.View{Name: "Home", Type: todo.ViewTable, Collection: home.ID})
 		main := mustSaveCanvas(t, svc, todo.Canvas{Name: "Main", Root: todo.WidgetNode{ViewID: v.ID}})
 		mustDelete(t, svc, main.ID)
-		if _, err := svc.SaveCanvas(t.Context(), main); !errors.Is(err, todo.ErrNotFound) {
+		if _, err := svc.SaveCanvas(t.Context(), main); !isKind(err, todo.ErrNotFound) {
 			t.Errorf("SaveCanvas of a deleted canvas: error = %v, want ErrNotFound", err)
 		}
 		other := mustSaveCanvas(t, svc, todo.Canvas{Name: "main"})
@@ -470,7 +472,7 @@ func testTrash(t *testing.T, newService func(t *testing.T) todo.Service) {
 		main := mustSaveCanvas(t, svc, todo.Canvas{Name: "Main", Root: todo.WidgetNode{ViewID: onCanvas.ID, TitleOverride: "Mine"}})
 		refs := []todo.TrashRef{todo.InTrash(est.ID), todo.InTrash(milk.ID), todo.InTrash(onCanvas.ID)}
 		for _, ref := range refs {
-			if err := svc.DeleteForGood(t.Context(), ref); !errors.Is(err, todo.ErrNotFound) {
+			if err := svc.DeleteForGood(t.Context(), ref); !isKind(err, todo.ErrNotFound) {
 				t.Errorf("DeleteForGood of %v, not in the trash: error = %v, want ErrNotFound", ref, err)
 			}
 		}
@@ -482,7 +484,7 @@ func testTrash(t *testing.T, newService func(t *testing.T) todo.Service) {
 			if err := svc.DeleteForGood(t.Context(), ref); err != nil {
 				t.Errorf("DeleteForGood of %v: %v", ref, err)
 			}
-			if _, err := svc.Restore(t.Context(), ref); !errors.Is(err, todo.ErrNotFound) {
+			if _, err := svc.Restore(t.Context(), ref); !isKind(err, todo.ErrNotFound) {
 				t.Errorf("Restore of %v, gone for good: error = %v, want ErrNotFound", ref, err)
 			}
 		}
@@ -537,6 +539,77 @@ func testTrash(t *testing.T, newService func(t *testing.T) todo.Service) {
 		if got := mustList(t, svc); len(got) != 1 || got[0].ID != home.ID {
 			t.Errorf("collections = %+v, want Home", got)
 		}
+	})
+
+	// Whatever is asked for by its ID while it is in the Trash, the answer
+	// says that it is there.
+	t.Run("Says", func(t *testing.T) {
+		svc := newService(t)
+		ctx, opts := t.Context(), todo.QueryOptions{}
+		home := mustCreateCollection(t, svc, "Home")
+		est := mustAddColumn(t, svc, home.ID, "Est", todo.TypeNumber)
+		milk, eggs := mustCreateTask(t, svc, home.ID, "Milk"), mustCreateTask(t, svc, home.ID, "Eggs")
+		v := mustSaveView(t, svc, todo.View{Name: "Old", Type: todo.ViewTable, Collection: home.ID})
+		kept := mustSaveView(t, svc, todo.View{Name: "Kept", Type: todo.ViewTable, Collection: home.ID})
+		canvas := mustSaveCanvas(t, svc, todo.Canvas{Name: "Main"})
+		mustDelete(t, svc, milk.ID)
+		mustDelete(t, svc, v.ID)
+		mustDelete(t, svc, est.ID)
+		mustDelete(t, svc, canvas.ID)
+
+		task := func(id todo.TaskID, want string) {
+			t.Helper()
+			title := "Oat milk"
+			wantSays(t, "GetTask", second(svc.GetTask(ctx, id, opts)), want)
+			wantSays(t, "UpdateTask", second(svc.UpdateTask(ctx, id, todo.TaskPatch{Title: &title}, opts)), want)
+			wantSays(t, "DeleteTask", svc.DeleteTask(ctx, id), want)
+			wantSays(t, "MatchingViews", second(svc.MatchingViews(ctx, id, opts)), want)
+		}
+		view := func(v todo.View, want string) {
+			t.Helper()
+			wantSays(t, "GetView", second(svc.GetView(ctx, v.ID)), want)
+			wantSays(t, "QueryView", second(svc.QueryView(ctx, v.ID, opts)), want)
+			wantSays(t, "DuplicateView", second(svc.DuplicateView(ctx, v.ID)), want)
+			wantSays(t, "DeleteView", svc.DeleteView(ctx, v.ID), want)
+		}
+		const there = " is in the Trash and can be restored from there"
+		task(milk.ID, fmt.Sprintf("task %d", milk.ID)+there)
+		view(v, fmt.Sprintf("view %d", v.ID)+there)
+		wantSays(t, "SaveView", second(svc.SaveView(ctx, v)), fmt.Sprintf("view %d", v.ID)+there)
+		wantSays(t, "SaveCanvas with a view", second(svc.SaveCanvas(ctx, todo.Canvas{Name: "New", Root: todo.WidgetNode{ViewID: v.ID}})),
+			fmt.Sprintf("canvas \"New\": view %d", v.ID)+there)
+		wantSays(t, "SaveCanvas", second(svc.SaveCanvas(ctx, canvas)), fmt.Sprintf("canvas %d", canvas.ID)+there)
+		wantSays(t, "GetCanvas", second(svc.GetCanvas(ctx, canvas.ID)), fmt.Sprintf("canvas %d", canvas.ID)+there)
+		wantSays(t, "DeleteCanvas", svc.DeleteCanvas(ctx, canvas.ID), fmt.Sprintf("canvas %d", canvas.ID)+there)
+		wantSays(t, "UpdateColumn", second(svc.UpdateColumn(ctx, est)), fmt.Sprintf("column %d", est.ID)+there)
+		wantSays(t, "DeleteColumn", svc.DeleteColumn(ctx, est.ID), fmt.Sprintf("column %d", est.ID)+there)
+
+		// What went with its collection comes back with that.
+		mustDelete(t, svc, home.ID)
+		with := func(kind string, id int64) string {
+			return fmt.Sprintf("%s %d is in collection \"Home\", which", kind, id) + there
+		}
+		task(eggs.ID, with("task", int64(eggs.ID)))
+		task(milk.ID, with("task", int64(milk.ID)))
+		view(kept, with("view", int64(kept.ID)))
+		gone := fmt.Sprintf("collection %d", home.ID) + there
+		wantSays(t, "ListColumns", second(svc.ListColumns(ctx, home.ID)), gone)
+		wantSays(t, "RenameCollection", second(svc.RenameCollection(ctx, home.ID, "House")), gone)
+		wantSays(t, "DeleteCollection", svc.DeleteCollection(ctx, home.ID), gone)
+		wantSays(t, "QueryCollection", second(svc.QueryCollection(ctx, home.ID, opts)), gone)
+		wantSays(t, "CreateTask", second(svc.CreateTask(ctx, todo.Task{CollectionID: home.ID, Title: "Tea"}, opts)), gone)
+
+		// Restored, it is found again, and gone for good it never was there.
+		mustRestore(t, svc, home.ID)
+		if _, err := svc.GetTask(ctx, eggs.ID, opts); err != nil {
+			t.Errorf("GetTask after restoring: %v", err)
+		}
+		if _, err := svc.EmptyTrash(ctx); err != nil {
+			t.Fatal(err)
+		}
+		task(milk.ID, fmt.Sprintf("there is no task %d", milk.ID))
+		view(v, fmt.Sprintf("there is no view %d", v.ID))
+		wantSays(t, "Restore", second(svc.Restore(ctx, todo.InTrash(milk.ID))), fmt.Sprintf("task %d is not in the Trash", milk.ID))
 	})
 
 	t.Run("Events", func(t *testing.T) {
@@ -632,7 +705,7 @@ func testTrashDays(t *testing.T, newService func(t *testing.T, now func() time.T
 	wantLeft(map[string]int{"Milk": 1, "Eggs": 2})
 	clk.advance(day - time.Minute)
 	wantLeft(map[string]int{"Eggs": 2}) // Milk's 30 days are just over
-	if _, err := svc.Restore(t.Context(), todo.InTrash(milk.ID)); !errors.Is(err, todo.ErrNotFound) {
+	if _, err := svc.Restore(t.Context(), todo.InTrash(milk.ID)); !isKind(err, todo.ErrNotFound) {
 		t.Errorf("Restore after 30 days: error = %v, want ErrNotFound", err)
 	}
 
@@ -641,7 +714,9 @@ func testTrashDays(t *testing.T, newService func(t *testing.T, now func() time.T
 	mustDelete(t, svc, eggs.ID)
 	wantLeft(map[string]int{"Eggs": 30})
 	clk.advance(30 * day)
-	if _, err := svc.Restore(t.Context(), todo.InTrash(eggs.ID)); !errors.Is(err, todo.ErrNotFound) {
+	// Too late to restore, so it isn't said to be there.
+	wantSays(t, "GetTask after 30 days", second(svc.GetTask(t.Context(), eggs.ID, todo.QueryOptions{})), fmt.Sprintf("there is no task %d", eggs.ID))
+	if _, err := svc.Restore(t.Context(), todo.InTrash(eggs.ID)); !isKind(err, todo.ErrNotFound) {
 		t.Errorf("Restore after 30 days: error = %v, want ErrNotFound", err)
 	}
 	if got := mustList(t, svc); len(got) != 1 || got[0].TaskCount != 0 {

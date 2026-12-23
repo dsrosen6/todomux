@@ -1,7 +1,6 @@
 package todotest
 
 import (
-	"errors"
 	"reflect"
 	"slices"
 	"testing"
@@ -98,12 +97,12 @@ func testColors(t *testing.T, newService func(t *testing.T) todo.Service) {
 		for _, bad := range []todo.Color{bogus, "Red", " "} {
 			c := c
 			c.Options = []todo.Option{{ID: 1, Label: "a", Color: bad}}
-			if _, err := svc.UpdateColumn(t.Context(), c); !errors.Is(err, todo.ErrInvalid) {
+			if _, err := svc.UpdateColumn(t.Context(), c); !isKind(err, todo.ErrInvalid) {
 				t.Errorf("UpdateColumn with color %q: error = %v, want ErrInvalid", bad, err)
 			}
 			_, err := svc.AddColumn(t.Context(), todo.Column{CollectionID: coll.ID, Name: "Stage", Type: todo.TypeStatus,
 				Categories: []todo.Category{{Name: "Open", Statuses: []todo.Option{colored("New", bad)}}}})
-			if !errors.Is(err, todo.ErrInvalid) {
+			if !isKind(err, todo.ErrInvalid) {
 				t.Errorf("AddColumn with color %q: error = %v, want ErrInvalid", bad, err)
 			}
 		}

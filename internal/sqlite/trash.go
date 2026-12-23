@@ -45,7 +45,7 @@ func (s *Store) Trash(ctx context.Context, ref todo.TrashRef, at time.Time, with
 		return fmt.Errorf("moving %s %d to the trash: %w", ref.Kind, ref.ID, err)
 	}
 	if n == 0 {
-		return fmt.Errorf("%s %d: %w", ref.Kind, ref.ID, todo.ErrNotFound)
+		return todo.NotFoundf("there is no %s %d", ref.Kind, ref.ID)
 	}
 	return nil
 }
@@ -77,7 +77,7 @@ func (s *Store) Restore(ctx context.Context, ref todo.TrashRef, name string) err
 		return fmt.Errorf("restoring %s %d: %w", ref.Kind, ref.ID, mapErr(err))
 	}
 	if n == 0 {
-		return fmt.Errorf("%s %d: %w", ref.Kind, ref.ID, todo.ErrNotFound)
+		return todo.NotFoundf("there is no %s %d", ref.Kind, ref.ID)
 	}
 	return nil
 }

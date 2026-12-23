@@ -1,7 +1,6 @@
 package todotest
 
 import (
-	"errors"
 	"reflect"
 	"testing"
 
@@ -64,7 +63,7 @@ func testQueryCollection(t *testing.T, newService func(t *testing.T) todo.Servic
 
 	t.Run("MissingCollection", func(t *testing.T) {
 		svc := newService(t)
-		if _, err := svc.QueryCollection(t.Context(), 999, todo.QueryOptions{}); !errors.Is(err, todo.ErrNotFound) {
+		if _, err := svc.QueryCollection(t.Context(), 999, todo.QueryOptions{}); !isKind(err, todo.ErrNotFound) {
 			t.Errorf("QueryCollection of a missing collection error = %v, want ErrNotFound", err)
 		}
 	})
@@ -159,7 +158,7 @@ func testMatchingViews(t *testing.T, newService func(t *testing.T) todo.Service)
 
 	t.Run("MissingTask", func(t *testing.T) {
 		svc := newService(t)
-		if _, err := svc.MatchingViews(t.Context(), 999, todo.QueryOptions{}); !errors.Is(err, todo.ErrNotFound) {
+		if _, err := svc.MatchingViews(t.Context(), 999, todo.QueryOptions{}); !isKind(err, todo.ErrNotFound) {
 			t.Errorf("MatchingViews of a missing task error = %v, want ErrNotFound", err)
 		}
 	})

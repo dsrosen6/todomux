@@ -1,7 +1,6 @@
 package todotest
 
 import (
-	"errors"
 	"reflect"
 	"slices"
 	"testing"
@@ -95,7 +94,7 @@ func testBody(t *testing.T, newService func(t *testing.T) todo.Service) {
 				return err
 			}(),
 		} {
-			if !errors.Is(err, todo.ErrInvalid) {
+			if !isKind(err, todo.ErrInvalid) {
 				t.Errorf("%s: error = %v, want ErrInvalid", name, err)
 			}
 		}
@@ -120,11 +119,11 @@ func testBody(t *testing.T, newService func(t *testing.T) todo.Service) {
 		// "Notes" is free for a custom column now; the body's name is
 		// taken, and it can't take another column's.
 		mustAddColumn(t, svc, home.ID, "Notes", todo.TypeText)
-		if _, err := svc.AddColumn(t.Context(), todo.Column{CollectionID: home.ID, Name: "details", Type: todo.TypeText}); !errors.Is(err, todo.ErrConflict) {
+		if _, err := svc.AddColumn(t.Context(), todo.Column{CollectionID: home.ID, Name: "details", Type: todo.TypeText}); !isKind(err, todo.ErrConflict) {
 			t.Errorf("AddColumn %q: error = %v, want ErrConflict", "details", err)
 		}
 		for _, name := range []string{"notes", "Done", "title"} {
-			if _, err := svc.RenameBuiltIn(t.Context(), home.ID, todo.BodyColumnID, name); !errors.Is(err, todo.ErrConflict) {
+			if _, err := svc.RenameBuiltIn(t.Context(), home.ID, todo.BodyColumnID, name); !isKind(err, todo.ErrConflict) {
 				t.Errorf("RenameBuiltIn to %q: error = %v, want ErrConflict", name, err)
 			}
 		}
@@ -148,7 +147,7 @@ func testBody(t *testing.T, newService func(t *testing.T) todo.Service) {
 			}(),
 			"DeleteColumn": svc.DeleteColumn(t.Context(), todo.BodyColumnID),
 		} {
-			if !errors.Is(err, todo.ErrNotFound) {
+			if !isKind(err, todo.ErrNotFound) {
 				t.Errorf("%s: error = %v, want ErrNotFound (not a custom column)", name, err)
 			}
 		}
@@ -211,12 +210,12 @@ func testBody(t *testing.T, newService func(t *testing.T) todo.Service) {
 		}
 		sorted := v
 		sorted.Sorts = []todo.Sort{{Column: todo.BodyColumnID}}
-		if _, err := svc.SaveView(t.Context(), sorted); !errors.Is(err, todo.ErrInvalid) {
+		if _, err := svc.SaveView(t.Context(), sorted); !isKind(err, todo.ErrInvalid) {
 			t.Errorf("SaveView sorting by the body: error = %v, want ErrInvalid", err)
 		}
 		checked := v
 		checked.Check = todo.Check{Column: todo.BodyColumnID}
-		if _, err := svc.SaveView(t.Context(), checked); !errors.Is(err, todo.ErrInvalid) {
+		if _, err := svc.SaveView(t.Context(), checked); !isKind(err, todo.ErrInvalid) {
 			t.Errorf("SaveView checking with the body: error = %v, want ErrInvalid", err)
 		}
 	})
@@ -254,7 +253,7 @@ func testBody(t *testing.T, newService func(t *testing.T) todo.Service) {
 		if got := mustCreateTask(t, svc, home.ID, "Bread"); got.Body != "" {
 			t.Errorf("after clearing, a new task's body = %q, want none", got.Body)
 		}
-		if _, err := svc.SetBodyDefault(t.Context(), 999, "Hi"); !errors.Is(err, todo.ErrNotFound) {
+		if _, err := svc.SetBodyDefault(t.Context(), 999, "Hi"); !isKind(err, todo.ErrNotFound) {
 			t.Errorf("SetBodyDefault in a missing collection: error = %v, want ErrNotFound", err)
 		}
 	})

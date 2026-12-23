@@ -515,7 +515,7 @@ func TestCanvasChangedElsewhere(t *testing.T) {
 	a.editCanvas("Main", object{"widgets": []object{{"widget": "B", "title": "Bee"}}})
 	a.wantRoot("Main", leftRight(0.7, show(v["A"]), todo.WidgetNode{ViewID: v["B"], TitleOverride: "Bee"}))
 	svc.before = func() { _ = svc.Service.DeleteCanvas(t.Context(), c.ID) }
-	a.canvasFails("Main", object{"name": "Home"}, "not found")
+	a.canvasFails("Main", object{"name": "Home"}, "is in the Trash and can be restored from there")
 
 	svc.before, svc.at, svc.saves = nil, 2, 0
 	svc.err = fmt.Errorf("%w (%w)", todo.ErrUnreachable, todo.ErrMaybeSaved)

@@ -1,6 +1,7 @@
 package todo
 
 import (
+	"errors"
 	"fmt"
 	"time"
 )
@@ -182,6 +183,20 @@ func (d Date) String() string {
 		return d.Time.Format(dateTimeLayout)
 	}
 	return d.Time.Format(dateLayout)
+}
+
+// ErrNoDay is the error for the day 0001-01-01, typed or sent as a date.
+// It is what an empty Date holds, so it would be stored as none.
+var ErrNoDay = errors.New("0001-01-01 can't be used as a date: the first one is 0001-01-02")
+
+// CheckDay returns [ErrNoDay] if d, a date that was given, is on that day,
+// at any time of it. Nothing given at all is no matter for it: the caller
+// tells an empty Date from it first.
+func (d Date) CheckDay() error {
+	if d.DateOnly().IsZero() {
+		return ErrNoDay
+	}
+	return nil
 }
 
 // IsZero reports whether d is the empty Date.

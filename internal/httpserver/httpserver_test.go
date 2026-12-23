@@ -319,10 +319,10 @@ func TestErrors(t *testing.T) {
 		code         wire.Code
 		message      string
 	}{
-		{"not found", "POST", "/api/delete-collection", `{"id":99}`, 404, wire.CodeNotFound, "collection 99: not found"},
-		{"conflict", "POST", "/api/create-collection", `{"name":"work"}`, 409, wire.CodeConflict, `collection "Work" already exists: conflict`},
-		{"invalid", "POST", "/api/create-collection", `{"name":" "}`, 400, wire.CodeInvalid, "collection name is empty: invalid"},
-		{"no body", "POST", "/api/create-collection", ``, 400, wire.CodeInvalid, "collection name is empty: invalid"},
+		{"not found", "POST", "/api/delete-collection", `{"id":99}`, 404, wire.CodeNotFound, "there is no collection 99"},
+		{"conflict", "POST", "/api/create-collection", `{"name":"work"}`, 409, wire.CodeConflict, `collection "Work" already exists`},
+		{"invalid", "POST", "/api/create-collection", `{"name":" "}`, 400, wire.CodeInvalid, "collection name is empty"},
+		{"no body", "POST", "/api/create-collection", ``, 400, wire.CodeInvalid, "collection name is empty"},
 		{"not JSON", "POST", "/api/create-collection", `name=Work`, 400, wire.CodeInvalid, "reading the request: "},
 		{"unknown member", "POST", "/api/create-collection", `{"nmae":"Work"}`, 400, wire.CodeInvalid, `"nmae"`},
 		{"no options", "POST", "/api/get-task", `{"id":1}`, 400, wire.CodeInvalid, `week_start ""`},
@@ -645,7 +645,7 @@ func TestReplyIsJSONForCurl(t *testing.T) {
 		t.Errorf("reply = %s, want %v", body, want)
 	}
 	status, body := s.send(t, http.MethodPost, "/api/create-collection", `{"name":"Work"}`)
-	if want := `{"error":{"code":"conflict","message":"collection \"Work\" already exists: conflict"}}` + "\n"; status != 409 || string(body) != want {
+	if want := `{"error":{"code":"conflict","message":"collection \"Work\" already exists"}}` + "\n"; status != 409 || string(body) != want {
 		t.Errorf("reply = %d %s, want 409 %s", status, body, want)
 	}
 }

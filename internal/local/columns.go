@@ -2,7 +2,6 @@ package local
 
 import (
 	"context"
-	"fmt"
 	"maps"
 	"math"
 	"reflect"
@@ -14,12 +13,8 @@ import (
 
 // ListColumns implements [todo.Service].
 func (s *Service) ListColumns(ctx context.Context, id todo.CollectionID) ([]todo.Column, error) {
-	collections, err := s.store.ListCollections(ctx)
-	if err != nil {
+	if _, err := s.collection(ctx, s.store, id); err != nil {
 		return nil, err
-	}
-	if !slices.ContainsFunc(collections, func(c todo.Collection) bool { return c.ID == id }) {
-		return nil, fmt.Errorf("collection %d: %w", id, todo.ErrNotFound)
 	}
 	return s.store.ListColumns(ctx, id)
 }
@@ -27,7 +22,7 @@ func (s *Service) ListColumns(ctx context.Context, id todo.CollectionID) ([]todo
 // AddColumn implements [todo.Service].
 func (s *Service) AddColumn(ctx context.Context, c todo.Column) (todo.Column, error) {
 	if !c.Type.Valid() {
-		return todo.Column{}, fmt.Errorf("column type %q: %w", c.Type, todo.ErrInvalid)
+		return todo.Column{}, todo.Invalidf("there is no column type %q", c.Type)
 	}
 	c.ID = 0
 	filled := fresh(&c)
@@ -39,6 +34,9 @@ func (s *Service) AddColumn(ctx context.Context, c todo.Column) (todo.Column, er
 	defer s.mu.Unlock()
 
 	err := s.store.InTx(ctx, func(tx Store) error {
+		if _, err := s.collection(ctx, tx, c.CollectionID); err != nil {
+			return err
+		}
 		err := checkColumnName(ctx, tx, c)
 		if err != nil {
 			return err
@@ -65,7 +63,7 @@ func (s *Service) UpdateColumn(ctx context.Context, c todo.Column) (todo.Column,
 		views   []todo.ViewID
 	)
 	err := s.store.InTx(ctx, func(tx Store) error {
-		old, err := tx.GetColumn(ctx, c.ID)
+		old, err := s.column(ctx, tx, c.ID)
 		if err != nil {
 			return err
 		}
@@ -89,8 +87,8 @@ func (s *Service) UpdateColumn(ctx context.Context, c todo.Column) (todo.Column,
 // views.
 func (s *Service) updateColumn(ctx context.Context, tx Store, old todo.Column, c *todo.Column, changed *[]todo.Task, views *[]todo.ViewID) error {
 	if c.Type != old.Type {
-		return fmt.Errorf("column %q is %s: changing a column's type isn't supported; delete the column and add it again: %w",
-			old.Name, old.Type, todo.ErrInvalid)
+		return todo.Invalidf("column %q is %s: changing a column's type isn't supported; delete the column and add it again",
+			old.Name, old.Type)
 	}
 	c.CollectionID = old.CollectionID
 	if err := cleanColumn(c, old); err != nil {
@@ -208,7 +206,7 @@ func (s *Service) DeleteColumn(ctx context.Context, id todo.ColumnID) error {
 	)
 	err := s.store.InTx(ctx, func(tx Store) error {
 		var err error
-		if c, err = tx.GetColumn(ctx, id); err != nil {
+		if c, err = s.column(ctx, tx, id); err != nil {
 			return err
 		}
 		if views, err = viewsUsing(ctx, tx, id); err != nil {
@@ -263,17 +261,17 @@ func cleanColumn(c *todo.Column, old todo.Column) error {
 	c.Name = name
 	setColors(c, old)
 	if c.HasTime && c.Type != todo.TypeDate {
-		return fmt.Errorf("a %s column has no time: %w", c.Type, todo.ErrInvalid)
+		return todo.Invalidf("a %s column has no time", c.Type)
 	}
 	if len(c.Options) > 0 && !hasOptions(c.Type) {
-		return fmt.Errorf("a %s column has no options: %w", c.Type, todo.ErrInvalid)
+		return todo.Invalidf("a %s column has no options", c.Type)
 	}
 	if c.Options, err = cleanOptions("option", c.Options, old.Options); err != nil {
 		return err
 	}
 	if c.Type != todo.TypeStatus {
 		if len(c.Categories) > 0 {
-			return fmt.Errorf("a %s column has no statuses: %w", c.Type, todo.ErrInvalid)
+			return todo.Invalidf("a %s column has no statuses", c.Type)
 		}
 		return nil
 	}
@@ -289,7 +287,7 @@ func cleanColumn(c *todo.Column, old todo.Column) error {
 // must be one of old's, once; a status may move to another category.
 func cleanCategories(cats, old []todo.Category) ([]todo.Category, error) {
 	if len(cats) == 0 {
-		return nil, fmt.Errorf("a status column needs a category: %w", todo.ErrInvalid)
+		return nil, todo.Invalidf("a status column needs a category")
 	}
 	var next todo.CategoryID = 1
 	for _, k := range slices.Concat(old, cats) {
@@ -312,14 +310,14 @@ func cleanCategories(cats, old []todo.Category) ([]todo.Category, error) {
 	for _, k := range cats {
 		k.Name = strings.TrimSpace(oneLine(k.Name))
 		if k.Name == "" {
-			return nil, fmt.Errorf("category name is empty: %w", todo.ErrInvalid)
+			return nil, todo.Invalidf("category name is empty")
 		}
 		for _, prev := range out {
 			if strings.EqualFold(prev.Name, k.Name) {
-				return nil, fmt.Errorf("category %q is listed twice: %w", k.Name, todo.ErrInvalid)
+				return nil, todo.Invalidf("category %q is listed twice", k.Name)
 			}
 			if k.ID != 0 && prev.ID == k.ID {
-				return nil, fmt.Errorf("category %d is listed twice: %w", k.ID, todo.ErrInvalid)
+				return nil, todo.Invalidf("category %d is listed twice", k.ID)
 			}
 		}
 		switch {
@@ -327,7 +325,7 @@ func cleanCategories(cats, old []todo.Category) ([]todo.Category, error) {
 			k.ID = next
 			next++
 		case !slices.ContainsFunc(old, func(p todo.Category) bool { return p.ID == k.ID }):
-			return nil, fmt.Errorf("category %d is not one of the column's: %w", k.ID, todo.ErrInvalid)
+			return nil, todo.Invalidf("category %d is not one of the column's", k.ID)
 		}
 		n := len(k.Statuses)
 		k.Statuses, statuses = nilIfNone(statuses[:n:n]), statuses[n:]
@@ -411,17 +409,17 @@ func cleanOptions(noun string, opts, old []todo.Option) ([]todo.Option, error) {
 	for _, o := range opts {
 		o.Label = strings.TrimSpace(oneLine(o.Label))
 		if o.Label == "" {
-			return nil, fmt.Errorf("%s label is empty: %w", noun, todo.ErrInvalid)
+			return nil, todo.Invalidf("%s label is empty", noun)
 		}
 		if !o.Color.Valid() {
-			return nil, fmt.Errorf("%s %q: there is no color %q: %w", noun, o.Label, o.Color, todo.ErrInvalid)
+			return nil, todo.Invalidf("%s %q: there is no color %q", noun, o.Label, o.Color)
 		}
 		for _, prev := range out {
 			if strings.EqualFold(prev.Label, o.Label) {
-				return nil, fmt.Errorf("%s %q is listed twice: %w", noun, o.Label, todo.ErrInvalid)
+				return nil, todo.Invalidf("%s %q is listed twice", noun, o.Label)
 			}
 			if o.ID != 0 && prev.ID == o.ID {
-				return nil, fmt.Errorf("%s %d is listed twice: %w", noun, o.ID, todo.ErrInvalid)
+				return nil, todo.Invalidf("%s %d is listed twice", noun, o.ID)
 			}
 		}
 		switch {
@@ -429,7 +427,7 @@ func cleanOptions(noun string, opts, old []todo.Option) ([]todo.Option, error) {
 			o.ID = next
 			next++
 		case !slices.ContainsFunc(old, func(p todo.Option) bool { return p.ID == o.ID }):
-			return nil, fmt.Errorf("%s %d is not one of the column's: %w", noun, o.ID, todo.ErrInvalid)
+			return nil, todo.Invalidf("%s %d is not one of the column's", noun, o.ID)
 		}
 		out = append(out, o)
 	}
@@ -450,7 +448,7 @@ func checkColumnName(ctx context.Context, store Store, c todo.Column) error {
 	}
 	for _, other := range append(cols, coll.BuiltIns()...) {
 		if other.ID != c.ID && strings.EqualFold(other.Name, c.Name) {
-			return fmt.Errorf("column %q already exists: %w", other.Name, todo.ErrConflict)
+			return todo.Conflictf("column %q already exists", other.Name)
 		}
 	}
 	return nil
@@ -476,7 +474,7 @@ func setValues(values map[todo.ColumnID]todo.Value, cols map[todo.ColumnID]todo.
 	for id, v := range set {
 		c, ok := cols[id]
 		if !ok {
-			return fmt.Errorf("column %d not in the task's collection: %w", id, todo.ErrInvalid)
+			return todo.Invalidf("column %d is not in the task's collection", id)
 		}
 		v, err := cleanValue(c, v)
 		if err != nil {
@@ -495,41 +493,44 @@ func setValues(values map[todo.ColumnID]todo.Value, cols map[todo.ColumnID]todo.
 // is stored in.
 func cleanValue(c todo.Column, v todo.Value) (todo.Value, error) {
 	if v == nil || v.Type() != c.Type {
-		return nil, fmt.Errorf("column %q holds %s values, not %T: %w", c.Name, c.Type, v, todo.ErrInvalid)
+		return nil, todo.Invalidf("column %q holds %s values, not %T", c.Name, c.Type, v)
 	}
 	switch v := v.(type) {
 	case todo.Text:
 		return todo.Text(lines(string(v))), nil
 	case todo.Number:
 		if math.IsNaN(float64(v)) || math.IsInf(float64(v), 0) {
-			return nil, fmt.Errorf("column %q: %v is not a number that can be stored: %w", c.Name, v, todo.ErrInvalid)
+			return nil, todo.Invalidf("column %q: %v is not a number that can be stored", c.Name, v)
 		}
 		if v == 0 {
 			return todo.Number(0), nil // never -0
 		}
 	case todo.Date:
-		if v.IsZero() {
+		if v.IsZero() && !v.HasTime {
 			return v, nil
 		}
+		if err := v.CheckDay(); err != nil {
+			return nil, todo.Invalidf("column %q: %w", c.Name, err)
+		}
 		if v.HasTime && !c.HasTime {
-			return nil, fmt.Errorf("column %q has no time of day: %w", c.Name, todo.ErrInvalid)
+			return nil, todo.Invalidf("column %q has no time of day", c.Name)
 		}
 		if y := v.Time.Year(); y < 1 || y > 9999 {
-			return nil, fmt.Errorf("column %q: year %d is out of range: %w", c.Name, y, todo.ErrInvalid)
+			return nil, todo.Invalidf("column %q: year %d is out of range", c.Name, y)
 		}
 		return todo.DateOf(v.Time, v.HasTime), nil
 	case todo.Select:
 		if _, ok := c.Option(todo.OptionID(v)); v != 0 && !ok {
-			return nil, fmt.Errorf("column %q has no option %d: %w", c.Name, v, todo.ErrInvalid)
+			return nil, todo.Invalidf("column %q has no option %d", c.Name, v)
 		}
 	case todo.Status:
 		if _, ok := c.Option(todo.OptionID(v)); v != 0 && !ok {
-			return nil, fmt.Errorf("column %q has no status %d: %w", c.Name, v, todo.ErrInvalid)
+			return nil, todo.Invalidf("column %q has no status %d", c.Name, v)
 		}
 	case todo.MultiSelect:
 		for _, id := range v {
 			if _, ok := c.Option(id); !ok {
-				return nil, fmt.Errorf("column %q has no option %d: %w", c.Name, id, todo.ErrInvalid)
+				return nil, todo.Invalidf("column %q has no option %d", c.Name, id)
 			}
 		}
 		var ids todo.MultiSelect
@@ -555,7 +556,7 @@ func nilIfEmpty[K comparable, V any](m map[K]V) map[K]V {
 // ChangeColumnType implements [todo.Service].
 func (s *Service) ChangeColumnType(ctx context.Context, c todo.Column) (todo.Column, error) {
 	if !c.Type.Valid() {
-		return todo.Column{}, fmt.Errorf("column type %q: %w", c.Type, todo.ErrInvalid)
+		return todo.Column{}, todo.Invalidf("there is no column type %q", c.Type)
 	}
 	filled := fresh(&c)
 
@@ -564,12 +565,12 @@ func (s *Service) ChangeColumnType(ctx context.Context, c todo.Column) (todo.Col
 
 	var views []todo.ViewID
 	err := s.store.InTx(ctx, func(tx Store) error {
-		old, err := tx.GetColumn(ctx, c.ID)
+		old, err := s.column(ctx, tx, c.ID)
 		if err != nil {
 			return err
 		}
 		if c.Type == old.Type {
-			return fmt.Errorf("column %q is already %s: %w", old.Name, old.Type, todo.ErrInvalid)
+			return todo.Invalidf("column %q is already %s", old.Name, old.Type)
 		}
 		c.Name, c.CollectionID = old.Name, old.CollectionID
 		if err := cleanColumn(&c, todo.Column{}); err != nil {

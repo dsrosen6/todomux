@@ -1,7 +1,6 @@
 package todotest
 
 import (
-	"errors"
 	"reflect"
 	"slices"
 	"testing"
@@ -40,11 +39,11 @@ func testSorts(t *testing.T, newService func(t *testing.T) todo.Service) {
 
 		bad := v
 		bad.Sorts = []todo.Sort{{Column: todo.TitleColumnID}, {Column: tags.ID}}
-		if _, err := svc.SaveView(t.Context(), bad); !errors.Is(err, todo.ErrInvalid) {
+		if _, err := svc.SaveView(t.Context(), bad); !isKind(err, todo.ErrInvalid) {
 			t.Errorf("SaveView sorting by a Multi-select column: error = %v, want ErrInvalid", err)
 		}
 		bad.Sorts = []todo.Sort{{}}
-		if _, err := svc.SaveView(t.Context(), bad); !errors.Is(err, todo.ErrInvalid) {
+		if _, err := svc.SaveView(t.Context(), bad); !isKind(err, todo.ErrInvalid) {
 			t.Errorf("SaveView sorting by no column: error = %v, want ErrInvalid", err)
 		}
 		if got, err := svc.GetView(t.Context(), v.ID); err != nil || len(got.Sorts) != 0 {

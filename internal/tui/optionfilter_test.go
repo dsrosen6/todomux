@@ -536,7 +536,7 @@ func TestOptionFilterAddFails(t *testing.T) {
 			t.Fatal(err)
 		}
 		h.press("enter")
-		h.onPicker(`+ New option "Someday"`, `column "Priority": not found`)
+		h.onPicker(`+ New option "Someday"`, `column "Priority" isn't there anymore`)
 		h.press("esc")
 		h.onPicker("type to filter")
 	})

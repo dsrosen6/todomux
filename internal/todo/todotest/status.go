@@ -1,7 +1,6 @@
 package todotest
 
 import (
-	"errors"
 	"reflect"
 	"slices"
 	"testing"
@@ -143,7 +142,7 @@ func testStatus(t *testing.T, newService func(t *testing.T) todo.Service) {
 			"status twice in a category":   {Type: todo.TypeStatus, Categories: []todo.Category{cat("Open", "New", "new")}},
 			"status twice across category": {Type: todo.TypeStatus, Categories: []todo.Category{cat("Open", "New"), cat("Closed", "NEW")}},
 		} {
-			if err := add(c); !errors.Is(err, todo.ErrInvalid) {
+			if err := add(c); !isKind(err, todo.ErrInvalid) {
 				t.Errorf("AddColumn with %s: error = %v, want ErrInvalid", name, err)
 			}
 		}
@@ -168,7 +167,7 @@ func testStatus(t *testing.T, newService func(t *testing.T) todo.Service) {
 		} {
 			c := f.status
 			c.Categories = edit(cloneCategories(c.Categories))
-			if _, err := f.svc.UpdateColumn(t.Context(), c); !errors.Is(err, todo.ErrInvalid) {
+			if _, err := f.svc.UpdateColumn(t.Context(), c); !isKind(err, todo.ErrInvalid) {
 				t.Errorf("UpdateColumn with %s: error = %v, want ErrInvalid", name, err)
 			}
 		}
@@ -192,7 +191,7 @@ func testStatus(t *testing.T, newService func(t *testing.T) todo.Service) {
 			t.Errorf("setting Status(0) = %+v, %v; want no values", got.Values, err)
 		}
 		for name, v := range map[string]todo.Value{"unknown status": todo.Status(99), "a Select": todo.Select(doing)} {
-			if _, err := f.svc.UpdateTask(t.Context(), task.ID, todo.TaskPatch{Set: values{f.status.ID: v}}, todo.QueryOptions{}); !errors.Is(err, todo.ErrInvalid) {
+			if _, err := f.svc.UpdateTask(t.Context(), task.ID, todo.TaskPatch{Set: values{f.status.ID: v}}, todo.QueryOptions{}); !isKind(err, todo.ErrInvalid) {
 				t.Errorf("setting %s: error = %v, want ErrInvalid", name, err)
 			}
 		}
@@ -284,11 +283,11 @@ func testStatus(t *testing.T, newService func(t *testing.T) todo.Service) {
 
 		v := f.view
 		v.Filter = todo.Filter{Conditions: []todo.Condition{{Column: id, Op: todo.OpAllOf, Labels: []string{"Done"}}}}
-		if _, err := f.svc.SaveView(t.Context(), v); !errors.Is(err, todo.ErrInvalid) {
+		if _, err := f.svc.SaveView(t.Context(), v); !isKind(err, todo.ErrInvalid) {
 			t.Errorf("filter on a Status with has all of: error = %v, want ErrInvalid", err)
 		}
 		v.Filter = todo.Filter{Conditions: []todo.Condition{{Column: id, Op: todo.OpInCategory}}}
-		if _, err := f.svc.SaveView(t.Context(), v); !errors.Is(err, todo.ErrInvalid) {
+		if _, err := f.svc.SaveView(t.Context(), v); !isKind(err, todo.ErrInvalid) {
 			t.Errorf("filter in no category: error = %v, want ErrInvalid", err)
 		}
 	})
@@ -463,7 +462,7 @@ func testStatus(t *testing.T, newService func(t *testing.T) todo.Service) {
 		} {
 			v := f.view
 			v.Check = c
-			if _, err := f.svc.SaveView(t.Context(), v); !errors.Is(err, todo.ErrInvalid) {
+			if _, err := f.svc.SaveView(t.Context(), v); !isKind(err, todo.ErrInvalid) {
 				t.Errorf("checking with %s: error = %v, want ErrInvalid", name, err)
 			}
 		}
@@ -523,7 +522,7 @@ func testStatus(t *testing.T, newService func(t *testing.T) todo.Service) {
 			t.Errorf("new task's status = %v, want the default %v", got, doing)
 		}
 		for name, d := range map[string]todo.Default{"unknown status": {Value: todo.Status(99)}, "a Select": {Value: todo.Select(doing)}} {
-			if _, err := f.svc.SetDefault(t.Context(), f.status.ID, d); !errors.Is(err, todo.ErrInvalid) {
+			if _, err := f.svc.SetDefault(t.Context(), f.status.ID, d); !isKind(err, todo.ErrInvalid) {
 				t.Errorf("default of %s: error = %v, want ErrInvalid", name, err)
 			}
 		}

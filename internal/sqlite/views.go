@@ -81,7 +81,7 @@ func (s *Store) UpdateView(ctx context.Context, v todo.View) error {
 		return fmt.Errorf("updating view %d: %w", v.ID, mapErr(err))
 	}
 	if n == 0 {
-		return fmt.Errorf("view %d: %w", v.ID, todo.ErrNotFound)
+		return todo.NotFoundf("there is no view %d", v.ID)
 	}
 	return nil
 }
@@ -91,7 +91,7 @@ func (s *Store) UpdateView(ctx context.Context, v todo.View) error {
 func (s *Store) GetView(ctx context.Context, id todo.ViewID) (todo.View, error) {
 	row, err := s.q.GetView(ctx, int64(id))
 	if err != nil {
-		return todo.View{}, fmt.Errorf("view %d: %w", id, mapErr(err))
+		return todo.View{}, rowErr("view", id, err)
 	}
 	return decodeView(row)
 }
@@ -135,7 +135,7 @@ func (s *Store) DeleteView(ctx context.Context, id todo.ViewID) error {
 		return fmt.Errorf("deleting view %d: %w", id, err)
 	}
 	if n == 0 {
-		return fmt.Errorf("view %d: %w", id, todo.ErrNotFound)
+		return todo.NotFoundf("there is no view %d", id)
 	}
 	return nil
 }

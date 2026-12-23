@@ -1,7 +1,6 @@
 package todotest
 
 import (
-	"errors"
 	"reflect"
 	"testing"
 
@@ -59,7 +58,7 @@ func testChangeColumnType(t *testing.T, newService func(t *testing.T) todo.Servi
 		if _, err := svc.UpdateTask(t.Context(), eggs.ID, todo.TaskPatch{Set: map[todo.ColumnID]todo.Value{store.ID: todo.Select(2)}}, todo.QueryOptions{}); err != nil {
 			t.Errorf("setting the new type: %v", err)
 		}
-		if _, err := svc.UpdateTask(t.Context(), eggs.ID, todo.TaskPatch{Set: map[todo.ColumnID]todo.Value{store.ID: todo.Text("x")}}, todo.QueryOptions{}); !errors.Is(err, todo.ErrInvalid) {
+		if _, err := svc.UpdateTask(t.Context(), eggs.ID, todo.TaskPatch{Set: map[todo.ColumnID]todo.Value{store.ID: todo.Text("x")}}, todo.QueryOptions{}); !isKind(err, todo.ErrInvalid) {
 			t.Errorf("setting the old type: error = %v, want ErrInvalid", err)
 		}
 
@@ -88,7 +87,7 @@ func testChangeColumnType(t *testing.T, newService func(t *testing.T) todo.Servi
 			{"Missing", todo.Column{ID: 999, Type: todo.TypeText}, todo.ErrNotFound},
 		} {
 			t.Run(tt.name, func(t *testing.T) {
-				if _, err := svc.ChangeColumnType(t.Context(), tt.c); !errors.Is(err, tt.want) {
+				if _, err := svc.ChangeColumnType(t.Context(), tt.c); !isKind(err, tt.want) {
 					t.Errorf("ChangeColumnType(%+v) error = %v, want %v", tt.c, err, tt.want)
 				}
 			})

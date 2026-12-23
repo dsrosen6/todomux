@@ -1,6 +1,7 @@
 package datefmt_test
 
 import (
+	"errors"
 	"reflect"
 	"testing"
 	"time"
@@ -150,5 +151,22 @@ func TestParseAtRejects(t *testing.T) {
 		} else if tt.err != "" && err.Error() != tt.err {
 			t.Errorf("ParseAt(%q) error = %q, want %q", tt.in, err, tt.err)
 		}
+	}
+}
+
+// TestFirstDay types the day that an empty Date holds, which is refused
+// rather than read as nothing typed.
+func TestFirstDay(t *testing.T) {
+	us := datefmt.Format{Order: datefmt.US}
+	for _, in := range []string{"0001-01-01", "0001-01-01 14:30", "0001-01-01T00:00", "1/1/0001"} {
+		if got, err := us.Parse(in); !errors.Is(err, todo.ErrNoDay) {
+			t.Errorf("Parse(%q) = %v, %v; want ErrNoDay", in, got, err)
+		}
+		if got, err := us.ParseAt(in, time.Now(), time.Monday, true); !errors.Is(err, todo.ErrNoDay) {
+			t.Errorf("ParseAt(%q) = %v, %v; want ErrNoDay", in, got, err)
+		}
+	}
+	if got, err := us.Parse("0001-01-02"); err != nil || got != todo.NewDate(1, time.January, 2) {
+		t.Errorf("Parse of the day after = %v, %v", got, err)
 	}
 }

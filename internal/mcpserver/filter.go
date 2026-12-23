@@ -2,6 +2,7 @@ package mcpserver
 
 import (
 	"encoding/json/v2"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -174,7 +175,10 @@ func (s *server) condition(t table, a conditionArg) (todo.Condition, error) {
 		}
 	case todo.TypeDate:
 		text, _ := a.Value.(string)
-		if out.Date, ok = s.operand(text, a.Operator == todo.OpWithin); !ok {
+		var err error
+		if out.Date, ok, err = s.operand(text, a.Operator == todo.OpWithin); err != nil {
+			return none, fmt.Errorf("column %q: %w", c.Name, err)
+		} else if !ok {
 			if a.Operator == todo.OpWithin {
 				return none, wrong(`a range: "this week", "last week", "next month", "past 7 days" or "next 30 days", for example`)
 			}
@@ -208,16 +212,20 @@ func (s *server) condition(t table, a conditionArg) (todo.Condition, error) {
 
 // operand reads what a date is compared with: a range if within is set,
 // and otherwise a day. Words that [todo.ParseRelative] doesn't read, such
-// as "next friday", mean the day they name now.
-func (s *server) operand(text string, within bool) (todo.DateOperand, bool) {
+// as "next friday", mean the day they name now. It reports false for what
+// isn't one, and returns an error for the one day that can't be used.
+func (s *server) operand(text string, within bool) (todo.DateOperand, bool, error) {
 	if rel, ok := todo.ParseRelative(text); ok {
-		return rel, rel.IsRange() == within
+		return rel, rel.IsRange() == within, nil
 	}
 	d, err := s.date(text, false)
-	if err != nil || d.IsZero() || within {
-		return todo.DateOperand{}, false
+	switch {
+	case errors.Is(err, todo.ErrNoDay) && !within:
+		return todo.DateOperand{}, false, err
+	case err != nil || d.IsZero() || within:
+		return todo.DateOperand{}, false, nil
 	}
-	return todo.DateOperand{Day: d.DateOnly()}, true
+	return todo.DateOperand{Day: d.DateOnly()}, true, nil
 }
 
 // filterOf returns f as [server.filter] reads it, or nil for none.

@@ -1,7 +1,6 @@
 package todotest
 
 import (
-	"errors"
 	"reflect"
 	"testing"
 
@@ -54,7 +53,7 @@ func testRenameCollection(t *testing.T, newService func(t *testing.T) todo.Servi
 			{work.ID, "home", todo.ErrConflict},
 			{999, "Other", todo.ErrNotFound},
 		} {
-			if _, err := svc.RenameCollection(t.Context(), tc.id, tc.name); !errors.Is(err, tc.want) {
+			if _, err := svc.RenameCollection(t.Context(), tc.id, tc.name); !isKind(err, tc.want) {
 				t.Errorf("RenameCollection(%d, %q) error = %v, want %v", tc.id, tc.name, err, tc.want)
 			}
 		}
@@ -121,7 +120,7 @@ func testDeleteCollection(t *testing.T, newService func(t *testing.T) todo.Servi
 
 	t.Run("Missing", func(t *testing.T) {
 		svc := newService(t)
-		if err := svc.DeleteCollection(t.Context(), 999); !errors.Is(err, todo.ErrNotFound) {
+		if err := svc.DeleteCollection(t.Context(), 999); !isKind(err, todo.ErrNotFound) {
 			t.Errorf("DeleteCollection(999) error = %v, want ErrNotFound", err)
 		}
 	})

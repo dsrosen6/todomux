@@ -23,7 +23,6 @@
 package optionpicker
 
 import (
-	"fmt"
 	"slices"
 	"strings"
 
@@ -408,7 +407,7 @@ func addOption(env widget.Env, col todo.Column, label string) (todo.Column, erro
 	}
 	i := slices.IndexFunc(columns, func(c todo.Column) bool { return c.ID == col.ID })
 	if i < 0 {
-		return todo.Column{}, fmt.Errorf("column %q: %w", col.Name, todo.ErrNotFound)
+		return todo.Column{}, todo.NotFoundf("column %q isn't there anymore", col.Name)
 	}
 	c := columns[i]
 	if labelled(c, label) >= 0 {

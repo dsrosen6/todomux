@@ -1,7 +1,6 @@
 package todotest
 
 import (
-	"errors"
 	"reflect"
 	"slices"
 	"testing"
@@ -163,7 +162,7 @@ func testColumnEntries(t *testing.T, newService func(t *testing.T) todo.Service)
 		} {
 			bad := v
 			bad.Columns = []todo.ColumnEntry{e}
-			if _, err := svc.SaveView(t.Context(), bad); !errors.Is(err, todo.ErrInvalid) {
+			if _, err := svc.SaveView(t.Context(), bad); !isKind(err, todo.ErrInvalid) {
 				t.Errorf("SaveView with entry %+v: error = %v, want ErrInvalid", e, err)
 			}
 		}
@@ -262,7 +261,7 @@ func testColumnEntries(t *testing.T, newService func(t *testing.T) todo.Service)
 		// Unknown built-in IDs are refused.
 		for _, pin := range []todo.ColumnID{-1, -99} {
 			v.Pin = pin
-			if _, err := svc.SaveView(t.Context(), v); !errors.Is(err, todo.ErrInvalid) {
+			if _, err := svc.SaveView(t.Context(), v); !isKind(err, todo.ErrInvalid) {
 				t.Errorf("SaveView pinning %d: error = %v, want ErrInvalid", pin, err)
 			}
 		}
@@ -284,7 +283,7 @@ func testColumnEntries(t *testing.T, newService func(t *testing.T) todo.Service)
 		}
 		for _, tt := range tests {
 			v := todo.View{Name: "X", Type: todo.ViewTable, Collection: home.ID, Columns: []todo.ColumnEntry{tt.entry}}
-			if _, err := svc.SaveView(t.Context(), v); !errors.Is(err, todo.ErrInvalid) {
+			if _, err := svc.SaveView(t.Context(), v); !isKind(err, todo.ErrInvalid) {
 				t.Errorf("SaveView with entry %s: error = %v, want ErrInvalid", tt.name, err)
 			}
 		}

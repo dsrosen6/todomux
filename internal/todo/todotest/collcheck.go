@@ -1,7 +1,6 @@
 package todotest
 
 import (
-	"errors"
 	"reflect"
 	"slices"
 	"testing"
@@ -77,7 +76,7 @@ func testCollectionCheck(t *testing.T, newService func(t *testing.T) todo.Servic
 			"Created":                       {home.ID, todo.Check{Column: todo.CreatedColumnID}, todo.ErrInvalid},
 			"a missing collection":          {999, todo.Check{}, todo.ErrNotFound},
 		} {
-			if _, err := svc.SetCheck(t.Context(), tc.id, tc.check); !errors.Is(err, tc.want) {
+			if _, err := svc.SetCheck(t.Context(), tc.id, tc.check); !isKind(err, tc.want) {
 				t.Errorf("SetCheck with %s: error = %v, want %v", what, err, tc.want)
 			}
 		}
@@ -230,7 +229,7 @@ func testCollectionCheck(t *testing.T, newService func(t *testing.T) todo.Servic
 		if v := mustSaveView(t, svc, todo.View{Name: "New", Type: todo.ViewChecklist, Collection: home.ID}); !v.Check.IsZero() {
 			t.Errorf("new view checks with %+v, want nothing in the Trash", v.Check)
 		}
-		if _, err := svc.SetCheck(t.Context(), home.ID, home.Check); !errors.Is(err, todo.ErrInvalid) {
+		if _, err := svc.SetCheck(t.Context(), home.ID, home.Check); !isKind(err, todo.ErrInvalid) {
 			t.Errorf("SetCheck with a deleted column: error = %v, want ErrInvalid", err)
 		}
 

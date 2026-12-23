@@ -148,6 +148,7 @@ func TestFindTasks(t *testing.T) {
 		a.fails("find_tasks", in(cond("Due", "is", "this week")), "takes a day")
 		a.fails("find_tasks", in(cond("Due", "within", "today")), "takes a range", "past 7 days")
 		a.fails("find_tasks", in(cond("Due", "is", "12/5")), "takes a day")
+		a.fails("find_tasks", in(cond("Due", "is", "0001-01-01")), `column "Due": 0001-01-01 can't be used as a date`)
 		a.fails("find_tasks", in(cond("Status", "any_of", []string{"Complete"})), `"To do", "Doing", "Done", "Cancelled"`)
 		a.fails("find_tasks", in(cond("Status", "in_category", []string{"Done"})), `"Not started", "In progress", "Complete"`)
 		a.fails("find_tasks", in(cond("Tags", "any_of", nil)), "list of names")
@@ -226,6 +227,65 @@ func TestReadTask(t *testing.T) {
 		wantJSON(t, "read_task", a.ask("read_task", object{"id": w.proposal.ID}), object{
 			"id": w.proposal.ID, "collection": "Work", "title": "Write proposal", "body": long, "done": false, "values": proposalValues,
 			"created": "2026-12-15T10:00", "updated": "2026-12-15T10:00", "views": []string{"All"}})
-		a.fails("read_task", object{"id": 999}, "not found")
+		a.fails("read_task", object{"id": 999}, "there is no task 999")
+	})
+}
+
+// TestInTrash asks for what is in the Trash, by ID and by name.
+func TestInTrash(t *testing.T) {
+	everywhere(t, func(t *testing.T, a *assistant) {
+		w, ctx := newWork(t, a.svc), t.Context()
+		old := must(a.svc.SaveView(ctx, todo.View{Name: "Old", Type: todo.ViewTable, Collection: w.ID}))(t)
+		must(a.svc.SaveView(ctx, todo.View{Name: "Kept", Type: todo.ViewTable, Collection: w.ID}))(t)
+		home := must(a.svc.CreateCollection(ctx, "Home"))(t)
+		must(a.svc.SaveCanvas(ctx, todo.Canvas{Name: "Main", Root: todo.WidgetNode{}}))(t)
+		plans := must(a.svc.SaveCanvas(ctx, todo.Canvas{Name: "Plans", Root: todo.WidgetNode{}}))(t)
+		for _, err := range []error{a.svc.DeleteTask(ctx, w.proposal.ID), a.svc.DeleteView(ctx, old.ID),
+			a.svc.DeleteCollection(ctx, home.ID), a.svc.DeleteCanvas(ctx, plans.ID)} {
+			if err != nil {
+				t.Fatal(err)
+			}
+		}
+
+		id := w.proposal.ID
+		there := fmt.Sprintf("task %d is in the Trash and can be restored from there", id)
+		a.fails("read_task", object{"id": id}, there)
+		a.fails("edit_tasks", object{"tasks": []object{{"id": id, "title": "Proposal"}}}, there)
+		a.fails("complete_tasks", object{"ids": []any{id}}, there)
+		a.fails("delete_tasks", object{"ids": []any{id}}, there)
+
+		in := func(kind, name string, id int64) string {
+			return fmt.Sprintf(`The %s "%s" is in the Trash: restore_from_trash brings it back, given its ID, %d`, kind, name, id)
+		}
+		view := in("view", "Old", int64(old.ID))
+		a.fails("read_view", object{"view": "old"}, `there is no view called "old"; there is "Kept"`, view)
+		a.fails("delete_views", object{"views": []string{"Old"}}, view)
+		a.fails("create_canvases", object{"canvases": []object{{"name": "New", "layout": object{"view": "Old"}}}}, view)
+		a.ask("list_canvases", nil)
+		a.fails("edit_canvases", object{"canvases": []object{{"canvas": "Main", "layout": object{"view": "Old"}}}}, view, "Nothing was changed")
+		a.fails("edit_canvases", object{"canvases": []object{{"canvas": "Main", "widgets": []object{{"widget": 1, "view": "Old"}}}}}, view, "Nothing was changed")
+		a.fails("find_tasks", object{"collection": "Home"}, in("collection", "Home", int64(home.ID)))
+		a.fails("delete_canvases", object{"canvases": []string{"Plans"}}, in("canvas", "Plans", int64(plans.ID)))
+
+		if err := a.svc.DeleteCollection(ctx, w.ID); err != nil {
+			t.Fatal(err)
+		}
+		for _, name := range []string{"Kept", "Old"} { // Old was deleted before Work was
+			a.fails("read_view", object{"view": strings.ToLower(name)}, fmt.Sprintf(`The view "%s" is in the collection "Work", which is in the Trash: restore_from_trash brings that collection back, given its ID, %d`, name, w.ID))
+		}
+		if text, _ := a.call("read_view", object{"view": "Never"}); strings.Contains(text, "Trash") {
+			t.Errorf("a view that never was: %s", text)
+		}
+	})
+}
+
+// TestFirstDay gives the one day that would be stored as no date.
+func TestFirstDay(t *testing.T) {
+	everywhere(t, func(t *testing.T, a *assistant) {
+		w := newWork(t, a.svc)
+		const want = "0001-01-01 can't be used as a date"
+		a.fails("add_tasks", object{"collection": "Work", "tasks": []object{{"title": "Old", "values": object{"Due": "0001-01-01"}}}}, `column "Due": `+want)
+		a.fails("edit_tasks", object{"tasks": []object{{"id": w.proposal.ID, "values": object{"Meeting": "0001-01-01T14:30"}}}}, `column "Meeting": `+want)
+		a.fails("add_columns", object{"collection": "Work", "columns": []object{{"name": "Start", "type": "date", "default": "0001-01-01"}}}, want)
 	})
 }

@@ -4,7 +4,8 @@ import "context"
 
 // Service is everything a client (the TUI, the CLI, the server) can do
 // with todomux data. Implementations are safe for concurrent use, and their
-// errors wrap [ErrNotFound], [ErrInvalid] or [ErrConflict] where one applies.
+// errors wrap [ErrNotFound], [ErrInvalid] or [ErrConflict] where one applies,
+// with a message for the user that says by itself what is wrong.
 // Those of a service on another machine may instead wrap [ErrUnreachable]
 // (with [ErrMaybeSaved] if a change may have been made) or [ErrRefused]. It
 // never makes a call twice.
@@ -12,7 +13,9 @@ import "context"
 // What a Delete method deletes goes to the Trash for [TrashDays] days, from
 // where [Service.Restore] brings it back; then it is removed for good.
 // While it is there no other method finds it: lists and counts leave it
-// out, and its ID is [ErrNotFound]. Its name is free for something else.
+// out, and its ID is [ErrNotFound], in an error that says that it is in the
+// Trash and can be restored, or, for a task or view deleted with its
+// collection, that the collection is. Its name is free for something else.
 // Deleting and restoring change no task's Created or Updated.
 //
 // Nothing a terminal would obey is stored: escape sequences are taken out of
@@ -182,7 +185,8 @@ type Service interface {
 	// empty. Each custom value must belong to a column of the collection
 	// and match its type ([ErrInvalid]); empty values (an empty Text, an
 	// unchecked Checkbox, a zero Date, Select or Status, an empty MultiSelect) are
-	// dropped, and a Number must be finite, -0 being stored as 0. A Text is stored as given, spaces,
+	// dropped, and a Number must be finite, -0 being stored as 0. A time on
+	// 0001-01-01, the day the zero Date holds, is [ErrInvalid]. A Text is stored as given, spaces,
 	// line breaks and tabs included, without other control characters. A Date has no time unless its
 	// column has HasTime, and is stored to the minute. A Select or
 	// MultiSelect must name options of its column, and a Status one of

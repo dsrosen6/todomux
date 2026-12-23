@@ -283,7 +283,15 @@ func TestAddWithCollectionsInTrash(t *testing.T) {
 	}
 	before := must[[]todo.Canvas](t)(svc.ListCanvases(t.Context()))
 
+	work := must[todo.Collection](t)(svc.CreateCollection(t.Context(), "Work"))
+	if err := svc.DeleteCollection(t.Context(), work.ID); err != nil {
+		t.Fatal(err)
+	}
+	const inTrash = `collection "Work" is in the Trash and can be restored from there`
+	wantFailure(t, h.run("add", "New", "-c", "work"), inTrash)
 	wantSuccess(t, h.run("add", "New"))
+	wantFailure(t, h.run("add", "Newer", "-c", "Work"), inTrash)
+	wantFailure(t, h.run("show", "-c", "Work"), inTrash)
 	if got, want := taskCounts(t, svc), map[string]int{"Inbox": 1}; !maps.Equal(got, want) {
 		t.Errorf("task counts = %v, want %v", got, want)
 	}

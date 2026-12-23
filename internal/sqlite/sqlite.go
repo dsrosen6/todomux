@@ -320,7 +320,7 @@ func (s *Store) SetDefaults(ctx context.Context, id todo.CollectionID, defaults 
 	}
 	old, err := s.q.GetDefaults(ctx, int64(id))
 	if err != nil {
-		return fmt.Errorf("collection %d: %w", id, mapErr(err))
+		return rowErr("collection", id, err)
 	}
 	if data, err = s.keepTrashed(ctx, id, old, data); err != nil {
 		return err
@@ -330,7 +330,7 @@ func (s *Store) SetDefaults(ctx context.Context, id todo.CollectionID, defaults 
 		return fmt.Errorf("setting defaults of collection %d: %w", id, mapErr(err))
 	}
 	if n == 0 {
-		return fmt.Errorf("collection %d: %w", id, todo.ErrNotFound)
+		return todo.NotFoundf("there is no collection %d", id)
 	}
 	return nil
 }
@@ -344,7 +344,7 @@ func (s *Store) SetBodyDefault(ctx context.Context, id todo.CollectionID, body s
 		return fmt.Errorf("setting the body default of collection %d: %w", id, err)
 	}
 	if n == 0 {
-		return fmt.Errorf("collection %d: %w", id, todo.ErrNotFound)
+		return todo.NotFoundf("there is no collection %d", id)
 	}
 	return nil
 }
@@ -362,7 +362,7 @@ func (s *Store) SetCheck(ctx context.Context, id todo.CollectionID, c todo.Check
 		return fmt.Errorf("setting the check of collection %d: %w", id, err)
 	}
 	if n == 0 {
-		return fmt.Errorf("collection %d: %w", id, todo.ErrNotFound)
+		return todo.NotFoundf("there is no collection %d", id)
 	}
 	return nil
 }
@@ -376,7 +376,7 @@ func (s *Store) RenameCollection(ctx context.Context, id todo.CollectionID, name
 		return fmt.Errorf("renaming collection %d to %q: %w", id, name, mapErr(err))
 	}
 	if n == 0 {
-		return fmt.Errorf("collection %d: %w", id, todo.ErrNotFound)
+		return todo.NotFoundf("there is no collection %d", id)
 	}
 	return nil
 }
@@ -396,7 +396,7 @@ func (s *Store) RenameBuiltIns(ctx context.Context, c todo.Collection) error {
 		return fmt.Errorf("renaming the built-in columns of collection %d: %w", c.ID, err)
 	}
 	if n == 0 {
-		return fmt.Errorf("collection %d: %w", c.ID, todo.ErrNotFound)
+		return todo.NotFoundf("there is no collection %d", c.ID)
 	}
 	return nil
 }
@@ -410,7 +410,7 @@ func (s *Store) DeleteCollection(ctx context.Context, id todo.CollectionID) erro
 		return fmt.Errorf("deleting collection %d: %w", id, err)
 	}
 	if n == 0 {
-		return fmt.Errorf("collection %d: %w", id, todo.ErrNotFound)
+		return todo.NotFoundf("there is no collection %d", id)
 	}
 	return nil
 }
@@ -484,7 +484,7 @@ func (s *Store) decodeTasks(ctx context.Context, collection todo.CollectionID, r
 func (s *Store) GetTask(ctx context.Context, id todo.TaskID) (todo.Task, error) {
 	r, err := s.q.GetTask(ctx, int64(id))
 	if err != nil {
-		return todo.Task{}, fmt.Errorf("task %d: %w", id, mapErr(err))
+		return todo.Task{}, rowErr("task", id, err)
 	}
 	types, err := s.columnTypes(ctx, todo.CollectionID(r.CollectionID))
 	if err != nil {
@@ -538,7 +538,7 @@ func (s *Store) UpdateTask(ctx context.Context, t todo.Task, now time.Time) erro
 		return fmt.Errorf("updating task %d: %w", t.ID, mapErr(err))
 	}
 	if n == 0 {
-		return fmt.Errorf("task %d: %w", t.ID, todo.ErrNotFound)
+		return todo.NotFoundf("there is no task %d", t.ID)
 	}
 	return nil
 }
@@ -557,9 +557,20 @@ func (s *Store) SetValues(ctx context.Context, t todo.Task) error {
 		return fmt.Errorf("setting values of task %d: %w", t.ID, mapErr(err))
 	}
 	if n == 0 {
-		return fmt.Errorf("task %d: %w", t.ID, todo.ErrNotFound)
+		return todo.NotFoundf("there is no task %d", t.ID)
 	}
 	return nil
+}
+
+// TaskCollection returns the collection of the task with the given ID,
+// either of which may be in the Trash. A missing task gives an error
+// wrapping [todo.ErrNotFound].
+func (s *Store) TaskCollection(ctx context.Context, id todo.TaskID) (todo.CollectionID, error) {
+	r, err := s.q.GetTaskData(ctx, int64(id))
+	if err != nil {
+		return 0, rowErr("task", id, err)
+	}
+	return todo.CollectionID(r.CollectionID), nil
 }
 
 // encodeTask returns the tasks.data JSON for t's values over those of the
@@ -571,7 +582,7 @@ func (s *Store) encodeTask(ctx context.Context, t todo.Task) (string, error) {
 	}
 	old, err := s.q.GetTaskData(ctx, int64(t.ID))
 	if err != nil {
-		return "", fmt.Errorf("task %d: %w", t.ID, mapErr(err))
+		return "", rowErr("task", t.ID, err)
 	}
 	return s.keepTrashed(ctx, todo.CollectionID(old.CollectionID), old.Data, data)
 }
@@ -584,23 +595,32 @@ func (s *Store) DeleteTask(ctx context.Context, id todo.TaskID) error {
 		return fmt.Errorf("deleting task %d: %w", id, err)
 	}
 	if n == 0 {
-		return fmt.Errorf("task %d: %w", id, todo.ErrNotFound)
+		return todo.NotFoundf("there is no task %d", id)
 	}
 	return nil
 }
 
-// mapErr wraps a missing row and constraint violations in the matching todo
-// sentinel.
-func mapErr(err error) error {
+// rowErr returns err, from reading the row of the kind of thing with the
+// given ID, as the service reports it: a missing row wraps
+// [todo.ErrNotFound].
+func rowErr[ID ~int64](kind string, id ID, err error) error {
 	if errors.Is(err, sql.ErrNoRows) {
-		return todo.ErrNotFound // "sql: no rows in result set" says nothing more
+		return todo.NotFoundf("there is no %s %d", kind, id)
 	}
+	return fmt.Errorf("%s %d: %w", kind, id, err)
+}
+
+// mapErr replaces the constraint violations that a write can meet with an
+// error of the matching todo kind, in words of its own: SQLite's name the
+// table and column. A unique constraint is always a name's, and a foreign
+// key a collection's.
+func mapErr(err error) error {
 	if e, ok := errors.AsType[*sqlite.Error](err); ok {
 		switch e.Code() {
 		case sqlite3.SQLITE_CONSTRAINT_UNIQUE:
-			return fmt.Errorf("%w: %w", todo.ErrConflict, err)
+			return todo.Conflictf("the name is already taken")
 		case sqlite3.SQLITE_CONSTRAINT_FOREIGNKEY:
-			return fmt.Errorf("%w: %w", todo.ErrNotFound, err)
+			return todo.NotFoundf("the collection doesn't exist")
 		}
 	}
 	return err

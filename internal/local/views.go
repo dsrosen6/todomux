@@ -20,30 +20,30 @@ func (s *Service) SaveView(ctx context.Context, v todo.View) (todo.View, error) 
 	v.Number.Title, v.Number.Prefix, v.Number.Suffix = oneLine(v.Number.Title), oneLine(v.Number.Prefix), oneLine(v.Number.Suffix)
 	v.Filter = cleanFilter(v.Filter)
 	if !v.Type.Valid() {
-		return todo.View{}, fmt.Errorf("view type %q: %w", v.Type, todo.ErrInvalid)
+		return todo.View{}, todo.Invalidf("there is no view type %q", v.Type)
 	}
 	if !v.Number.Aggregate.Valid() {
-		return todo.View{}, fmt.Errorf("view aggregate %q: %w", v.Number.Aggregate, todo.ErrInvalid)
+		return todo.View{}, todo.Invalidf("there is no aggregate %q", v.Number.Aggregate)
 	}
 	if !v.Number.Style.Valid() {
-		return todo.View{}, fmt.Errorf("view number style %q: %w", v.Number.Style, todo.ErrInvalid)
+		return todo.View{}, todo.Invalidf("there is no number style %q", v.Number.Style)
 	}
 	if v.Collection == 0 {
-		return todo.View{}, fmt.Errorf("view %q has no collection: %w", v.Name, todo.ErrInvalid)
+		return todo.View{}, todo.Invalidf("view %q has no collection", v.Name)
 	}
 	if v.Columns, err = cleanEntries(v.Columns); err != nil {
 		return todo.View{}, fmt.Errorf("view %q: %w", v.Name, err)
 	}
 	if v.Pin < 0 && !todo.IsBuiltIn(v.Pin) {
-		return todo.View{}, fmt.Errorf("view %q pins column %d: %w", v.Name, v.Pin, todo.ErrInvalid)
+		return todo.View{}, todo.Invalidf("view %q can't pin column %d: it has no such column", v.Name, v.Pin)
 	}
 
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	coll, err := collection(ctx, s.store, v.Collection)
+	coll, err := s.collection(ctx, s.store, v.Collection)
 	if err != nil {
-		return todo.View{}, fmt.Errorf("view collection: %w", err)
+		return todo.View{}, fmt.Errorf("view %q: %w", v.Name, err)
 	}
 	columns, err := s.store.ListColumns(ctx, v.Collection)
 	if err != nil {
@@ -51,7 +51,7 @@ func (s *Service) SaveView(ctx context.Context, v todo.View) (todo.View, error) 
 	}
 	var old todo.View // as stored
 	if v.ID != 0 {
-		if old, err = s.store.GetView(ctx, v.ID); err != nil {
+		if old, err = s.storedView(ctx, v.ID); err != nil {
 			return todo.View{}, err
 		}
 	}
@@ -81,7 +81,7 @@ func (s *Service) SaveView(ctx context.Context, v todo.View) (todo.View, error) 
 	}
 	for _, other := range views {
 		if other.ID != v.ID && strings.EqualFold(other.Name, v.Name) {
-			return todo.View{}, fmt.Errorf("view %q already exists: %w", other.Name, todo.ErrConflict)
+			return todo.View{}, todo.Conflictf("view %q already exists", other.Name)
 		}
 	}
 
@@ -113,11 +113,11 @@ func (s *Service) SaveView(ctx context.Context, v todo.View) (todo.View, error) 
 func checkSorts(v todo.View, columns []todo.Column) error {
 	for _, sort := range v.Sorts {
 		if sort.Column == 0 {
-			return fmt.Errorf("view %q sorts by no column: %w", v.Name, todo.ErrInvalid)
+			return todo.Invalidf("view %q sorts by no column", v.Name)
 		}
 		i := slices.IndexFunc(columns, func(c todo.Column) bool { return c.ID == sort.Column })
 		if i >= 0 && !columns[i].Sortable() {
-			return fmt.Errorf("view %q can't sort by column %q: %w", v.Name, columns[i].Name, todo.ErrInvalid)
+			return todo.Invalidf("view %q can't sort by column %q", v.Name, columns[i].Name)
 		}
 	}
 	return nil
@@ -132,13 +132,13 @@ func checkSorts(v todo.View, columns []todo.Column) error {
 func checkCheck(v todo.View, columns []todo.Column) error {
 	if v.Check.Column == 0 {
 		if !v.Check.IsZero() {
-			return fmt.Errorf("view %q checks with a status or category of no column: %w", v.Name, todo.ErrInvalid)
+			return todo.Invalidf("view %q checks with a status or category of no column", v.Name)
 		}
 		return nil
 	}
 	i := slices.IndexFunc(columns, func(c todo.Column) bool { return c.ID == v.Check.Column })
 	if i >= 0 && !v.Check.Fits(columns[i]) {
-		return fmt.Errorf("view %q: \"Done when\" can't use %s column %q that way: %w", v.Name, columns[i].Type, columns[i].Name, todo.ErrInvalid)
+		return todo.Invalidf("view %q: \"Done when\" can't use %s column %q that way", v.Name, columns[i].Type, columns[i].Name)
 	}
 	return nil
 }
@@ -154,7 +154,7 @@ func checkWraps(v todo.View, columns []todo.Column) error {
 		}
 		i := slices.IndexFunc(columns, func(c todo.Column) bool { return c.ID == e.Column })
 		if i >= 0 && !columns[i].Type.Wraps() {
-			return fmt.Errorf("view %q can't wrap %s column %q: %w", v.Name, columns[i].Type, columns[i].Name, todo.ErrInvalid)
+			return todo.Invalidf("view %q can't wrap %s column %q", v.Name, columns[i].Type, columns[i].Name)
 		}
 	}
 	return nil
@@ -181,9 +181,15 @@ func (s *Service) ListViews(ctx context.Context) ([]todo.View, error) {
 	return views, nil
 }
 
+// storedView returns the view with the given ID as it is stored.
+func (s *Service) storedView(ctx context.Context, id todo.ViewID) (todo.View, error) {
+	v, err := s.store.GetView(ctx, id)
+	return v, s.missing(ctx, s.store, todo.InTrash(id), err)
+}
+
 // view returns the view with the given ID as clients see it.
 func (s *Service) view(ctx context.Context, id todo.ViewID) (todo.View, error) {
-	v, err := s.store.GetView(ctx, id)
+	v, err := s.storedView(ctx, id)
 	if err != nil {
 		return todo.View{}, err
 	}
@@ -236,7 +242,7 @@ func (s *Service) DeleteView(ctx context.Context, id todo.ViewID) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	if _, err := s.store.GetView(ctx, id); err != nil {
+	if _, err := s.storedView(ctx, id); err != nil {
 		return err
 	}
 	canvases, err := s.store.ListCanvases(ctx)
@@ -290,15 +296,15 @@ func cleanEntries(entries []todo.ColumnEntry) ([]todo.ColumnEntry, error) {
 		// hidden or moved. The body, Created and Updated have entries,
 		// like custom columns.
 		case e.Column == todo.TitleColumnID && e.Hidden:
-			return nil, fmt.Errorf("column entry for Title: hidden: %w", todo.ErrInvalid)
+			return nil, todo.Invalidf("the Title column can't be hidden")
 		case e.Column <= 0 && !todo.IsBuiltIn(e.Column):
-			return nil, fmt.Errorf("column entry for column %d: %w", e.Column, todo.ErrInvalid)
+			return nil, todo.Invalidf("there is no column %d", e.Column)
 		case e.Width < 0 || (e.Width > 0 && e.Width < todo.MinColumnWidth):
-			return nil, fmt.Errorf("column entry for column %d: width %d (want 0 for automatic, or at least %d): %w",
-				e.Column, e.Width, todo.MinColumnWidth, todo.ErrInvalid)
+			return nil, todo.Invalidf("column %d can't be %d wide: want 0 for automatic, or at least %d",
+				e.Column, e.Width, todo.MinColumnWidth)
 		case !e.Wrap.Valid():
-			return nil, fmt.Errorf("column entry for column %d: wrap %d (want 0 for off, %d for full, or %d to %d lines): %w",
-				e.Column, e.Wrap, todo.WrapFull, todo.MinWrapLines, todo.MaxWrapLines, todo.ErrInvalid)
+			return nil, todo.Invalidf("column %d can't wrap at %d: want 0 for off, %d for full, or %d to %d lines",
+				e.Column, e.Wrap, todo.WrapFull, todo.MinWrapLines, todo.MaxWrapLines)
 		}
 		if !slices.ContainsFunc(out, func(o todo.ColumnEntry) bool { return o.Column == e.Column }) {
 			out = append(out, e)

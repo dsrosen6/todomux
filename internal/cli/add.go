@@ -64,6 +64,9 @@ func collectionToAddTo(ctx context.Context, svc todo.Service, name, title string
 	}
 	if len(cs) == 0 {
 		if n := strings.TrimSpace(name); n != "" && !strings.EqualFold(n, todo.FirstCollection) {
+			if err := inTrash(ctx, svc, todo.TrashCollection, n); err != nil {
+				return todo.Collection{}, err
+			}
 			return todo.Collection{}, errOnlyInbox
 		}
 		// The service refuses such a title too, but only after all this
@@ -78,7 +81,7 @@ func collectionToAddTo(ctx context.Context, svc todo.Service, name, title string
 			return todo.Collection{}, err
 		}
 	}
-	return pickCollection(cs, name)
+	return pickCollection(ctx, svc, cs, name)
 }
 
 // firstStart makes what the app's first launch does where there are no
@@ -100,7 +103,7 @@ func firstStart(ctx context.Context, svc todo.Service) error {
 
 // pickCollection finds the collection named name, ignoring case. An empty
 // name picks the only collection.
-func pickCollection(cs []todo.Collection, name string) (todo.Collection, error) {
+func pickCollection(ctx context.Context, svc todo.Service, cs []todo.Collection, name string) (todo.Collection, error) {
 	if len(cs) == 0 {
 		return todo.Collection{}, errNoCollections
 	}
@@ -111,20 +114,24 @@ func pickCollection(cs []todo.Collection, name string) (todo.Collection, error) 
 		}
 		return todo.Collection{}, fmt.Errorf("several collections exist, choose one with -c: %s", names(cs))
 	}
-	return findCollection(cs, name)
+	return findCollection(ctx, svc, cs, name)
 }
 
 // findCollection returns the collection named name, ignoring case. An
-// unknown name is an error listing the collections there are.
-func findCollection(cs []todo.Collection, name string) (todo.Collection, error) {
-	if len(cs) == 0 {
-		return todo.Collection{}, errNoCollections
-	}
+// unknown name is an error listing the collections there are, or saying
+// that it is in the Trash.
+func findCollection(ctx context.Context, svc todo.Service, cs []todo.Collection, name string) (todo.Collection, error) {
 	name = strings.TrimSpace(name)
 	for _, c := range cs {
 		if strings.EqualFold(c.Name, name) {
 			return c, nil
 		}
+	}
+	if err := inTrash(ctx, svc, todo.TrashCollection, name); err != nil {
+		return todo.Collection{}, err
+	}
+	if len(cs) == 0 {
+		return todo.Collection{}, errNoCollections
 	}
 	return todo.Collection{}, fmt.Errorf("no collection named %q; collections: %s", name, names(cs))
 }

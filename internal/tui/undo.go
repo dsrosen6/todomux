@@ -111,7 +111,7 @@ func deleteRef(env widget.Env, ref todo.TrashRef) error {
 	case todo.TrashColumn:
 		return svc.DeleteColumn(ctx, todo.ColumnID(ref.ID))
 	}
-	return fmt.Errorf("deleting a %s: %w", ref.Kind, todo.ErrNotFound)
+	return todo.NotFoundf("there is no way to delete a %s", ref.Kind)
 }
 
 // deleteDone notes the end of a delete. The footer says what was deleted

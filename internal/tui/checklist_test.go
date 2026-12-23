@@ -415,7 +415,7 @@ func TestChecklistFailedChangeIsUndone(t *testing.T) {
 			t.Fatal(err)
 		}
 		h.press("space")
-		h.wantScreen("not found", " [ ] Eggs")
+		h.wantScreen("is in the Trash and can be restored from there", " [ ] Eggs")
 		h.noScreen("Milk")
 		h.wantTasks(v, "Eggs")
 	})

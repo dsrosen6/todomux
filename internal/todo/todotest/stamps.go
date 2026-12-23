@@ -1,7 +1,6 @@
 package todotest
 
 import (
-	"errors"
 	"reflect"
 	"slices"
 	"sync"
@@ -305,12 +304,12 @@ func testStamps(t *testing.T, newService func(t *testing.T, now func() time.Time
 			if tc.want == todo.ErrNotFound {
 				id = 999
 			}
-			if _, err := svc.RenameBuiltIn(t.Context(), id, tc.col, tc.name); !errors.Is(err, tc.want) {
+			if _, err := svc.RenameBuiltIn(t.Context(), id, tc.col, tc.name); !isKind(err, tc.want) {
 				t.Errorf("%s: RenameBuiltIn error = %v, want %v", name, err, tc.want)
 			}
 		}
 		for _, name := range []string{"added", "Updated"} {
-			if _, err := svc.AddColumn(t.Context(), todo.Column{CollectionID: home.ID, Name: name, Type: todo.TypeText}); !errors.Is(err, todo.ErrConflict) {
+			if _, err := svc.AddColumn(t.Context(), todo.Column{CollectionID: home.ID, Name: name, Type: todo.TypeText}); !isKind(err, todo.ErrConflict) {
 				t.Errorf("AddColumn %q: error = %v, want ErrConflict", name, err)
 			}
 		}
@@ -334,7 +333,7 @@ func testStamps(t *testing.T, newService func(t *testing.T, now func() time.Time
 				return err
 			}(),
 		} {
-			if !errors.Is(err, todo.ErrInvalid) {
+			if !isKind(err, todo.ErrInvalid) {
 				t.Errorf("%s: error = %v, want ErrInvalid", name, err)
 			}
 		}
@@ -353,14 +352,14 @@ func testStamps(t *testing.T, newService func(t *testing.T, now func() time.Time
 			}(),
 			"DeleteColumn": svc.DeleteColumn(t.Context(), todo.UpdatedColumnID),
 		} {
-			if !errors.Is(err, todo.ErrNotFound) {
+			if !isKind(err, todo.ErrNotFound) {
 				t.Errorf("%s: error = %v, want ErrNotFound (not a custom column)", name, err)
 			}
 		}
 		// A view can't check with them.
 		bad := v
 		bad.Check = todo.Check{Column: todo.UpdatedColumnID}
-		if _, err := svc.SaveView(t.Context(), bad); !errors.Is(err, todo.ErrInvalid) {
+		if _, err := svc.SaveView(t.Context(), bad); !isKind(err, todo.ErrInvalid) {
 			t.Errorf("SaveView checking with Updated: error = %v, want ErrInvalid", err)
 		}
 		if tasks := mustQueryTasks(t, svc, v.ID); !reflect.DeepEqual(tasks, []todo.Task{milk}) {

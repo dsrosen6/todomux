@@ -278,7 +278,8 @@ func TestShowErrors(t *testing.T) {
 	}
 }
 
-// TestShowLeavesOutTheTrash shows that nothing deleted is found or printed.
+// TestShowLeavesOutTheTrash shows that nothing deleted is found or printed,
+// but for saying where a view asked for is.
 func TestShowLeavesOutTheTrash(t *testing.T) {
 	s := newShowing(t)
 	v := s.view(todo.View{Name: "Old", Type: todo.ViewChecklist})
@@ -292,11 +293,19 @@ func TestShowLeavesOutTheTrash(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	wantFailure(t, s.run("show", "Old"), "views: Today, Plain list, Board, Total")
+	wantFailure(t, s.run("show", "Old"), `view "Old" is in the Trash and can be restored from there`)
 	s.wantOut(lines("Title    Due", "Invoice  2026-12-22", "Report"), "show", "Board")
 	if r := s.run("show", "Board", "--json"); strings.Contains(r.stdout, "Hours") || strings.Contains(r.stdout, "Gone") {
 		t.Errorf("JSON has what is in the Trash:\n%s", r.stdout)
 	}
+
+	if err := s.svc.DeleteCollection(t.Context(), s.work.ID); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"Board", "Old"} { // Old was deleted before its collection was
+		wantFailure(t, s.run("show", strings.ToLower(name)), fmt.Sprintf(`view %q is in collection %q, which is in the Trash and can be restored from there`, name, s.work.Name))
+	}
+	wantFailure(t, s.run("show", "Never"), `no view named "Never"`)
 }
 
 func TestShowInATerminal(t *testing.T) {

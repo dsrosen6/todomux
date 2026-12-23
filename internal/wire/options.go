@@ -59,14 +59,14 @@ func (o Options) QueryOptions() (todo.QueryOptions, error) {
 		}
 	}
 	if !ok {
-		return todo.QueryOptions{}, fmt.Errorf("week_start %q: want a day of the week such as monday: %w", o.WeekStart, todo.ErrInvalid)
+		return todo.QueryOptions{}, todo.Invalidf("week_start %q: want a day of the week such as monday", o.WeekStart)
 	}
 	if o.Zone == "" { // LoadLocation would give UTC
 		return q, nil
 	}
 	var err error
 	if q.Zone, err = loadZone(o.Zone); err != nil {
-		return todo.QueryOptions{}, fmt.Errorf("time zone %q: want an IANA name such as Europe/Paris, or an offset such as +02:00: %w", o.Zone, todo.ErrInvalid)
+		return todo.QueryOptions{}, todo.Invalidf("time zone %q: want an IANA name such as Europe/Paris, or an offset such as +02:00", o.Zone)
 	}
 	return q, nil
 }

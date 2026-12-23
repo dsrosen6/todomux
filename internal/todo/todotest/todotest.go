@@ -7,6 +7,7 @@ package todotest
 import (
 	"errors"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/dsrosen6/todomux/internal/todo"
@@ -27,6 +28,7 @@ func Run(t *testing.T, newService func(t *testing.T) todo.Service) {
 	t.Run("Tasks", func(t *testing.T) { testTasks(t, newService) })
 	t.Run("Values", func(t *testing.T) { testValues(t, newService) })
 	t.Run("Dates", func(t *testing.T) { testDates(t, newService) })
+	t.Run("FirstDay", func(t *testing.T) { testFirstDay(t, newService) })
 	t.Run("Options", func(t *testing.T) { testOptions(t, newService) })
 	t.Run("Colors", func(t *testing.T) { testColors(t, newService) })
 	t.Run("Status", func(t *testing.T) { testStatus(t, newService) })
@@ -93,7 +95,7 @@ func testCollections(t *testing.T, newService func(t *testing.T) todo.Service) {
 	t.Run("RejectsEmptyName", func(t *testing.T) {
 		svc := newService(t)
 		for _, name := range []string{"", "   "} {
-			if _, err := svc.CreateCollection(t.Context(), name); !errors.Is(err, todo.ErrInvalid) {
+			if _, err := svc.CreateCollection(t.Context(), name); !isKind(err, todo.ErrInvalid) {
 				t.Errorf("CreateCollection(%q) error = %v, want ErrInvalid", name, err)
 			}
 		}
@@ -103,7 +105,7 @@ func testCollections(t *testing.T, newService func(t *testing.T) todo.Service) {
 		svc := newService(t)
 		mustCreateCollection(t, svc, "Groceries")
 		for _, name := range []string{"Groceries", "groceries", " GROCERIES "} {
-			if _, err := svc.CreateCollection(t.Context(), name); !errors.Is(err, todo.ErrConflict) {
+			if _, err := svc.CreateCollection(t.Context(), name); !isKind(err, todo.ErrConflict) {
 				t.Errorf("CreateCollection(%q) error = %v, want ErrConflict", name, err)
 			}
 		}
@@ -168,7 +170,7 @@ func testTasks(t *testing.T, newService func(t *testing.T) todo.Service) {
 		svc := newService(t)
 		c := mustCreateCollection(t, svc, "Groceries")
 		for _, title := range []string{"", "  "} {
-			if _, err := svc.CreateTask(t.Context(), todo.Task{CollectionID: c.ID, Title: title}, todo.QueryOptions{}); !errors.Is(err, todo.ErrInvalid) {
+			if _, err := svc.CreateTask(t.Context(), todo.Task{CollectionID: c.ID, Title: title}, todo.QueryOptions{}); !isKind(err, todo.ErrInvalid) {
 				t.Errorf("CreateTask(title %q) error = %v, want ErrInvalid", title, err)
 			}
 		}
@@ -178,14 +180,14 @@ func testTasks(t *testing.T, newService func(t *testing.T) todo.Service) {
 		svc := newService(t)
 		c := mustCreateCollection(t, svc, "Groceries")
 		task := todo.Task{CollectionID: c.ID, Title: "Milk", Values: map[todo.ColumnID]todo.Value{999: todo.Text("x")}}
-		if _, err := svc.CreateTask(t.Context(), task, todo.QueryOptions{}); !errors.Is(err, todo.ErrInvalid) {
+		if _, err := svc.CreateTask(t.Context(), task, todo.QueryOptions{}); !isKind(err, todo.ErrInvalid) {
 			t.Errorf("CreateTask with an unknown column error = %v, want ErrInvalid", err)
 		}
 	})
 
 	t.Run("MissingCollection", func(t *testing.T) {
 		svc := newService(t)
-		if _, err := svc.CreateTask(t.Context(), todo.Task{CollectionID: 999, Title: "Milk"}, todo.QueryOptions{}); !errors.Is(err, todo.ErrNotFound) {
+		if _, err := svc.CreateTask(t.Context(), todo.Task{CollectionID: 999, Title: "Milk"}, todo.QueryOptions{}); !isKind(err, todo.ErrNotFound) {
 			t.Errorf("CreateTask in a missing collection error = %v, want ErrNotFound", err)
 		}
 	})
@@ -216,4 +218,19 @@ func mustList(t *testing.T, svc todo.Service) []todo.Collection {
 		t.Fatalf("ListCollections: %v", err)
 	}
 	return cs
+}
+
+// isKind reports whether err is of the given kind, one of the todo
+// sentinels, and its message leaves saying so to code: a user reads
+// "task title is empty", not "task title is empty: invalid".
+func isKind(err, kind error) bool {
+	return errors.Is(err, kind) && (kind == nil || !strings.HasSuffix(err.Error(), kind.Error()))
+}
+
+// wantSays checks that err is ErrNotFound with exactly the given message.
+func wantSays(t *testing.T, what string, err error, want string) {
+	t.Helper()
+	if !isKind(err, todo.ErrNotFound) || err.Error() != want {
+		t.Errorf("%s: error = %v, want ErrNotFound saying %q", what, err, want)
+	}
 }

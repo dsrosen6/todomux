@@ -1,7 +1,6 @@
 package todotest
 
 import (
-	"errors"
 	"math"
 	"reflect"
 	"testing"
@@ -105,7 +104,7 @@ func testDefaults(t *testing.T, newService func(t *testing.T) todo.Service) {
 			t.Errorf("task values = %v, want %v", task.Values, want)
 		}
 		// UpdateTask still takes no nil values.
-		if _, err := svc.UpdateTask(t.Context(), task.ID, todo.TaskPatch{Set: values{cs.text.ID: nil}}, todo.QueryOptions{}); !errors.Is(err, todo.ErrInvalid) {
+		if _, err := svc.UpdateTask(t.Context(), task.ID, todo.TaskPatch{Set: values{cs.text.ID: nil}}, todo.QueryOptions{}); !isKind(err, todo.ErrInvalid) {
 			t.Errorf("UpdateTask with a nil value: error = %v, want ErrInvalid", err)
 		}
 		// Updating a task never applies defaults.
@@ -205,7 +204,7 @@ func testDefaults(t *testing.T, newService func(t *testing.T) todo.Service) {
 			"nonsense":             {cs.date.ID, todo.Default{Day: "someday"}, todo.ErrInvalid},
 			"missing column":       {999, todo.Default{Value: todo.Text("x")}, todo.ErrNotFound},
 		} {
-			if _, err := svc.SetDefault(t.Context(), tc.col, tc.d); !errors.Is(err, tc.want) {
+			if _, err := svc.SetDefault(t.Context(), tc.col, tc.d); !isKind(err, tc.want) {
 				t.Errorf("%s: SetDefault error = %v, want %v", name, err, tc.want)
 			}
 		}

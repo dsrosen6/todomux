@@ -218,6 +218,7 @@ var fieldParity = map[string]parity{
 	"TrashEntry.DaysLeft":       tools("list_trash"),
 	"TrashEntry.Tasks":          tools("list_trash", "delete_for_good", "empty_trash"),
 	"TrashEntry.Views":          tools("list_trash", "delete_for_good", "empty_trash"),
+	"TrashEntry.ViewNames":      out("a tool given the name of one of them says where it is and how to bring it back"),
 	"Trashed.TrashRef":          out("it is the store's record of what list_trash shows"),
 	"Trashed.Name":              out("it is the store's record of what list_trash shows"),
 	"Trashed.Collection":        out("it is the store's record of what list_trash shows"),

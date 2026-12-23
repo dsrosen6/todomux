@@ -186,6 +186,11 @@ func TestTableDateEntry(t *testing.T) {
 		h.press("enter")
 		h.wantScreen(`"someday" isn't a date like 12/15/2026, tomorrow, fri or dec 20`)
 		h.wantScreen("Taxes" + strings.Repeat(" ", 16) + "│ [ ]  │ someday") // still typing
+		// So is the day that would be saved as none.
+		h.press("ctrl+w")
+		h.typeText("0001-01-01")
+		h.press("enter")
+		h.wantScreen("0001-01-01 can't be used as a date")
 		// A time in a date-only column is refused too.
 		h.press("ctrl+w", "ctrl+w")
 		h.typeText("1/2/2027 9am")

@@ -130,3 +130,89 @@ func unmarked(s, mark string) string {
 		s = rest
 	}
 }
+
+// kinds are the names of todo's sentinels, and the endings their texts would
+// give a message.
+var (
+	kinds       = map[string]bool{"ErrNotFound": true, "ErrInvalid": true, "ErrConflict": true}
+	kindEndings = regexp.MustCompile(`(^|: )(not found|invalid|conflict)$`)
+)
+
+// TestErrorsDontNameTheirKind keeps the text of todo's sentinels out of what
+// a user reads, as in "task title is empty: invalid". The code uses a
+// sentinel only to test for one: an error of its kind is made with
+// todo.NotFoundf, Invalidf or Conflictf, whose message says all there is.
+func TestErrorsDontNameTheirKind(t *testing.T) {
+	defines := map[string]bool{ // the sentinels themselves, and the network's codes for them
+		filepath.Join("internal", "todo", "errors.go"): true,
+		filepath.Join("internal", "wire", "errors.go"): true,
+	}
+	fset := token.NewFileSet()
+	tests, made := 0, 0
+	err := filepath.WalkDir(".", func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() && (d.Name() == "todotest" || strings.HasPrefix(d.Name(), ".")) && path != "." {
+			return filepath.SkipDir
+		}
+		if d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") || defines[path] {
+			return nil
+		}
+		f, err := parser.ParseFile(fset, path, nil, parser.SkipObjectResolution)
+		if err != nil {
+			return err
+		}
+		ast.Inspect(f, func(n ast.Node) bool {
+			if call, ok := n.(*ast.CallExpr); ok {
+				switch name := called(call.Fun); name {
+				case "errors.Is":
+					tests++
+					return false
+				case "todo.NotFoundf", "todo.Invalidf", "todo.Conflictf", "NotFoundf", "Invalidf", "Conflictf":
+					made++
+					if lit, ok := call.Args[0].(*ast.BasicLit); ok {
+						if s, err := strconv.Unquote(lit.Value); err != nil || kindEndings.MatchString(s) {
+							t.Errorf("%s: the message %s ends in its kind", fset.Position(lit.Pos()), lit.Value)
+						}
+					}
+				}
+			}
+			name := ""
+			switch n := n.(type) {
+			case *ast.SelectorExpr:
+				if x, ok := n.X.(*ast.Ident); ok && x.Name != "todo" {
+					return false // another package's, such as exec.ErrNotFound
+				}
+				name = n.Sel.Name
+			case *ast.Ident:
+				name = n.Name
+			}
+			if kinds[name] {
+				t.Errorf("%s: %s is used other than in errors.Is: make the error with todo.NotFoundf, Invalidf or Conflictf", fset.Position(n.Pos()), name)
+				return false
+			}
+			return true
+		})
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if tests == 0 || made == 0 {
+		t.Fatalf("found %d tests for an error and %d errors made, want some of each", tests, made)
+	}
+}
+
+// called is the name of the function a call calls, with its package's.
+func called(fun ast.Expr) string {
+	switch fun := fun.(type) {
+	case *ast.Ident:
+		return fun.Name
+	case *ast.SelectorExpr:
+		if x, ok := fun.X.(*ast.Ident); ok {
+			return x.Name + "." + fun.Sel.Name
+		}
+	}
+	return ""
+}

@@ -1,7 +1,6 @@
 package todotest
 
 import (
-	"errors"
 	"reflect"
 	"testing"
 
@@ -141,7 +140,7 @@ func testViews(t *testing.T, newService func(t *testing.T) todo.Service) {
 			{"missing view", todo.View{ID: 999, Name: "X", Type: todo.ViewChecklist, Collection: src}, todo.ErrNotFound},
 		}
 		for _, tt := range tests {
-			if _, err := svc.SaveView(t.Context(), tt.view); !errors.Is(err, tt.want) {
+			if _, err := svc.SaveView(t.Context(), tt.view); !isKind(err, tt.want) {
 				t.Errorf("SaveView with %s: error = %v, want %v", tt.name, err, tt.want)
 			}
 		}
@@ -158,12 +157,12 @@ func testViews(t *testing.T, newService func(t *testing.T) todo.Service) {
 
 		renamed := v
 		renamed.Name = "HOME"
-		if _, err := svc.SaveView(t.Context(), renamed); !errors.Is(err, todo.ErrConflict) {
+		if _, err := svc.SaveView(t.Context(), renamed); !isKind(err, todo.ErrConflict) {
 			t.Errorf("renaming a view to another's name in a different case: error = %v, want ErrConflict", err)
 		}
 		missing := v
 		missing.Collection = 999
-		if _, err := svc.SaveView(t.Context(), missing); !errors.Is(err, todo.ErrNotFound) {
+		if _, err := svc.SaveView(t.Context(), missing); !isKind(err, todo.ErrNotFound) {
 			t.Errorf("moving a view to a missing collection: error = %v, want ErrNotFound", err)
 		}
 		if got, err := svc.GetView(t.Context(), v.ID); err != nil || !reflect.DeepEqual(got, v) {
@@ -195,7 +194,7 @@ func testViews(t *testing.T, newService func(t *testing.T) todo.Service) {
 
 	t.Run("GetMissing", func(t *testing.T) {
 		svc := newService(t)
-		if _, err := svc.GetView(t.Context(), 999); !errors.Is(err, todo.ErrNotFound) {
+		if _, err := svc.GetView(t.Context(), 999); !isKind(err, todo.ErrNotFound) {
 			t.Errorf("GetView(999) error = %v, want ErrNotFound", err)
 		}
 	})
@@ -255,7 +254,7 @@ func testDuplicateView(t *testing.T, newService func(t *testing.T) todo.Service)
 
 	t.Run("Missing", func(t *testing.T) {
 		svc := newService(t)
-		if _, err := svc.DuplicateView(t.Context(), 999); !errors.Is(err, todo.ErrNotFound) {
+		if _, err := svc.DuplicateView(t.Context(), 999); !isKind(err, todo.ErrNotFound) {
 			t.Errorf("DuplicateView(999) error = %v, want ErrNotFound", err)
 		}
 	})
@@ -285,7 +284,7 @@ func testDeleteView(t *testing.T, newService func(t *testing.T) todo.Service) {
 		if got, want := mustListViews(t, svc), []todo.View{kept}; !reflect.DeepEqual(got, want) {
 			t.Errorf("after DeleteView, ListViews = %+v, want %+v", got, want)
 		}
-		if _, err := svc.GetView(t.Context(), gone.ID); !errors.Is(err, todo.ErrNotFound) {
+		if _, err := svc.GetView(t.Context(), gone.ID); !isKind(err, todo.ErrNotFound) {
 			t.Errorf("GetView of the deleted view: error = %v, want ErrNotFound", err)
 		}
 		main.Root = todo.Split{
@@ -318,7 +317,7 @@ func testDeleteView(t *testing.T, newService func(t *testing.T) todo.Service) {
 
 	t.Run("Missing", func(t *testing.T) {
 		svc := newService(t)
-		if err := svc.DeleteView(t.Context(), 999); !errors.Is(err, todo.ErrNotFound) {
+		if err := svc.DeleteView(t.Context(), 999); !isKind(err, todo.ErrNotFound) {
 			t.Errorf("DeleteView(999) error = %v, want ErrNotFound", err)
 		}
 	})
@@ -420,7 +419,7 @@ func testQueryView(t *testing.T, newService func(t *testing.T) todo.Service) {
 
 	t.Run("Missing", func(t *testing.T) {
 		svc := newService(t)
-		if _, err := svc.QueryView(t.Context(), 999, todo.QueryOptions{}); !errors.Is(err, todo.ErrNotFound) {
+		if _, err := svc.QueryView(t.Context(), 999, todo.QueryOptions{}); !isKind(err, todo.ErrNotFound) {
 			t.Errorf("QueryView(999) error = %v, want ErrNotFound", err)
 		}
 	})
@@ -509,7 +508,7 @@ func testCanvases(t *testing.T, newService func(t *testing.T) todo.Service) {
 			{"missing canvas", todo.Canvas{ID: 999, Name: "X"}, todo.ErrNotFound},
 		}
 		for _, tt := range tests {
-			if _, err := svc.SaveCanvas(t.Context(), tt.canvas); !errors.Is(err, tt.want) {
+			if _, err := svc.SaveCanvas(t.Context(), tt.canvas); !isKind(err, tt.want) {
 				t.Errorf("SaveCanvas with %s: error = %v, want %v", tt.name, err, tt.want)
 			}
 		}
@@ -520,7 +519,7 @@ func testCanvases(t *testing.T, newService func(t *testing.T) todo.Service) {
 
 	t.Run("GetMissing", func(t *testing.T) {
 		svc := newService(t)
-		if _, err := svc.GetCanvas(t.Context(), 999); !errors.Is(err, todo.ErrNotFound) {
+		if _, err := svc.GetCanvas(t.Context(), 999); !isKind(err, todo.ErrNotFound) {
 			t.Errorf("GetCanvas(999) error = %v, want ErrNotFound", err)
 		}
 	})
@@ -538,7 +537,7 @@ func testCanvases(t *testing.T, newService func(t *testing.T) todo.Service) {
 		if got := mustListCanvases(t, svc); !reflect.DeepEqual(got, []todo.Canvas{other}) {
 			t.Errorf("after delete, ListCanvases = %+v, want only %+v", got, other)
 		}
-		if _, err := svc.GetCanvas(t.Context(), main.ID); !errors.Is(err, todo.ErrNotFound) {
+		if _, err := svc.GetCanvas(t.Context(), main.ID); !isKind(err, todo.ErrNotFound) {
 			t.Errorf("GetCanvas(deleted) error = %v, want ErrNotFound", err)
 		}
 		// The canvas's views are kept.
@@ -558,7 +557,7 @@ func testCanvases(t *testing.T, newService func(t *testing.T) todo.Service) {
 		if got := mustListCanvases(t, svc); len(got) != 0 {
 			t.Errorf("after deleting every canvas, ListCanvases = %+v, want none", got)
 		}
-		if err := svc.DeleteCanvas(t.Context(), main.ID); !errors.Is(err, todo.ErrNotFound) {
+		if err := svc.DeleteCanvas(t.Context(), main.ID); !isKind(err, todo.ErrNotFound) {
 			t.Errorf("DeleteCanvas(deleted) error = %v, want ErrNotFound", err)
 		}
 	})

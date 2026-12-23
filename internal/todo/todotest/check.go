@@ -1,7 +1,6 @@
 package todotest
 
 import (
-	"errors"
 	"reflect"
 	"testing"
 
@@ -36,7 +35,7 @@ func testTitleAndDone(t *testing.T, newService func(t *testing.T) todo.Service) 
 
 		// "Title" is now free for a custom column; "Name" is taken.
 		mustAddColumn(t, svc, home.ID, "Title", todo.TypeText)
-		if _, err := svc.AddColumn(t.Context(), todo.Column{CollectionID: home.ID, Name: "name", Type: todo.TypeText}); !errors.Is(err, todo.ErrConflict) {
+		if _, err := svc.AddColumn(t.Context(), todo.Column{CollectionID: home.ID, Name: "name", Type: todo.TypeText}); !isKind(err, todo.ErrConflict) {
 			t.Errorf("AddColumn named like the Title: error = %v, want ErrConflict", err)
 		}
 		// A change of case only is a rename.
@@ -57,7 +56,7 @@ func testTitleAndDone(t *testing.T, newService func(t *testing.T) todo.Service) 
 			"a column's name":    {home.ID, " DONE ", todo.ErrConflict},
 			"missing collection": {999, "Name", todo.ErrNotFound},
 		} {
-			if _, err := svc.RenameBuiltIn(t.Context(), tc.id, todo.TitleColumnID, tc.name); !errors.Is(err, tc.want) {
+			if _, err := svc.RenameBuiltIn(t.Context(), tc.id, todo.TitleColumnID, tc.name); !isKind(err, tc.want) {
 				t.Errorf("%s: RenameBuiltIn error = %v, want %v", name, err, tc.want)
 			}
 		}
@@ -123,7 +122,7 @@ func testCheck(t *testing.T, newService func(t *testing.T) todo.Service) {
 		home := mustCreateCollection(t, svc, "Home")
 		notes := mustAddColumn(t, svc, home.ID, "Memo", todo.TypeText)
 		v := todo.View{Name: "Home", Type: todo.ViewChecklist, Collection: home.ID, Check: todo.Check{Column: notes.ID}}
-		if _, err := svc.SaveView(t.Context(), v); !errors.Is(err, todo.ErrInvalid) {
+		if _, err := svc.SaveView(t.Context(), v); !isKind(err, todo.ErrInvalid) {
 			t.Errorf("SaveView checking with a Text column: error = %v, want ErrInvalid", err)
 		}
 	})

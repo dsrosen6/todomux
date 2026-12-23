@@ -1,10 +1,10 @@
 package todotest
 
 import (
-	"errors"
 	"math"
 	"reflect"
 	"testing"
+	"time"
 
 	"github.com/dsrosen6/todomux/internal/todo"
 )
@@ -60,7 +60,7 @@ func testColumns(t *testing.T, newService func(t *testing.T) todo.Service) {
 		if err != nil || len(cols) != 1 || cols[0].Name != todo.DoneColumn || cols[0].Type != todo.TypeCheckbox {
 			t.Errorf("ListColumns of a new collection = %+v, %v; want a Checkbox named Done", cols, err)
 		}
-		if _, err := svc.ListColumns(t.Context(), 999); !errors.Is(err, todo.ErrNotFound) {
+		if _, err := svc.ListColumns(t.Context(), 999); !isKind(err, todo.ErrNotFound) {
 			t.Errorf("ListColumns(999) error = %v, want ErrNotFound", err)
 		}
 	})
@@ -87,7 +87,7 @@ func testColumns(t *testing.T, newService func(t *testing.T) todo.Service) {
 				if tt.col.CollectionID == 0 {
 					tt.col.CollectionID = c.ID
 				}
-				if _, err := svc.AddColumn(t.Context(), tt.col); !errors.Is(err, tt.want) {
+				if _, err := svc.AddColumn(t.Context(), tt.col); !isKind(err, tt.want) {
 					t.Errorf("AddColumn(%+v) error = %v, want %v", tt.col, err, tt.want)
 				}
 				want := withStamps(c, todo.ViewColumn{Column: store})
@@ -156,7 +156,7 @@ func testColumns(t *testing.T, newService func(t *testing.T) todo.Service) {
 				qty := mustAddColumn(t, svc, c.ID, "Qty", todo.TypeNumber)
 				changed := store
 				tt.change(&changed)
-				if _, err := svc.UpdateColumn(t.Context(), changed); !errors.Is(err, tt.want) {
+				if _, err := svc.UpdateColumn(t.Context(), changed); !isKind(err, tt.want) {
 					t.Errorf("UpdateColumn(%+v) error = %v, want %v", changed, err, tt.want)
 				}
 				want := withStamps(c,
@@ -200,17 +200,17 @@ func testColumns(t *testing.T, newService func(t *testing.T) todo.Service) {
 				t.Errorf("task %q has %v in a new column", task.Title, v)
 			}
 		}
-		if err := svc.DeleteColumn(t.Context(), store.ID); !errors.Is(err, todo.ErrNotFound) {
+		if err := svc.DeleteColumn(t.Context(), store.ID); !isKind(err, todo.ErrNotFound) {
 			t.Errorf("deleting a column twice: error = %v, want ErrNotFound", err)
 		}
-		if _, err := svc.UpdateTask(t.Context(), milk.ID, todo.TaskPatch{Set: map[todo.ColumnID]todo.Value{store.ID: todo.Text("x")}}, todo.QueryOptions{}); !errors.Is(err, todo.ErrInvalid) {
+		if _, err := svc.UpdateTask(t.Context(), milk.ID, todo.TaskPatch{Set: map[todo.ColumnID]todo.Value{store.ID: todo.Text("x")}}, todo.QueryOptions{}); !isKind(err, todo.ErrInvalid) {
 			t.Errorf("setting a deleted column: error = %v, want ErrInvalid", err)
 		}
 	})
 
 	t.Run("DeleteMissing", func(t *testing.T) {
 		svc := newService(t)
-		if err := svc.DeleteColumn(t.Context(), 999); !errors.Is(err, todo.ErrNotFound) {
+		if err := svc.DeleteColumn(t.Context(), 999); !isKind(err, todo.ErrNotFound) {
 			t.Errorf("DeleteColumn(999) error = %v, want ErrNotFound", err)
 		}
 	})
@@ -380,11 +380,11 @@ func testValues(t *testing.T, newService func(t *testing.T) todo.Service) {
 				other := mustAddColumn(t, svc, work.ID, "Memo", todo.TypeText)
 				values := tt.value(text.ID, num.ID, box.ID, other.ID)
 
-				if _, err := svc.CreateTask(t.Context(), todo.Task{CollectionID: c.ID, Title: "Milk", Values: values}, todo.QueryOptions{}); !errors.Is(err, todo.ErrInvalid) {
+				if _, err := svc.CreateTask(t.Context(), todo.Task{CollectionID: c.ID, Title: "Milk", Values: values}, todo.QueryOptions{}); !isKind(err, todo.ErrInvalid) {
 					t.Errorf("CreateTask error = %v, want ErrInvalid", err)
 				}
 				eggs := mustCreateTask(t, svc, c.ID, "Eggs")
-				if _, err := svc.UpdateTask(t.Context(), eggs.ID, todo.TaskPatch{Set: values}, todo.QueryOptions{}); !errors.Is(err, todo.ErrInvalid) {
+				if _, err := svc.UpdateTask(t.Context(), eggs.ID, todo.TaskPatch{Set: values}, todo.QueryOptions{}); !isKind(err, todo.ErrInvalid) {
 					t.Errorf("UpdateTask error = %v, want ErrInvalid", err)
 				}
 				if tasks := mustQueryTasks(t, svc, v.ID); !reflect.DeepEqual(tasks, []todo.Task{eggs}) {
@@ -399,7 +399,7 @@ func testValues(t *testing.T, newService func(t *testing.T) todo.Service) {
 		work := mustCreateCollection(t, svc, "Work")
 		other := mustAddColumn(t, svc, work.ID, "Memo", todo.TypeText)
 		milk := mustCreateTask(t, svc, c.ID, "Milk")
-		if _, err := svc.UpdateTask(t.Context(), milk.ID, todo.TaskPatch{Clear: []todo.ColumnID{other.ID}}, todo.QueryOptions{}); !errors.Is(err, todo.ErrInvalid) {
+		if _, err := svc.UpdateTask(t.Context(), milk.ID, todo.TaskPatch{Clear: []todo.ColumnID{other.ID}}, todo.QueryOptions{}); !isKind(err, todo.ErrInvalid) {
 			t.Errorf("UpdateTask clearing another collection's column: error = %v, want ErrInvalid", err)
 		}
 	})
@@ -463,4 +463,25 @@ func mustCreateBare(t *testing.T, svc todo.Service, name string) todo.Collection
 		t.Fatalf("DeleteColumn(Done): %v", err)
 	}
 	return c
+}
+
+// testFirstDay covers the day an empty Date holds, which is refused where a
+// Date can say that it was given.
+func testFirstDay(t *testing.T, newService func(t *testing.T) todo.Service) {
+	svc := newService(t)
+	home := mustCreateCollection(t, svc, "Home")
+	at := mustAddColumnWith(t, svc, todo.Column{CollectionID: home.ID, Name: "At", Type: todo.TypeDate, HasTime: true})
+	for _, d := range []todo.Date{todo.NewDateTime(1, time.January, 1, 0, 0), todo.NewDateTime(1, time.January, 1, 14, 30)} {
+		values := map[todo.ColumnID]todo.Value{at.ID: d}
+		if got, err := svc.CreateTask(t.Context(), todo.Task{CollectionID: home.ID, Title: "Milk", Values: values}, todo.QueryOptions{}); !isKind(err, todo.ErrInvalid) {
+			t.Errorf("CreateTask with %v = %+v, %v; want ErrInvalid", d, got, err)
+		}
+		if got, err := svc.SetDefault(t.Context(), at.ID, todo.Default{Value: d}); !isKind(err, todo.ErrInvalid) {
+			t.Errorf("SetDefault of %v = %+v, %v; want ErrInvalid", d, got, err)
+		}
+	}
+	next := map[todo.ColumnID]todo.Value{at.ID: todo.NewDate(1, time.January, 2)}
+	if got := mustCreateTaskWith(t, svc, todo.Task{CollectionID: home.ID, Title: "Milk", Values: next}); !reflect.DeepEqual(got.Values, next) {
+		t.Errorf("values = %v, want %v", got.Values, next)
+	}
 }

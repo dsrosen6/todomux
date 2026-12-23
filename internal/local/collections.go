@@ -2,7 +2,6 @@ package local
 
 import (
 	"context"
-	"fmt"
 	"slices"
 	"strings"
 
@@ -25,11 +24,11 @@ func (s *Service) RenameCollection(ctx context.Context, id todo.CollectionID, na
 	}
 	i := slices.IndexFunc(collections, func(c todo.Collection) bool { return c.ID == id })
 	if i < 0 {
-		return todo.Collection{}, fmt.Errorf("collection %d: %w", id, todo.ErrNotFound)
+		return todo.Collection{}, s.missing(ctx, s.store, todo.InTrash(id), noCollection(id))
 	}
 	for _, c := range collections {
 		if c.ID != id && strings.EqualFold(c.Name, name) {
-			return todo.Collection{}, fmt.Errorf("collection %q already exists: %w", c.Name, todo.ErrConflict)
+			return todo.Collection{}, todo.Conflictf("collection %q already exists", c.Name)
 		}
 	}
 	if err := s.store.RenameCollection(ctx, id, name); err != nil {
@@ -44,7 +43,7 @@ func (s *Service) RenameCollection(ctx context.Context, id todo.CollectionID, na
 // RenameBuiltIn implements [todo.Service].
 func (s *Service) RenameBuiltIn(ctx context.Context, id todo.CollectionID, column todo.ColumnID, name string) (todo.Collection, error) {
 	if !todo.IsBuiltIn(column) {
-		return todo.Collection{}, fmt.Errorf("column %d is not a built-in column: %w", column, todo.ErrInvalid)
+		return todo.Collection{}, todo.Invalidf("column %d is not a built-in column", column)
 	}
 	name, err := cleanName("column", name)
 	if err != nil {
@@ -54,7 +53,7 @@ func (s *Service) RenameBuiltIn(ctx context.Context, id todo.CollectionID, colum
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	c, err := collection(ctx, s.store, id)
+	c, err := s.collection(ctx, s.store, id)
 	if err != nil {
 		return todo.Collection{}, err
 	}
@@ -64,7 +63,7 @@ func (s *Service) RenameBuiltIn(ctx context.Context, id todo.CollectionID, colum
 	}
 	for _, other := range append(cols, c.BuiltIns()...) {
 		if other.ID != column && strings.EqualFold(other.Name, name) {
-			return todo.Collection{}, fmt.Errorf("column %q already exists: %w", other.Name, todo.ErrConflict)
+			return todo.Collection{}, todo.Conflictf("column %q already exists", other.Name)
 		}
 	}
 	if b, _ := c.BuiltIn(column); name == b.Name {
@@ -78,6 +77,17 @@ func (s *Service) RenameBuiltIn(ctx context.Context, id todo.CollectionID, colum
 	return c, nil
 }
 
+func noCollection(id todo.CollectionID) error {
+	return todo.NotFoundf("there is no collection %d", id)
+}
+
+// collection is the function collection for an ID a client gave: the error
+// says so when that is in the Trash.
+func (s *Service) collection(ctx context.Context, store Store, id todo.CollectionID) (todo.Collection, error) {
+	c, err := collection(ctx, store, id)
+	return c, s.missing(ctx, store, todo.InTrash(id), err)
+}
+
 // collection returns the collection with the given ID, or an error
 // wrapping [todo.ErrNotFound].
 func collection(ctx context.Context, store Store, id todo.CollectionID) (todo.Collection, error) {
@@ -87,7 +97,7 @@ func collection(ctx context.Context, store Store, id todo.CollectionID) (todo.Co
 	}
 	i := slices.IndexFunc(collections, func(c todo.Collection) bool { return c.ID == id })
 	if i < 0 {
-		return todo.Collection{}, fmt.Errorf("collection %d: %w", id, todo.ErrNotFound)
+		return todo.Collection{}, noCollection(id)
 	}
 	return collections[i], nil
 }
@@ -108,7 +118,7 @@ func (s *Service) DeleteCollection(ctx context.Context, id todo.CollectionID) er
 			return err
 		}
 		if !slices.ContainsFunc(collections, func(c todo.Collection) bool { return c.ID == id }) {
-			return fmt.Errorf("collection %d: %w", id, todo.ErrNotFound)
+			return s.missing(ctx, tx, todo.InTrash(id), noCollection(id))
 		}
 
 		// Only the collection's own views refer to its columns, and they

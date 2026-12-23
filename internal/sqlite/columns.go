@@ -35,7 +35,7 @@ func (s *Store) CreateColumn(ctx context.Context, c todo.Column) (todo.Column, e
 func (s *Store) GetColumn(ctx context.Context, id todo.ColumnID) (todo.Column, error) {
 	r, err := s.q.GetColumn(ctx, int64(id))
 	if err != nil {
-		return todo.Column{}, fmt.Errorf("column %d: %w", id, mapErr(err))
+		return todo.Column{}, rowErr("column", id, err)
 	}
 	return decodeColumn(r)
 }
@@ -68,7 +68,7 @@ func (s *Store) UpdateColumn(ctx context.Context, c todo.Column) error {
 		return fmt.Errorf("updating column %d: %w", c.ID, mapErr(err))
 	}
 	if n == 0 {
-		return fmt.Errorf("column %d: %w", c.ID, todo.ErrNotFound)
+		return todo.NotFoundf("there is no column %d", c.ID)
 	}
 	return nil
 }
@@ -80,7 +80,7 @@ func (s *Store) UpdateColumn(ctx context.Context, c todo.Column) error {
 func (s *Store) DeleteColumn(ctx context.Context, id todo.ColumnID) error {
 	coll, err := s.q.DeleteColumn(ctx, int64(id))
 	if err != nil {
-		return fmt.Errorf("column %d: %w", id, mapErr(err))
+		return rowErr("column", id, err)
 	}
 	if err := s.q.DropColumnDefault(ctx, sqlcgen.DropColumnDefaultParams{Path: jsonKey(id), CollectionID: coll}); err != nil {
 		return fmt.Errorf("dropping the default of column %d: %w", id, err)

@@ -120,6 +120,10 @@ func TestFilterEditDeleteAndBack(t *testing.T) {
 		h.typeText("x")
 		h.press("enter")
 		h.wantScreen(`"2026-12-15x"`)
+		h.press("ctrl+w", "ctrl+w", "ctrl+w")
+		h.typeText("0001-01-01")
+		h.press("enter")
+		h.wantScreen("0001-01-01 can't be used as a date")
 		h.press("esc", "esc", "esc", "esc")
 		h.wantScreen("Due is after 2026-12-15")
 

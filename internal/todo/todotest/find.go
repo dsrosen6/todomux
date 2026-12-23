@@ -1,7 +1,6 @@
 package todotest
 
 import (
-	"errors"
 	"reflect"
 	"slices"
 	"testing"
@@ -146,11 +145,11 @@ func testFindTasks(t *testing.T, newService func(t *testing.T) todo.Service) {
 			"sort by a Multi-select":     {Sorts: []todo.Sort{{Column: f.tags.ID}}},
 			"sort by no column":          {Sorts: []todo.Sort{{}}},
 		} {
-			if _, err := f.svc.FindTasks(t.Context(), f.work.ID, q, todo.QueryOptions{}); !errors.Is(err, todo.ErrInvalid) {
+			if _, err := f.svc.FindTasks(t.Context(), f.work.ID, q, todo.QueryOptions{}); !isKind(err, todo.ErrInvalid) {
 				t.Errorf("%s: error = %v, want ErrInvalid", name, err)
 			}
 		}
-		if _, err := f.svc.FindTasks(t.Context(), 999, todo.TaskQuery{}, todo.QueryOptions{}); !errors.Is(err, todo.ErrNotFound) {
+		if _, err := f.svc.FindTasks(t.Context(), 999, todo.TaskQuery{}, todo.QueryOptions{}); !isKind(err, todo.ErrNotFound) {
 			t.Errorf("missing collection: error = %v, want ErrNotFound", err)
 		}
 	})
