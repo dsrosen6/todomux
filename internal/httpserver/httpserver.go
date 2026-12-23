@@ -11,8 +11,10 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"maps"
 	"net"
 	"net/http"
+	"sync"
 	"time"
 
 	"github.com/dsrosen6/todomux/internal/todo"
@@ -33,6 +35,10 @@ const (
 	idleTimeout   = 2 * time.Minute
 	eventTimeout  = 10 * time.Second
 
+	// refusalPause is how long after logging that it refused an address's
+	// token the server says nothing of that address's next ones.
+	refusalPause = time.Minute
+
 	// shutdownTimeout is how long running requests have to finish when
 	// the server stops.
 	shutdownTimeout = 10 * time.Second
@@ -47,8 +53,8 @@ type Options struct {
 	// Certificate is the server's key and certificate, for
 	// [Handler.Serve]. See [EnsureCertificate].
 	Certificate tls.Certificate
-	// Log receives errors clients aren't told the details of. It never
-	// sees the token.
+	// Log receives errors clients aren't told the details of, and who was
+	// refused. It never sees the token, nor any other that was sent.
 	Log *slog.Logger
 }
 
@@ -61,6 +67,7 @@ type Handler struct {
 
 	version wire.Version
 	cert    tls.Certificate
+	refused refusals
 
 	// closing is done once open event streams must end.
 	closing      context.Context
@@ -99,11 +106,47 @@ func New(svc todo.Service, opts Options) (*Handler, error) {
 func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	got := sha256.Sum256([]byte(wire.Token(r.Header)))
 	if subtle.ConstantTimeCompare(got[:], h.token[:]) != 1 {
+		if addr := hostOf(r.RemoteAddr); h.refused.news(addr, time.Now()) {
+			h.log.Warn("refused a client whose token is wrong or missing", "from", addr)
+		}
 		w.Header().Set("WWW-Authenticate", "Bearer")
 		h.fail(w, r, &wire.Error{Code: wire.CodeUnauthorized, Message: "the server refused the token: " + wire.ErrUnauthorized.Error()})
 		return
 	}
 	h.mux.ServeHTTP(w, r)
+}
+
+// refusals are the addresses whose token was refused, with when that was
+// last logged.
+type refusals struct {
+	mu     sync.Mutex
+	logged map[string]time.Time
+}
+
+// news reports whether a refusal of addr now is to be logged, which it then
+// counts as.
+func (r *refusals) news(addr string, now time.Time) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	// This also keeps the list from growing for ever.
+	maps.DeleteFunc(r.logged, func(_ string, at time.Time) bool { return now.Sub(at) >= refusalPause })
+	if _, ok := r.logged[addr]; ok {
+		return false
+	}
+	if r.logged == nil {
+		r.logged = map[string]time.Time{}
+	}
+	r.logged[addr] = now
+	return true
+}
+
+// hostOf is a remote address without its port, which is another for each
+// connection.
+func hostOf(addr string) string {
+	if host, _, err := net.SplitHostPort(addr); err == nil {
+		return host
+	}
+	return addr
 }
 
 // CloseStreams ends every open event stream and refuses new ones. Other

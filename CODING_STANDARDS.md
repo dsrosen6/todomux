@@ -133,6 +133,9 @@ here updates the rule in the same commit, or doesn't break it.
   whose purpose is to print the code. A config value that must not be shown is `secret` in
   `settings`, and a `Secret` in `Config`; a `ConnectionCode` formats as the server's name and
   addresses.
+- **The log says who was turned away, in plain words**: a refused token with the address it came from,
+  at most once a minute for each, and a failed handshake as what it means (`handshakeFailure`), not as
+  Go puts it. A client that only hung up isn't mentioned.
 - **"Every private network" listens everywhere and filters**: `httpserver.PrivateOnly` closes a
   connection unless both its ends are private, before reading from it. Addresses aren't chosen at
   the start, as networks come and go.
@@ -177,7 +180,9 @@ here updates the rule in the same commit, or doesn't break it.
 - **A service installed by any older todomux goes on working after `serve restart`** alone, with its
   unit, address and token as they were. The exception is an address that means every network, which
   `serve restart` refuses, leaving the service as it is, until `serve install` changes it.
-- **Install changes nothing until everything it can check is right**, replaces a unit todomux didn't
+- **`serve status` exits 0 for a running service**, answering or not, and 1 for a stopped one or none.
+- **Install changes nothing until everything it can check is right**, asks again after an address that
+  can't be used where there is a terminal to ask on, replaces a unit todomux didn't
   write only when told to, and says the service starts at boot only when lingering is on.
   Uninstall leaves the database, the config file and lingering as they are.
 
@@ -328,6 +333,11 @@ here updates the rule in the same commit, or doesn't break it.
 - **The database has one open connection.** Inside `Store.InTx` use only the transaction's Store:
   a call on the outer Store waits forever. WAL and `busy_timeout` let a CLI `add` write beside an
   open TUI.
+- **A database is its owner's alone**: a new one and every backup are 0600 from before anything is in
+  them (`sqlite.Open`; SQLite's side files follow), and a directory made for one is 0700. One that is
+  there is tightened as it is opened only at the default path, and failing at that stops nothing: one
+  at a path the user chose may be shared on purpose (`openDatabase`). Never open and close a database
+  file outside SQLite, not even to look: that drops the process's locks on it.
 - **The Store is plain CRUD plus "load one collection's tasks"**
   ([ADR 0003](docs/adr/0003-view-logic-in-go-not-sql.md)). No filter or sort parameters.
 - **sqlc output (`internal/sqlite/sqlcgen`) is generated, never hand-edited**: run `sqlc generate`

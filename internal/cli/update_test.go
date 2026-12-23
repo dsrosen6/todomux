@@ -97,7 +97,7 @@ func TestUpdateRestartsTheService(t *testing.T) {
 
 	r := m.run("update")
 	wantSuccess(t, r)
-	want := "v0.1.0 → v0.1.1\nInstalled " + m.binary() + ".\nRestarted the service on it: the server answers at 127.0.0.1:" + port + ".\n"
+	want := "v0.1.0 → v0.1.1\nInstalling v0.1.1, which may take a minute.\nInstalled " + m.binary() + ".\nRestarted the service on it: the server answers at 127.0.0.1:" + port + ".\n"
 	if r.stdout != want {
 		t.Errorf("stdout =\n%s\nwant\n%s", r.stdout, want)
 	}
@@ -265,7 +265,7 @@ func TestUpdateOnMacOS(t *testing.T) {
 	m.harness.host.OS = "darwin"
 	r := m.run("update")
 	wantSuccess(t, r)
-	if r.stdout != "v0.1.0 → v0.1.1\nInstalled "+m.binary()+".\n" {
+	if r.stdout != "v0.1.0 → v0.1.1\nInstalling v0.1.1, which may take a minute.\nInstalled "+m.binary()+".\n" {
 		t.Errorf("stdout = %q", r.stdout)
 	}
 	if slices.ContainsFunc(m.calls, func(c string) bool { return strings.HasPrefix(c, "systemctl") }) {
@@ -289,7 +289,7 @@ func TestUpdateDevelopmentBuild(t *testing.T) {
 	m.types("y")
 	r = m.run("update")
 	wantSuccess(t, r)
-	wantIn(t, r.stdout, "Go on? [y/N] Installed "+m.binary()+".\n")
+	wantIn(t, r.stdout, "Go on? [y/N] Installing v0.1.1, which may take a minute.\nInstalled "+m.binary()+".\n")
 	if len(m.installs()) != 1 {
 		t.Errorf("installed with %v", m.installs())
 	}
@@ -297,7 +297,7 @@ func TestUpdateDevelopmentBuild(t *testing.T) {
 	m.harness.host.Terminal = false
 	r = m.run("update", "--yes")
 	wantSuccess(t, r)
-	if r.stdout != "dev → v0.1.1\nInstalled "+m.binary()+".\n" {
+	if r.stdout != "dev → v0.1.1\nInstalling v0.1.1, which may take a minute.\nInstalled "+m.binary()+".\n" {
 		t.Errorf("stdout = %q", r.stdout)
 	}
 }
@@ -328,6 +328,10 @@ func TestUpdateFailures(t *testing.T) {
 			r := m.run(args...)
 			if r.code != 1 || !strings.Contains(r.stderr, tt.want) {
 				t.Errorf("exit %d, stderr %q; want %q", r.code, r.stderr, tt.want)
+			}
+			// It is said before there is anything to show for it.
+			if said := strings.Contains(r.stdout, "Installing v0.1.1, which may take a minute.\n"); said != (tt.name == "can't build") {
+				t.Errorf("stdout = %q", r.stdout)
 			}
 			if _, err := os.Stat(m.unit()); err == nil {
 				t.Error("a unit was written")
@@ -445,7 +449,7 @@ func TestUpdateAheadOfTheServer(t *testing.T) {
 	m.types("y")
 	r = m.run("update")
 	wantSuccess(t, r)
-	wantIn(t, r.stdout, "Update anyway? [y/N] Installed "+m.binary()+".\n")
+	wantIn(t, r.stdout, "Update anyway? [y/N] Installing v0.1.1, which may take a minute.\nInstalled "+m.binary()+".\n")
 	if len(m.installs()) != 1 {
 		t.Errorf("installed with %v", m.installs())
 	}
@@ -453,7 +457,7 @@ func TestUpdateAheadOfTheServer(t *testing.T) {
 	m.harness.host.Terminal = false
 	r = m.run("update", "--yes")
 	wantSuccess(t, r)
-	if r.stdout != "v0.1.0 → v0.1.1\nInstalled "+m.binary()+".\n" {
+	if r.stdout != "v0.1.0 → v0.1.1\nInstalling v0.1.1, which may take a minute.\nInstalled "+m.binary()+".\n" {
 		t.Errorf("stdout = %q", r.stdout)
 	}
 
@@ -500,7 +504,7 @@ func TestUpdateNotAheadOfTheServer(t *testing.T) {
 			}
 			r := m.run("update")
 			wantSuccess(t, r)
-			if r.stdout != "v0.1.0 → v0.1.1\nInstalled "+m.binary()+".\n" {
+			if r.stdout != "v0.1.0 → v0.1.1\nInstalling v0.1.1, which may take a minute.\nInstalled "+m.binary()+".\n" {
 				t.Errorf("stdout = %q", r.stdout)
 			}
 

@@ -172,7 +172,10 @@ func newServiceCmd(env Environment, use, short, long string, run func(*service, 
 func newStatusCmd(env Environment) *cobra.Command {
 	return newServiceCmd(env, "status", "Say whether the installed service is running and answering",
 		`Say whether the service that 'todomux serve install' set up is running and
-answering, where, and whether todomux has been updated since it started.`,
+answering, where, and whether todomux has been updated since it started.
+
+The exit code is 0 while the service is running, even if it doesn't answer or
+refuses the token, and 1 if it isn't running or none is installed.`,
 		(*service).status)
 }
 
@@ -249,24 +252,25 @@ func (s *service) install(ctx context.Context, listen string, force bool) error 
 	if err != nil {
 		return fmt.Errorf("listing this machine's addresses: %w", err)
 	}
-	if listen == "" {
-		if s.host.Terminal && s.in != nil {
-			if listen, err = s.askListen(ctx, current, addrs); err != nil {
-				return err
-			}
-		} else {
-			listen = current
-		}
-	}
-
-	spec, saved, err := s.plan(l, binary, listen)
+	spec, saved, err := s.plan(l, binary)
 	if err != nil {
 		return err
 	}
 	token := cmp.Or(saved, l.cfg.Token)
-	if err := s.checkFree(ctx, listen, old, current, l.paths.Certificate, string(token)); err != nil {
-		return err
+	usable := func(addr string) error {
+		return s.checkFree(ctx, addr, old, current, l.paths.Certificate, string(token))
 	}
+	if listen == "" && s.host.Terminal && s.in != nil {
+		if listen, err = s.askListen(ctx, current, addrs, usable); err != nil {
+			return err
+		}
+	} else {
+		listen = cmp.Or(listen, current)
+		if err := usable(listen); err != nil {
+			return err
+		}
+	}
+	spec.Args = append(spec.Args, "--listen", listen)
 
 	if note := publicNote(listen); note != "" {
 		fmt.Fprintf(s.cmd.ErrOrStderr(), "Warning: %s is %s.\n\n", listen, note)
@@ -335,11 +339,12 @@ func (s *service) install(ctx context.Context, listen string, force bool) error 
 	return nil
 }
 
-// plan is the service that serves what l does, and the token it would find
-// in the config file, if there is one. A service has an environment of
-// its own, so what l got from this one is given to it in other ways, and
-// the result is checked by reading the configuration as the service will.
-func (s *service) plan(l *loaded, binary, listen string) (daemon.Spec, Secret, error) {
+// plan is the service that serves what l does, but for the address it is to
+// listen on, and the token it would find in the config file, if there is
+// one. A service has an environment of its own, so what l got from this one
+// is given to it in other ways, and the result is checked by reading the
+// configuration as the service will.
+func (s *service) plan(l *loaded, binary string) (daemon.Spec, Secret, error) {
 	none := daemon.Spec{}
 	configFile, err := filepath.Abs(l.paths.Config)
 	if err != nil {
@@ -353,7 +358,7 @@ func (s *service) plan(l *loaded, binary, listen string) (daemon.Spec, Secret, e
 	if err != nil {
 		return none, "", err
 	}
-	spec := daemon.Spec{Binary: binary, Args: []string{"serve", "--listen", listen, "--config", configFile}, DataHome: dirs.data}
+	spec := daemon.Spec{Binary: binary, Args: []string{"serve", "--config", configFile}, DataHome: dirs.data}
 	// A database from the file or the default is left to the service to
 	// find, so that it goes on following the file.
 	if l.origins["db"].overridden() {
@@ -437,7 +442,7 @@ func (s *service) checkFree(ctx context.Context, addr string, old daemon.State, 
 	case errors.Is(err, syscall.EADDRINUSE):
 		// Only one with this machine's certificate can be told.
 		if err := answers(ctx, addr, certFile, token, statusTimeout); err == nil || errors.Is(err, todo.ErrRefused) {
-			return fmt.Errorf("a `todomux serve` that isn't the service is already running on %s: stop it, then run this again", showListen(addr))
+			return fmt.Errorf("a `todomux serve` that isn't the service is already running on %s: stop it first, or choose another address", showListen(addr))
 		}
 		return fmt.Errorf("another program is already using %s: choose another port, or stop it if it is a `todomux serve`", showListen(addr))
 	case errors.Is(err, syscall.EADDRNOTAVAIL):
@@ -615,14 +620,18 @@ func (s *service) status(ctx context.Context) error {
 	l, listen, err := s.config(st)
 	if err != nil {
 		fmt.Fprintf(tw, "Config:\t%v\n", err)
-		return tw.Flush()
+		if err := tw.Flush(); err != nil || st.Running {
+			return err
+		}
+		return notRunning(false)
 	}
 	address := showListen(listen)
 	if note := publicNote(listen); note != "" {
 		address += ", " + note
 	}
-	if err := refuseEverywhere(listen); err != nil {
-		address = fmt.Sprintf("refused, %v: run `todomux serve install` to change it", err)
+	refused := refuseEverywhere(listen)
+	if refused != nil {
+		address = fmt.Sprintf("refused, %v: run `todomux serve install` to change it", refused)
 	}
 	fmt.Fprintf(tw, "Address:\t%s\n", address)
 	if st.Running {
@@ -644,10 +653,21 @@ func (s *service) status(ctx context.Context) error {
 		return err
 	}
 	l.warn(s.cmd.ErrOrStderr())
-	if !st.Running {
-		s.printLog(ctx, time.Time{}, 5)
+	if st.Running {
+		return nil
 	}
-	return nil
+	s.printLog(ctx, time.Time{}, 5)
+	_, gone := os.Stat(st.Spec.Binary)
+	return notRunning(refused == nil && gone == nil)
+}
+
+// notRunning is the error of a status that finds the service stopped. ready
+// says that nothing the status shows would keep it from starting.
+func notRunning(ready bool) error {
+	if !ready {
+		return errors.New("the service isn't running: put right what is wrong above, then `todomux serve restart` starts it")
+	}
+	return errors.New("the service isn't running: `todomux serve restart` starts it")
 }
 
 // versionStatus compares the running server with the installed todomux.
@@ -670,8 +690,8 @@ func (s *service) versionStatus(st daemon.State) string {
 
 // askListen asks for the address to listen on. The default is current, if
 // the service has one that isn't refused, and otherwise every private
-// network.
-func (s *service) askListen(ctx context.Context, current string, addrs []daemon.Addr) (string, error) {
+// network. It asks again until usable finds nothing wrong with the answer.
+func (s *service) askListen(ctx context.Context, current string, addrs []daemon.Addr, usable func(string) error) (string, error) {
 	_, port, _ := net.SplitHostPort(defaultListen)
 	if current != "" {
 		_, port, _ = net.SplitHostPort(current)
@@ -706,15 +726,20 @@ func (s *service) askListen(ctx context.Context, current string, addrs []daemon.
 			answer = strconv.Itoa(def + 1)
 		}
 		if n, err := strconv.Atoi(answer); err == nil {
-			if n >= 1 && n <= len(choices) {
-				s.printf("\n")
-				return choices[n-1].addr, nil
+			if n < 1 || n > len(choices) {
+				s.printf("Choose from 1 to %d.\n", len(choices))
+				continue
 			}
-			s.printf("Choose from 1 to %d.\n", len(choices))
+			answer = choices[n-1].addr
+		} else if err := checkListen(answer); err != nil {
+			s.printf("%v.\n", err)
 			continue
 		}
-		if err := checkListen(answer); err != nil {
-			s.printf("%v.\n", err)
+		if err := usable(answer); err != nil {
+			if ctx.Err() != nil {
+				return "", errors.New("interrupted, so nothing was changed")
+			}
+			s.printf("%s\n", sentence(err))
 			continue
 		}
 		s.printf("\n")

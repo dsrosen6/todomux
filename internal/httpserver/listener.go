@@ -73,7 +73,7 @@ type upgradeConn struct {
 	begun   bool
 }
 
-var errPlainHTTP = errors.New("the client doesn't encrypt: if it is todomux, update it there")
+var errPlainHTTP = errors.New("the client doesn't encrypt")
 
 func (c *upgradeConn) Read(p []byte) (int, error) {
 	n, err := c.Conn.Read(p)
@@ -126,9 +126,32 @@ type errorWriter struct{ log *slog.Logger }
 
 func (w errorWriter) Write(p []byte) (int, error) {
 	msg := strings.TrimSpace(string(p))
-	gone := strings.HasSuffix(msg, "EOF") || strings.HasSuffix(msg, ": connection reset by peer") || strings.HasSuffix(msg, ": broken pipe")
-	if !strings.HasPrefix(msg, "http: TLS handshake error") || !gone {
+	failed, ok := strings.CutPrefix(msg, "http: TLS handshake error from ")
+	addr, reason, found := strings.Cut(failed, ": ")
+	if !ok || !found {
 		w.log.Warn(msg)
+		return len(p), nil
+	}
+	if said := handshakeFailure(reason); said != "" {
+		w.log.Warn(said, "from", hostOf(addr))
 	}
 	return len(p), nil
+}
+
+// handshakeFailure says in plain words what became of a connection whose
+// handshake failed for reason, which is Go's text. It is empty for a client
+// that just hung up.
+func handshakeFailure(reason string) string {
+	switch {
+	case strings.HasSuffix(reason, "EOF"), strings.HasSuffix(reason, ": connection reset by peer"), strings.HasSuffix(reason, ": broken pipe"):
+		return ""
+	case reason == errPlainHTTP.Error():
+		return "a connection wasn't encrypted: if it was todomux, update it there"
+	case strings.HasPrefix(reason, "remote error: tls: ") && strings.Contains(reason, "certificate"):
+		// A todomux whose code is for another server does this too.
+		return "a client expected another server and hung up: if it was todomux, it needs this server's connection code"
+	case strings.HasSuffix(reason, "i/o timeout"):
+		return "a connection said nothing: it wasn't a todomux client's, or its network failed"
+	}
+	return "a connection wasn't a todomux client's"
 }

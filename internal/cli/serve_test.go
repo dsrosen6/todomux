@@ -165,7 +165,12 @@ func TestServe(t *testing.T) {
 			}
 			defer resp.Body.Close()
 			r := s.stop()
-			wantSuccess(t, r)
+			if want := `level=WARN msg="refused a client whose token is wrong or missing" from=127.0.0.1` + "\n"; r.code != 0 || !strings.HasSuffix(r.stderr, want) || strings.Count(r.stderr, "\n") != 1 {
+				t.Errorf("exit %d, log %q; want one line ending %q", r.code, r.stderr, want)
+			}
+			if strings.Contains(r.stderr, token) || strings.Contains(r.stderr, "other") {
+				t.Errorf("the log holds a token: %s", r.stderr)
+			}
 			if e, err := wire.NewEventReader(resp.Body).Next(); err != io.EOF {
 				t.Errorf("after stopping, the stream gave %+v, %v; want io.EOF", e, err)
 			}

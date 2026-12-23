@@ -80,11 +80,67 @@ var ErrNoDatabase = errors.New("no database")
 // migrating a database that already has a schema, Open writes a backup next
 // to it named "<path>.bak-v<old version>" and removes older backups. A new database, or
 // one at version 0, gets no backup.
+//
+// What Open creates, backups included, is its owner's alone. The
+// permissions of a database that is there stay as they are: see
+// [MakePrivate].
 func Open(ctx context.Context, path string) (*Store, error) {
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return nil, fmt.Errorf("creating database directory: %w", err)
 	}
+	if err := create(path); err != nil {
+		return nil, err
+	}
 	return open(ctx, path, migrations)
+}
+
+// ownerOnly are the permissions of a database file and all that goes with
+// it.
+const ownerOnly fs.FileMode = 0o600
+
+// create makes an empty file for the database at path if there is none,
+// which SQLite takes for a new database. SQLite would let others read one
+// it made itself; the files it puts beside a database get that one's
+// permissions.
+func create(path string) error {
+	if path == ":memory:" {
+		return nil // SQLite's name for no file at all
+	}
+	// A file that is there isn't opened, not even to look: closing it would
+	// drop the locks that this process has on it through SQLite.
+	if _, err := os.Stat(path); !errors.Is(err, fs.ErrNotExist) {
+		return nil // any other failure is left to open, which words it
+	}
+	// Without O_EXCL, this follows a link to a file that isn't there yet.
+	f, err := os.OpenFile(path, os.O_RDWR|os.O_CREATE, ownerOnly)
+	if err != nil {
+		return cantOpen(path)
+	}
+	return f.Close()
+}
+
+// MakePrivate takes the permissions that others have on the database at
+// path, if there is one, and on the files SQLite keeps beside it.
+func MakePrivate(path string) error {
+	// SQLite keeps them beside the file that a link leads to.
+	path, err := filepath.EvalSymlinks(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	var errs []error
+	for _, name := range []string{path, path + "-wal", path + "-shm", path + "-journal"} {
+		info, err := os.Stat(name)
+		if err == nil && info.Mode().IsRegular() && info.Mode().Perm()&^ownerOnly != 0 {
+			err = os.Chmod(name, info.Mode().Perm()&ownerOnly)
+		}
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			errs = append(errs, err)
+		}
+	}
+	return errors.Join(errs...)
 }
 
 // OpenExisting is [Open] for a database that must be there already. Where
@@ -138,9 +194,13 @@ func unreadable(path string, err error) error {
 		if info, serr := os.Stat(path); serr == nil && info.IsDir() {
 			return fmt.Errorf("%s is a directory, not a database file", path)
 		}
-		return fmt.Errorf("can't open the database %s: check that you may read and change the file and the directory it is in", path)
+		return cantOpen(path)
 	}
 	return fmt.Errorf("reading applied migrations of %s: %w", path, err)
+}
+
+func cantOpen(path string) error {
+	return fmt.Errorf("can't open the database %s: check that you may read and change the file and the directory it is in", path)
 }
 
 // migrate brings the database at path up to the newest migration in
@@ -247,8 +307,9 @@ func backupPrefix(path string) string {
 }
 
 // backup writes a copy of the database, at schema version, to
-// "<path>.bak-v<version>" and then removes every other backup of it, so
-// only the latest is kept.
+// "<path>.bak-v<version>", which only its owner can read whoever can read
+// the database, and then removes every other backup of it, so only the
+// latest is kept.
 func backup(ctx context.Context, db *sql.DB, path string, version int64) error {
 	dst := backupPrefix(path) + strconv.FormatInt(version, 10)
 	// VACUUM INTO refuses to overwrite. A backup already at this version is
@@ -256,7 +317,16 @@ func backup(ctx context.Context, db *sql.DB, path string, version int64) error {
 	if err := os.Remove(dst); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return fmt.Errorf("removing stale backup: %w", err)
 	}
+	// An empty file it does write to, and keeps that one's permissions.
+	f, err := os.OpenFile(dst, os.O_WRONLY|os.O_CREATE|os.O_EXCL, ownerOnly)
+	if err == nil {
+		err = f.Close()
+	}
+	if err != nil {
+		return fmt.Errorf("backing up to %s: %w", dst, err)
+	}
 	if _, err := db.ExecContext(ctx, "VACUUM INTO ?", dst); err != nil {
+		os.Remove(dst) // or it could be taken for a backup
 		return fmt.Errorf("backing up to %s: %w", dst, err)
 	}
 

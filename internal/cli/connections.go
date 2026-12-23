@@ -157,7 +157,7 @@ func (c *Connections) start(ctx context.Context) error {
 	if c.l.cfg.Server != "" {
 		return c.Retry(ctx)
 	}
-	o, err := openDatabase(ctx, c.l.cfg.DB, c.missing)
+	o, err := openDatabase(ctx, c.l.database(), c.missing)
 	if err != nil {
 		return err
 	}
@@ -256,9 +256,9 @@ func (c *Connections) Disconnect(ctx context.Context) error {
 		return err
 	}
 	c.l.mu.Lock()
-	path := c.l.cfg.DB
+	db := c.l.database()
 	c.l.mu.Unlock()
-	o, err := openDatabase(ctx, path, createMissing)
+	o, err := openDatabase(ctx, db, createMissing)
 	if err != nil {
 		return &ConnectionError{err: err, problem: "The tasks on this machine can't be opened: " + err.Error() + ".", advice: nothingChanged}
 	}
@@ -360,14 +360,35 @@ func closeAll(services []opened) error {
 	return errors.Join(errs...)
 }
 
-// openDatabase opens the local database in the file at path, doing as
-// missing says if there is none.
-func openDatabase(ctx context.Context, path string, missing whenMissing) (opened, error) {
+// A database is the local one that the configuration names.
+type database struct {
+	path string
+	// atDefault says that it is where todomux keeps one unless told
+	// otherwise, rather than at a path the user chose.
+	atDefault bool
+}
+
+// database is the local database of l. Hold l.mu if the app is running.
+func (l *loaded) database() database {
+	return database{l.cfg.DB, l.origins["db"].kind == fromDefault}
+}
+
+// openDatabase opens the local database db, doing as missing says if there
+// is none.
+//
+// One at the default path is made its owner's alone, as an older todomux let
+// others read it. One at a chosen path may be shared on purpose.
+func openDatabase(ctx context.Context, db database, missing whenMissing) (opened, error) {
+	if db.atDefault {
+		// Failing at it, as on a file system without permissions, is no
+		// reason to keep the user from the tasks.
+		_ = sqlite.MakePrivate(db.path)
+	}
 	open := sqlite.OpenExisting
 	if missing == createMissing {
 		open = sqlite.Open
 	}
-	store, err := open(ctx, path)
+	store, err := open(ctx, db.path)
 	if missing == emptyMissing && errors.Is(err, sqlite.ErrNoDatabase) {
 		store, err = sqlite.OpenEmpty(ctx)
 	}
@@ -388,7 +409,7 @@ func openDatabase(ctx context.Context, path string, missing whenMissing) (opened
 // there is none, closing it afterwards. Until fn returns, however long that is, it keeps the Trash
 // to its 30 days.
 func withDatabase(cmd *cobra.Command, l *loaded, fn func(todo.Service) error) (err error) {
-	o, err := openDatabase(cmd.Context(), l.cfg.DB, createMissing)
+	o, err := openDatabase(cmd.Context(), l.database(), createMissing)
 	if err != nil {
 		return err
 	}

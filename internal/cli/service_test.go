@@ -358,6 +358,49 @@ Whoever has the code can read and change all your tasks. To see it again, run
 	wantIn(t, m.run("serve", "install").stdout, "the network on eth0, as now", "[2]")
 }
 
+// TestInstallAsksAgainForAnotherAddress is about answers that are addresses,
+// but not ones the server can have.
+func TestInstallAsksAgainForAnotherAddress(t *testing.T) {
+	m, port, other := newMachine(t), freePort(t), freePort(t)
+	taken, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer taken.Close()
+	go http.Serve(taken, http.NotFoundHandler())
+	m.types("203.0.113.77:"+port, taken.Addr().String(), "127.0.0.1:"+port)
+	r := m.run("serve", "install")
+	wantSuccess(t, r)
+	const question = "A number, or another host:port [1]: "
+	wantIn(t, r.stdout, question+"This machine doesn't have the address 203.0.113.77:"+port+" now: choose another, or connect the network it belongs to.\n"+
+		question+"Another program is already using "+taken.Addr().String()+": choose another port, or stop it if it is a 'todomux serve'.\n"+
+		question+"\n")
+	m.answersAt(port, m.token())
+
+	// So it is for an address that is on the list, such as the one it has.
+	m.halt()
+	ln, err := net.Listen("tcp", "127.0.0.1:"+port)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	go http.Serve(ln, http.NotFoundHandler())
+	m.types("", "127.0.0.1:"+other)
+	r = m.run("serve", "install")
+	wantSuccess(t, r)
+	wantIn(t, r.stdout, "[5]: Another program is already using 127.0.0.1:"+port)
+	m.answersAt(other, m.token())
+
+	// Without another answer nothing changes.
+	unit := readFile(t, m.unit())
+	m.calls = nil
+	m.types("203.0.113.77:" + port)
+	wantFailure(t, m.run("serve", "install"), "no answer, so nothing was changed")
+	if readFile(t, m.unit()) != unit || len(m.calls) > 0 {
+		t.Errorf("the service was changed: %v", m.calls)
+	}
+}
+
 // TestNoVPNIsFavoured shows that Tailscale isn't named on a machine that
 // doesn't have it.
 func TestNoVPNIsFavoured(t *testing.T) {
@@ -701,9 +744,10 @@ func TestServiceOnEveryAddress(t *testing.T) {
 	refusal := fmt.Sprintf("%q would listen on every network, public ones included: use private:%s ", ":"+port, port)
 
 	r := m.run("serve", "status")
-	if r.code != 0 {
-		t.Errorf("serve status exits %d: %s", r.code, r.stderr)
+	if r.code != 1 {
+		t.Errorf("serve status exits %d with the service stopped, want 1", r.code)
 	}
+	wantIn(t, r.stderr, "the service isn't running: put right what is wrong above, then")
 	wantIn(t, r.stdout, "Address:    refused, "+refusal, "'todomux serve install'")
 	wantFailure(t, m.run("serve", "restart"), refusal)
 	wantFailure(t, m.run("serve", "code"), refusal)
@@ -946,9 +990,32 @@ func TestServiceStatusAndRestart(t *testing.T) {
 	}
 	m.writeConfig(m.configFile(), `{"token": "new-token"}`)
 	m.halt()
+	stopped := func(want string) {
+		t.Helper()
+		r := m.run("serve", "status")
+		if r.code != 1 || !strings.HasSuffix(r.stderr, "\nthe service isn't running: "+want+"\n") {
+			t.Errorf("status of a stopped service exits %d, stderr %q; want 1 and %q", r.code, r.stderr, want)
+		}
+		wantIn(t, r.stdout, "Running:    no, inactive")
+	}
+	stopped("'todomux serve restart' starts it")
+	wantIn(t, m.run("serve", "status").stderr, "a line of its log")
+
+	// Restarting alone wouldn't help here.
+	const first = "put right what is wrong above, then 'todomux serve restart' starts it"
+	m.writeConfig(m.configFile(), `{`)
 	r = m.run("serve", "status")
-	wantIn(t, r.stdout, "Running:    no, inactive")
-	wantIn(t, r.stderr, "a line of its log")
+	if r.code != 1 || r.stderr != "the service isn't running: "+first+"\n" {
+		t.Errorf("status with a damaged config exits %d, stderr %q", r.code, r.stderr)
+	}
+	m.writeConfig(m.configFile(), `{"token": "new-token"}`)
+	if err := os.Remove(m.binary()); err != nil {
+		t.Fatal(err)
+	}
+	stopped(first)
+	m.build("build 3")
+	wantSuccess(t, m.run("serve", "restart"))
+	status("Answering:  yes\n")
 }
 
 // TestServiceOfAnotherVersion shows what the commands say when the service
@@ -988,7 +1055,7 @@ func TestUninstall(t *testing.T) {
 	before := m.token()
 	r := m.run("serve", "uninstall")
 	wantSuccess(t, r)
-	wantIn(t, r.stdout, "Your tasks are still in "+m.defaultDB(), "the token in "+m.configFile(), "Lingering, which starts your services at boot, is still on")
+	wantIn(t, r.stdout, "Your tasks are still in "+m.defaultDB(), "the token in "+m.configFile(), "\nLingering, which starts your services at boot, is still on, as others may\nneed it. To turn it off: 'loginctl disable-linger'\n")
 	if _, err := os.Stat(m.unit()); err == nil || m.enabled || m.pid != 0 {
 		t.Errorf("unit: %v, enabled: %v, process: %d; want it gone", err, m.enabled, m.pid)
 	}

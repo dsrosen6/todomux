@@ -385,9 +385,15 @@ todomux serve restart    # after editing the config file (todomux update restart
 todomux serve uninstall  # stop and remove it, keeping your tasks and the token
 ```
 
+In a script, `todomux serve status` exits 0 while the service is running, even if it doesn't answer
+or refuses the token, and 1 if it isn't running or none is installed.
+
 To change where it can be reached, run `todomux serve install` again: the token stays the same. In a
 script, answer its question with `--listen private:8636` for every private network, or with one
-address, such as `--listen 192.168.1.5:8636`. The server's log is in `journalctl --user -u todomux`.
+address, such as `--listen 192.168.1.5:8636`.
+
+The server's log is in `journalctl --user -u todomux`. It says which addresses sent a wrong token, at
+most once a minute for each, and which connected without being a todomux client.
 
 A bare port, as in `--listen :8636`, is refused, and so are `0.0.0.0:8636` and `[::]:8636`: the
 server would then listen on every network the machine is on, public ones included.
@@ -521,6 +527,12 @@ that machine's database to the server before the first `todomux serve install` o
 
 Only one machine's tasks can be brought along. Databases aren't merged: those on your other machines
 stay as they are, unused while `server` is set.
+
+### Who can read the database
+
+Only you can read a database that todomux makes, its backups and any directory made for it. It also
+takes other users' access away from one it finds at the default place. A database at a path you chose,
+with `--db`, `db` or `TODOMUX_DB`, keeps the permissions it has, so you can share it on purpose.
 
 ### Backing up
 

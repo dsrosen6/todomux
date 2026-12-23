@@ -410,6 +410,7 @@ func (u *Updater) run(cmd *cobra.Command, yes bool) error {
 	default:
 		print("%s → %s\n", c.Current, c.Latest)
 	}
+	print("Installing %s, which may take a minute.\n", c.Latest)
 	r, err := u.Install(ctx, c.Latest)
 	if r.Path != "" {
 		print("Installed %s.\n", r.Path)

@@ -10,6 +10,7 @@ import (
 	"io/fs"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"net/netip"
 	"os"
 	"path/filepath"
@@ -17,6 +18,7 @@ import (
 	"sync"
 	"testing"
 	"testing/synctest"
+	"time"
 
 	"github.com/dsrosen6/todomux/internal/httpserver"
 	"github.com/dsrosen6/todomux/internal/wire"
@@ -253,8 +255,112 @@ func TestHandshakeLog(t *testing.T) {
 		go io.Copy(io.Discard, c)
 		synctest.Wait()
 		c.Close()
-		if got := b.log.String(); !strings.Contains(got, "TLS handshake error") {
-			t.Errorf("log after nonsense = %q, want it there", got)
+		b.wantLogged(t, "a connection wasn't a todomux client's")
+
+		// A client that wants another server's key.
+		if c, err = b.dial(t.Context(), "", ""); err != nil {
+			t.Fatal(err)
+		}
+		tc := tls.Client(c, &tls.Config{InsecureSkipVerify: true, VerifyConnection: func(tls.ConnectionState) error { return errors.New("another key") }})
+		if err := tc.HandshakeContext(t.Context()); err == nil {
+			t.Error("the handshake succeeded")
+		}
+		c.Close()
+		synctest.Wait()
+		b.wantLogged(t, "a client expected another server and hung up: if it was todomux, it needs this server's connection code")
+
+		// One from before connections were encrypted.
+		if c, err = b.dial(t.Context(), "", ""); err != nil {
+			t.Fatal(err)
+		}
+		go io.Copy(io.Discard, c)
+		io.WriteString(c, "GET "+wire.VersionPath+" HTTP/1.1\r\nHost: x\r\nAuthorization: Bearer "+token+"\r\n\r\n")
+		synctest.Wait()
+		c.Close()
+		b.wantLogged(t, "a connection wasn't encrypted: if it was todomux, update it there")
+
+		// One that never says anything.
+		if c, err = b.dial(t.Context(), "", ""); err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(time.Minute)
+		synctest.Wait()
+		c.Close()
+		b.wantLogged(t, "a connection said nothing: it wasn't a todomux client's, or its network failed")
+
+		if got := b.log.String(); strings.Contains(got, "tls") || strings.Contains(got, "TLS") || strings.Contains(got, token) {
+			t.Errorf("the log has Go's words or the token: %s", got)
+		}
+	})
+}
+
+// wantLogged fails the test unless the last line of the log is the warning
+// msg, with the address it is about.
+func (b bubble) wantLogged(t *testing.T, msg string) {
+	t.Helper()
+	lines := strings.Split(strings.TrimSpace(b.log.String()), "\n")
+	if want := fmt.Sprintf("level=WARN msg=%q from=pipe", msg); !strings.HasSuffix(lines[len(lines)-1], want) {
+		t.Errorf("log = %q, want its last line to end %q", lines, want)
+	}
+}
+
+// TestHandshakeLogAddress shows whose connection it was, as Go words it for
+// a real one.
+func TestHandshakeLogAddress(t *testing.T) {
+	var log bytes.Buffer
+	h := newHandler(t, nil, &log)
+	for from, want := range map[string]string{"192.168.1.9:50123": "192.168.1.9", "[2001:db8::9]:50123": "2001:db8::9"} {
+		log.Reset()
+		httpserver.LogServerError(h, "http: TLS handshake error from "+from+": tls: client offered only unsupported versions: [302 301]\n")
+		if got := log.String(); !strings.HasSuffix(got, `msg="a connection wasn't a todomux client's" from=`+want+"\n") {
+			t.Errorf("log for %s = %q", from, got)
+		}
+	}
+	// Anything else of Go's isn't lost.
+	log.Reset()
+	httpserver.LogServerError(h, "http: Accept error: too many open files; retrying in 5ms\n")
+	if got := log.String(); !strings.Contains(got, "too many open files") {
+		t.Errorf("log = %q", got)
+	}
+}
+
+// TestRefusedTokensAreLogged is about who is knocking: a line a minute for
+// each address, whatever it sends.
+func TestRefusedTokensAreLogged(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var log bytes.Buffer
+		h := newHandler(t, nil, &log)
+		knock := func(from, sent string) {
+			r := httptest.NewRequest(http.MethodGet, wire.VersionPath, nil)
+			r.RemoteAddr = from
+			if sent != "" {
+				wire.SetToken(r.Header, sent)
+			}
+			h.ServeHTTP(httptest.NewRecorder(), r)
+		}
+		lines := func(from string) int {
+			return strings.Count(log.String(), `level=WARN msg="refused a client whose token is wrong or missing" from=`+from+"\n")
+		}
+		knock("192.168.1.9:5000", "guess-1")
+		knock("192.168.1.9:5001", "guess-2") // another connection of the same
+		knock("192.168.1.9:5001", "")
+		knock("192.168.1.10:5000", "guess-3")
+		knock("192.168.1.11:5000", token)
+		if a, b, c := lines("192.168.1.9"), lines("192.168.1.10"), lines("192.168.1.11"); a != 1 || b != 1 || c != 0 {
+			t.Errorf("logged %d, %d and %d times, want 1, 1 and 0: %s", a, b, c, log.String())
+		}
+		time.Sleep(59 * time.Second)
+		knock("192.168.1.9:5002", "guess-4")
+		if n := lines("192.168.1.9"); n != 1 {
+			t.Errorf("logged %d times within a minute", n)
+		}
+		time.Sleep(time.Second)
+		knock("192.168.1.9:5003", "guess-5")
+		if n := lines("192.168.1.9"); n != 2 {
+			t.Errorf("logged %d times after a minute, want 2", n)
+		}
+		if got := log.String(); strings.Contains(got, "guess") || strings.Contains(got, token) {
+			t.Errorf("the log holds a token: %s", got)
 		}
 	})
 }

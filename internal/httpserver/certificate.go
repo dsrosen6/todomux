@@ -87,10 +87,12 @@ func newCertificate() ([]byte, error) {
 }
 
 // createFile writes a new file that only its owner can read. It appears
-// whole or not at all, and fails with [fs.ErrExist] if there is one.
+// whole or not at all, and fails with [fs.ErrExist] if there is one. A
+// directory it has to make, where the default database goes too, is its
+// owner's alone as well.
 func createFile(path string, data []byte) error {
 	dir := filepath.Dir(path)
-	if err := os.MkdirAll(dir, 0o755); err != nil {
+	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
 	}
 	f, err := os.CreateTemp(dir, "."+filepath.Base(path)+"-*") // 0600
