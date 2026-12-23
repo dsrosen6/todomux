@@ -97,6 +97,30 @@ func TestViewsAndCanvases(t *testing.T) {
 	})
 }
 
+// TestReadViewRoundsWhatItShows checks that shown is the number as the app
+// draws it, with the exact one beside it.
+func TestReadViewRoundsWhatItShows(t *testing.T) {
+	everywhere(t, func(t *testing.T, a *assistant) {
+		for i, tt := range []struct {
+			value float64
+			shown string
+		}{
+			{2.123456789, "<2.12>"},
+			{2.999, "<3>"},
+			{-0.004, "<0>"},
+		} {
+			c := must(a.svc.CreateCollection(t.Context(), fmt.Sprintf("Work %d", i)))(t)
+			est := must(a.svc.AddColumn(t.Context(), todo.Column{CollectionID: c.ID, Name: "Est", Type: todo.TypeNumber}))(t)
+			must(a.svc.CreateTask(t.Context(), todo.Task{CollectionID: c.ID, Title: "Plan", Values: map[todo.ColumnID]todo.Value{est.ID: todo.Number(tt.value)}}, todo.QueryOptions{}))(t)
+			v := must(a.svc.SaveView(t.Context(), todo.View{Name: fmt.Sprintf("Average %d", i), Type: todo.ViewNumber, Collection: c.ID,
+				Number: todo.NumberSettings{Aggregate: todo.AggAvg, Column: est.ID, Prefix: "<", Suffix: ">"}}))(t)
+			if got := a.ask("read_view", object{"view": v.Name}); got["shown"] != tt.shown || got["number"] != tt.value {
+				t.Errorf("read_view = %v, want %v shown as %q", got, tt.value, tt.shown)
+			}
+		}
+	})
+}
+
 func TestFindTasks(t *testing.T) {
 	everywhere(t, func(t *testing.T, a *assistant) {
 		w := newWork(t, a.svc)

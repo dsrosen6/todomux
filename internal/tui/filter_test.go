@@ -1,9 +1,12 @@
 package tui_test
 
 import (
+	"context"
 	"reflect"
 	"testing"
+	"time"
 
+	"github.com/dsrosen6/todomux/internal/local/localtest"
 	"github.com/dsrosen6/todomux/internal/todo"
 	"github.com/dsrosen6/todomux/internal/tui/datefmt"
 )
@@ -132,6 +135,37 @@ func TestFilterEditDeleteAndBack(t *testing.T) {
 		h.noScreen("Due is after")
 		if got := h.view(v.ID).Filter; !got.IsZero() {
 			t.Errorf("filter = %+v, want none", got)
+		}
+	})
+}
+
+// slowViews is a service whose SaveView takes a second to answer.
+type slowViews struct{ todo.Service }
+
+func (s slowViews) SaveView(ctx context.Context, v todo.View) (todo.View, error) {
+	time.Sleep(time.Second)
+	return s.Service.SaveView(ctx, v)
+}
+
+// A condition typed as -0 reads 0, while it is being saved too.
+func TestFilterNegativeZero(t *testing.T) {
+	test(t, func(t *testing.T) {
+		svc := localtest.New(t)
+		s := arrangeHours(t, svc, todo.NumberSettings{}, nil)
+		h := start(t, slowViews{svc}, 80, 24)
+		h.press("v", "down", "down", "down", "enter")
+		h.wantScreen("New condition", "Est · Number")
+		h.press("down", "down", "enter")
+		h.wantScreen("New condition: Est", "› Operator    =")
+		h.press("enter")
+		h.typeText("-0")
+		h.press("enter")
+		h.wantScreen("Est = 0", "+ New condition…")
+		time.Sleep(time.Second)
+		h.settle()
+		h.wantScreen("Est = 0", "+ New condition…")
+		if got := h.view(s.view.ID).Filter.Conditions; len(got) != 1 || got[0].Column != s.est.ID {
+			t.Errorf("conditions = %+v, want one on Est", got)
 		}
 	})
 }

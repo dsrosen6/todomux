@@ -1,6 +1,7 @@
 package todotest
 
 import (
+	"math"
 	"reflect"
 	"slices"
 	"testing"
@@ -38,6 +39,30 @@ func testFilters(t *testing.T, newService func(t *testing.T) todo.Service) {
 		if !reflect.DeepEqual(got.Filter, f) {
 			t.Errorf("GetView filter = %+v, want %+v", got.Filter, f)
 		}
+	})
+
+	// "-0" is a number to Go and to JSON, but not to a reader.
+	t.Run("NegativeZeroIsZero", func(t *testing.T) {
+		svc := newService(t)
+		home := mustCreateCollection(t, svc, "Home")
+		est := mustAddColumn(t, svc, home.ID, "Est", todo.TypeNumber)
+		c := todo.Condition{Column: est.ID, Op: todo.OpGt, Number: math.Copysign(0, -1)}
+		zero := func(what string, f todo.Filter) {
+			t.Helper()
+			for _, c := range []todo.Condition{f.Conditions[0], f.Conditions[1].Group.Conditions[0]} {
+				if c.Number != 0 || math.Signbit(c.Number) {
+					t.Errorf("%s has the condition %+v, want its number 0", what, c)
+				}
+			}
+		}
+		v := mustSaveView(t, svc, todo.View{Name: "Home", Type: todo.ViewChecklist, Collection: home.ID,
+			Filter: todo.Filter{Conditions: []todo.Condition{c, {Group: &todo.Filter{Conditions: []todo.Condition{c}}}}}})
+		zero("the filter SaveView returns", v.Filter)
+		v, err := svc.GetView(t.Context(), v.ID)
+		if err != nil {
+			t.Fatalf("GetView: %v", err)
+		}
+		zero("the filter stored", v.Filter)
 	})
 
 	// Filters are flat in the MVP, but the stored shape takes nested

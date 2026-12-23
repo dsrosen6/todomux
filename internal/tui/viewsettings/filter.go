@@ -455,6 +455,9 @@ func (m *Model) typedOperand(text string) tea.Cmd {
 		if err != nil {
 			return widget.ErrorCmd(fmt.Errorf("%q isn't a number", text))
 		}
+		if n == 0 {
+			n = 0 // "-0" shows as 0 before it is saved too
+		}
 		d.cond.Number = n
 	case todo.TypeDate:
 		date, err := m.dateOperand(text, d.cond.Op == todo.OpWithin)

@@ -1135,8 +1135,10 @@ Product rules the maintainer chose or approved. Change one only with their say-s
   days after "fri". A time typed into a date-only column is rejected, not cut.
 - **A task's own number shows exactly as typed; a calculated one, a Number view's, is rounded to at
   most 2 decimals.** Rounding a cell would hide what was typed, and `0.004` would show as `0`. Both
-  have trailing zeros trimmed and no thousands separators, and `-0` is `0`. A Number view's prefix
-  and suffix are kept exactly as typed.
+  have trailing zeros trimmed and no thousands separators, and `-0` is `0`, in a filter's condition
+  too. A Number view's number goes through `todo.ShowCalculated` wherever it is shown, `shown` in
+  `read_view` included; `number` there and in `show --json` is exact. A Number view's prefix and
+  suffix are kept exactly as typed.
 - **A Sum, Average, Minimum or Maximum with no Number column has no value and draws `–`**; a Sum of no
   tasks over a column is `0`. The app can save a view so, but an assistant is told to choose a column.
 - **View settings has no Sort section for a Number view**, whose number no order changes. The view

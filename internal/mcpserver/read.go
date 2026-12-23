@@ -393,7 +393,8 @@ func (s *server) readView(ctx context.Context, in readViewArgs) (any, error) {
 	return out, nil
 }
 
-// numberShown is what a Number view's widget shows.
+// numberShown is what a Number view's widget shows, with the number itself
+// beside it, not rounded.
 func numberShown(r todo.ViewResult) any {
 	n := r.View.Number
 	text := "no value: none of its tasks has one"
@@ -401,7 +402,7 @@ func numberShown(r todo.ViewResult) any {
 	case r.Number == nil && n.Column == 0:
 		text = "no value: no number column is chosen for it (edit_views can choose one)"
 	case r.Number != nil:
-		text = n.Prefix + strconv.FormatFloat(*r.Number, 'f', -1, 64) + n.Suffix
+		text = n.Prefix + todo.ShowCalculated(*r.Number) + n.Suffix
 	}
 	return struct {
 		View       string   `json:"view"`

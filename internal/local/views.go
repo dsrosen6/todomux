@@ -326,11 +326,15 @@ func uniq[T comparable](ids []T) []T {
 
 // cleanFilter is f with the text and labels of its conditions as they show on
 // one line (see [oneLine]), in its groups too. A label is trimmed as an
-// option's is, so that it still names the option.
+// option's is, so that it still names the option. A number of -0 is 0, as a
+// task's is.
 func cleanFilter(f todo.Filter) todo.Filter {
 	f.Conditions = slices.Clone(f.Conditions)
 	for i, c := range f.Conditions {
 		c.Text = oneLine(c.Text)
+		if c.Number == 0 {
+			c.Number = 0 // never -0
+		}
 		c.Labels = slices.Clone(c.Labels)
 		for j, l := range c.Labels {
 			if clean := oneLine(l); clean != l {

@@ -1,7 +1,9 @@
 package todo
 
 import (
+	"math"
 	"slices"
+	"strconv"
 	"time"
 )
 
@@ -140,6 +142,21 @@ type NumberSettings struct {
 	// Style is how the number is drawn. Empty leaves it to each client's
 	// own setting.
 	Style NumberStyle `json:"style,omitzero"`
+}
+
+// ShowCalculated is a Number view's number, [ViewResult.Number], as every
+// client shows it between the prefix and suffix: with at most two decimal
+// places and no trailing zeros. A task's own number is never rounded.
+func ShowCalculated(n float64) string {
+	// From 2^53 on a float64 has no decimals, and multiplying could change it
+	// or overflow.
+	if math.Abs(n) < 1<<53 {
+		n = math.Round(n*100) / 100
+	}
+	if n == 0 {
+		n = 0 // no "-0"
+	}
+	return strconv.FormatFloat(n, 'f', -1, 64)
 }
 
 // QueryOptions are how the client reads dates. They go with every call

@@ -9,8 +9,6 @@ package number
 
 import (
 	"cmp"
-	"math"
-	"strconv"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -156,17 +154,12 @@ func Text(s todo.NumberSettings, n *float64) string {
 	return s.Prefix + Format(n) + s.Suffix
 }
 
-// Format shows a number with at most two decimal places and no trailing
-// zeros, or "–" for no value.
+// Format shows a number as [todo.ShowCalculated] does, or "–" for no value.
 func Format(n *float64) string {
 	if n == nil {
 		return noValue
 	}
-	v := math.Round(*n*100) / 100
-	if v == 0 {
-		v = 0 // no "-0"
-	}
-	return strconv.FormatFloat(v, 'f', -1, 64)
+	return todo.ShowCalculated(*n)
 }
 
 // glyphs is the font: every character Format produces, as five rows of
