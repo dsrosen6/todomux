@@ -42,7 +42,7 @@ func TestPaletteOpensNarrowsAndCloses(t *testing.T) {
 		h.wantScreen("Split right", "ctrl+w |")
 		h.noScreen("Split below", "Zoom widget")
 		h.typeText("xyz")
-		h.wantScreen("No matches")
+		h.wantScreen("No commands match")
 		// Typed letters are text: q doesn't quit, ? doesn't open help.
 		h.typeText("q?")
 		if h.quit {
@@ -70,7 +70,7 @@ func TestPaletteRunsActions(t *testing.T) {
 		// The empty widget has no View settings to offer.
 		h.press(":")
 		h.typeText("view settings")
-		h.wantScreen("No matches")
+		h.wantScreen("No commands match")
 		h.press("esc")
 
 		// A widget's own action acts on the widget it was opened from.
@@ -149,7 +149,7 @@ func TestPaletteStaysCurrent(t *testing.T) {
 		h, s := startShared(t)
 		h.press(":")
 		h.typeText("errands")
-		h.wantScreen("No matches")
+		h.wantScreen("No commands match")
 		// Made elsewhere while the palette is open.
 		c := mustCreateCollection(t, h.svc, "Errands")
 		mustSaveView(t, h.svc, todo.View{Name: "Errands list", Type: todo.ViewChecklist, Collection: c.ID})
@@ -201,7 +201,7 @@ func TestPaletteMatchesLettersInOrder(t *testing.T) {
 		// Each word's letters need only appear in order.
 		h.typeText("browse wrk")
 		h.wantScreen("Browse tasks: Work")
-		h.noScreen("Browse tasks: Groceries", "No matches")
+		h.noScreen("Browse tasks: Groceries", "No commands match")
 		h.press("enter")
 		h.wantScreen("Work · all tasks")
 		h.press("esc")

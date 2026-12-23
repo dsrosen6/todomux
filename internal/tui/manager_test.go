@@ -326,7 +326,7 @@ func TestCollectionSettingsAddsBySection(t *testing.T) {
 	}{
 		{"Name", false}, {"Tasks", false}, {"Done when", false},
 		{"Everything", true}, {"+ New view…", true},
-		{"Aa Title", false}, {"☑ Done", false}, {"+ Add column", false}, {"Aa Notes", false},
+		{"Aa Title", false}, {"☑ Done", false}, {"+ New column…", false}, {"Aa Notes", false},
 	} {
 		test(t, func(t *testing.T) {
 			h, s := startManaged(t)

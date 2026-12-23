@@ -300,7 +300,7 @@ func (m *Model) canvasGone() tea.Cmd {
 	index := max(0, m.canvasIndex())
 	m.canvas, m.drag = nil, nil
 	m.queued = slices.DeleteFunc(m.queued, func(q canvasSave) bool { return q.canvas.ID == c.id })
-	m.status = fmt.Sprintf("canvas %q was deleted elsewhere", c.name)
+	m.status = fmt.Sprintf("Canvas %q was deleted elsewhere", c.name)
 	env := m.env
 	return m.whenSaved(func() tea.Msg {
 		list, _, err := canvasesLeft(env)

@@ -448,11 +448,7 @@ func (d *connectDialog) menuLines(width int) []string {
 	}
 	d.rows.Place(d.cursor, len(choices), len(choices), len(lines))
 	for i, c := range choices {
-		if i == d.cursor {
-			lines = append(lines, widget.Highlight("› "+c.label, width))
-		} else {
-			lines = append(lines, "  "+c.label)
-		}
+		lines = append(lines, widget.ListRow(c.label, i == d.cursor, width))
 	}
 	if d.doing != "" {
 		lines = append(lines, "", d.doingLine())

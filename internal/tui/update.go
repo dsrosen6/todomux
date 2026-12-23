@@ -67,7 +67,7 @@ func (m *Model) updateTodomux() tea.Cmd {
 		m.status = "todomux can't update itself here"
 		return nil
 	}
-	m.status = "checking for a newer todomux…"
+	m.status = "Checking for a newer todomux…"
 	ctx := m.ctx
 	return func() tea.Msg {
 		c, err := u.Check(ctx)
@@ -86,7 +86,7 @@ func (m *Model) checked(msg updateCheckedMsg) tea.Cmd {
 		m.good(fmt.Sprintf("todomux is up to date (%s)", c.Latest))
 		return nil
 	case !c.Due:
-		m.status = fmt.Sprintf("this todomux, %s, is newer than the latest release, %s", c.Current, c.Latest)
+		m.status = fmt.Sprintf("This todomux, %s, is newer than the latest release, %s", c.Current, c.Latest)
 		return nil
 	case c.Dev || c.ServerBehind != "":
 		// About this machine alone, so asked even without the server.
@@ -118,7 +118,7 @@ type installMsg struct{ check UpdateCheck }
 
 // install installs c's latest release in the background.
 func (m *Model) install(c UpdateCheck) tea.Cmd {
-	m.status = fmt.Sprintf("updating todomux: %s → %s…", c.Current, c.Latest)
+	m.status = fmt.Sprintf("Updating todomux: %s → %s…", c.Current, c.Latest)
 	u, ctx := m.opts.updater, m.ctx
 	return func() tea.Msg {
 		r, err := u.Install(ctx, c.Latest)
@@ -136,5 +136,5 @@ func (m *Model) updated(msg updatedMsg) {
 	if m.source != nil {
 		where = " on this machine, not the server"
 	}
-	m.good(strings.Join(append([]string{fmt.Sprintf("updated to %s%s: quit and reopen todomux to use it.", msg.result.Version, where)}, msg.result.Notes...), " "))
+	m.good(strings.Join(append([]string{fmt.Sprintf("Updated to %s%s: quit and reopen todomux to use it.", msg.result.Version, where)}, msg.result.Notes...), " "))
 }

@@ -62,7 +62,7 @@ var listPlaces = []listPlace{
 	}},
 	{name: "collections", top: keymap.ManagerList, open: func(h *harness) { h.press("M") }, made: []madeThings{madeCollections},
 		search: &listSearch{text: "tion 07", finds: "› Collection 07", stays: "+ New collection…", hides: "Collection 01"}},
-	{name: "canvases", top: keymap.CanvasList, open: func(h *harness) { h.runEntry("canvas picker") }, made: []madeThings{madeCanvases},
+	{name: "canvases", top: keymap.CanvasList, open: func(h *harness) { h.runEntry("canvases") }, made: []madeThings{madeCanvases},
 		search: &listSearch{text: "vas 07", finds: "Canvas 07", stays: "+ New canvas…", hides: "Canvas 01"}},
 	{name: "trash", top: keymap.TrashList, open: func(h *harness) {
 		for range 20 {

@@ -245,7 +245,7 @@ var actions = []struct {
 	{NewCanvas, "new canvas"},
 	{NextCanvas, "next canvas"},
 	{PrevCanvas, "previous canvas"},
-	{CanvasPicker, "canvas picker"},
+	{CanvasPicker, "canvases"},
 	{RenameCanvas, "rename canvas"},
 	{Manager, "collections"},
 	{Settings, "settings"},

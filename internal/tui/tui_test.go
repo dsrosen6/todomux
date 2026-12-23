@@ -190,7 +190,7 @@ func TestNewCollectionFromEmptyWidget(t *testing.T) {
 
 		// A collection first: a new one asks for its name, then goes
 		// straight to its first view's type.
-		h.wantScreen("Choose a collection", "› + New collection…", "enter select")
+		h.wantScreen("Choose a collection", "› + New collection…", "enter new collection")
 		h.press("enter")
 		h.wantScreen("New collection", "Name:", "enter save · esc cancel")
 		h.typeText("Groceries")

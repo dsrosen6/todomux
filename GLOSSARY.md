@@ -121,12 +121,16 @@ A widget that has no view, or whose view is in the Trash: it shows that view aga
 _Avoid_: Placeholder, blank pane, view picker
 
 **Manager**:
-The overlay listing every collection, with its task and view counts. Collections are renamed, deleted and created there, and each opens its Collection settings, which list its views. Its last row opens the Trash. Finding a view by name across collections is the command palette's job.
+The overlay listing every collection, with its task and view counts, titled "Collections" on screen, in help and in the command palette. Collections are renamed, deleted and created there, and each opens its Collection settings, which list its views. Its last row opens the Trash. Finding a view by name across collections is the command palette's job.
 _Avoid_: Library, view list, collection browser (that is the next entry)
 
 **Collection browser**:
 Every task of one collection in a large (or full-screen) overlay, as a Table with a fixed layout: no filter, creation order, every custom column (even ones every view hides), then Created and Updated. A task no view shows is never lost: the browser finds it. Tasks and the collection's columns are edited there as in a Table, but its layout can't change. Opened from "Browse tasks" in Collection settings or from the command palette.
 _Avoid_: All tasks view, raw table, collection view, database view
+
+**Canvas picker**:
+The overlay listing every canvas, titled "Canvases" on screen, in help and in the command palette. Canvases are opened, renamed, deleted and created there, and `◆` marks the open one.
+_Avoid_: Canvas list, canvas manager, tab switcher
 
 **Unused**:
 Said of a view no widget on any canvas shows. Collection settings marks it; it can still be put in a widget from there or from an empty widget.

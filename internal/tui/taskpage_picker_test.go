@@ -87,7 +87,7 @@ func TestTaskPageSelectAddsOption(t *testing.T) {
 		h.wantPageText("Low Med › ✓ High + New option…")
 		h.press("down")
 		h.wantPageText("✓ High › + New option…")
-		h.wantFooter("enter add option · space toggle · esc cancel")
+		h.wantFooter("enter new option · space toggle · esc cancel")
 
 		// Naming it: its keys are text, and esc goes back to the list.
 		h.press("enter")
@@ -96,7 +96,7 @@ func TestTaskPageSelectAddsOption(t *testing.T) {
 		h.wantPageText("› + zq j")
 		h.press("esc")
 		h.wantPageText("› + New option…")
-		h.wantFooter("enter add option · space toggle · esc cancel")
+		h.wantFooter("enter new option · space toggle · esc cancel")
 
 		// A blank label leaves the field open; space opens it too.
 		h.press("space")

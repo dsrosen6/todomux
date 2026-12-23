@@ -181,10 +181,10 @@ func TestViewSettingsNumber(t *testing.T) {
 		s := arrangeHours(t, svc, todo.NumberSettings{}, nil)
 		h := start(t, svc, 80, 24, tui.WithNumberStyle(todo.NumberPlain))
 
-		// Name, Type, one source, the Filter's add row, "+ Add sort…", then
+		// Name, Type, one source, the Filter's add row, "+ New sort…", then
 		// Aggregate.
 		h.press("v")
-		h.wantScreen("Aggregate   Count", "Title       none", "Prefix      none", "Suffix      none")
+		h.wantScreen("Aggregate   Count", "Title       None", "Prefix      None", "Suffix      None")
 		h.noScreen("Column")
 		h.press("down", "down", "down", "down", "down", "space")
 		got := h.view(s.view.ID).Number
@@ -265,8 +265,8 @@ func TestViewSettingsNumberWithoutNumberColumn(t *testing.T) {
 		mustSaveCanvas(t, svc, todo.Canvas{Name: "Main", Root: todo.WidgetNode{ViewID: v.ID}})
 		h := start(t, svc, 80, 24)
 		h.press("v", "down", "down", "down", "down", "down", "space")
-		h.wantScreen("Aggregate   Sum", "Column      none")
+		h.wantScreen("Aggregate   Sum", "Column      None")
 		h.press("down", "space")
-		h.wantScreen("this view's collection has no Number column")
+		h.wantScreen("This view's collection has no Number column")
 	})
 }

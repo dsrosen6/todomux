@@ -52,14 +52,14 @@ func TestAssistant(t *testing.T) {
 		h.wantModal(assistantTitle, "› Claude Desktop", "Claude Code")
 		h.wantFooter("y copy for Claude Desktop · down next · esc close · ? help")
 		h.press("y")
-		h.wantCopied(assistantSetup.Parts[0].Copy, "copied the Claude Desktop settings")
+		h.wantCopied(assistantSetup.Parts[0].Copy, "Copied the Claude Desktop settings")
 
 		// What is copied is whole, though it is drawn over several lines.
 		h.press("j")
 		h.wantModal(assistantTitle, "› Claude Code", "Run this once in a shell.")
 		h.wantFooter("y copy for Claude Code · down next · esc close · ? help")
 		h.press("enter")
-		h.wantCopied(assistantSetup.Parts[1].Copy, "copied the Claude Code command")
+		h.wantCopied(assistantSetup.Parts[1].Copy, "Copied the Claude Code command")
 		h.press("j") // the last one
 		h.wantModal(assistantTitle, "› Claude Code")
 

@@ -206,10 +206,10 @@ func TestListSearchFindsNothing(t *testing.T) {
 		h.press("enter", "/")
 		h.typeText("zzz")
 		h.press("enter")
-		h.wantScreen("Nothing matches")
+		h.wantScreen("No collections match")
 		want := dump(t, h.svc)
 		h.press("enter", "down", "enter")
-		h.wantScreen("Nothing matches")
+		h.wantScreen("No collections match")
 		if dump(t, h.svc) != want {
 			t.Error("enter chose something out of sight")
 		}
@@ -222,9 +222,9 @@ func TestListSearchFindsNothing(t *testing.T) {
 		h.press("enter", "/")
 		h.typeText("zzz")
 		h.press("enter", "enter")
-		h.wantScreen("Nothing matches", "Column")
+		h.wantScreen("No columns match", "Column")
 		h.press("esc", "esc")
-		h.wantScreen("+ Add condition")
+		h.wantScreen("+ New condition…")
 	})
 }
 
@@ -299,7 +299,7 @@ func TestCollectionSettingsSearch(t *testing.T) {
 		h.press("ctrl+u")
 		h.typeText("status")
 		if got, want := h.modalAll("Work · collection settings"), "/ status Name Work Tasks Browse tasks › Done when Done VIEWS + New view… "+
-			"COLUMNS › ◑ Stage Status · 28 statuses + Add column NEW TASKS START WITH ◑ Stage"; !strings.HasPrefix(got, want) {
+			"COLUMNS › ◑ Stage Status · 28 statuses + New column… NEW TASKS START WITH ◑ Stage"; !strings.HasPrefix(got, want) {
 			t.Errorf("it reads\n%q\nwant\n%q", got, want)
 		}
 	})

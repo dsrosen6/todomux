@@ -98,8 +98,5 @@ func pickerLine(l optionpicker.Line, status bool, width int) string {
 			indent = "  "
 		}
 	}
-	if l.Cursor {
-		return widget.Highlight(indent+"› "+s, width)
-	}
-	return widget.Fit(indent+"  "+s, width)
+	return indent + widget.ListRow(s, l.Cursor, width-len(indent))
 }

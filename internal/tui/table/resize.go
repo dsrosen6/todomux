@@ -78,7 +78,7 @@ type widthSavedMsg struct {
 // ErrPinnedFull is what the table says when a pinned column can't widen:
 // the pinned columns take half the width, and the others are as narrow as
 // they go.
-var ErrPinnedFull = errors.New("pinned columns are at half the width")
+var ErrPinnedFull = errors.New("Pinned columns are at half the width")
 
 // resize changes the width of column i by delta cells, from its own
 // width, automatic or not, or from the width it is drawn at when it is

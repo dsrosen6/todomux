@@ -91,7 +91,7 @@ func TestCollectionSettingsShowsCollection(t *testing.T) {
 		h, _ := startStocked(t)
 		h.wantPage("Groceries", "› Name Groceries Tasks Browse tasks › Done when Done "+
 			"VIEWS Groceries Checklist Main Shopping Table unused Everything Table Main, Work + New view… "+
-			"COLUMNS Aa Title built-in ◷ Created built-in ◷ Updated built-in Aa Notes built-in ☑ Done Checkbox Aa Store Text # Qty Number + Add column "+
+			"COLUMNS Aa Title built-in ◷ Created built-in ◷ Updated built-in Aa Notes built-in ☑ Done Checkbox Aa Store Text # Qty Number + New column… "+
 			"NEW TASKS START WITH ☑ Done [ ] Aa Store empty # Qty empty Aa Notes empty")
 		// The hints are in the footer, as every overlay's are.
 		h.wantFooter("enter rename · / search · esc close · ? help")
@@ -110,7 +110,7 @@ func TestCollectionSettingsBuiltInsOnlyRename(t *testing.T) {
 			t.Errorf("on Browse tasks, page reads %q", got)
 		}
 		h.press("down", "down", "down", "down", "down", "down")
-		if got := h.modal("Groceries · collection settings"); !strings.Contains(got, "› Aa Title built-in") || !strings.Contains(h.footer(), "enter rename · a add column · / search · esc close") {
+		if got := h.modal("Groceries · collection settings"); !strings.Contains(got, "› Aa Title built-in") || !strings.Contains(h.footer(), "enter rename · a new column · / search · esc close") {
 			t.Errorf("on Title, page reads %q", got)
 		}
 		h.press("t", "d")
@@ -135,7 +135,7 @@ func TestCollectionSettingsBuiltInsOnlyRename(t *testing.T) {
 
 		// Created and Updated, below it, can only be renamed too.
 		h.press("down")
-		if got := h.modal("Groceries · collection settings"); !strings.Contains(got, "› ◷ Created built-in") || !strings.Contains(h.footer(), "enter rename · a add column · / search · esc close") {
+		if got := h.modal("Groceries · collection settings"); !strings.Contains(got, "› ◷ Created built-in") || !strings.Contains(h.footer(), "enter rename · a new column · / search · esc close") {
 			t.Errorf("on Created, page reads %q", got)
 		}
 		h.press("t", "d")
@@ -152,7 +152,7 @@ func TestCollectionSettingsBuiltInsOnlyRename(t *testing.T) {
 
 		// So can the body, Notes, below them.
 		h.press("down")
-		if got := h.modal("Groceries · collection settings"); !strings.Contains(got, "› Aa Notes built-in") || !strings.Contains(h.footer(), "enter rename · a add column · / search · esc close") {
+		if got := h.modal("Groceries · collection settings"); !strings.Contains(got, "› Aa Notes built-in") || !strings.Contains(h.footer(), "enter rename · a new column · / search · esc close") {
 			t.Errorf("on Notes, page reads %q", got)
 		}
 		h.press("t", "d")
@@ -167,7 +167,7 @@ func TestCollectionSettingsBuiltInsOnlyRename(t *testing.T) {
 
 		// Done is an ordinary column: it has a type and can be deleted.
 		h.press("down")
-		if got := h.modal("Groceries · collection settings"); !strings.Contains(h.footer(), "enter rename · t type · d delete · a add column · / search · esc close") {
+		if got := h.modal("Groceries · collection settings"); !strings.Contains(h.footer(), "enter rename · t type · d delete · a new column · / search · esc close") {
 			t.Errorf("on Done, hints read %q", got)
 		}
 		h.press("d")
@@ -367,7 +367,7 @@ func TestCollectionSettingsOfFocusedView(t *testing.T) {
 		h.press("C")
 		h.wantPage("Work", "› Name Work Tasks Browse tasks › Done when Done "+
 			"VIEWS Office Table Office + New view… "+
-			"COLUMNS Aa Title built-in ◷ Created built-in ◷ Updated built-in Aa Notes built-in ☑ Done Checkbox + Add column "+
+			"COLUMNS Aa Title built-in ◷ Created built-in ◷ Updated built-in Aa Notes built-in ☑ Done Checkbox + New column… "+
 			"NEW TASKS START WITH ☑ Done [ ] Aa Notes empty")
 	})
 }

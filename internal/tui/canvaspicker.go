@@ -243,8 +243,9 @@ func (p *canvasPicker) HintLabel(a keymap.Action) string {
 }
 
 // View lists the canvases in the order of the tabs, the open one marked, then
-// "+ New canvas…", all under the search line. The cursor row is reversed, or shows the open text field, and
-// the list scrolled to keep it in view.
+// "+ New canvas…", all under the search line. The cursor row is marked and
+// highlighted, or shows the open text field, and the list is scrolled to keep
+// it in view.
 func (p *canvasPicker) View(width, maxHeight int) string {
 	canvases, current := p.canvases()
 	shown := p.search.Shown(canvasRows(canvases))
@@ -258,14 +259,11 @@ func (p *canvasPicker) View(width, maxHeight int) string {
 		if i < len(canvases) {
 			name = canvases[i].name
 		}
-		row := mark + name
-		switch {
-		case i == p.cursor && p.edit != nil:
-			row = mark + p.edit.field.View(width-2)
-		case i == p.cursor:
-			row = widget.Highlight(row, width)
+		if i == p.cursor && p.edit != nil {
+			lines = append(lines, "› "+mark+p.edit.field.View(width-4))
+			continue
 		}
-		lines = append(lines, row)
+		lines = append(lines, widget.ListRow(mark+name, i == p.cursor, width))
 	}
 	return strings.Join(lines, "\n")
 }

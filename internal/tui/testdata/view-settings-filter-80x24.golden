@@ -11,9 +11,9 @@
 │       │ ›             Done is unchecked                              ┃       │
 │       │               Due is before 2026-12-15                       ┃       │
 │       │               Priority is none of Low, Med                   ┃       │
-│       │               + Add condition                                │       │
+│       │               + New condition…                               │       │
 │       │                                                              │       │
-│       │   Sort        + Add sort…                                    │       │
+│       │   Sort        + New sort…                                    │       │
 │       │                                                              │       │
 │       │   Done when   Done                                           │       │
 │       │                                                              │       │

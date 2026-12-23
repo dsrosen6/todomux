@@ -2,9 +2,9 @@
 │  [ ] Task A                          ││ ›[ ] Task B                          │
 │       ╭─ Canvases ───────────────────────────────────────────────────╮       │
 │       │ / search                                                     │       │
-│       │ ◆ Main                                                       │       │
-│       │   Work                                                       │       │
-│       │   + New canvas…                                              │       │
+│       │   ◆ Main                                                     │       │
+│       │ ›   Work                                                     │       │
+│       │     + New canvas…                                            │       │
 │       │                                                              │       │
 │       │                                                              │       │
 │       │                                                              │       │

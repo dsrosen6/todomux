@@ -447,7 +447,7 @@ func TestChecklistWrapsTitles(t *testing.T) {
 		h, v := checklistApp(t, long, "Eggs")
 		h.wantScreen("Oat milk, the kind in the blue carton the kind in the blue carton the … │")
 		h.press("v")
-		// Show as, Name, Collection, + Add condition, + Add sort…, Done
+		// Show as, Name, Collection, + New condition…, + New sort…, Done
 		// when, then Wrap.
 		h.press("down", "down", "down", "down", "down", "down")
 		h.wantScreen("Wrap        Off")

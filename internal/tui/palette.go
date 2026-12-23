@@ -266,7 +266,7 @@ func vimCommand(typed string) (paletteEntry, bool) {
 		e.label = fmt.Sprintf("Go to row %d", n)
 		e.run = func(m *Model, _ layout.LeafID) tea.Cmd {
 			if !slices.Contains(m.stack(), keymap.List) {
-				m.status = "there are no rows here to go to"
+				m.status = "There are no rows here to go to"
 				return nil
 			}
 			return m.action(keymap.CursorRow, n)
@@ -448,7 +448,7 @@ func (p *palette) View(width, maxHeight int) string {
 	p.cursor = max(0, min(p.cursor, len(list)-1))
 	first := p.viewport.Place(p.cursor, len(list), room, len(lines))
 	if len(list) == 0 && room > 0 {
-		lines = append(lines, widget.Faint.Render("No matches"))
+		lines = append(lines, widget.Faint.Render("No commands match"))
 	}
 	for i := first; i < first+p.viewport.Scroll().Shown; i++ {
 		lines = append(lines, paletteLine(list[i], width, i == p.cursor))
@@ -462,11 +462,7 @@ const minPaletteDetail = 4
 // paletteLine draws one entry width cells wide, the cursor's marked and
 // highlighted as the manager's is.
 func paletteLine(e paletteEntry, width int, cursor bool) string {
-	marker := "  "
-	if cursor {
-		marker = "› "
-	}
-	room := max(1, width-ansi.StringWidth(marker))
+	room := max(1, width-2) // beside the cursor's mark
 	// The label comes first: a detail too long for what the label leaves
 	// is cut, and left out where hardly any of it would show.
 	detailW := ansi.StringWidth(e.detail)
@@ -477,13 +473,9 @@ func paletteLine(e paletteEntry, width int, cursor bool) string {
 			labelW, detailW = room, 0
 		}
 	}
-	text := marker + widget.Fit(e.label, labelW)
-	detail := ""
+	text := widget.Fit(e.label, labelW)
 	if detailW > 0 {
-		detail = "  " + widget.Fit(e.detail, room-labelW-2)
+		text += widget.Faint.Render("  " + widget.Fit(e.detail, room-labelW-2))
 	}
-	if cursor {
-		return widget.Highlight(text+widget.Faint.Render(detail), width)
-	}
-	return text + widget.Faint.Render(detail)
+	return widget.ListRow(text, cursor, width)
 }

@@ -138,11 +138,7 @@ func (d *assistantDialog) lines(width int) (lines []string, parts []widget.Span)
 	for i, p := range d.setup.Parts {
 		lines = append(lines, "")
 		head := len(lines)
-		if i == d.cursor {
-			lines = append(lines, widget.Highlight("› "+p.Name, width))
-		} else {
-			lines = append(lines, "  "+p.Name)
-		}
+		lines = append(lines, widget.ListRow(p.Name, i == d.cursor, width))
 		lines = append(lines, indented(strings.Join(widget.MessageLines(nil, p.Steps, width-2), "\n"))...)
 		lines = append(lines, "")
 		lines = append(lines, indented(ansi.Hardwrap(p.Copy, width-2, true))...)

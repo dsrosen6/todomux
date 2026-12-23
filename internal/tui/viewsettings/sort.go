@@ -13,7 +13,7 @@ import (
 )
 
 // sorts is the Sort section: one row per sort key, first key first, then
-// "+ Add sort…". On a sort's row, enter or space flips its direction, d
+// "+ New sort…". On a sort's row, enter or space flips its direction, d
 // deletes it, shift+up/down moves it up or down the priority order and a
 // adds a sort after it. A sort has no name of its own to change.
 func (m *Model) sorts() []row {
@@ -47,7 +47,7 @@ func (m *Model) sorts() []row {
 		}
 		rows = append(rows, r)
 	}
-	add := row{value: "+ Add sort…", hints: []keymap.Action{keymap.Select}, enter: "add sort"}
+	add := row{value: "+ New sort…", hints: []keymap.Action{keymap.Select}, enter: "new sort"}
 	add.act = func(a keymap.Action) (tea.Cmd, bool) {
 		if a != keymap.Select && a != keymap.ToggleItem && a != keymap.AddItem {
 			return nil, false
@@ -108,9 +108,9 @@ func (m *Model) openSortPicker(at, row int) tea.Cmd {
 		}
 	}
 	if len(ids) == 0 {
-		return widget.ErrorCmd(errors.New("the view already sorts by every column"))
+		return widget.ErrorCmd(errors.New("The view already sorts by every column"))
 	}
-	m.pick = &picker.Picker{Title: "Sort by", Choices: names, Searched: true, Chosen: func(i int) tea.Cmd {
+	m.pick = &picker.Picker{Title: "Sort by", Choices: names, Searched: true, Things: "columns", Chosen: func(i int) tea.Cmd {
 		v := m.view
 		v.Sorts = slices.Insert(slices.Clone(v.Sorts), at, todo.Sort{Column: ids[i]})
 		m.cursor = row

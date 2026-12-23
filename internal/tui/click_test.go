@@ -288,7 +288,7 @@ func TestAssistantTakesClicks(t *testing.T) {
 		h.click(b.x+10, y)
 		h.wantScreen("› Claude Code")
 		h.click(b.x+10, y)
-		h.wantCopied(assistantSetup.Parts[1].Copy, "copied the Claude Code command")
+		h.wantCopied(assistantSetup.Parts[1].Copy, "Copied the Claude Code command")
 	})
 }
 

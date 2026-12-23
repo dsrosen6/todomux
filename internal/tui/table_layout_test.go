@@ -268,7 +268,7 @@ func TestViewSettingsColumns(t *testing.T) {
 
 		h.press("v")
 		h.wantScreen("Columns     [x] Title", "[ ] Done", "[ ] Store", "[x] Qty", "[x] Urgent")
-		// Show as, Name, Collection, + Add condition, + Add sort…, Check
+		// Show as, Name, Collection, + New condition…, + New sort…, Check
 		// with, Title (which only pins), then Done.
 		h.press("down", "down", "down", "down", "down", "down", "space")
 		h.noScreen("[ ] Title")

@@ -28,7 +28,7 @@ func TestChecklistWithoutCheck(t *testing.T) {
 
 		// space says how to choose a check column, and changes nothing.
 		h.press("space")
-		h.wantScreen(`nothing marks tasks done: choose "Done when" in View settings (v)`)
+		h.wantScreen(`Nothing marks tasks done: choose "Done when" in View settings (v)`)
 		done := doneColumn(t, h.svc, v.Collection)
 		r := h.query(v)
 		if got := r.Tasks[0].Values; got != nil {

@@ -17,14 +17,14 @@ func TestFilterAddCondition(t *testing.T) {
 		h, v := workApp(t, datefmt.Format{Order: datefmt.ISO, Clock: datefmt.H24}, work...)
 		h.wantScreen("Report", "Dishes", "Taxes")
 		h.press("v")
-		h.wantScreen("Filter", "+ Add condition")
+		h.wantScreen("Filter", "+ New condition…")
 		for range workFilterRow {
 			h.press("down")
 		}
 
 		// Priority is any of Low, High.
 		h.press("enter")
-		h.wantScreen("Add condition", "Title", "Done", "Due", "Priority · Select", "Tags · Multi-select")
+		h.wantScreen("New condition", "Title", "Done", "Due", "Priority · Select", "Tags · Multi-select")
 		h.press("down", "down", "down", "down", "enter")
 		h.wantScreen("Priority", "is any of", "is none of", "is empty", "is not empty")
 		h.press("enter")
@@ -32,7 +32,7 @@ func TestFilterAddCondition(t *testing.T) {
 		h.press("space", "down", "down", "space")
 		h.wantScreen("[x] Low", "[x] High")
 		h.press("enter")
-		h.wantScreen("Priority is any of Low, High", "+ Add condition")
+		h.wantScreen("Priority is any of Low, High", "+ New condition…")
 		pri := h.columnID(v, "Priority")
 		want := todo.Filter{Conditions: []todo.Condition{{Column: pri, Op: todo.OpAnyOf, Labels: []string{"Low", "High"}}}}
 		if got := h.view(v.ID).Filter; !reflect.DeepEqual(got, want) {
@@ -92,7 +92,7 @@ func TestFilterEditDeleteAndBack(t *testing.T) {
 		h.press("esc")
 		h.wantScreen("Column", "Priority · Select")
 		h.press("esc")
-		h.wantScreen("Name        Work", "+ Add condition")
+		h.wantScreen("Name        Work", "+ New condition…")
 
 		// Due is on or before 2026-12-15: a typed date.
 		h.press("enter", "down", "down", "enter", "down", "down", "down", "enter")

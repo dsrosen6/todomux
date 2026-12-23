@@ -172,7 +172,7 @@ func TestViewSettingsPin(t *testing.T) {
 	test(t, func(t *testing.T) {
 		h, v := tableApp(t, groceries[:1]...)
 		h.press("v")
-		// Show as, Name, Collection, + Add condition, + Add sort…, Done
+		// Show as, Name, Collection, + New condition…, + New sort…, Done
 		// when, then Title, Done and Store.
 		h.press("down", "down", "down", "down", "down", "down", "down", "down")
 		h.press("p")
@@ -257,7 +257,7 @@ func TestTablePinnedResizeKeys(t *testing.T) {
 			t.Errorf("Col A = %d, Title = %d; want 19 and 12", a, title)
 		}
 		h.press(">")
-		h.wantScreen("pinned columns are at half the width")
+		h.wantScreen("Pinned columns are at half the width")
 		if a, title := h.width(v, "Col A"), h.width(v, "Title"); a != 19 || title != 12 {
 			t.Errorf("past the half: Col A = %d, Title = %d; want 19 and 12", a, title)
 		}
@@ -277,7 +277,7 @@ func TestTablePinnedResizeDrag(t *testing.T) {
 		border := h.dividerX("Col B")
 		h.click(border, 3)
 		h.drag(border+6, 3)
-		h.wantScreen("pinned columns are at half the width")
+		h.wantScreen("Pinned columns are at half the width")
 		colA := h.headerX("Col A")
 		h.drag(border+2, 3)
 		if got := h.headerX("Col A"); got != colA+2 {

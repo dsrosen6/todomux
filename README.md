@@ -209,7 +209,7 @@ On widgets and canvases:
 | `ctrl+w` `o`, or `z` | zoom |
 | `ctrl+w` `<` / `>`, `-` / `+` | narrower / wider, shorter / taller, by more with a count: `5` `ctrl+w` `>` |
 | `gt` / `gT`, or `]` / `[` | next / previous canvas; `2gt` opens the second, `2gT` goes two back |
-| `ctrl+w` `t` / `T` | canvas picker / new canvas |
+| `ctrl+w` `t` / `T` | canvases / new canvas |
 
 - **Typing**: `esc` saves what you typed in a title, a cell or another field with a value, and
   `ctrl+c` discards it. In a text of several lines, such as a task's Notes, `esc` saves and `ctrl+c`

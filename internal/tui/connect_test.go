@@ -604,7 +604,7 @@ func TestConnectGivesUpOnAChange(t *testing.T) {
 		m.wait(4 * time.Second)
 		m.c.wantReleased()
 		m.wait(2 * time.Second)
-		m.wantScreen("Report", "a change may not have been saved; now connected to nas")
+		m.wantScreen("Report", "A change may not have been saved; now connected to nas")
 		m.c.wantReleased(m.c.local)
 	})
 }

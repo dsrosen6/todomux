@@ -197,10 +197,10 @@ func (e *Editor) Hints() []Hint {
 	case e.choice != nil, e.color != nil:
 		return []Hint{{keymap.Select, "choose"}, {keymap.Cancel, "back"}}
 	}
-	hints := []Hint{{keymap.Select, "rename"}, {keymap.AddItem, "add status"}}
+	hints := []Hint{{keymap.Select, "rename"}, {keymap.AddItem, "new status"}}
 	switch e.current().kind {
 	case newCategoryRow:
-		return []Hint{{keymap.Select, "add category"}, {keymap.Cancel, "done"}}
+		return []Hint{{keymap.Select, "new category"}, {keymap.Cancel, "done"}}
 	case statusRow:
 		hints = append(hints, Hint{keymap.SetColor, "color"})
 	}
@@ -396,7 +396,7 @@ func (e *Editor) delete(r row) tea.Cmd {
 		return widget.ConfirmStatusLoss(e.env, e.with(cats), []todo.OptionID{s.ID}, prompt, e.commitLater(cats, e.near(r)))
 	case categoryRow:
 		if len(cats) == 1 {
-			return widget.ErrorCmd(errors.New("a Status column needs at least one category"))
+			return widget.ErrorCmd(errors.New("A Status column needs at least one category"))
 		}
 		k := cats[r.cat]
 		if len(k.Statuses) == 0 {
@@ -646,12 +646,8 @@ func (e *Editor) View(width int) (lines []string, cursorLine int) {
 		e.rowAt = append(e.rowAt, i)
 		if i == e.cursor {
 			cursorLine = len(lines)
-			if e.name == nil {
-				lines = append(lines, widget.Highlight("› "+text, width))
-				return
-			}
 		}
-		lines = append(lines, "  "+text)
+		lines = append(lines, widget.ListRow(text, i == e.cursor && e.name == nil, width))
 	}
 	field := func(r row, adding bool) (string, bool) {
 		n := e.name
@@ -668,7 +664,7 @@ func (e *Editor) View(width int) (lines []string, cursorLine int) {
 		case statusRow:
 			text = "  " + widget.OptionLabel(e.col.Categories[r.cat].Statuses[r.status])
 		case newCategoryRow:
-			text = widget.Faint.Render("+ New category…")
+			text = "+ New category…"
 			if f, ok := field(r, true); ok {
 				text = f
 				cursorLine = len(lines)
@@ -711,11 +707,7 @@ func (e *Editor) choiceView(width int) ([]string, int) {
 	e.rowAt = []int{-1}
 	for i, s := range entries {
 		e.rowAt = append(e.rowAt, i)
-		if i == c.cursor {
-			lines = append(lines, widget.Highlight("› "+s, width))
-			continue
-		}
-		lines = append(lines, "  "+widget.Fit(s, width-2))
+		lines = append(lines, widget.ListRow(s, i == c.cursor, width))
 	}
 	return lines, c.cursor + 1
 }

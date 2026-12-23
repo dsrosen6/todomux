@@ -18,7 +18,7 @@
 │   $           last column               shift+left, H   focus left               c, q, x      close widget           │
 │   a, e        edit cell                 shift+right, L  focus right              o            zoom widget            │
 │   space       toggle checkbox           shift+up, K     focus up                 T            new canvas             │
-│   m           column menu               shift+down, J   focus down               t            canvas picker          │
+│   m           column menu               shift+down, J   focus down               t            canvases               │
 │   <           narrow column             z               zoom widget              r            rename canvas          │
 │   >           widen column              ], gt           next canvas              S            server connection      │
 │   =           automatic width           [, gT           previous canvas                                              │

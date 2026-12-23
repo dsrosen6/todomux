@@ -98,7 +98,7 @@ func TestAssistantChangesCanvases(t *testing.T) {
 		ask("delete_canvases", object{"canvases": []string{"Home"}})
 		both(func(h *harness) {
 			h.wantTabs("◆ Later")
-			h.wantScreen("Task A", `canvas "Home" was deleted elsewhere`)
+			h.wantScreen("Task A", `Canvas "Home" was deleted elsewhere`)
 		})
 		ask("delete_canvases", object{"canvases": []string{"Later"}})
 		both(func(h *harness) { h.wantTabs("◆ Main"); h.wantScreen("Empty widget") })

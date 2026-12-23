@@ -208,7 +208,7 @@ func TestBlankValuesClear(t *testing.T) {
 		h.press("v")
 		h.toRow("Title")
 		h.press("enter", "ctrl+u", "enter")
-		h.wantScreen("› Title       none")
+		h.wantScreen("› Title       None")
 		h.noScreen("can't be empty")
 	})
 	test(t, func(t *testing.T) {

@@ -306,6 +306,15 @@ func Highlight(s string, width int) string {
 	return paint(s, width, on)
 }
 
+// ListRow draws one row of a list in a window, width cells wide: text after
+// two cells, which on the cursor's row are "› ", and that row highlighted.
+func ListRow(text string, cursor bool, width int) string {
+	if cursor {
+		return Highlight("› "+text, width)
+	}
+	return Fit("  "+text, width)
+}
+
 // reverseOn turns on reverse video, the selection where there is no
 // selection background. cellOn is where [CursorCell] turns it back off.
 const (

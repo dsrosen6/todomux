@@ -219,6 +219,22 @@ func (mu *menu) hints() []keymap.Action {
 	return []keymap.Action{keymap.Select, keymap.Cancel}
 }
 
+// hintLabel words a hint as the list open in the menu means it, or returns ""
+// for the action's own description.
+func (mu *menu) hintLabel(a keymap.Action) string {
+	switch {
+	case mu.stage == statuses:
+		for _, h := range mu.status.Hints() {
+			if h.Action == a {
+				return h.Desc
+			}
+		}
+	case mu.stage == options && mu.onNewOption() && a == keymap.Select:
+		return "new option"
+	}
+	return ""
+}
+
 // enabled reports whether entry i of the choosing stage can be chosen:
 // Title can be renamed but not deleted, moved or hidden, and Created and
 // Updated not deleted. A column at the edge can't move past it, and the

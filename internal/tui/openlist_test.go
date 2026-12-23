@@ -38,7 +38,7 @@ func arrangeLong(t *testing.T, svc todo.Service, sizes int) {
 // toDefault moves the cursor down to a column's row among the default values.
 func toDefault(column string) func(h *harness) {
 	return func(h *harness) {
-		h.toRow("+ Add column")
+		h.toRow("+ New column…")
 		for range 60 {
 			h.press("down")
 			if regexp.MustCompile(`› \S+ +` + column).MatchString(h.screen()) {
@@ -67,7 +67,7 @@ func TestListsOpenInSight(t *testing.T) {
 	}{
 		{"types of a new view", settings, "+ New view…", func(h *harness) { h.toRow("+ New view…") }, []string{"enter"}, []string{"Checklist", "Table", "Number"}},
 		{"a column's type", settings, "Aa Text 31", func(h *harness) { h.toColumn("Text 31") }, []string{"t"}, types},
-		{"a new column's type", settings, "+ X", func(h *harness) { h.toRow("+ Add column") }, []string{"enter", "X", "enter"}, types},
+		{"a new column's type", settings, "+ X", func(h *harness) { h.toRow("+ New column…") }, []string{"enter", "X", "enter"}, types},
 		{"options", settings, "▾ Size", func(h *harness) { h.toColumn("Size") }, []string{"o"}, sizes},
 		{"statuses", settings, "◑ Stage", func(h *harness) { h.toColumn("Stage") }, []string{"o"}, append(slices.Clone(statuses), "+ New category…")},
 		{"a default's options", settings, "▾ Size", toDefault("Size"), []string{"enter"}, sizes[:4]},

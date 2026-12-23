@@ -395,7 +395,7 @@ func TestNewView(t *testing.T) {
 		// Collections with no views are listed too.
 		h.wantScreen("Choose a collection", "› Home   0 views", "Work   0 views", "+ New collection…")
 		h.press("down", "enter")
-		h.wantScreen("Choose a view of Work", "› + New view…", "enter select · / search · esc back")
+		h.wantScreen("Choose a view of Work", "› + New view…", "enter new view · / search · esc back")
 		h.press("enter")
 		h.wantScreen("New view of Work: choose a type", "› Checklist", "Table", "Number")
 

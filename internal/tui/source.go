@@ -142,7 +142,7 @@ func (m *Model) leave() {
 // changes say so themselves, so there it was only a read.
 func (m *Model) cutShort() {
 	if m.source == nil {
-		m.status = "a change may not have been saved"
+		m.status = "A change may not have been saved"
 	}
 }
 
@@ -201,7 +201,7 @@ func (m *Model) lostLeaving() string {
 	case m.source == nil && m.status != "":
 		return m.status
 	case len(m.unsaved) > 0:
-		return "what was typed last wasn't saved"
+		return "What was typed last wasn't saved"
 	}
 	return ""
 }

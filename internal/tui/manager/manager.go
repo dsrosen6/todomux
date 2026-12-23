@@ -461,24 +461,13 @@ func (m *Model) viewCount(c todo.CollectionID) int {
 // detail, already styled. The cursor row is marked and reversed, and the
 // row being edited shows the text field in place of both.
 func (m *Model) line(it item, name, detail string, nameW, width int, cursor bool) string {
-	marker := "  "
-	if cursor {
-		marker = "› "
-	}
 	if m.edit != nil && m.edit.on == it.id() {
-		return marker + m.edit.field.View(width-ansi.StringWidth(marker))
+		return "› " + m.edit.field.View(width-2)
 	}
-	text := marker + name
 	if detail != "" {
-		text = marker + widget.Fit(name, nameW) + "   "
+		name = widget.Fit(name, nameW) + "   " + detail
 	}
-	switch {
-	case cursor:
-		return widget.Highlight(text+detail, width)
-	case detail == "":
-		return text
-	}
-	return text + detail
+	return widget.ListRow(name, cursor, width)
 }
 
 // deleteCollectionPrompt asks whether to delete c, stating what goes with

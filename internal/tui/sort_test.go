@@ -33,19 +33,19 @@ func TestViewSettingsSorts(t *testing.T) {
 		cols := h.query(v).Columns
 		qty := cols[2].ID
 
-		// Name, Type, one source, the Filter's add row, then "+ Add sort…".
+		// Name, Type, one source, the Filter's add row, then "+ New sort…".
 		h.press("v", "down", "down", "down", "down")
-		h.wantScreen("Sort        + Add sort…")
+		h.wantScreen("Sort        + New sort…")
 		h.press("enter")
 		// Multi-select can't be sorted by.
 		h.wantScreen("Sort by", "Title", "Done", "Store", "Qty", "Urgent")
 		h.noScreen("│   Tags") // the table header has it
 		h.press("esc")
-		h.wantScreen("Sort        + Add sort…")
+		h.wantScreen("Sort        + New sort…")
 		h.wantSorts(v)
 
 		h.press("enter", "down", "down", "down", "enter")
-		h.wantScreen("Sort        Qty · ascending", "+ Add sort…")
+		h.wantScreen("Sort        Qty · ascending", "+ New sort…")
 		h.wantSorts(v, todo.Sort{Column: qty})
 		h.wantRows(v, "Bread|[ ]|Bakery on Main Street|0.5|[ ]|", "Milk|[ ]|Aldi|2|[ ]|", "Eggs|[x]||12|[x]|")
 

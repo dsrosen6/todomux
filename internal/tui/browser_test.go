@@ -85,7 +85,7 @@ func TestCollectionBrowserLayoutIsFixed(t *testing.T) {
 		h, s := startBrowser(t)
 		for _, key := range []string{">", "<", "=", "v"} {
 			h.press(key)
-			h.wantScreen("the collection browser's layout is fixed")
+			h.wantScreen("The collection browser's layout is fixed")
 			h.wantScreen("╭─ Groceries · all tasks ")
 		}
 		// The column menu keeps only the collection's items.

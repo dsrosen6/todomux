@@ -82,6 +82,19 @@ func (m *Model) draftContexts() []keymap.Context {
 	return stack
 }
 
+// things names what is listed, columns or labels, for a search that finds none.
+func (m *Model) things() string {
+	switch {
+	case m.draft.step == pickColumn:
+		return "columns"
+	case m.draft.cond.Op.Categorical():
+		return "categories"
+	case m.draftType() == todo.TypeStatus:
+		return "statuses"
+	}
+	return "options"
+}
+
 // found are the columns or labels listed, as a search reads them.
 func (m *Model) found() []search.Row {
 	rows := m.active()
@@ -120,7 +133,7 @@ func (m *Model) draftView(width, maxHeight int) string {
 		}
 		label := choices[0].label
 		if choices = left; len(choices) == 0 {
-			choices = []row{{value: widget.Faint.Render(search.NothingMatches)}}
+			choices = []row{{value: widget.Faint.Render(search.NoneMatch(m.things()))}}
 		}
 		choices[0].label = label
 		return m.drawChoices(lines, choices, cursor, width, maxHeight)
@@ -176,7 +189,7 @@ func (m *Model) filter() []row {
 			switch a {
 			case keymap.Select:
 				if c.Group != nil {
-					return widget.ErrorCmd(errors.New("nested groups can't be edited here")), true
+					return widget.ErrorCmd(errors.New("Nested groups can't be edited here")), true
 				}
 				return m.startFilter(i), true
 			case keymap.DeleteItem:
@@ -188,7 +201,7 @@ func (m *Model) filter() []row {
 		}
 		rows = append(rows, r)
 	}
-	add := row{value: "+ Add condition", hints: []keymap.Action{keymap.Select}, enter: "add condition"}
+	add := row{value: "+ New condition…", hints: []keymap.Action{keymap.Select}, enter: "new condition"}
 	add.act = func(a keymap.Action) (tea.Cmd, bool) {
 		if a != keymap.Select && a != keymap.AddItem {
 			return nil, false
@@ -288,7 +301,7 @@ func (m *Model) draftType() todo.ColumnType {
 // is being added or edited: what is chosen so far, then the choices.
 func (m *Model) draftSections() [][]row {
 	d := m.draft
-	title := "Add condition"
+	title := "New condition"
 	if d.index >= 0 {
 		title = "Edit condition"
 	}

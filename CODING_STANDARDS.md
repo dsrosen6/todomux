@@ -487,6 +487,21 @@ here updates the rule in the same commit, or doesn't break it.
   Its line in `listPlaces` has a `search`, and `TestListsSearch` tries it. Not searched so far: the
   editors of options and statuses, the list of what becomes of a deleted category's statuses, a default's
   options, and View settings' own page.
+- **The same thing is worded and drawn the same way in every list and window.** An add row reads
+  `+ New <thing>…`, in the text's own color, and hints `list.select`, worded for the row ("new column");
+  `TestAddRowsNameTheThing` has them all. A search with no result reads `No <things> match`
+  (`search.NoneMatch`), with what didn't match after it where two could be meant ("No tasks match your
+  search"); the Trash, whose things have no one name, says "Nothing in the Trash matches". A list with
+  rows that every search leaves, such as the manager's, says nothing. An empty value of a setting is a
+  faint `None`; an empty value of a task, or a new task's default, is a faint `empty`. A window is called
+  what its title says in help and the palette too.
+- **A list's cursor row in a window is drawn by `widget.ListRow`**: `›` and the highlight. Not so far: a
+  Table's column menu and the option picker of its cells, which are boxes over the table and only
+  highlight it, but for the menu's statuses and colors. The empty widget draws its own, as its `›` stays
+  while another widget has the focus.
+- **A footer message of the app's own starts with a capital**, unless it starts with "todomux" or with a
+  name: what happened, and why a key does nothing here. An error keeps its lower case: what
+  failed (all that the lost connection stops included), and what is wrong with what was typed.
 
 ## Rendering and chrome
 
@@ -977,7 +992,7 @@ Product rules the maintainer chose or approved. Change one only with their say-s
 - **`y` copies what the cursor is on** to the system clipboard over OSC 52 (`tea.SetClipboard`, so
   it works over SSH and through tmux or Rex where they pass OSC 52 on): a Checklist task's title,
   the focused Table cell, or the task page field under the cursor (the whole body on the body),
-  as text the way it is typed, line breaks included. The footer says "copied Title" (the column's
+  as text the way it is typed, line breaks included. The footer says "Copied Title" (the column's
   name), or "Due is empty: nothing copied". Help lists `shift+drag` beside it for selecting text
   while the app captures the mouse (option in iTerm2). A row or several cells at once aren't
   copied.
@@ -1045,7 +1060,7 @@ Product rules the maintainer chose or approved. Change one only with their say-s
   automatic. The last column has no divider. A pinned column resizes from the width it is drawn
   at; widening it past half the pane takes the room from the widest other pinned column (down
   to 12 cells, saving that one's width too), and when there is none left the footer says
-  "pinned columns are at half the width". Dragging a pinned border at the half widens the
+  "Pinned columns are at half the width". Dragging a pinned border at the half widens the
   column by as much as the mouse moves, the border before it moving instead. Resize mode, an action unbound in the standard
   keymap, resizes the cursor's column with `←`/`→` (`shift` for 5), `tab`/`shift+tab` for the
   next or previous column, `=` automatic and `enter`/`esc` to leave, naming the column in the

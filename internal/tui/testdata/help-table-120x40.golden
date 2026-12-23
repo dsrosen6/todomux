@@ -16,7 +16,7 @@
 │   left, h     left                      C               collection settings      shift+down   resize down            │
 │   right, l    right                                                              x            close widget           │
 │   enter, e    edit cell               Canvas                                     c            new canvas             │
-│   space       toggle checkbox           shift+left, H   focus left               s            canvas picker          │
+│   space       toggle checkbox           shift+left, H   focus left               s            canvases               │
 │   m           column menu               shift+right, L  focus right              r            rename canvas          │
 │   <           narrow column             shift+up, K     focus up                 S            server connection      │
 │   >           widen column              shift+down, J   focus down                                                   │

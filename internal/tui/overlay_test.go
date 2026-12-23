@@ -20,7 +20,7 @@ func TestPopupsKeepTheirHeight(t *testing.T) {
 		}, "Sort by"},
 		{"palette narrowed to nothing", "Command palette", []string{":"}, func(h *harness) {
 			h.typeText("zzzz")
-		}, "No matches"},
+		}, "No commands match"},
 		{"manager", "Collections", []string{"M"}, nil, ""},
 		{"canvas picker", "Canvases", []string{"ctrl+w", "s"}, nil, ""},
 		{"collection settings", "Groceries · collection settings", []string{"C"}, func(h *harness) {

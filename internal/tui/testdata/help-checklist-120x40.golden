@@ -15,7 +15,7 @@
 │   enter, e    edit title              Canvas                                     shift+down   resize down            │
 │   o           open task                 shift+left, H   focus left               x            close widget           │
 │   y           copy to clipboard         shift+right, L  focus right              c            new canvas             │
-│   shift+drag  select (iTerm2: opt)      shift+up, K     focus up                 s            canvas picker          │
+│   shift+drag  select (iTerm2: opt)      shift+up, K     focus up                 s            canvases               │
 │   /           search                    shift+down, J   focus down               r            rename canvas          │
 │                                         z               zoom widget              S            server connection      │
 │ Rows                                    ]               next canvas                                                  │

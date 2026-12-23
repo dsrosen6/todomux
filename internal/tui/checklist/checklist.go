@@ -380,7 +380,7 @@ func (m *Model) toggle() tea.Cmd {
 	p, ok := m.checks().ToggleCheck(t)
 	if !ok {
 		key := m.env.KeyFor(keymap.ViewSettings, widget.Stack(m))
-		return widget.ErrorCmd(fmt.Errorf("nothing marks tasks done: choose \"Done when\" in View settings (%s)", key))
+		return widget.ErrorCmd(fmt.Errorf("Nothing marks tasks done: choose \"Done when\" in View settings (%s)", key))
 	}
 	ticked := t.Apply(p)
 	m.tasks, m.cursor = m.search.Replace(ticked, m.tasks, m.cursor)

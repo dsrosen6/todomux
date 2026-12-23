@@ -376,7 +376,7 @@ func (m *Model) copy(msg widget.CopyMsg) tea.Cmd {
 		m.status = msg.What + " is empty: nothing copied"
 		return nil
 	}
-	m.status = "copied " + msg.What
+	m.status = "Copied " + msg.What
 	return func() tea.Msg { return clipboardMsg(msg.Text) }
 }
 

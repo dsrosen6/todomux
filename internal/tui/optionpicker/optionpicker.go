@@ -224,7 +224,7 @@ func (p *Picker) HintLabel(a keymap.Action) string {
 	case a != keymap.Select:
 		return ""
 	case p.onNew():
-		return "add option"
+		return "new option"
 	case p.Multi() && p.typed():
 		return "toggle"
 	case p.Multi():

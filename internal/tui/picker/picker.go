@@ -36,6 +36,9 @@ type Picker struct {
 	// as one of columns, which can be searched. A list of fixed choices
 	// can't.
 	Searched bool
+	// Things is what Choices are, such as "columns", for when a search leaves
+	// none of them. A list that has Always needs none.
+	Things string
 	// Always is how many of the first choices aren't the user's data, such as
 	// "None": every search leaves them.
 	Always int
@@ -149,18 +152,14 @@ func (p *Picker) View(env widget.Env, width, maxHeight int) string {
 	shown := p.search.Shown(p.rows())
 	first := p.viewport.Place(max(0, slices.Index(shown, p.Cursor)), len(shown), maxHeight-len(lines), len(lines))
 	if len(shown) == 0 {
-		lines = append(lines, "  "+widget.Faint.Render(search.NothingMatches))
+		lines = append(lines, "  "+widget.Faint.Render(search.NoneMatch(p.Things)))
 	}
 	for _, i := range shown[first : first+p.viewport.Scroll().Shown] {
 		c := p.Choices[i]
 		if p.Looks != nil {
 			c = p.Looks[i].Render(c)
 		}
-		s := "  " + c
-		if i == p.Cursor {
-			s = widget.Highlight(widget.Accent.Render("›")+" "+c, width)
-		}
-		lines = append(lines, s)
+		lines = append(lines, widget.ListRow(c, i == p.Cursor, width))
 	}
 	return widget.Block(lines, width, len(lines))
 }

@@ -23,7 +23,6 @@ import (
 	"errors"
 	"fmt"
 	"slices"
-	"strings"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -358,11 +357,11 @@ func (s *Search) Next(shown []todo.Task, cursor, steps int) (int, bool) {
 func (s *Search) NoMatch(searchKey string) error {
 	switch {
 	case s.searches():
-		return errors.New(strings.ToLower(NoMatches[:1]) + NoMatches[1:])
+		return errors.New(NoMatches)
 	case searchKey == "":
-		return errors.New("there is no search to go on with")
+		return errors.New("There is no search to go on with")
 	}
-	return fmt.Errorf("there is no search to go on with: %s starts one", searchKey)
+	return fmt.Errorf("There is no search to go on with: %s starts one", searchKey)
 }
 
 // Finds reports whether a word of the search matches in text.

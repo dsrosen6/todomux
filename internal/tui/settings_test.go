@@ -310,6 +310,32 @@ func TestSettingsSetByEnvIsReadOnly(t *testing.T) {
 	})
 }
 
+// What sets a value is named in full, however long its label and value are.
+func TestSettingsNameWhatSetsThem(t *testing.T) {
+	test(t, func(t *testing.T) {
+		f := newFakeSettings()
+		f.list = append(f.list, tui.Setting{Key: "done_linger", Label: "Checked tasks linger (seconds)", Value: "10"})
+		for i, s := range f.list {
+			for _, v := range s.Values {
+				if len(v) > len(f.list[i].Value) {
+					f.list[i].Value = v
+				}
+			}
+			f.setBy(s.Key, "TODOMUX_"+strings.ToUpper(s.Key))
+		}
+		h := start(t, localtest.New(t), 80, 24, tui.WithSettings(f))
+		h.openSettings(f, f.list[0].Key)
+		screens := h.modal("Settings")
+		h.press("end")
+		screens += h.modal("Settings")
+		for _, s := range f.list {
+			if want := s.Value + " set by " + s.SetBy; !strings.Contains(screens, want) {
+				t.Errorf("no row reads %q:\n%s", want, screens)
+			}
+		}
+	})
+}
+
 func TestSettingsSaveFailureKeepsValue(t *testing.T) {
 	test(t, func(t *testing.T) {
 		svc := localtest.New(t)

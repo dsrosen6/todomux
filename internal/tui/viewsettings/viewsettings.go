@@ -333,7 +333,7 @@ func (m *Model) openCollectionPicker() {
 			cursor = i
 		}
 	}
-	m.pick = &picker.Picker{Title: "Collection", Choices: names, Searched: true, Cursor: cursor, Chosen: func(i int) tea.Cmd {
+	m.pick = &picker.Picker{Title: "Collection", Choices: names, Searched: true, Things: "collections", Cursor: cursor, Chosen: func(i int) tea.Cmd {
 		if collections[i].ID == m.view.Collection {
 			return nil
 		}
@@ -410,7 +410,7 @@ func (m *Model) number() []row {
 	}
 	rows := []row{agg}
 	if s.Aggregate.NeedsColumn() {
-		col := row{label: "Column", value: widget.Faint.Render("none"), hints: []keymap.Action{keymap.ToggleItem}}
+		col := row{label: "Column", value: widget.Faint.Render("None"), hints: []keymap.Action{keymap.ToggleItem}}
 		if c, ok := m.numberColumn(s.Column); ok {
 			col.value = c.Name
 		}
@@ -426,7 +426,7 @@ func (m *Model) number() []row {
 		rows = append(rows, col)
 	}
 	text := func(label, value string, set func(*todo.NumberSettings, string)) row {
-		r := row{label: label, value: widget.Faint.Render("none"), hints: []keymap.Action{keymap.Select}}
+		r := row{label: label, value: widget.Faint.Render("None"), hints: []keymap.Action{keymap.Select}}
 		if value != "" {
 			r.value = strconv.Quote(value)
 		}
@@ -522,7 +522,7 @@ func (m *Model) stepAggregate(by int) tea.Cmd {
 func (m *Model) stepColumn(by int) tea.Cmd {
 	cols := m.numberColumns()
 	if len(cols) == 0 {
-		return widget.ErrorCmd(errors.New("this view's collection has no Number column"))
+		return widget.ErrorCmd(errors.New("This view's collection has no Number column"))
 	}
 	v := m.view
 	i := slices.IndexFunc(cols, func(c todo.ViewColumn) bool { return c.ID == v.Number.Column })
@@ -919,16 +919,10 @@ func (m *Model) View(width, maxHeight int) string {
 // value or, on the row being edited, the text field. The cursor row is
 // also highlighted.
 func (m *Model) line(r row, cursor bool, width int) string {
-	marker := "  "
-	if cursor {
-		marker = "› "
-	}
-	label := marker + r.label + strings.Repeat(" ", max(0, labelWidth-ansi.StringWidth(r.label)))
+	label := r.label + strings.Repeat(" ", max(0, labelWidth-ansi.StringWidth(r.label)))
 	if cursor && m.edit != nil {
+		label = "› " + label
 		return label + m.edit.field.View(width-ansi.StringWidth(label))
 	}
-	if cursor {
-		return widget.Highlight(label+r.value, width)
-	}
-	return label + r.value
+	return widget.ListRow(label+r.value, cursor, width)
 }

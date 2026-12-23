@@ -219,14 +219,14 @@ func TestVimOpensAndCopies(t *testing.T) {
 	test(t, func(t *testing.T) {
 		h, v := vimChecklist(t, "Milk", "Eggs")
 		h.keys("2yy")
-		h.wantCopied("Milk", "copied Title")
+		h.wantCopied("Milk", "Copied Title")
 		h.press("enter")
 		h.wantScreen("· task ─")
 		h.keys("iOat ")
 		h.press("esc")
 		h.wantTasks(v, "Oat Milk", "Eggs")
 		h.keys("yy")
-		h.wantCopied("Oat Milk", "copied Title")
+		h.wantCopied("Oat Milk", "Copied Title")
 		h.keys("cc")
 		h.press("esc", "esc")
 		h.noScreen("· task ─")
@@ -250,7 +250,7 @@ func TestVimDeletesSeveralAsOne(t *testing.T) {
 		h.wantFooter("Restored 3 tasks")
 		h.wantTasks(v, "Milk", "Eggs", "Bread", "Jam")
 		h.keys("u")
-		h.wantFooter("nothing to undo")
+		h.wantFooter("Nothing to undo")
 
 		// Past the end deletes those there are.
 		h.keys("gg3j9dd")
@@ -547,7 +547,7 @@ func TestVimSearch(t *testing.T) {
 		h.noSearch()
 		h.wantCursor("Buy milk")
 		h.keys("n")
-		h.wantFooter("there is no search to go on with: / starts one")
+		h.wantFooter("There is no search to go on with: / starts one")
 
 		// Nothing is hidden, so adding and deleting keep the search.
 		h.keys("/fix")
@@ -587,7 +587,7 @@ func TestVimSearchAgain(t *testing.T) {
 		h.wantOn("Call the dentist")
 		h.press("enter")
 		h.keys("n")
-		h.wantFooter("no tasks match your search")
+		h.wantFooter("No tasks match your search")
 		h.wantScreen("0 matches in 5 tasks", "Buy milk")
 	})
 }
@@ -845,7 +845,7 @@ func TestVimHints(t *testing.T) {
 		h, _ := vimChecklist(t, "Milk")
 		h.wantFooter("space toggle Done · o add task · / search · dd delete task · ? help")
 		h.press("ctrl+w")
-		h.wantScreen("ctrl+w …  v split right · s split below · c close widget · t canvas pic")
+		h.wantScreen("ctrl+w …  v split right · s split below · c close widget · t canvases")
 		h.press("esc")
 		h.press("g")
 		h.wantScreen("g top", "t next canvas", "T previous canvas")
@@ -1024,7 +1024,7 @@ func TestVimFieldsInDialogs(t *testing.T) {
 		h.keys("o")
 		h.typeText("New")
 		h.press("esc")
-		h.wantScreen("enter add column")
+		h.wantScreen("enter new column")
 		h.press("esc")
 
 		// The view's, in View settings.

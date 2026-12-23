@@ -414,13 +414,21 @@ func (m *Model) Hints() []keymap.Action {
 }
 
 // HintLabel implements [widget.HintLabeler]: esc goes back a step, once there
-// is no search to clear.
+// is no search to clear, and enter makes something on the last row.
 func (m *Model) HintLabel(a keymap.Action) string {
 	if l := m.search.HintLabel(a); l != "" {
 		return l
 	}
 	if a == keymap.Cancel && (m.step == choosingView || m.step == choosingType) {
 		return "back"
+	}
+	if a == keymap.Select {
+		switch {
+		case m.step == choosingView && m.cursor == len(m.viewsOf(m.chosen)):
+			return "new view"
+		case m.step == choosingCollection && m.cursor == len(m.collections):
+			return "new collection"
+		}
 	}
 	return ""
 }

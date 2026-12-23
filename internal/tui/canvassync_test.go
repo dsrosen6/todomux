@@ -209,7 +209,7 @@ func TestCanvasCreateAndDeleteFollowOtherWindows(t *testing.T) {
 		one.press("ctrl+w", "s", "k", "d", "esc")
 		settleAll(one, two)
 		two.wantTabs("Main  ◆ Later")
-		two.wantScreen(`canvas "Work" was deleted elsewhere`)
+		two.wantScreen(`Canvas "Work" was deleted elsewhere`)
 		if got := r.last(); got != "Later" {
 			t.Errorf("remembered %q, want Later", got)
 		}
@@ -243,6 +243,6 @@ func TestCanvasChangesFromOtherProcess(t *testing.T) {
 		synctest.Sleep(time.Second)
 		h.settle()
 		h.wantTabs("◆ Main")
-		h.wantScreen(`canvas "Home" was deleted elsewhere`)
+		h.wantScreen(`Canvas "Home" was deleted elsewhere`)
 	})
 }

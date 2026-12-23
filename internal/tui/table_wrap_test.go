@@ -119,7 +119,7 @@ func TestTableWrapFromViewSettings(t *testing.T) {
 	test(t, func(t *testing.T) {
 		h, v := tableApp(t, groceries[:1]...)
 		h.press("v")
-		// Show as, Name, Collection, + Add condition, + Add sort…, Done
+		// Show as, Name, Collection, + New condition…, + New sort…, Done
 		// when, then Title.
 		h.press("down", "down", "down", "down", "down", "down", "w")
 		h.wantScreen(`Wrap Title`)

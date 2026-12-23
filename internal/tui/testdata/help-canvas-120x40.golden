@@ -14,7 +14,7 @@
                       │   shift+right, L  focus right          shift+down  resize down           │
                       │   shift+up, K     focus up             x           close widget          │
                       │   shift+down, J   focus down           c           new canvas            │
-                      │   z               zoom widget          s           canvas picker         │
+                      │   z               zoom widget          s           canvases              │
                       │   ]               next canvas          r           rename canvas         │
                       │   [               previous canvas      S           server connection     │
                       │   M               collections                                            │

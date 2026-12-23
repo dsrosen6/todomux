@@ -352,10 +352,10 @@ func (s *settingsMenu) Hints() []keymap.Action {
 const minSettingLabel = 8
 
 // View lists the settings, each name on the left and its value beside
-// it, with what sets a read-only value after it, scrolled to keep the
-// cursor in view. The cursor row also names the setting's config key,
-// faint, in a column after the widest value (after the note on a
-// read-only row), when there is room.
+// it, with what sets a read-only value after it, which takes room from the
+// name's column where it needs it, scrolled to keep the cursor in view. The
+// cursor row also names the setting's config key, faint, in a column after
+// the widest value (after the note on a read-only row), when there is room.
 func (s *settingsMenu) View(width, maxHeight int) string {
 	if s.themes != nil {
 		return s.themes.View(widget.Env{}, width, maxHeight) // it isn't searched, so it names no key
@@ -371,29 +371,35 @@ func (s *settingsMenu) View(width, maxHeight int) string {
 		}
 	}
 	// Where the labels would leave the values no room, they are cut.
-	labelWidth = max(minSettingLabel, min(labelWidth, width-2-valueWidth))
+	labelWidth = max(minSettingLabel, min(labelWidth, width-4-valueWidth))
 	top := s.viewport.Place(s.cursor, len(s.list), maxHeight, 0)
 	var lines []string
 	for i := top; i < top+s.viewport.Scroll().Shown; i++ {
 		st := s.list[i]
-		text := widget.Fit(st.label(), labelWidth+2) + st.Value
+		note := ""
+		if st.SetBy != "" {
+			note = "  set by " + st.SetBy
+		}
+		// A note is shown whole: the label's column gives it the room.
+		room := width - 2 - ansi.StringWidth(st.Value+note)
+		if note == "" {
+			room = labelWidth + 2
+		}
+		labels := max(minSettingLabel, min(labelWidth, room-2))
+		text := widget.Fit(st.label(), labels) + "  " + st.Value
 		switch {
 		case st.SetBy == "" && st.Themes != NoThemes:
 			text += " ▾"
-		case st.SetBy != "":
-			text += widget.Faint.Render("  set by " + st.SetBy)
+		case note != "":
+			text += widget.Faint.Render(note)
 		}
-		if i != s.cursor {
-			lines = append(lines, widget.Fit(text, width))
-			continue
-		}
-		if st.Label != "" {
+		if i == s.cursor && st.Label != "" {
 			pad := max(2, labelWidth+2+valueWidth+3-ansi.StringWidth(text))
-			if key := strings.Repeat(" ", pad) + st.Key; ansi.StringWidth(text+key) <= width {
+			if key := strings.Repeat(" ", pad) + st.Key; ansi.StringWidth(text+key) <= width-2 {
 				text += widget.Faint.Render(key)
 			}
 		}
-		lines = append(lines, widget.Highlight(text, width))
+		lines = append(lines, widget.ListRow(text, i == s.cursor, width))
 	}
 	return strings.Join(lines, "\n")
 }

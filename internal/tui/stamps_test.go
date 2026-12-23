@@ -26,7 +26,7 @@ func TestTableCreatedAndUpdated(t *testing.T) {
 		h.noScreen("Created", "Updated")
 
 		// View settings lists them last, unticked. Show as, Name,
-		// Collection, + Add condition, + Add sort…, Check with, then the
+		// Collection, + New condition…, + New sort…, Check with, then the
 		// columns: Title, Done, Store, Qty, Urgent, Created, Updated.
 		h.press("v")
 		h.wantModal("View settings", "[ ] Created", "[ ] Updated")

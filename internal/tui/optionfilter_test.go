@@ -95,7 +95,7 @@ func TestOptionFilterSelect(t *testing.T) {
 		h.typeText("jkq")
 		h.onPicker("jkq", `+ New option "jkq"`)
 		h.offPicker("Med", "type to filter", "+ New option…")
-		h.wantFooter("enter add option · esc clear text")
+		h.wantFooter("enter new option · esc clear text")
 		// esc clears the text, the cursor back on High; esc again closes.
 		h.press("esc")
 		h.onPicker("type to filter", "Low", "Med", "+ New option…")
@@ -583,7 +583,7 @@ func TestOptionFilterRemapped(t *testing.T) {
 		h.press("x", "ctrl+n", "x") // unticks work, then urgent
 		h.typeText("nox")           // all text
 		h.onPicker("nox")
-		h.wantFooter("ctrl+o add option · ctrl+g clear text")
+		h.wantFooter("ctrl+o new option · ctrl+g clear text")
 		h.press("ctrl+g")
 		h.typeText("hom")
 		h.press("ctrl+o", "ctrl+o")

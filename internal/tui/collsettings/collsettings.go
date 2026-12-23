@@ -192,7 +192,7 @@ const (
 )
 
 // item is a selectable row: the Name row, "Browse tasks", "Done when", a
-// view, "+ New view…", a built-in column, a custom column, "+ Add column", a custom
+// view, "+ New view…", a built-in column, a custom column, "+ New column…", a custom
 // column's default, or the body's.
 type item struct {
 	kind itemKind
@@ -236,7 +236,7 @@ func (m *Model) items() []item {
 	return append(out, item{kind: bodyItem, col: m.collection.Body()})
 }
 
-// addIndex is the index in items of "+ Add column".
+// addIndex is the index in items of "+ New column…".
 func (m *Model) addIndex() int { return m.columnsStart() + len(m.columns) }
 
 // defaultsStart is the index in items of the first column's default.
@@ -309,7 +309,7 @@ type editor struct {
 }
 
 // typePicker is the list of types, open under a column to change its
-// type, or under "+ Add column" for a new column.
+// type, or under "+ New column…" for a new column.
 type typePicker struct {
 	// col is the column whose type changes; its ID is 0 for a new column
 	// named name.
@@ -872,7 +872,7 @@ func (m *Model) createView(typ todo.ViewType) tea.Cmd {
 	}
 }
 
-// startAdd opens the name field of a new column, on "+ Add column". A search
+// startAdd opens the name field of a new column, on "+ New column…". A search
 // ends, as it does when a task is added.
 func (m *Model) startAdd() {
 	m.startAddWith("")
@@ -1436,7 +1436,7 @@ func (m *Model) hints() []hint {
 	case nameItem:
 		return []hint{{keymap.Select, "rename"}, {keymap.Cancel, "close"}}
 	case builtinItem:
-		return []hint{{keymap.Select, "rename"}, {keymap.AddItem, "add column"}, {keymap.Cancel, "close"}}
+		return []hint{{keymap.Select, "rename"}, {keymap.AddItem, "new column"}, {keymap.Cancel, "close"}}
 	case viewItem:
 		var out []hint
 		if m.canAssign {
@@ -1453,7 +1453,7 @@ func (m *Model) hints() []hint {
 		case it.col.Type == todo.TypeStatus:
 			out = append(out, hint{keymap.EditOptions, "statuses"})
 		}
-		return append(out, hint{keymap.DeleteItem, "delete"}, hint{keymap.AddItem, "add column"}, hint{keymap.Cancel, "close"})
+		return append(out, hint{keymap.DeleteItem, "delete"}, hint{keymap.AddItem, "new column"}, hint{keymap.Cancel, "close"})
 	case defaultItem:
 		set := "set"
 		switch {
@@ -1466,7 +1466,7 @@ func (m *Model) hints() []hint {
 	case bodyItem:
 		return []hint{{keymap.Select, "edit"}, {keymap.DeleteItem, "clear"}, {keymap.Cancel, "close"}}
 	}
-	return []hint{{keymap.Select, "add column"}, {keymap.Cancel, "close"}}
+	return []hint{{keymap.Select, "new column"}, {keymap.Cancel, "close"}}
 }
 
 // showingIn returns the names of the canvases that show the view with the
@@ -1564,12 +1564,8 @@ func (m *Model) page(width int) (lines []string, stops []int, cursorLine int, op
 		}
 		if it.is(cur) {
 			cursorLine = len(lines)
-			if browsing {
-				lines = append(lines, widget.Highlight("› "+text, width))
-				return
-			}
 		}
-		lines = append(lines, "  "+text)
+		lines = append(lines, widget.ListRow(text, browsing && it.is(cur), width))
 	}
 	// list adds the lines of a list open under a row, its entries on those at
 	// on, the cursor's at.
@@ -1615,7 +1611,7 @@ func (m *Model) page(width int) (lines []string, stops []int, cursorLine int, op
 		detail := widget.Faint.Render(pad(widget.TypeName(v.Type), typeWidth)) + "  " + where
 		row(item{kind: viewItem, view: v}, pad(widget.Fit(v.Name, nameW+4), nameW+6)+detail)
 	}
-	row(item{kind: newViewItem}, widget.Accent.Render("+ ")+widget.Faint.Render("New view…"))
+	row(item{kind: newViewItem}, "+ New view…")
 	if p := m.newView; p != nil {
 		var entries []string
 		for _, t := range widget.ViewTypes {
@@ -1664,7 +1660,7 @@ func (m *Model) page(width int) (lines []string, stops []int, cursorLine int, op
 			list(ls, s.Stops(), at)
 		}
 	}
-	add := widget.Accent.Render("+ ") + widget.Faint.Render("Add column")
+	add := "+ New column…"
 	if f, ok := field(target{kind: addItem}, width-4); ok {
 		add = widget.Accent.Render("+ ") + f
 	} else if p := m.pick; p != nil && p.col.ID == 0 {
@@ -1763,7 +1759,7 @@ func (m *Model) optionsView(o *optionList, width int) []string {
 		}
 		entries = append(entries, widget.OptionLabel(opt))
 	}
-	add := widget.Faint.Render("+ New option…")
+	add := "+ New option…"
 	if f, ok := m.optionField(o, -1); ok {
 		add = f
 	}
@@ -1805,11 +1801,7 @@ func each(n int) []int {
 func listView(entries []string, cursor, width int) []string {
 	out := make([]string, len(entries))
 	for i, e := range entries {
-		if i == cursor {
-			out[i] = listIndent + widget.Highlight("› "+e, width-len(listIndent))
-			continue
-		}
-		out[i] = listIndent + "  " + e
+		out[i] = listIndent + widget.ListRow(e, i == cursor, width-len(listIndent))
 	}
 	return out
 }

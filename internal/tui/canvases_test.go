@@ -272,7 +272,7 @@ func TestPickerRenamesCanvas(t *testing.T) {
 		h.press("ctrl+w")
 		h.typeText("Job")
 		h.press("enter")
-		if got := h.modal("Canvases"); got != "◆ Main Job + New canvas…" {
+		if got := h.modal("Canvases"); got != "◆ Main › Job + New canvas…" {
 			t.Errorf("the picker reads %q", got)
 		}
 		h.wantTabs("◆ Main  Job")
@@ -337,7 +337,7 @@ func TestPickerRenamesOneThatGoes(t *testing.T) {
 			t.Fatal(err)
 		}
 		h.settle()
-		if got := h.modal("Canvases"); got != "◆ Main Third + New canvas…" {
+		if got := h.modal("Canvases"); got != "› ◆ Main Third + New canvas…" {
 			t.Errorf("the picker reads %q", got)
 		}
 		h.wantFooter("enter open · r rename · d delete · a add · / search · ? help")

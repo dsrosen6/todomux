@@ -10,8 +10,9 @@ import (
 	"github.com/dsrosen6/todomux/internal/tui/widget"
 )
 
-// NothingMatches is the empty state of a list whose search leaves no rows.
-const NothingMatches = "Nothing matches"
+// NoneMatch is the empty state of a list of things, such as "columns", whose
+// search leaves no rows.
+func NoneMatch(things string) string { return "No " + things + " match" }
 
 // A List is the search of a list of anything but tasks, such as the
 // collections in the manager or what is in the Trash: only the rows that

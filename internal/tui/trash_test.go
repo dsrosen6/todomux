@@ -42,7 +42,7 @@ func TestUndoGoesBackThroughDeletes(t *testing.T) {
 		h.wantTasks(v, "Milk", "Eggs", "Bread")
 		h.wantScreen(" [ ] Milk\n [ ] Eggs\n", "[ ] Bread")
 		h.press("u")
-		h.wantFooter("nothing to undo")
+		h.wantFooter("Nothing to undo")
 
 		// In the palette too, and typing a u is only text.
 		h.press("d", ":")
@@ -61,7 +61,7 @@ func TestUndoIsPerWindow(t *testing.T) {
 		settleAll(one, two)
 		two.noScreen("Task A")
 		two.press("u")
-		two.wantFooter("nothing to undo")
+		two.wantFooter("Nothing to undo")
 		one.wantTasks(v.a)
 		one.press("u")
 		settleAll(one, two)
@@ -244,7 +244,7 @@ func TestUndoLost(t *testing.T) {
 		o.wantScreen("Milk")
 		o.restore()
 		o.press("u")
-		o.wantFooterHas("nothing to undo")
+		o.wantFooterHas("Nothing to undo")
 	})
 }
 
@@ -353,7 +353,7 @@ func TestTrashAndUndo(t *testing.T) {
 		h.wantFooter(`Restored "Eggs"`)
 		h.wantScreen("The Trash is empty")
 		h.press("u")
-		h.wantFooter("nothing to undo")
+		h.wantFooter("Nothing to undo")
 
 		id := h.query(v).Tasks[0].ID
 		if err := svc.DeleteTask(t.Context(), id); err != nil {

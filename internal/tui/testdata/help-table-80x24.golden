@@ -17,7 +17,7 @@
 │   /               search                  shift+down   resize down           │
 │                                           x            close widget          │
 │ Rows                                      c            new canvas            │
-│   up, k           up                      s            canvas picker         │
+│   up, k           up                      s            canvases              │
 │   down, j         down                    r            rename canvas         │
 │   home            top                     S            server connection     │
 ╰──────────────────────────────────────────────────────────────────────────────╯

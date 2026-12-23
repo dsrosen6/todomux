@@ -389,7 +389,7 @@ func TestThemeSetElsewhere(t *testing.T) {
 		f := newFakeSettings().setBy("dark_theme", "TODOMUX_DARK_THEME")
 		h := startTrips(t, f)
 		h.openSettings(f, "dark_theme")
-		h.wantScreen("Dark theme               todomux  set by TODOMUX_DARK_THEME")
+		h.wantScreen("Dark theme              todomux  set by TODOMUX_DARK_THEME")
 		h.press("enter")
 		h.wantScreen("Dark theme is set by TODOMUX_DARK_THEME", "Light theme")
 		h.press("right")

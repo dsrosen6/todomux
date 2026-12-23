@@ -16,9 +16,9 @@ func TestCopyChecklistTitle(t *testing.T) {
 	test(t, func(t *testing.T) {
 		h, v := checklistApp(t, "Milk", "Bread")
 		h.press("y")
-		h.wantCopied("Milk", "copied Title")
+		h.wantCopied("Milk", "Copied Title")
 		h.press("down", "y")
-		h.wantCopied("Bread", "copied Title")
+		h.wantCopied("Bread", "Copied Title")
 
 		// y still answers a confirm yes, copying nothing.
 		h.clipboard = ""
@@ -35,13 +35,13 @@ func TestCopyTableCell(t *testing.T) {
 	test(t, func(t *testing.T) {
 		h, _ := pageApp(t)
 		h.press("y")
-		h.wantCopied("Report", "copied Title")
+		h.wantCopied("Report", "Copied Title")
 		h.press("l", "l", "l", "l", "l", "y")
-		h.wantCopied("work, urgent", "copied Tags")
+		h.wantCopied("work, urgent", "Copied Tags")
 		// A Text value goes whole, line breaks included, though its
 		// cell shows its first line.
 		h.press("l", "y")
-		h.wantCopied(notes, "copied Memo")
+		h.wantCopied(notes, "Copied Memo")
 
 		// An empty cell copies nothing, and says so.
 		h.press("end", "y")
@@ -53,8 +53,8 @@ func TestCopyTaskPageField(t *testing.T) {
 	test(t, func(t *testing.T) {
 		h, _ := pageApp(t)
 		h.press("o", "y")
-		h.wantCopied("Report", "copied Title")
+		h.wantCopied("Report", "Copied Title")
 		h.press("end", "y")
-		h.wantCopied(body, "copied Notes")
+		h.wantCopied(body, "Copied Notes")
 	})
 }

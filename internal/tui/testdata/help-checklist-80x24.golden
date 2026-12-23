@@ -16,7 +16,7 @@
 │   home            top                     shift+down   resize down           │
 │   end             bottom                  x            close widget          │
 │   pgup            page up                 c            new canvas            │
-│   pgdown          page down               s            canvas picker         │
+│   pgdown          page down               s            canvases              │
 │                                           r            rename canvas         │
 │ Every view                                S            server connection     │
 │   v               view settings                                              │

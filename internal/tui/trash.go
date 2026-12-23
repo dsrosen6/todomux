@@ -331,17 +331,10 @@ func (t *trash) View(width, maxHeight int) string {
 	detailW = min(detailW, width/3)
 	nameW := max(8, width-2-detailW-daysW-4)
 	for i := first; i < first+t.viewport.Scroll().Shown; i++ {
-		marker, on := "  ", i == cursor
-		if on {
-			marker = "› "
-		}
 		days := daysLeft(shown[i].DaysLeft)
-		row := marker + widget.Fit(shown[i].Name, nameW) + "  " + widget.Faint.Render(widget.Fit(details[i], detailW)) +
+		row := widget.Fit(shown[i].Name, nameW) + "  " + widget.Faint.Render(widget.Fit(details[i], detailW)) +
 			"  " + strings.Repeat(" ", daysW-len(days)) + widget.Faint.Render(days)
-		if on {
-			row = widget.Highlight(row, width)
-		}
-		lines = append(lines, row)
+		lines = append(lines, widget.ListRow(row, i == cursor, width))
 	}
 	return widget.Block(lines, width, len(lines))
 }

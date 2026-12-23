@@ -162,7 +162,7 @@ func (m *Model) Collection() todo.CollectionID { return m.view.Collection }
 
 // ErrFixed is what the collection browser's table says to a key that would
 // change its layout.
-var ErrFixed = errors.New("the collection browser's layout is fixed: change columns, sorts and widths in a view")
+var ErrFixed = errors.New("The collection browser's layout is fixed: change columns, sorts and widths in a view")
 
 // query returns a command reloading what the table shows. The
 // collection browser's table asks to be closed ([widget.CloseMsg]) once
@@ -778,6 +778,9 @@ func (m *Model) HintLabel(a keymap.Action) string {
 	}
 	if l := m.search.HintLabel(a); l != "" && m.menu == nil && m.edit == nil && !m.mode {
 		return l
+	}
+	if m.menu != nil {
+		return m.menu.hintLabel(a)
 	}
 	switch a {
 	case keymap.ColumnNarrow:

@@ -171,7 +171,7 @@ func (m *Model) undo() tea.Cmd {
 		m.undos++
 		return nil
 	case n == 0:
-		m.status = "nothing to undo"
+		m.status = "Nothing to undo"
 		return nil
 	case m.deletions[n-1].running || m.canvas == nil:
 		m.undos++

@@ -55,7 +55,7 @@ func TestUpdate(t *testing.T) {
 		u := newUpdater("v0.1.0", "v0.1.1")
 		h := start(t, localtest.New(t), 160, 24, tui.WithUpdater(u))
 		h.update()
-		h.wantScreen("updating todomux: v0.1.0 → v0.1.1…")
+		h.wantScreen("Updating todomux: v0.1.0 → v0.1.1…")
 
 		// The app goes on meanwhile.
 		h.press("a")
@@ -65,7 +65,7 @@ func TestUpdate(t *testing.T) {
 
 		close(u.release)
 		h.settle()
-		h.wantScreen("updated to v0.1.1: quit and reopen todomux to use it. Restarted the service on it: the server answers at 127.0.0.1:8636.")
+		h.wantScreen("Updated to v0.1.1: quit and reopen todomux to use it. Restarted the service on it: the server answers at 127.0.0.1:8636.")
 		if len(u.installed) != 1 || u.installed[0] != "v0.1.1" {
 			t.Errorf("installed %v", u.installed)
 		}
@@ -84,7 +84,7 @@ func TestUpdateUpToDate(t *testing.T) {
 
 		u.check = tui.UpdateCheck{Current: "v0.2.0", Latest: "v0.1.1"}
 		h.update()
-		h.wantScreen("this todomux, v0.2.0, is newer than the latest release, v0.1.1")
+		h.wantScreen("This todomux, v0.2.0, is newer than the latest release, v0.1.1")
 	})
 }
 
@@ -95,7 +95,7 @@ func TestUpdateDevelopmentBuild(t *testing.T) {
 		h := start(t, localtest.New(t), 120, 24, tui.WithUpdater(u))
 		h.update()
 		h.wantConfirm("This replaces a development build of todomux with v0.1.1, the latest release. Go on?")
-		h.noScreen("checking for a newer todomux")
+		h.noScreen("Checking for a newer todomux")
 		h.wantFooter("y yes · n no")
 		h.press("n")
 		h.noScreen("Confirm")
@@ -104,7 +104,7 @@ func TestUpdateDevelopmentBuild(t *testing.T) {
 		}
 		h.update()
 		h.press("y")
-		h.wantScreen("updated to v0.1.1: quit and reopen todomux to use it")
+		h.wantScreen("Updated to v0.1.1: quit and reopen todomux to use it")
 		if len(u.installed) != 1 {
 			t.Errorf("installed %v", u.installed)
 		}
@@ -139,7 +139,7 @@ func TestUpdateOnAClient(t *testing.T) {
 		close(u.release)
 		h := start(t, newRemote(localtest.New(t)), 120, 24, tui.WithUpdater(u))
 		h.update()
-		h.wantScreen("updated to v0.1.1 on this machine, not the server: quit and reopen todomux to use it")
+		h.wantScreen("Updated to v0.1.1 on this machine, not the server: quit and reopen todomux to use it")
 	})
 }
 
@@ -154,7 +154,7 @@ func TestUpdateWhileDisconnected(t *testing.T) {
 		o.update()
 		o.wantConfirm("This replaces a development build")
 		o.press("y")
-		o.wantScreen("updated to v0.1.1 on this machine, not the server")
+		o.wantScreen("Updated to v0.1.1 on this machine, not the server")
 	})
 }
 
@@ -176,7 +176,7 @@ func TestUpdateAheadOfTheServer(t *testing.T) {
 		}
 		h.update()
 		h.press("y")
-		h.wantScreen("updated to v0.1.1 on this machine, not the server")
+		h.wantScreen("Updated to v0.1.1 on this machine, not the server")
 		if len(u.installed) != 1 {
 			t.Errorf("installed %v", u.installed)
 		}

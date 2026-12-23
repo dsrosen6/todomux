@@ -116,7 +116,7 @@ Places where you type: Command palette, Filtering options, Server connection, Se
 | `canvas.new` | new canvas | Canvas | `ctrl+w c` |
 | `canvas.next` | next canvas | Canvas | `]` |
 | `canvas.prev` | previous canvas | Canvas | `[` |
-| `canvas.picker` | canvas picker | Canvas | `ctrl+w s` |
+| `canvas.picker` | canvases | Canvas | `ctrl+w s` |
 | `canvas.rename` | rename canvas | Canvas | `ctrl+w r` |
 | `manager.open` | collections | Canvas | `M` |
 | `settings.open` | settings | Canvas | `,` |

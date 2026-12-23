@@ -125,10 +125,10 @@ func TestSettingsProblemElsewhere(t *testing.T) {
 		// It waits for what the footer says already, and goes once it is
 		// put right.
 		h.press("y")
-		h.wantScreen("copied Title")
+		h.wantScreen("Copied Title")
 		f.tell(errors.New("config.json not used: again"))
 		h.later()
-		h.wantScreen("copied Title")
+		h.wantScreen("Copied Title")
 		h.press("up")
 		h.wantScreen("config.json not used: again")
 		f.tell(nil)

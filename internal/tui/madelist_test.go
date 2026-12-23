@@ -55,7 +55,7 @@ var (
 	collectionViews = madeThings{kind: "views", to: toRow("View 03"), thing: "View 03",
 		add: keymap.AddItem, rename: keymap.RenameItem, del: keymap.DeleteItem, toNew: toRow("+ New view…")}
 	collectionColumns = madeThings{kind: "columns", to: func(h *harness) { h.toColumn("Size") }, thing: "Size",
-		add: keymap.AddItem, rename: keymap.RenameItem, del: keymap.DeleteItem, toNew: toRow("+ Add column")}
+		add: keymap.AddItem, rename: keymap.RenameItem, del: keymap.DeleteItem, toNew: toRow("+ New column…")}
 	columnOptions = madeThings{kind: "options", to: down(3), thing: "Size 03",
 		add: keymap.AddItem, rename: keymap.RenameItem, del: keymap.DeleteItem, reorder: true, toNew: func(h *harness) { h.press("end") }}
 	columnStatuses = madeThings{kind: "statuses", to: down(4), thing: "Stage 01a",
@@ -64,7 +64,7 @@ var (
 	viewSorts = madeThings{kind: "sorts", to: func(h *harness) { h.narrowed(); h.toRow("Sort"); h.press("down") },
 		add: keymap.AddItem, del: keymap.DeleteItem, reorder: true}
 	viewConditions = madeThings{kind: "conditions", to: func(h *harness) { h.narrowed(); h.toRow(`            Title contains "sk"`) },
-		add: keymap.AddItem, del: keymap.DeleteItem, toNew: func(h *harness) { h.narrowed(); h.toRow("            + Add condition") }}
+		add: keymap.AddItem, del: keymap.DeleteItem, toNew: func(h *harness) { h.narrowed(); h.toRow("            + New condition…") }}
 )
 
 // narrowed gives the Table of arrangeLists three sorts and three conditions.
@@ -237,6 +237,46 @@ func TestMadeListsAreAll(t *testing.T) {
 					if keys := keymap.Vim().KeysFor(a, h.m.Stack()); len(keys) > 0 {
 						t.Errorf("%s has the keys %q for %s, and no made things in listPlaces", p.name, keys, a)
 					}
+				}
+			})
+		})
+	}
+}
+
+// Every row that adds something reads "+ New <thing>…", and the footer says
+// that enter makes one.
+func TestAddRowsNameTheThing(t *testing.T) {
+	end := func(keys ...string) func(h *harness) {
+		return func(h *harness) { h.press(append(keys, "end")...) }
+	}
+	row := func(key, label string) func(h *harness) {
+		return func(h *harness) { h.press(key); h.toRow(label) }
+	}
+	for _, tt := range []struct {
+		name, thing string
+		open        func(h *harness)
+	}{
+		{"collections", "collection", row("M", "+ New")},
+		{"canvases", "canvas", end("ctrl+w", "s")},
+		{"collection settings' views", "view", row("C", "+ New view")},
+		{"collection settings' columns", "column", row("C", "+ New column")},
+		{"collection settings' options", "option", func(h *harness) { h.openOptions("Size"); h.press("end") }},
+		{"collection settings' categories", "category", func(h *harness) { h.openOptions("Stage"); h.press("end") }},
+		{"column menu's options", "option", end("right", "right", "m", "down", "down", "enter")},
+		{"column menu's categories", "category", end("right", "right", "right", "m", "down", "down", "enter")},
+		{"view settings' conditions", "condition", row("v", "Filter      + New")},
+		{"view settings' sorts", "sort", row("v", "Sort        + New")},
+		{"a cell's options", "option", end("right", "right", "enter")},
+		{"empty widget's collections", "collection", end("ctrl+w", "|")},
+		{"empty widget's views", "view", end("ctrl+w", "|", "enter")},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			test(t, func(t *testing.T) {
+				h := startSearch(t)
+				tt.open(h)
+				h.wantScreen("+ New " + tt.thing + "…")
+				if got := h.footer(); !strings.Contains(got, "enter new "+tt.thing+" ·") {
+					t.Errorf("footer = %q, want it to say that enter makes a new %s", got, tt.thing)
 				}
 			})
 		})

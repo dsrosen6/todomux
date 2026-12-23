@@ -71,7 +71,7 @@ func TestFooterHints(t *testing.T) {
 		{
 			name:    "empty widget",
 			arrange: arrangeEmptyWidget,
-			want:    "enter select · / search · ? help",
+			want:    "enter new collection · / search · ? help",
 		},
 		{
 			name:    "checklist",
@@ -110,7 +110,7 @@ func TestFooterHints(t *testing.T) {
 			name:    "prefix pending",
 			arrange: func(t *testing.T, svc todo.Service) { arrangeChecklist(t, svc, "Milk") },
 			keys:    []string{"ctrl+w"},
-			want:    "◆ Main ctrl+w …  | split right · - split below · x close widget · s canvas pic…",
+			want:    "◆ Main ctrl+w …  | split right · - split below · x close widget · s canvases ·…",
 		},
 		{
 			name:    "help open",
