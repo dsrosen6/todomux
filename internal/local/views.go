@@ -110,7 +110,13 @@ func (s *Service) SaveView(ctx context.Context, v todo.View) (todo.View, error) 
 			stored = old
 			stored.Name = v.Name
 		}
-		if err := s.store.UpdateView(ctx, stored); err != nil {
+		err := s.store.InTx(ctx, func(tx Store) error {
+			if err := tx.UpdateView(ctx, stored); err != nil || v.Collection == old.Collection {
+				return err
+			}
+			return placeView(ctx, tx, v.ID, 0) // last in its new collection
+		})
+		if err != nil {
 			return todo.View{}, err
 		}
 	}
@@ -226,11 +232,70 @@ func (s *Service) DuplicateView(ctx context.Context, id todo.ViewID) (todo.View,
 	}
 	v.ID, v.Locked = 0, false
 	v.Name = freeName(v.Name+" copy", func(name string) bool { return viewNamed(views, name) })
-	if v, err = s.store.CreateView(ctx, v); err != nil {
+	err = s.store.InTx(ctx, func(tx Store) error {
+		if v, err = tx.CreateView(ctx, v); err != nil {
+			return err
+		}
+		return placeView(ctx, tx, v.ID, id)
+	})
+	if err != nil {
 		return todo.View{}, err
 	}
 	s.events.publish(todo.Event{Kind: todo.ViewCreated, ViewID: v.ID})
 	return v, nil
+}
+
+// MoveView implements [todo.Service].
+func (s *Service) MoveView(ctx context.Context, id, before todo.ViewID) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	moved, err := s.move(ctx, id, before, order[todo.ViewID]{
+		thing: "view",
+		shown: func(tx Store) (ids []todo.ViewID, err error) {
+			views, err := tx.ListViews(ctx)
+			if err != nil {
+				return nil, err
+			}
+			find := func(id todo.ViewID) int {
+				return slices.IndexFunc(views, func(v todo.View) bool { return v.ID == id })
+			}
+			i, j := find(id), find(before)
+			if i < 0 {
+				return nil, nil // which move says
+			}
+			if j >= 0 && views[j].Collection != views[i].Collection {
+				return nil, todo.Invalidf("view %q can't go before view %q, which is of another collection", views[i].Name, views[j].Name)
+			}
+			for _, v := range views {
+				if v.Collection == views[i].Collection {
+					ids = append(ids, v.ID)
+				}
+			}
+			return ids, nil
+		},
+		all: func(tx Store) ([]todo.ViewID, error) { return tx.ViewOrder(ctx) },
+		set: func(tx Store, ids []todo.ViewID) error { return tx.SetViewOrder(ctx, ids) },
+	})
+	if err != nil || !moved {
+		return err
+	}
+	s.events.publish(todo.Event{Kind: todo.ViewUpdated, ViewID: id})
+	return nil
+}
+
+// placeView puts the view with the given ID right after another, or last of all
+// if after is 0.
+func placeView(ctx context.Context, tx Store, id, after todo.ViewID) error {
+	ids, err := tx.ViewOrder(ctx)
+	if err != nil {
+		return err
+	}
+	ids = slices.DeleteFunc(ids, func(other todo.ViewID) bool { return other == id })
+	to := len(ids)
+	if after != 0 {
+		to = slices.Index(ids, after) + 1
+	}
+	return tx.SetViewOrder(ctx, slices.Insert(ids, to, id))
 }
 
 // viewNamed reports whether one of views has the given name, ignoring case.

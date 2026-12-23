@@ -503,6 +503,51 @@ func TestMigrateCollectionOrder(t *testing.T) {
 	}
 }
 
+// TestMigrateViewOrder upgrades a database from before views had an order of the
+// user's own: those of each collection keep the one they were shown in, that of
+// their IDs, and one in the Trash comes back to its place in it.
+func TestMigrateViewOrder(t *testing.T) {
+	ctx, path := t.Context(), filepath.Join(t.TempDir(), "todomux.db")
+	openWith(t, path, realMigrations(t, 4)).Close()
+	db, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = db.Exec(`INSERT INTO collections (id, name, position) VALUES (1, 'Home', 2), (2, 'Work', 1);
+		INSERT INTO views (id, name, type, definition, deleted_at) VALUES
+		(7, 'Week', 'table', '{"collection":2}', NULL), (2, 'Chores', 'checklist', '{"collection":1}', NULL),
+		(5, 'Old', 'table', '{"collection":2}', '2026-12-20T10:00:00Z'), (3, 'Today', 'table', '{"collection":2}', NULL),
+		(9, 'Garden', 'table', '{"collection":1}', NULL)`)
+	db.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	s := openWith(t, path, realMigrations(t, 5))
+	want := func(want ...string) {
+		t.Helper()
+		views, err := s.ListViews(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var names []string
+		for _, v := range views {
+			names = append(names, v.Name)
+		}
+		if !slices.Equal(names, want) {
+			t.Errorf("views = %q, want %q", names, want)
+		}
+	}
+	want("Chores", "Today", "Week", "Garden")
+	if err := s.Restore(ctx, todo.InTrash(todo.ViewID(5)), "Old"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.CreateView(ctx, todo.View{Name: "New", Type: todo.ViewTable, Collection: 2}); err != nil {
+		t.Fatal(err)
+	}
+	want("Chores", "Today", "Old", "Week", "Garden", "New")
+}
+
 // TestOptionColors reads options stored before they had colors, and with one
 // only a newer todomux knows: they are plain.
 func TestOptionColors(t *testing.T) {

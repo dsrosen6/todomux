@@ -1,5 +1,6 @@
 -- name: CreateView :one
-INSERT INTO views (name, type, definition) VALUES (@name, @type, @definition)
+INSERT INTO views (name, type, definition, position)
+VALUES (@name, @type, @definition, (SELECT coalesce(max(position), 0) + 1 FROM views))
 RETURNING id;
 
 -- name: UpdateView :execrows
@@ -10,7 +11,13 @@ WHERE id = @id;
 SELECT * FROM views WHERE id = @id AND deleted_at IS NULL;
 
 -- name: ListViews :many
-SELECT * FROM views WHERE deleted_at IS NULL ORDER BY id;
+SELECT * FROM views WHERE deleted_at IS NULL ORDER BY position, id;
+
+-- name: ViewOrder :many
+SELECT id FROM views ORDER BY position, id;
+
+-- name: SetViewPosition :exec
+UPDATE views SET position = @position WHERE id = @id;
 
 -- name: DeleteView :execrows
 DELETE FROM views WHERE id = @id;
@@ -27,4 +34,4 @@ UPDATE views SET name = @name, deleted_at = NULL, with_collection = 0
 WHERE id = @id AND deleted_at IS NOT NULL;
 
 -- name: ListTrashedViews :many
-SELECT * FROM views WHERE deleted_at IS NOT NULL ORDER BY id;
+SELECT * FROM views WHERE deleted_at IS NOT NULL ORDER BY position, id;

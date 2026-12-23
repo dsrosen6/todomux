@@ -684,11 +684,12 @@ func TestShowFromAServer(t *testing.T) {
 }
 
 // wantCompletions checks what the shell is offered, and that it is told
-// not to offer files and, for canvases and collections, to keep their order.
+// not to offer files and, for canvases, collections and views, to keep their
+// order.
 func (s *showing) wantCompletions(want []string, args ...string) {
 	s.t.Helper()
 	directive := cobra.ShellCompDirectiveNoFileComp
-	if n := len(args); n > 1 && slices.Contains([]string{"--canvas", "--collection", "-c"}, args[n-2]) {
+	if n := len(args); n > 1 && slices.Contains([]string{"--canvas", "--collection", "-c", "show"}, args[n-2]) {
 		directive |= cobra.ShellCompDirectiveKeepOrder
 	}
 	r := s.run(append([]string{"__complete"}, args...)...)
@@ -719,6 +720,29 @@ func TestCollectionNamesInOrder(t *testing.T) {
 	}
 	if at[0] < 0 || !slices.IsSorted(at) {
 		t.Errorf("show lists\n%s\nwant them in the order %q", out, want)
+	}
+}
+
+// The names of views come in the order the user gave them, and `todomux show`
+// lists each collection's so.
+func TestViewNamesInOrder(t *testing.T) {
+	s := newShowing(t)
+	views := must[[]todo.View](t)(s.svc.ListViews(t.Context()))
+	if err := s.svc.MoveView(t.Context(), views[3].ID, views[0].ID); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"Total", "Today", "Plain list", "Board"}
+	s.wantCompletions(want, "show", "")
+	s.wantCompletions([]string{"Total", "Today"}, "show", "to")
+	wantFailure(t, s.run("show", "Nope"), `no view named "Nope"; views: Total, Today, Plain list, Board`)
+
+	var at []int
+	out := s.run("show").stdout
+	for _, name := range want {
+		at = append(at, strings.Index(out, name))
+	}
+	if at[0] < 0 || !slices.IsSorted(at) {
+		t.Errorf("show lists\n%s\nwant the views in the order %q", out, want)
 	}
 }
 
@@ -758,5 +782,5 @@ func TestCompleteOffersNothingOnFailure(t *testing.T) {
 		t.Fatal(err)
 	}
 	s.writeConfig(s.configFile(), `{}`)
-	s.wantCompletions(nil, "show", "--db", broken, "")
+	s.wantCompletions(nil, "--db", broken, "show", "")
 }

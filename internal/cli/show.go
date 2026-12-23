@@ -97,7 +97,7 @@ all of its text and values.`,
 			if len(args) > 0 || cmd.Flags().Changed("collection") {
 				return nil, cobra.ShellCompDirectiveNoFileComp
 			}
-			return completions(cmd, env, typed, viewNames)
+			return completionsInOrder(cmd, env, typed, viewNames)
 		},
 	}
 	cmd.Flags().StringVarP(&collection, "collection", "c", "", "print every task of this collection, rather than a view")
@@ -177,8 +177,7 @@ type listed struct {
 	views []todo.View
 }
 
-// showList prints every collection, in the user's order, with its views, in
-// the order they were created.
+// showList prints every collection with its views, both in the user's order.
 func showList(cmd *cobra.Command, env Environment, svc todo.Service, colors theme.Choice, asJSON bool) error {
 	cs, err := svc.ListCollections(cmd.Context())
 	if err != nil {

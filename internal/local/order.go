@@ -8,11 +8,11 @@ import (
 )
 
 // An order is the user's own order of the things of one kind, in the store.
-type order[ID todo.CollectionID | todo.CanvasID] struct {
+type order[ID todo.CollectionID | todo.ViewID | todo.CanvasID] struct {
 	// thing is what one is called, for errors.
 	thing string
-	// shown reads those that aren't in the Trash, and all those that are
-	// too, both in their order. set changes that of all.
+	// shown reads those the thing moves among, none of them in the Trash, and
+	// all every one there is, both in their order. set changes that of all.
 	shown, all func(Store) ([]ID, error)
 	set        func(Store, []ID) error
 }
@@ -20,7 +20,7 @@ type order[ID todo.CollectionID | todo.CanvasID] struct {
 // move moves the thing with the given ID to just before another, or to the end
 // if before is 0, and reports whether that changed the order of those shown.
 // The caller holds s.mu and publishes the event.
-func (s *Service) move[ID todo.CollectionID | todo.CanvasID](ctx context.Context, id, before ID, o order[ID]) (moved bool, err error) {
+func (s *Service) move[ID todo.CollectionID | todo.ViewID | todo.CanvasID](ctx context.Context, id, before ID, o order[ID]) (moved bool, err error) {
 	err = s.store.InTx(ctx, func(tx Store) error {
 		shown, err := o.shown(tx)
 		if err != nil {
@@ -52,8 +52,9 @@ func (s *Service) move[ID todo.CollectionID | todo.CanvasID](ctx context.Context
 // changes the order of those shown.
 //
 // all has those in the Trash too, whose places matter once they are restored,
-// and shown is all without them. The thing moved passes no more of what is in
-// the Trash than it must to change places with what is shown.
+// and for views those of other collections; shown is all without them. The
+// thing moved passes no more of these than it must to change places with what
+// is shown.
 func reorder[ID ~int64](all, shown []ID, id, before ID) ([]ID, bool) {
 	if id == before {
 		return all, false

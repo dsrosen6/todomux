@@ -179,6 +179,11 @@ func (g *guard) SaveView(ctx context.Context, v todo.View) (todo.View, error) {
 	return g.change(unknown, func() (todo.View, error) { return g.Service.SaveView(ctx, v) })
 }
 
+func (g *guard) MoveView(ctx context.Context, id, before todo.ViewID) error {
+	_, err := g.change(maybe, func() (struct{}, error) { return struct{}{}, g.Service.MoveView(ctx, id, before) })
+	return err
+}
+
 func (g *guard) DuplicateView(ctx context.Context, id todo.ViewID) (todo.View, error) {
 	return g.change(maybeTwice, func() (todo.View, error) { return g.Service.DuplicateView(ctx, id) })
 }

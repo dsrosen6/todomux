@@ -54,8 +54,8 @@ type numberDefinition struct {
 	Style     todo.NumberStyle `json:"style,omitempty"`
 }
 
-// CreateView inserts v and returns it with its new ID. A name already
-// taken (ignoring ASCII case) gives an error wrapping [todo.ErrConflict].
+// CreateView inserts v, after every other view, and returns it with its new
+// ID. A name already taken (ignoring ASCII case) gives an error wrapping [todo.ErrConflict].
 func (s *Store) CreateView(ctx context.Context, v todo.View) (todo.View, error) {
 	def, err := encodeView(v)
 	if err != nil {
@@ -69,8 +69,8 @@ func (s *Store) CreateView(ctx context.Context, v todo.View) (todo.View, error) 
 	return v, nil
 }
 
-// UpdateView replaces the view with v.ID, which keeps its lock. A missing view
-// gives an error wrapping [todo.ErrNotFound].
+// UpdateView replaces the view with v.ID, which keeps its lock and its place. A
+// missing view gives an error wrapping [todo.ErrNotFound].
 func (s *Store) UpdateView(ctx context.Context, v todo.View) error {
 	def, err := encodeView(v)
 	if err != nil {
@@ -96,9 +96,34 @@ func (s *Store) GetView(ctx context.Context, id todo.ViewID) (todo.View, error) 
 	return decodeView(row)
 }
 
-// ListViews returns every view in creation order. One that refers to a
-// column in the Trash still does: the service keeps such references out of
-// sight (see ADR 0010).
+// ViewOrder returns every view of every collection, those in the Trash too, in
+// their order.
+func (s *Store) ViewOrder(ctx context.Context) ([]todo.ViewID, error) {
+	rows, err := s.q.ViewOrder(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("reading the order of views: %w", err)
+	}
+	ids := make([]todo.ViewID, len(rows))
+	for i, id := range rows {
+		ids[i] = todo.ViewID(id)
+	}
+	return ids, nil
+}
+
+// SetViewOrder gives views the order of ids, which must be every view, as
+// [Store.ViewOrder] returns them.
+func (s *Store) SetViewOrder(ctx context.Context, ids []todo.ViewID) error {
+	for i, id := range ids {
+		if err := s.q.SetViewPosition(ctx, sqlcgen.SetViewPositionParams{ID: int64(id), Position: int64(i + 1)}); err != nil {
+			return fmt.Errorf("ordering view %d: %w", id, err)
+		}
+	}
+	return nil
+}
+
+// ListViews returns every view in the order of [Store.ViewOrder]. One that
+// refers to a column in the Trash still does: the service keeps such references
+// out of sight (see ADR 0010).
 func (s *Store) ListViews(ctx context.Context) ([]todo.View, error) {
 	rows, err := s.q.ListViews(ctx)
 	if err != nil {

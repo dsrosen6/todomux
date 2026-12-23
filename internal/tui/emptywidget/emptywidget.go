@@ -96,7 +96,7 @@ func (m *Model) collection() (todo.Collection, bool) {
 	return m.collections[i], true
 }
 
-// viewsOf lists collection c's views, in creation order.
+// viewsOf lists collection c's views, in their order.
 func (m *Model) viewsOf(c todo.CollectionID) []todo.View {
 	var out []todo.View
 	for _, v := range m.views {

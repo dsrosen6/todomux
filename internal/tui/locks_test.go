@@ -503,7 +503,7 @@ func TestLockedViewInCollectionSettings(t *testing.T) {
 		h.press("/")
 		h.typeText("shopping")
 		h.press("enter")
-		h.wantFooter("enter show · a new view · / search · esc clear search · ? help")
+		h.wantFooter("enter show · a new view · / search · shift+up move · esc clear search · ? help")
 		says := `View "Shopping" is locked: show it in a widget, then ` + unlock
 		h.press("r")
 		h.wantFooter(says)

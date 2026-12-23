@@ -313,11 +313,84 @@ func TestMoveViewToAnotherCollection(t *testing.T) {
 	})
 }
 
+func TestMoveViews(t *testing.T) {
+	everywhere(t, func(t *testing.T, a *assistant) {
+		for _, name := range []string{"Home", "Work"} {
+			a.ask("create_collection", object{"name": name})
+		}
+		view := func(name, collection string) object {
+			return object{"name": name, "type": "table", "collection": collection}
+		}
+		a.ask("create_views", object{"views": []object{
+			view("A", "Home"), view("X", "Work"), view("B", "Home"), view("C", "Home"), view("Y", "Work"), view("D", "Home")}})
+		order := func(home, work string) {
+			t.Helper()
+			names := map[any][]string{}
+			for _, v := range list(a.ask("list_views", nil), "views") {
+				names[v["collection"]] = append(names[v["collection"]], v["name"].(string))
+			}
+			if got := strings.Join(names["Home"], " "); got != home {
+				t.Errorf("list_views has Home's in the order %s, want %s", got, home)
+			}
+			if got := strings.Join(names["Work"], " "); got != work {
+				t.Errorf("list_views has Work's in the order %s, want %s", got, work)
+			}
+		}
+		order("A B C D", "X Y")
+
+		a.editView("D", object{"before": "a"})
+		order("D A B C", "X Y")
+		a.editView("D", object{"before": nil})
+		order("A B C D", "X Y")
+		for _, tt := range []struct {
+			view   string
+			before any
+		}{{"B", "C"}, {"B", "B"}, {"D", nil}} {
+			if r := a.editView(tt.view, object{"before": tt.before}); r["unchanged"] != true {
+				t.Errorf("moving %s before %v, where it is: %v, want it unchanged", tt.view, tt.before, r)
+			}
+		}
+
+		// The whole order in one call, as the description says.
+		a.ask("edit_views", object{"views": []object{
+			{"view": "C", "before": nil}, {"view": "A", "before": nil}, {"view": "D", "before": nil}, {"view": "B", "before": nil}}})
+		order("C A D B", "X Y")
+
+		// Along with other changes, which aren't made if it can't be moved.
+		if r := a.editView("B", object{"name": "Bee", "before": "A"}); r["name"] != "Bee" || r["unchanged"] != nil {
+			t.Errorf("renaming and moving: %v", r)
+		}
+		order("C Bee A D", "X Y")
+		fails := func(edit object, want ...string) {
+			t.Helper()
+			edit["name"] = "No"
+			a.editFails("Bee", edit, append(want, "Nothing was changed")...)
+		}
+		fails(object{"before": "Nope"}, `no view called "Nope"`)
+		fails(object{"before": "X"}, `the same collection`, `is of another`)
+		a.ask("delete_views", object{"views": []string{"D"}})
+		fails(object{"before": "D"}, "Trash")
+
+		// To a place in another collection.
+		a.editView("A", object{"collection": "Work"})
+		order("C Bee", "X Y A")
+		a.editView("C", object{"collection": "Work", "before": "Y"})
+		order("Bee", "X C Y A")
+
+		// A locked view moves, and a copy goes after its original.
+		a.ask("set_locks", object{"views": []string{"X"}, "locked": true})
+		a.editView("X", object{"before": nil})
+		a.ask("duplicate_views", object{"views": []string{"C"}})
+		order("Bee", "C C copy Y A X")
+	})
+}
+
 func TestDuplicateAndDeleteViews(t *testing.T) {
 	everywhere(t, func(t *testing.T, a *assistant) {
 		ctx := t.Context()
 		newWork(t, a.svc)
 		a.ask("create_views", object{"views": fullViews()})
+		views := must(a.svc.ListViews(ctx))(t)
 		r := a.ask("duplicate_views", object{"views": []string{"week", "Week", "Nope"}})
 		first, second := fullViews()[0], fullViews()[0]
 		first["name"], second["name"] = "Week copy", "Week copy 2"
@@ -326,7 +399,6 @@ func TestDuplicateAndDeleteViews(t *testing.T) {
 			t.Errorf("duplicate_views = %v", r)
 		}
 
-		views := must(a.svc.ListViews(ctx))(t)
 		week, hours := views[0].ID, views[4].ID
 		must(a.svc.SaveCanvas(ctx, todo.Canvas{Name: "Desk", Root: todo.Split{Dir: todo.LeftRight, Ratio: 0.5,
 			A: todo.WidgetNode{ViewID: week}, B: todo.Split{Dir: todo.TopBottom, Ratio: 0.5, A: todo.WidgetNode{ViewID: week, TitleOverride: "Soon"}, B: todo.WidgetNode{ViewID: hours}}}}))(t)

@@ -70,13 +70,20 @@ type Store interface {
 	// order.
 	ListTasks(ctx context.Context, collection todo.CollectionID) ([]todo.Task, error)
 
+	// CreateView adds v as the last of all views.
 	CreateView(ctx context.Context, v todo.View) (todo.View, error)
-	// UpdateView and UpdateCanvas leave alone whether what they replace is
-	// locked, which LockView and LockCanvas set.
+	// UpdateView and UpdateCanvas leave alone the place of what they replace,
+	// and whether it is locked, which LockView and LockCanvas set.
 	UpdateView(ctx context.Context, v todo.View) error
 	LockView(ctx context.Context, id todo.ViewID, locked bool) error
 	GetView(ctx context.Context, id todo.ViewID) (todo.View, error)
+	// ListViews returns the views that aren't in the Trash, in the order of
+	// ViewOrder.
 	ListViews(ctx context.Context) ([]todo.View, error)
+	// ViewOrder returns every view of every collection, those in the Trash
+	// too, in their order, and SetViewOrder changes it, given all of them.
+	ViewOrder(ctx context.Context) ([]todo.ViewID, error)
+	SetViewOrder(ctx context.Context, ids []todo.ViewID) error
 	DeleteView(ctx context.Context, id todo.ViewID) error
 
 	// Trash puts a thing in the Trash, deleted at the given time, with

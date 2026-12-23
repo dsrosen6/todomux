@@ -1,6 +1,8 @@
 package tui_test
 
 import (
+	"context"
+	"errors"
 	"reflect"
 	"strings"
 	"testing"
@@ -401,5 +403,241 @@ func TestCollectionSettingsFollowsChanges(t *testing.T) {
 		}
 		h.settle()
 		h.noScreen("collection settings")
+	})
+}
+
+// startFourViews opens the settings of the collection Home on its views One to
+// Four, the cursor on the first. They are on no canvas, and the views of another
+// collection were made among them.
+func startFourViews(t *testing.T, svc todo.Service) (*harness, []todo.View) {
+	t.Helper()
+	home, work := mustCreateCollection(t, svc, "Home"), mustCreateCollection(t, svc, "Work")
+	var views []todo.View
+	for _, name := range []string{"One", "Two", "Three", "Four"} {
+		views = append(views, mustSaveView(t, svc, todo.View{Name: name, Type: todo.ViewTable, Collection: home.ID}))
+		mustSaveView(t, svc, todo.View{Name: "Work " + name, Type: todo.ViewTable, Collection: work.ID})
+	}
+	h := start(t, svc, 120, 24)
+	h.press("M", "enter")
+	h.toRow("One")
+	return h, views
+}
+
+// wantViews checks the order of the views that the page shows, the cursor's row
+// marked.
+func (h *harness) wantViews(want string) {
+	h.t.Helper()
+	_, got, _ := strings.Cut(h.modal("Home · collection settings"), "VIEWS ")
+	got, _, _ = strings.Cut(got, "+ New view…")
+	got = strings.TrimSuffix(strings.TrimSpace(strings.ReplaceAll(got, " Table unused", "")), " ›")
+	if got != want {
+		h.t.Errorf("the page has the views %q, want %q:\n%s", got, want, h.screen())
+	}
+}
+
+// wantSavedViews checks the saved order of Home's views, and that Work's have
+// kept theirs.
+func wantSavedViews(t *testing.T, svc todo.Service, want string) {
+	t.Helper()
+	var home, work []string
+	for _, v := range mustListViews(t, svc) {
+		if name, ok := strings.CutPrefix(v.Name, "Work "); ok {
+			work = append(work, name)
+		} else {
+			home = append(home, v.Name)
+		}
+	}
+	if got := strings.Join(home, " "); got != want {
+		t.Errorf("saved order = %q, want %q", got, want)
+	}
+	if got := strings.Join(work, " "); got != "One Two Three Four" {
+		t.Errorf("Work's views are in the order %q, want it unchanged", got)
+	}
+}
+
+func TestCollectionSettingsMovesViews(t *testing.T) {
+	test(t, func(t *testing.T) {
+		svc := localtest.New(t)
+		h, views := startFourViews(t, svc)
+		h.wantScreen("a new view · / search · shift+up move · esc close")
+
+		// The cursor goes with the view, which never leaves its section.
+		h.press("down", "shift+up")
+		h.wantViews("› Two One Three Four")
+		h.press("shift+up")
+		h.wantViews("› Two One Three Four")
+		wantSavedViews(t, svc, "Two One Three Four")
+		h.press("shift+down", "shift+down", "shift+down", "shift+down")
+		h.wantViews("One Three Four › Two")
+		wantSavedViews(t, svc, "One Three Four Two")
+
+		// The rows around the views stay where they are.
+		h.press("down", "shift+up", "down", "shift+up")
+		h.press("home", "down", "down", "shift+down")
+		h.wantViews("One Three Four Two")
+		wantSavedViews(t, svc, "One Three Four Two")
+
+		// While a search hides some, a view moves past the next that shows,
+		// and at the last of those stays.
+		h.press("/")
+		h.typeText("o")
+		h.press("enter", "home")
+		h.toRow("One")
+		h.press("shift+down")
+		h.wantViews("Four › One Two")
+		wantSavedViews(t, svc, "Three Four One Two")
+		h.press("shift+down", "shift+down")
+		h.wantViews("Four Two › One")
+		wantSavedViews(t, svc, "Three Four Two One")
+		h.press("shift+up", "shift+up", "shift+up")
+		h.wantViews("› One Four Two")
+		wantSavedViews(t, svc, "Three One Four Two")
+		h.press("esc")
+		h.wantViews("Three › One Four Two")
+
+		// A locked view moves like any other.
+		if err := svc.LockView(t.Context(), views[0].ID, true); err != nil {
+			t.Fatal(err)
+		}
+		h.settle()
+		h.wantScreen("shift+up move")
+		h.press("shift+up")
+		wantSavedViews(t, svc, "One Three Four Two")
+	})
+}
+
+// Every list of a collection's views has their order, and follows a move made
+// elsewhere, the cursor staying on its row.
+func TestViewsMovedElsewhere(t *testing.T) {
+	test(t, func(t *testing.T) {
+		svc := localtest.New(t)
+		h, views := startFourViews(t, svc)
+		move := func(v, before int) {
+			t.Helper()
+			if err := svc.MoveView(t.Context(), views[v].ID, views[before].ID); err != nil {
+				t.Fatal(err)
+			}
+			h.settle()
+		}
+		h.press("down")
+		move(3, 0)
+		h.wantViews("Four One › Two Three")
+		move(1, 3)
+		h.wantViews("› Two Four One Three")
+
+		// The empty widget.
+		h.press("esc", "esc", "home", "enter")
+		h.wantScreen("Choose a view of Home")
+		h.wantInOrder("› Two ", "Four ", "One ", "Three ", "+ New view…")
+		move(0, 1)
+		h.wantInOrder("One ", "› Two ", "Four ", "Three ", "+ New view…")
+
+		h.press(":")
+		h.typeText("show view")
+		h.wantInOrder("Show view: One", "Show view: Two", "Show view: Four", "Show view: Three")
+		move(2, 0)
+		h.wantInOrder("Show view: Three", "Show view: One", "Show view: Two", "Show view: Four")
+	})
+}
+
+// heldViewMoves is heldMoves for views.
+type heldViewMoves struct {
+	todo.Service
+	release chan error
+}
+
+func (s *heldViewMoves) MoveView(ctx context.Context, id, before todo.ViewID) error {
+	select {
+	case err := <-s.release:
+		if err != nil {
+			return err
+		}
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+	return s.Service.MoveView(ctx, id, before)
+}
+
+// Moves show at once, whatever is read meanwhile, and are saved in turn, with
+// the page closed too.
+func TestViewMovesFasterThanTheyAreSaved(t *testing.T) {
+	test(t, func(t *testing.T) {
+		svc := &heldViewMoves{Service: localtest.New(t), release: make(chan error)}
+		h, views := startFourViews(t, svc)
+		release := func(err error) {
+			t.Helper()
+			svc.release <- err
+			h.settle()
+		}
+		h.press("shift+down", "shift+down", "shift+down")
+		h.wantViews("Two Three Four › One")
+		mustSaveView(t, svc, todo.View{Name: "Five", Type: todo.ViewTable, Collection: views[0].Collection}) // the page is read again
+		h.settle()
+		h.wantViews("Two Three Four › One")
+		release(nil)
+		h.wantViews("Two Three Four › One")
+		release(nil)
+		h.wantViews("Two Three Four Five › One")
+		wantSavedViews(t, svc, "Two Three Four Five One")
+
+		// One that can't be saved takes those after it back too.
+		h.press("shift+up", "shift+up")
+		h.wantViews("Two Three › One Four Five")
+		release(errors.New("no more room"))
+		h.wantScreen("moving view: no more room")
+		h.wantViews("Two Three Four Five › One")
+
+		h.press("shift+up", "shift+up", "esc")
+		h.wantScreen("─ Collections ─")
+		release(nil)
+		release(nil)
+		wantSavedViews(t, svc, "Two Three One Four Five")
+		h.press("enter", "home")
+		h.toRow("One")
+		h.press("shift+up", "esc", "esc")
+		release(errors.New("no more room"))
+		h.wantScreen("moving view: no more room")
+	})
+}
+
+// A move that can't be saved for want of the server goes back.
+func TestViewMoveWithoutServer(t *testing.T) {
+	test(t, func(t *testing.T) {
+		svc := localtest.New(t)
+		r := newRemote(svc)
+		h, _ := startFourViews(t, r)
+		r.cutNext(cutBefore)
+		h.press("shift+down")
+		h.wantViews("› One Two Three Four")
+		wantSavedViews(t, svc, "One Two Three Four")
+	})
+}
+
+// A view deleted while moves wait to be saved is left out of them: what was to
+// go before it goes before the next one, and a move of its own isn't saved.
+func TestViewDeletedWhileMovesWait(t *testing.T) {
+	test(t, func(t *testing.T) {
+		svc := &heldViewMoves{Service: localtest.New(t), release: make(chan error)}
+		h, _ := startFourViews(t, svc)
+		release := func() {
+			t.Helper()
+			svc.release <- nil
+			h.settle()
+		}
+		h.press("shift+down", "shift+down") // before Three, and then before Four
+		h.press("down", "d")
+		h.wantViews("Two Three One")
+		release()
+		release()
+		h.wantViews("Two Three One")
+		wantSavedViews(t, svc, "Two Three One")
+
+		h.press("up", "up", "shift+up")          // Three
+		h.press("down", "down", "shift+up", "d") // One, before Two
+		h.wantViews("Three › Two")
+		release()
+		h.wantViews("Three › Two")
+		wantSavedViews(t, svc, "Three Two")
+		h.noScreen("moving view", "in the Trash and")
 	})
 }

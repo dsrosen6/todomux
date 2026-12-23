@@ -82,6 +82,7 @@ var methodParity = map[string]parity{
 	"SaveView":      tools("create_views", "edit_views"),
 	"GetView":       tools("edit_views"),
 	"ListViews":     tools("list_views"),
+	"MoveView":      tools("edit_views"),
 	"DuplicateView": tools("duplicate_views"),
 	"DeleteView":    tools("delete_views"),
 	"LockView":      tools("set_locks"),

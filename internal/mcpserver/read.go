@@ -23,7 +23,7 @@ func (s *server) addReadTools() {
 	}, s.listCollections)
 	addTool(s, tool{
 		name: "list_views", title: "List views", effect: reads,
-		description: "Lists the saved views with all their settings, in the form create_views and edit_views take; a table's widths and wrap leave out columns with none set. " +
+		description: "Lists the saved views with all their settings, those of each collection in the order the user gave them, in the form create_views and edit_views take; a table's widths and wrap leave out columns with none set. " +
 			"A view's tasks come from read_view.",
 	}, s.listViews)
 	addTool(s, tool{

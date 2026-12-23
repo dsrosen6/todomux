@@ -60,4 +60,5 @@ type View struct {
 	DeletedAt      sql.NullString
 	WithCollection int64
 	Locked         int64
+	Position       int64
 }

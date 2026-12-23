@@ -19,7 +19,7 @@ import (
 func (s *server) addViewTools() {
 	addTool(s, tool{
 		name: "create_views", title: "Create views", effect: adds,
-		description: `Creates views: saved ways of looking at one collection, as a checklist (titles with boxes to tick), a table, or a number (a count, sum, average, minimum or maximum). ` +
+		description: `Creates views: saved ways of looking at one collection, after those it has, as a checklist (titles with boxes to tick), a table, or a number (a count, sum, average, minimum or maximum). ` +
 			`Example, unread books by rating: {"views":[{"name":"To read","type":"table","collection":"Reading","filter":{"conditions":[{"column":"Status","operator":"none_of","value":["Read"]}]},"sort":[{"column":"Rating","descending":true}],"columns":["Author","Rating"],"pinned":"Title"}]}. ` +
 			`Hours left: {"name":"Hours","type":"number","collection":"Work","number":{"aggregate":"sum","column":"Estimate","suffix":" h"}}. ` +
 			`Only name, type and collection are needed. To answer a question once, use find_tasks instead. ` + severalNote,
@@ -27,16 +27,17 @@ func (s *server) addViewTools() {
 	}, s.createViews)
 	addTool(s, tool{
 		name: "edit_views", title: "Edit views", effect: replaces,
-		description: `Changes views: their name, type, collection, filter, order, columns and the rest, as list_views gives them. Only what is named changes, and null clears a setting. ` +
+		description: `Changes views: their name, type, collection, filter, order, columns and the rest, as list_views gives them, and their place among the views of their collection. Only what is named changes, and null clears a setting. ` +
 			`Example: {"views":[{"view":"This week","hidden_columns":["Estimate"],"pinned":"Title"}]} hides one column and leaves the others alone. ` +
-			`A filter or sort replaces the whole old one: to add to it, send all of it. Another collection drops what refers to the old one's columns, and the reply says what. ` + severalNote,
+			`A filter or sort replaces the whole old one: to add to it, send all of it. Another collection drops what refers to the old one's columns, and the reply says what; the view goes last there. ` +
+			`before moves a view in front of another of its collection; to set the whole order, name every view of the collection in that order, each with before null, as they are moved to the end one after the other. ` + severalNote,
 		refine: func(sc *jsonschema.Schema) {
 			several(sc.Properties["views"]).Items.Properties["filter"] = describe(nullable(filterSchema(true)), "which tasks it shows, as find_tasks takes it; null for all")
 		},
 	}, s.editViews)
 	addTool(s, tool{
 		name: "duplicate_views", title: "Duplicate views", effect: adds,
-		description: `Copies views with all their settings, to change the copy with edit_views and keep the original. A copy is called "NAME copy", or "NAME copy 2" if that is taken. ` + severalNote,
+		description: `Copies views with all their settings, to change the copy with edit_views and keep the original. A copy is called "NAME copy", or "NAME copy 2" if that is taken, and goes right after its original. ` + severalNote,
 		refine:      func(sc *jsonschema.Schema) { several(sc.Properties["views"]) },
 	}, s.duplicateViews)
 	addTool(s, tool{
@@ -171,6 +172,7 @@ type viewEdit struct {
 	Type       todo.ViewType `json:"type,omitzero" jsonschema:"what to show the tasks as"`
 	Collection string        `json:"collection,omitzero" jsonschema:"the name of another collection to show"`
 	Locked     *bool         `json:"locked,omitzero" jsonschema:"as list_views gives it: only set_locks changes it"`
+	Before     part[string]  `json:"before,omitzero" jsonschema:"moves it to just before this view of its collection, by name, in the order the app lists them; null moves it to the end"`
 	viewSettings
 	Show  columnNames `json:"show_columns,omitzero" jsonschema:"for a table: hidden columns to show again, leaving the others as they are"`
 	Moves []moveArg   `json:"move_columns,omitzero" jsonschema:"for a table: columns to move, in turn, leaving the others as they are"`
@@ -257,7 +259,7 @@ func (s *server) editViews(ctx context.Context, in editViewsArgs) (any, error) {
 func (s *server) editView(ctx context.Context, e viewEdit) (savedView, error) {
 	none := savedView{}
 	if reflect.DeepEqual(e, viewEdit{View: e.View}) {
-		return none, errors.New("nothing to change was given: name what to change, such as a name, filter, sort or hidden_columns")
+		return none, errors.New("nothing to change was given: name what to change, such as a name, before, filter, sort or hidden_columns")
 	}
 	named, err := s.view(ctx, e.View)
 	if err != nil {
@@ -277,6 +279,10 @@ func (s *server) editView(ctx context.Context, e viewEdit) (savedView, error) {
 		if to, err = ts.of(ctx, c.ID); err != nil {
 			return none, err
 		}
+	}
+	move, before, err := s.viewMoves(ctx, named, to, e.Before)
+	if err != nil {
+		return none, fmt.Errorf("%w. Nothing was changed", err)
 	}
 	old, err := s.svc.GetView(ctx, named.ID)
 	if err != nil {
@@ -308,13 +314,57 @@ func (s *server) editView(ctx context.Context, e viewEdit) (savedView, error) {
 	if e.Name != "" {
 		v.Name = strings.TrimSpace(e.Name)
 	}
-	if reflect.DeepEqual(v, old) {
-		return savedView{viewResult: from.viewResult(old), Unchanged: true}, nil
+	r := savedView{Dropped: dropped, Unchanged: reflect.DeepEqual(v, old)}
+	if !r.Unchanged {
+		if v, err = s.svc.SaveView(ctx, v); err != nil {
+			return none, err
+		}
 	}
-	if v, err = s.svc.SaveView(ctx, v); err != nil {
-		return none, err
+	if move {
+		if err := s.svc.MoveView(ctx, v.ID, before); err != nil {
+			if !r.Unchanged {
+				err = fmt.Errorf("the rest was changed, but the view wasn't moved: %w", err)
+			}
+			return none, err
+		}
+		r.Unchanged = false
 	}
-	return savedView{viewResult: to.viewResult(v), Dropped: dropped}, nil
+	r.viewResult = to.viewResult(v)
+	return r, nil
+}
+
+// viewMoves returns whether to moves v, which is of the collection in or goes
+// there first, and the view it goes before, 0 for the end.
+func (s *server) viewMoves(ctx context.Context, v todo.View, in table, to part[string]) (move bool, before todo.ViewID, err error) {
+	if !to.set {
+		return false, 0, nil
+	}
+	all, err := s.svc.ListViews(ctx)
+	if err != nil {
+		return false, 0, err
+	}
+	if to.value != "" {
+		other, err := byName("view", "", to.value, all, viewName)
+		if err != nil {
+			return false, 0, s.orInTrash(ctx, err)
+		}
+		if other.ID == v.ID {
+			return false, 0, nil
+		}
+		if other.Collection != in.ID {
+			return false, 0, fmt.Errorf("before takes a view of the same collection, %q, and %q is of another", in.Name, other.Name)
+		}
+		before = other.ID
+	}
+	if v.Collection != in.ID {
+		return before != 0, before, nil // it goes last there by itself
+	}
+	siblings := slices.DeleteFunc(all, func(o todo.View) bool { return o.Collection != in.ID })
+	next := todo.ViewID(0) // the one after it now
+	if i := slices.IndexFunc(siblings, func(o todo.View) bool { return o.ID == v.ID }); i+1 < len(siblings) {
+		next = siblings[i+1].ID
+	}
+	return before != next, before, nil
 }
 
 // same reports whether a, a view of t, and b, one of u, are set alike:

@@ -149,6 +149,12 @@ func (c *Client) ListViews(ctx context.Context) ([]todo.View, error) {
 	return c.read(ctx, wire.ListViews, wire.Empty{})
 }
 
+// MoveView implements [todo.Service].
+func (c *Client) MoveView(ctx context.Context, id, before todo.ViewID) error {
+	_, err := c.write(ctx, wire.MoveView, wire.MoveViewRequest{ID: id, Before: before})
+	return err
+}
+
 // DuplicateView implements [todo.Service].
 func (c *Client) DuplicateView(ctx context.Context, id todo.ViewID) (todo.View, error) {
 	return c.write(ctx, wire.DuplicateView, wire.ViewRequest{ID: id})

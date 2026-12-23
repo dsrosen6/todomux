@@ -89,6 +89,9 @@ func (h *Handler) methods() {
 	handle(h, wire.ListViews, func(ctx context.Context, _ wire.Empty) ([]todo.View, error) {
 		return svc.ListViews(ctx)
 	})
+	handle(h, wire.MoveView, func(ctx context.Context, r wire.MoveViewRequest) (wire.Empty, error) {
+		return wire.Empty{}, svc.MoveView(ctx, r.ID, r.Before)
+	})
 	handle(h, wire.DuplicateView, func(ctx context.Context, r wire.ViewRequest) (todo.View, error) {
 		return svc.DuplicateView(ctx, r.ID)
 	})

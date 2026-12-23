@@ -21,6 +21,7 @@ import (
 	"github.com/dsrosen6/todomux/internal/todo"
 	"github.com/dsrosen6/todomux/internal/tui/connection"
 	"github.com/dsrosen6/todomux/internal/tui/keymap"
+	"github.com/dsrosen6/todomux/internal/tui/reorder"
 	"github.com/dsrosen6/todomux/internal/tui/search"
 	"github.com/dsrosen6/todomux/internal/tui/textfield"
 	"github.com/dsrosen6/todomux/internal/tui/widget"
@@ -56,43 +57,12 @@ type Model struct {
 	// collection's name.
 	edit *editor
 
-	// moves counts the moves made here, saving is set while one is being
-	// saved, and queued are those to save after it. unmoved is the order the
-	// service has meanwhile, to go back to if one can't be saved.
-	moves   int
-	saving  bool
-	queued  []move
-	unmoved []todo.Collection
-}
-
-// A move is one to save: of a collection to just before another, or to the
-// end when before is 0.
-type move struct {
-	id, before todo.CollectionID
-}
-
-// apply returns list with the move made.
-func (mv move) apply(list []todo.Collection) []todo.Collection {
-	at := func(id todo.CollectionID) int {
-		return slices.IndexFunc(list, func(c todo.Collection) bool { return c.ID == id })
-	}
-	list = slices.Clone(list)
-	from := at(mv.id)
-	if from < 0 {
-		return list
-	}
-	c := list[from]
-	list = slices.Delete(list, from, from+1)
-	to := at(mv.before)
-	if to < 0 {
-		to = len(list)
-	}
-	return slices.Insert(list, to, c)
+	moves reorder.Moves[todo.Collection]
 }
 
 // New returns the manager. It loads in Init.
 func New(env widget.Env) *Model {
-	return &Model{env: env}
+	return &Model{env: env, moves: reorder.New(func(c todo.Collection) int64 { return int64(c.ID) })}
 }
 
 // itemKind says what an item is.
@@ -161,22 +131,16 @@ type loadedMsg struct {
 	collections []todo.Collection
 	canvases    []todo.Canvas
 	trashed     int
-	// moves is [Model.moves] from before they were read.
+	// moves is how many moves had been made before they were read.
 	moves int
-}
-
-// MovedMsg reports the end of saving a move. The root gives it to the manager
-// even once that is covered or closed, as more moves may wait for it, and
-// reports Err itself.
-type MovedMsg struct {
-	move move
-	Err  error
 }
 
 // doneMsg reports the end of a change. A failed rename or create keeps
 // its field open.
 type doneMsg struct {
 	err error
+	// deleted is the collection deleted, if one was.
+	deleted todo.CollectionID
 }
 
 // Reconfigure implements [widget.Reconfigurer].
@@ -186,7 +150,7 @@ func (m *Model) Reconfigure(env widget.Env) { m.env = env }
 // counts and for what deleting a collection takes with it, and counts
 // what is in the Trash.
 func (m *Model) Init() tea.Cmd {
-	env, moves := m.env, m.moves
+	env, moves := m.env, m.moves.Count()
 	return func() tea.Msg {
 		views, err := env.Service.ListViews(env.Ctx)
 		if err != nil {
@@ -305,73 +269,36 @@ func (m *Model) choose(it item) tea.Cmd {
 
 // move moves a collection past the one before it, for a step of -1, or after
 // it, for 1, of those that show, and the cursor with it. At either end, and on
-// the rows below the collections, it does nothing. The move shows at once, and
-// moves are saved one at a time, as key repeat makes them faster than that: of
-// several in a row of one collection only the last.
+// the rows below the collections, it does nothing.
 func (m *Model) move(it item, step int) tea.Cmd {
-	if it.kind != collectionItem {
-		return nil
-	}
 	shown := m.search.Shown(m.rows())
 	i := slices.Index(shown, m.cursor) + step
-	if i < 0 || shown[i] >= len(m.collections) {
+	if it.kind != collectionItem || i < 0 {
 		return nil
 	}
-	to := shown[i]
-	if step > 0 {
-		to++ // past that one
-	}
-	mv := move{id: it.collection.ID}
-	if to < len(m.collections) {
-		mv.before = m.collections[to].ID
-	}
-	if !m.saving {
-		m.unmoved = m.collections
-	}
-	m.moves++
-	m.list(mv.apply(m.collections))
-	if n := len(m.queued); n > 0 && m.queued[n-1].id == mv.id {
-		m.queued[n-1] = mv
-	} else {
-		m.queued = append(m.queued, mv)
-	}
-	if m.saving {
-		return nil
-	}
-	return m.saveMove()
+	list, cmd := m.moves.Move(m.collections, m.cursor, shown[i], m.saveMove())
+	m.list(list)
+	return cmd
 }
 
-// saveMove saves the first move waiting.
-func (m *Model) saveMove() tea.Cmd {
-	mv := m.queued[0]
-	m.queued, m.saving = m.queued[1:], true
+// saveMove returns what saves a move.
+func (m *Model) saveMove() reorder.Save {
 	env := m.env
-	return func() tea.Msg {
-		err := env.Service.MoveCollection(env.Ctx, mv.id, mv.before)
-		if err != nil {
-			err = fmt.Errorf("moving collection: %w", err)
+	return func(id, before int64) error {
+		if err := env.Service.MoveCollection(env.Ctx, todo.CollectionID(id), todo.CollectionID(before)); err != nil {
+			return fmt.Errorf("moving collection: %w", err)
 		}
-		return MovedMsg{move: mv, Err: err}
+		return nil
 	}
 }
 
-// moved handles the end of saving a move, and saves the next. When one fails,
-// those after it, which were made from the order it left, are dropped, and the
-// list goes back to the order last saved. After the last, it is read again.
-func (m *Model) moved(msg MovedMsg) tea.Cmd {
-	m.saving = false
-	if msg.Err == nil {
-		m.unmoved = msg.move.apply(m.unmoved)
-	} else {
-		m.queued = nil
-		m.list(m.unmoved)
-	}
-	if len(m.queued) > 0 {
-		return m.saveMove()
-	}
-	m.unmoved = nil
-	if connection.Lost(msg.Err) {
-		return nil // it is read again after reconnecting
+// moved handles the end of saving a move, and saves the next. After the last
+// the list is read again.
+func (m *Model) moved(msg reorder.SavedMsg) tea.Cmd {
+	list, next := m.moves.Saved(msg, m.collections, m.saveMove())
+	m.list(list)
+	if next != nil || connection.Lost(msg.Err) { // then it is read again after reconnecting
+		return next
 	}
 	return m.Init()
 }
@@ -433,7 +360,7 @@ func (m *Model) askDelete(it item) tea.Cmd {
 		return nil
 	}
 	c := it.collection
-	done := func(err error) tea.Msg { return doneMsg{err: err} }
+	done := func(err error) tea.Msg { return doneMsg{err: err, deleted: c.ID} }
 	return widget.Confirm(deleteCollectionPrompt(c, m.views, m.canvases), widget.Delete(todo.InTrash(c.ID), c.Name, done))
 }
 
@@ -454,13 +381,17 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 	switch msg := msg.(type) {
 	case loadedMsg:
 		m.load(msg)
-	case MovedMsg:
+	case reorder.SavedMsg:
 		return m.moved(msg)
 	case doneMsg:
 		if msg.err != nil {
 			return widget.ErrorCmd(msg.err)
 		}
 		m.edit = nil
+		if msg.deleted != 0 && m.loaded {
+			// A move still to be saved can't go before it.
+			m.list(slices.DeleteFunc(slices.Clone(m.collections), func(c todo.Collection) bool { return c.ID == msg.deleted }))
+		}
 		// The change's events reload the list.
 	case todo.Event:
 		if msg.Kind != todo.TaskUpdated {
@@ -481,7 +412,7 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 // they were read or a move is still to be saved: they are read again after the
 // last move.
 func (m *Model) load(msg loadedMsg) {
-	if m.saving || msg.moves != m.moves {
+	if m.moves.Outdated(msg.moves) {
 		return
 	}
 	m.views, m.canvases, m.trashed = msg.views, msg.canvases, msg.trashed

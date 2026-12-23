@@ -377,8 +377,10 @@ here updates the rule in the same commit, or doesn't break it.
   edited: a change to the schema is a new migration, with a `TestMigrate…` test that puts data in at the
   version before it. Databases from before `00001` was the whole schema are refused, not upgraded.
 - **An order of the user's own is a `position` column, changed only by a move**
-  (`Service.MoveCanvas`, `MoveCollection`: just before another, or to the end). Saving a thing whole never
-  writes it, as a client may save an old copy. What is in the Trash keeps its position, so a move orders
+  (`Service.MoveCanvas`, `MoveCollection`, `MoveView`: just before another, or to the end). Saving a thing
+  whole never writes it, as a client may save an old copy; only a view saved with another collection goes
+  last there. Views' positions are counted over all collections, but only their order within one means
+  anything. What is in the Trash keeps its position, so a move orders
   all of them, through `local`'s `Service.move`. An assistant moves one with `before`, in the tool that edits it.
 - **`sqlite.Open` is the data-safety gate** (`OpenExisting`, which makes no database, goes through it
   too): before writing anything it refuses a database that
@@ -442,8 +444,8 @@ here updates the rule in the same commit, or doesn't break it.
   mouse implements `widget.Hoverer`; the app asks the terminal for all motion
   (`MouseModeAllMotion`) for it, and a move with no button held is a hover, never a drag.
 - **A change that key repeat can fire saves one at a time** (the Table's widths,
-  `table/resize.go`; the moves of canvases, `Model.moveCanvas`, and of collections, `move` in `manager`): commands run side by side, so saves
-  sent together can land out of order.
+  `table/resize.go`; the moves of canvases, `Model.moveCanvas`, and those in an overlay's list, such as the
+  manager's, `reorder.Moves`): commands run side by side, so saves sent together can land out of order.
   Show the change at once, send the latest when the running save ends, and keep the local value
   over results until then.
 - **An overlay implements `overlay` and opens with `m.openOverlay`**; an unhandled Cancel closes it,
@@ -845,7 +847,7 @@ Product rules the maintainer chose or approved. Change one only with their say-s
   `dd` and `delete` in vim); `shift+up`/`down` move, where the order is the user's to set; and `enter`
   does the row's main thing, which the footer names. Only a status differs: `a` adds one to the cursor's
   category, and the last row adds a category. What is made keeps to creation order where it has no order
-  of the user's own (views). Tasks have actions of their own (`task.add`,
+  of the user's own (a collection's columns, whose order is each view's). Tasks have actions of their own (`task.add`,
   `task.delete`), with the same keys for deleting. A list for choosing one, such as an empty widget's, only chooses.
 - **The canvas picker** lists the canvases, then `+ New canvas…`. `enter` opens the canvas under the
   cursor; `r` renames any canvas, open or not, in its row, and the picker stays. `a` and the last row ask for
@@ -860,6 +862,12 @@ Product rules the maintainer chose or approved. Change one only with their say-s
   widget, View settings, the palette, `list_collections`, `todomux show` and the CLI's names, which shells
   are told not to sort. `shift+up`/`down` in the manager move the one under the cursor, as in the canvas
   picker. A new collection goes last, and one restored from the Trash goes back to its place.
+- **A collection's views have the user's order** likewise, and every list of them follows it: Collection
+  settings, the empty widget, the palette, the task page's "Shown in", `list_views`, `todomux show` and the
+  CLI's names. `shift+up`/`down` in Collection settings move the one under the cursor, never out of the Views
+  section. A new view goes last, a duplicate right after the view it copies, one moved to another collection
+  last there, and one restored from the Trash back to its place. A locked view moves too: its place belongs
+  to the list.
 - **View settings save on every change**, with no Save button, so every widget showing the view
   follows live. Duplicate view switches the widget it was opened from to the copy.
 - **A Settings change is written before it applies, and rebuilds every widget** (cursors reset).
@@ -919,10 +927,10 @@ Product rules the maintainer chose or approved. Change one only with their say-s
   (`internal/tui/picker` holds the list both pages choose from). A new view, and one moved to another
   collection, starts with it; changing it changes no view there is.
 - **Collection settings lists the collection's views** in a Views section under "Browse
-  tasks", in creation order: each with its type and the canvases showing it, or a faint `unused`
+  tasks", in the user's order: each with its type and the canvases showing it, or a faint `unused`
   when no widget does, then `+ New view…`. `enter` on a view puts it in the widget the page (or
   the manager under it) was opened from, when there is one, and closes back to the canvas; `r`
-  renames and `d` deletes it. `+ New view…`, or `a` on a view, asks only for
+  renames, `d` deletes and `shift+up`/`down` move it. `+ New view…`, or `a` on a view, asks only for
   the type and makes a view named after the collection (plus its type unless a Checklist, a
   number added when taken), which the cursor goes to; it fills no widget. Anywhere else on the page
   `a` adds a column. `enter` on a column renames it, as `r` does, and `o` (`go` in vim) opens its options

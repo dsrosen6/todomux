@@ -263,10 +263,10 @@ func TestViewSettingsDuplicate(t *testing.T) {
 		h.press("v", "end", "up", "enter")
 
 		views := mustListViews(t, h.svc)
-		if len(views) != 3 || views[2].Name != "Groceries copy" {
-			t.Fatalf("after Duplicate view, views = %+v, want a third named Groceries copy", views)
+		if len(views) != 3 || views[1].Name != "Groceries copy" {
+			t.Fatalf("after Duplicate view, views = %+v, want Groceries copy after Groceries", views)
 		}
-		dup := views[2]
+		dup := views[1]
 		// The focused widget shows the copy, the other keeps the
 		// original, and the form now edits the copy.
 		want := todo.Node(todo.Split{Dir: todo.LeftRight, Ratio: 0.5, A: todo.WidgetNode{ViewID: dup.ID}, B: todo.WidgetNode{ViewID: s.view.ID}})

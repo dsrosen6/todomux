@@ -571,6 +571,7 @@ func testTrash(t *testing.T, newService func(t *testing.T) todo.Service) {
 			wantSays(t, "QueryView", second(svc.QueryView(ctx, v.ID, opts)), want)
 			wantSays(t, "DuplicateView", second(svc.DuplicateView(ctx, v.ID)), want)
 			wantSays(t, "DeleteView", svc.DeleteView(ctx, v.ID), want)
+			wantSays(t, "MoveView", svc.MoveView(ctx, v.ID, 0), want)
 		}
 		const there = " is in the Trash and can be restored from there"
 		task(milk.ID, fmt.Sprintf("task %d", milk.ID)+there)

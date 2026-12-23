@@ -135,6 +135,8 @@ var standardBindings = []entry{
 	{CollectionForm, AddItem, []string{"a"}},
 	{CollectionForm, DeleteItem, []string{"d", "delete"}},
 	{CollectionForm, RenameItem, []string{"r"}},
+	{CollectionForm, MoveItemUp, []string{"shift+up"}},
+	{CollectionForm, MoveItemDown, []string{"shift+down"}},
 	{CollectionForm, FilterItems, []string{"/"}},
 	{TaskPage, EditField, []string{"enter", "e"}},
 	{TaskPage, ToggleCell, []string{"space"}},

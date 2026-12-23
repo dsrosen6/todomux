@@ -53,7 +53,7 @@ var (
 	deletedThings = madeThings{kind: "what was deleted", to: down(3), del: keymap.DeleteItem}
 
 	collectionViews = madeThings{kind: "views", to: toRow("View 03"), thing: "View 03",
-		add: keymap.AddItem, rename: keymap.RenameItem, del: keymap.DeleteItem, toNew: toRow("+ New view…")}
+		add: keymap.AddItem, rename: keymap.RenameItem, del: keymap.DeleteItem, reorder: true, toNew: toRow("+ New view…")}
 	collectionColumns = madeThings{kind: "columns", to: func(h *harness) { h.toColumn("Size") }, thing: "Size",
 		add: keymap.AddItem, rename: keymap.RenameItem, del: keymap.DeleteItem, toNew: toRow("+ New column…")}
 	columnOptions = madeThings{kind: "options", to: down(3), thing: "Size 03",

@@ -266,15 +266,31 @@ type Service interface {
 	// Saving never locks or unlocks a view, whatever v.Locked says, and a
 	// new one isn't locked. Saving a locked view is [ErrLocked], unless v
 	// is no different from it: then it succeeds, and changes nothing.
+	//
+	// A new view goes last in its collection, and so does one saved with
+	// another collection, in that one. Otherwise saving never changes a view's
+	// place among the others: only [Service.MoveView] does.
 	SaveView(ctx context.Context, v View) (View, error)
 	// GetView returns the view with the given ID.
 	GetView(ctx context.Context, id ViewID) (View, error)
-	// ListViews returns every view in creation order.
+	// ListViews returns every view. Those of one collection come in the order
+	// the user gave them with [Service.MoveView]; how those of several
+	// collections are mixed isn't promised.
 	ListViews(ctx context.Context) ([]View, error)
+	// MoveView moves the view with the given ID to just before another one of
+	// its collection, or to the end of its collection's if before is 0. The
+	// others keep their order. Moving it to where it is, or before itself,
+	// changes nothing. If either view is missing it is [ErrNotFound], and a
+	// view of another collection to go before is [ErrInvalid].
+	//
+	// A view in the Trash keeps its place among the others, to which it goes
+	// back when it is restored. A locked view moves like any other.
+	MoveView(ctx context.Context, id, before ViewID) error
 	// DuplicateView saves an independent copy of the view with the given
 	// ID and returns it. The copy is named "<name> copy", or "<name> copy
 	// 2", "<name> copy 3" and so on when that name is taken. The copy of
-	// a locked view isn't locked. A missing view is [ErrNotFound].
+	// a locked view isn't locked. It goes right after the view it copies. A
+	// missing view is [ErrNotFound].
 	DuplicateView(ctx context.Context, id ViewID) (View, error)
 	// DeleteView moves the view with the given ID to the Trash and, in the
 	// same change, empties every widget showing it on every canvas. Such a
@@ -318,7 +334,7 @@ type Service interface {
 	// [ErrNotFound].
 	FindTasks(ctx context.Context, id CollectionID, q TaskQuery, opts QueryOptions) (ViewResult, error)
 	// MatchingViews returns the saved views of the task's collection whose
-	// filter includes the task with the given ID now, in creation order,
+	// filter includes the task with the given ID now, in the views' order,
 	// whatever their type (a Number view counts the tasks it includes). It
 	// tests the one task against each view's filter, as
 	// [Service.QueryView] would with the same opts. A missing task is

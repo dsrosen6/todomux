@@ -70,7 +70,7 @@ type TrashEntry struct {
 	// and views, and the tasks with a value in a column.
 	Tasks int `json:"tasks,omitzero"`
 	Views int `json:"views,omitzero"`
-	// ViewNames are the names of a collection's views, in creation order:
+	// ViewNames are the names of a collection's views, in their order:
 	// those that Views counts, and any deleted before the collection.
 	ViewNames []string `json:"view_names,omitzero"`
 }

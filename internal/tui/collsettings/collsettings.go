@@ -8,9 +8,9 @@
 // name, which asks the canvas with [widget.BrowseMsg]); sets what marks its
 // tasks done, its "Done when", which new views start with, from the list
 // View settings has (see [picker.DoneWhen]); lists the
-// collection's views in creation order, each with its type and the
+// collection's views in the user's order, each with its type and the
 // canvases showing it (or "unused"), to put one in the widget the page
-// was opened from (when there is one), rename or delete it, or make a new
+// was opened from (when there is one), rename, move or delete it, or make a new
 // one of a type chosen from a list (`a` on a view's row does so too, and
 // anywhere else on the page adds a column); lists its columns in creation order,
 // after the built-in columns (Title, Created, Updated and the body), which
@@ -32,10 +32,8 @@
 // The page is searched by the names and types of its views and columns. The
 // defaults go with their columns, and the other rows stay.
 //
-// Column order belongs to each view, not the collection, and views have no
-// order of the user's own, so the page has no reordering: that of columns
-// stays in View settings. Every change is saved at
-// once.
+// Column order belongs to each view, not the collection, so the page moves no
+// columns: View settings does. Every change is saved at once.
 package collsettings
 
 import (
@@ -51,6 +49,7 @@ import (
 	"github.com/dsrosen6/todomux/internal/tui/connection"
 	"github.com/dsrosen6/todomux/internal/tui/keymap"
 	"github.com/dsrosen6/todomux/internal/tui/picker"
+	"github.com/dsrosen6/todomux/internal/tui/reorder"
 	"github.com/dsrosen6/todomux/internal/tui/search"
 	"github.com/dsrosen6/todomux/internal/tui/statusedit"
 	"github.com/dsrosen6/todomux/internal/tui/textfield"
@@ -115,8 +114,10 @@ type Model struct {
 	collection todo.Collection
 	// columns are the collection's custom columns, in creation order.
 	columns []todo.Column
-	// views are the collection's views, in creation order.
+	// views are the collection's views, in the user's order, and moves the
+	// changes to it.
 	views    []todo.View
+	moves    reorder.Moves[todo.View]
 	canvases []todo.Canvas
 	loaded   bool
 
@@ -152,12 +153,16 @@ type Model struct {
 // New returns the settings page of the collection with the given ID. It
 // loads in Init.
 func New(env widget.Env, id todo.CollectionID) *Model {
-	return &Model{env: env, id: id}
+	return &Model{env: env, id: id, moves: newMoves()}
 }
 
 // ForView returns the settings page of the view's collection.
 func ForView(env widget.Env, id todo.ViewID) *Model {
-	return &Model{env: env, view: id}
+	return &Model{env: env, view: id, moves: newMoves()}
+}
+
+func newMoves() reorder.Moves[todo.View] {
+	return reorder.New(func(v todo.View) int64 { return int64(v.ID) })
 }
 
 // CanAssign says whether there is a widget, the one the page was opened
@@ -351,6 +356,8 @@ type loadedMsg struct {
 	columns    []todo.Column
 	views      []todo.View
 	canvases   []todo.Canvas
+	// moves is how many moves of views had been made before they were read.
+	moves int
 }
 
 // doneMsg reports the end of a change. col is the column it added or
@@ -412,7 +419,7 @@ func (m *Model) loadView() tea.Cmd {
 }
 
 func (m *Model) load() tea.Cmd {
-	env, id := m.env, m.id
+	env, id, moves := m.env, m.id, m.moves.Count()
 	return func() tea.Msg {
 		collections, err := env.Service.ListCollections(env.Ctx)
 		if err != nil {
@@ -437,7 +444,7 @@ func (m *Model) load() tea.Cmd {
 		if err != nil {
 			return widget.ErrorMsg{Err: err}
 		}
-		return loadedMsg{collection: collections[i], columns: columns, views: views, canvases: canvases}
+		return loadedMsg{collection: collections[i], columns: columns, views: views, canvases: canvases, moves: moves}
 	}
 }
 
@@ -651,6 +658,14 @@ func (m *Model) action(a keymap.Action, count int) (tea.Cmd, bool) {
 			return nil, false
 		}
 		m.openOptions(it.col)
+	case keymap.MoveItemUp, keymap.MoveItemDown:
+		if it.kind != viewItem {
+			return nil, false
+		}
+		if a == keymap.MoveItemUp {
+			return m.moveView(-1), true
+		}
+		return m.moveView(1), true
 	case keymap.DeleteItem:
 		switch it.kind {
 		case columnItem:
@@ -821,6 +836,50 @@ func (m *Model) renameView(v todo.View) func(string) tea.Cmd {
 // not be.
 func (m *Model) refuseLocked(v todo.View) tea.Cmd {
 	return widget.ErrorCmd(m.env.Locked("View", v.Name, "show it in a widget"))
+}
+
+// moveView moves the view under the cursor past the one before it, for a step
+// of -1, or after it, for 1, of those that show, and the cursor with it. At
+// either end of the views it does nothing. A locked view moves too: its place is
+// the list's.
+func (m *Model) moveView(step int) tea.Cmd {
+	shown := m.search.Shown(m.rows())
+	to := shown[slices.Index(shown, m.cursor)+step] // rows that always show are on both sides
+	views, cmd := m.moves.Move(m.views, m.cursor-viewsStart, to-viewsStart, m.saveMove())
+	m.reorder(views)
+	return cmd
+}
+
+// saveMove returns what saves a move of a view.
+func (m *Model) saveMove() reorder.Save {
+	env := m.env
+	return func(id, before int64) error {
+		if err := env.Service.MoveView(env.Ctx, todo.ViewID(id), todo.ViewID(before)); err != nil {
+			return fmt.Errorf("moving view: %w", err)
+		}
+		return nil
+	}
+}
+
+// moved handles the end of saving a move of a view, and saves the next. After
+// the last the page is read again.
+func (m *Model) moved(msg reorder.SavedMsg) tea.Cmd {
+	views, next := m.moves.Saved(msg, m.views, m.saveMove())
+	m.reorder(views)
+	if next != nil || connection.Lost(msg.Err) { // then it is read again after reconnecting
+		return next
+	}
+	return m.load()
+}
+
+// reorder shows the views in another order, the cursor staying on its row.
+func (m *Model) reorder(views []todo.View) {
+	on := m.selected()
+	m.views = views
+	if i := slices.IndexFunc(m.items(), on.is); i >= 0 {
+		m.cursor = i
+	}
+	m.selected() // clamps the cursor
 }
 
 // viewDeletedMsg reports the end of deleting a view.
@@ -1196,7 +1255,12 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 		m.id = msg.id
 		return m.load()
 	case loadedMsg:
+		if m.moves.Outdated(msg.moves) {
+			return nil // it is read again after the last move
+		}
 		m.show(msg)
+	case reorder.SavedMsg:
+		return m.moved(msg)
 	case doneMsg:
 		if msg.LostText() != "" {
 			m.unsaved = msg.area
@@ -1379,7 +1443,10 @@ func (m *Model) Hints() []keymap.Action {
 		out = append(out, h.action)
 	}
 	if m.loaded && m.browsing() {
-		return m.search.Hints(out)
+		out = m.search.Hints(out)
+		if i := slices.Index(out, keymap.Cancel); i >= 0 && m.selected().kind == viewItem && !m.search.Typing() {
+			out = slices.Insert(out, i, keymap.MoveItemUp)
+		}
 	}
 	return out
 }
@@ -1395,6 +1462,9 @@ func (m *Model) HintLabel(a keymap.Action) string {
 	if m.browsing() {
 		if l := m.search.HintLabel(a); l != "" {
 			return l
+		}
+		if a == keymap.MoveItemUp {
+			return "move"
 		}
 	}
 	for _, h := range m.hints() {

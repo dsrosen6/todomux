@@ -37,6 +37,7 @@ var (
 	SaveView        = Method[SaveViewRequest, todo.View]{"save-view"}
 	GetView         = Method[ViewRequest, todo.View]{"get-view"}
 	ListViews       = Method[Empty, []todo.View]{"list-views"}
+	MoveView        = Method[MoveViewRequest, Empty]{"move-view"}
 	DuplicateView   = Method[ViewRequest, todo.View]{"duplicate-view"}
 	DeleteView      = Method[ViewRequest, Empty]{"delete-view"}
 	LockView        = Method[LockViewRequest, Empty]{"lock-view"}
@@ -147,6 +148,13 @@ type SaveViewRequest struct {
 // ViewRequest names a view.
 type ViewRequest struct {
 	ID todo.ViewID `json:"id"`
+}
+
+// MoveViewRequest is [todo.Service]'s MoveView. Moving a view to the end leaves
+// out Before.
+type MoveViewRequest struct {
+	ID     todo.ViewID `json:"id"`
+	Before todo.ViewID `json:"before,omitzero"`
 }
 
 // LockViewRequest is [todo.Service]'s LockView.

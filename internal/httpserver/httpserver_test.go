@@ -245,6 +245,10 @@ func TestTasksViewsAndCanvases(t *testing.T) {
 	if views := must(t, s, wire.ListViews, wire.Empty{}); len(views) != 2 || dup.Name != "Today copy" {
 		t.Errorf("after duplicating, %d views, the copy named %q", len(views), dup.Name)
 	}
+	must(t, s, wire.MoveView, wire.MoveViewRequest{ID: dup.ID, Before: v.ID})
+	if views := must(t, s, wire.ListViews, wire.Empty{}); len(views) != 2 || views[0].ID != dup.ID {
+		t.Errorf("views after moving the copy first = %+v", views)
+	}
 
 	canvas := must(t, s, wire.SaveCanvas, wire.SaveCanvasRequest{Canvas: todo.Canvas{Name: "Main",
 		Root: todo.Split{Dir: todo.LeftRight, Ratio: 0.3, A: todo.WidgetNode{ViewID: v.ID}, B: todo.WidgetNode{ViewID: dup.ID}}}})

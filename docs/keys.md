@@ -191,8 +191,8 @@ Places where you type: Command palette, Filtering options, Server connection, Se
 | `item.filter` | search | Collections, Help, Canvases, Trash, Lists to choose from, Collection settings, Checklist, Table | `/` |
 | `search.next` | next match | Checklist, Table | no key |
 | `search.previous` | previous match | Checklist, Table | no key |
-| `item.move-up` | move up | Collections, Canvases, View settings, Options and statuses | `shift+up` |
-| `item.move-down` | move down | Collections, Canvases, View settings, Options and statuses | `shift+down` |
+| `item.move-up` | move up | Collections, Canvases, View settings, Options and statuses, Collection settings | `shift+up` |
+| `item.move-down` | move down | Collections, Canvases, View settings, Options and statuses, Collection settings | `shift+down` |
 | `option.color` | color | Options and statuses | `c` |
 | `setting.cycle` | change value | Settings | `enter`, `space` |
 | `choice.prev` | previous choice | Settings, View settings | `left`, `h` |

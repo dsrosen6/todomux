@@ -11,7 +11,8 @@ import (
 )
 
 const createView = `-- name: CreateView :one
-INSERT INTO views (name, type, definition) VALUES (?1, ?2, ?3)
+INSERT INTO views (name, type, definition, position)
+VALUES (?1, ?2, ?3, (SELECT coalesce(max(position), 0) + 1 FROM views))
 RETURNING id
 `
 
@@ -41,7 +42,7 @@ func (q *Queries) DeleteView(ctx context.Context, id int64) (int64, error) {
 }
 
 const getView = `-- name: GetView :one
-SELECT id, name, type, definition, deleted_at, with_collection, locked FROM views WHERE id = ?1 AND deleted_at IS NULL
+SELECT id, name, type, definition, deleted_at, with_collection, locked, position FROM views WHERE id = ?1 AND deleted_at IS NULL
 `
 
 func (q *Queries) GetView(ctx context.Context, id int64) (View, error) {
@@ -55,12 +56,13 @@ func (q *Queries) GetView(ctx context.Context, id int64) (View, error) {
 		&i.DeletedAt,
 		&i.WithCollection,
 		&i.Locked,
+		&i.Position,
 	)
 	return i, err
 }
 
 const listTrashedViews = `-- name: ListTrashedViews :many
-SELECT id, name, type, definition, deleted_at, with_collection, locked FROM views WHERE deleted_at IS NOT NULL ORDER BY id
+SELECT id, name, type, definition, deleted_at, with_collection, locked, position FROM views WHERE deleted_at IS NOT NULL ORDER BY position, id
 `
 
 func (q *Queries) ListTrashedViews(ctx context.Context) ([]View, error) {
@@ -80,6 +82,7 @@ func (q *Queries) ListTrashedViews(ctx context.Context) ([]View, error) {
 			&i.DeletedAt,
 			&i.WithCollection,
 			&i.Locked,
+			&i.Position,
 		); err != nil {
 			return nil, err
 		}
@@ -95,7 +98,7 @@ func (q *Queries) ListTrashedViews(ctx context.Context) ([]View, error) {
 }
 
 const listViews = `-- name: ListViews :many
-SELECT id, name, type, definition, deleted_at, with_collection, locked FROM views WHERE deleted_at IS NULL ORDER BY id
+SELECT id, name, type, definition, deleted_at, with_collection, locked, position FROM views WHERE deleted_at IS NULL ORDER BY position, id
 `
 
 func (q *Queries) ListViews(ctx context.Context) ([]View, error) {
@@ -115,6 +118,7 @@ func (q *Queries) ListViews(ctx context.Context) ([]View, error) {
 			&i.DeletedAt,
 			&i.WithCollection,
 			&i.Locked,
+			&i.Position,
 		); err != nil {
 			return nil, err
 		}
@@ -164,6 +168,20 @@ func (q *Queries) RestoreView(ctx context.Context, arg RestoreViewParams) (int64
 	return result.RowsAffected()
 }
 
+const setViewPosition = `-- name: SetViewPosition :exec
+UPDATE views SET position = ?1 WHERE id = ?2
+`
+
+type SetViewPositionParams struct {
+	Position int64
+	ID       int64
+}
+
+func (q *Queries) SetViewPosition(ctx context.Context, arg SetViewPositionParams) error {
+	_, err := q.db.ExecContext(ctx, setViewPosition, arg.Position, arg.ID)
+	return err
+}
+
 const trashView = `-- name: TrashView :execrows
 UPDATE views SET deleted_at = ?1, with_collection = ?2
 WHERE id = ?3 AND deleted_at IS NULL
@@ -206,4 +224,31 @@ func (q *Queries) UpdateView(ctx context.Context, arg UpdateViewParams) (int64, 
 		return 0, err
 	}
 	return result.RowsAffected()
+}
+
+const viewOrder = `-- name: ViewOrder :many
+SELECT id FROM views ORDER BY position, id
+`
+
+func (q *Queries) ViewOrder(ctx context.Context) ([]int64, error) {
+	rows, err := q.db.QueryContext(ctx, viewOrder)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []int64
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }

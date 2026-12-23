@@ -206,7 +206,7 @@ func TestCollectionSettingsViewsAssign(t *testing.T) {
 		h.wantScreen("Work                        Checklist  unused",
 			"Everything                  Table      unused")
 		h.press("down", "down", "down", "down")
-		h.wantScreen("enter show · r rename · d delete · a new view · / search · esc close")
+		h.wantScreen("enter show · r rename · d delete · a new view · / search · shift+up move · esc close")
 		// enter shows it in the focused widget and closes the page and
 		// the manager under it.
 		h.press("enter")
@@ -239,7 +239,7 @@ func TestCollectionSettingsViewsWithoutWidget(t *testing.T) {
 		h.press("M", "enter", "down", "down", "down")
 		// No widget to fill: no show hint on a view, and enter does
 		// nothing.
-		h.wantScreen("Groceries · collection settings", "r rename · d delete · a new view · / search · esc close")
+		h.wantScreen("Groceries · collection settings", "r rename · d delete · a new view · / search · shift+up move · esc close")
 		h.noScreen("enter show")
 		h.press("enter")
 		h.wantScreen("Groceries · collection settings")
@@ -619,5 +619,34 @@ func TestCollectionMoveWithoutServer(t *testing.T) {
 		h.press("shift+down")
 		h.wantOrder("› One Two")
 		wantSavedOrder(t, svc, "One Two")
+	})
+}
+
+// A collection deleted while moves wait to be saved is left out of them: what was to
+// go before it goes before the next one, and a move of its own isn't saved.
+func TestCollectionDeletedWhileMovesWait(t *testing.T) {
+	test(t, func(t *testing.T) {
+		svc := &heldCollectionMoves{Service: localtest.New(t), release: make(chan error)}
+		h := startFour(t, svc)
+		release := func() {
+			t.Helper()
+			svc.release <- nil
+			h.settle()
+		}
+		h.press("shift+down", "shift+down") // before Three, and then before Four
+		h.press("down", "d", "y")
+		h.wantOrder("Two Three One")
+		release()
+		release()
+		h.wantOrder("Two Three One")
+		wantSavedOrder(t, svc, "Two Three One")
+
+		h.press("up", "up", "shift+up")               // Three
+		h.press("down", "down", "shift+up", "d", "y") // One, before Two
+		h.wantOrder("Three › Two")
+		release()
+		h.wantOrder("Three › Two")
+		wantSavedOrder(t, svc, "Three Two")
+		h.noScreen("moving collection", "in the Trash and")
 	})
 }

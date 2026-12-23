@@ -71,7 +71,7 @@ _Avoid_: Link, reference
 ## Presentation
 
 **View**:
-A named, saved way of looking at tasks: a view type, one collection, and its filters and sorts. A view never mixes collections.
+A named, saved way of looking at tasks: a view type, one collection, and its filters and sorts. A view never mixes collections. A collection's views have an order, the user's own, which every list of them follows: a new one goes last, a copy right after its original, one moved to another collection last there, and one restored from the Trash back to its place.
 _Avoid_: Query, perspective, saved search
 
 **Filter**:

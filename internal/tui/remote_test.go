@@ -214,6 +214,11 @@ func (r *remote) ListViews(ctx context.Context) ([]todo.View, error) {
 	return r.call(false, func() ([]todo.View, error) { return r.Service.ListViews(ctx) })
 }
 
+func (r *remote) MoveView(ctx context.Context, id, before todo.ViewID) error {
+	_, err := r.call(true, func() (struct{}, error) { return struct{}{}, r.Service.MoveView(ctx, id, before) })
+	return err
+}
+
 func (r *remote) DuplicateView(ctx context.Context, id todo.ViewID) (todo.View, error) {
 	return r.call(true, func() (todo.View, error) { return r.Service.DuplicateView(ctx, id) })
 }

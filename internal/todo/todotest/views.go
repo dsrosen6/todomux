@@ -201,6 +201,200 @@ func testViews(t *testing.T, newService func(t *testing.T) todo.Service) {
 	})
 }
 
+// testMoveView covers the order of a collection's views.
+func testMoveView(t *testing.T, newService func(t *testing.T) todo.Service) {
+	// arrange makes the collections Home, with the views A to D, and Work, with
+	// X and Y, made between them. It returns the views by name, with none for "".
+	type arranged struct {
+		home, work todo.Collection
+		views      map[string]todo.View
+	}
+	arrange := func(t *testing.T, svc todo.Service) arranged {
+		t.Helper()
+		a := arranged{mustCreateCollection(t, svc, "Home"), mustCreateCollection(t, svc, "Work"), map[string]todo.View{"": {}}}
+		for _, name := range []string{"A", "X", "B", "C", "Y", "D"} {
+			c := a.home
+			if name >= "X" {
+				c = a.work
+			}
+			a.views[name] = mustSaveView(t, svc, todo.View{Name: name, Type: todo.ViewTable, Collection: c.ID})
+		}
+		return a
+	}
+	move := func(t *testing.T, svc todo.Service, v, before todo.View) {
+		t.Helper()
+		if err := svc.MoveView(t.Context(), v.ID, before.ID); err != nil {
+			t.Fatalf("MoveView(%s, %s): %v", v.Name, before.Name, err)
+		}
+	}
+	// want checks the names of each collection's views, in order.
+	want := func(t *testing.T, svc todo.Service, a arranged, home, work string) {
+		t.Helper()
+		names := map[todo.CollectionID][]string{}
+		for _, v := range mustListViews(t, svc) {
+			names[v.Collection] = append(names[v.Collection], v.Name)
+		}
+		if got := strings.Join(names[a.home.ID], " "); got != home {
+			t.Errorf("Home's views = %s, want %s", got, home)
+		}
+		if got := strings.Join(names[a.work.ID], " "); got != work {
+			t.Errorf("Work's views = %s, want %s", got, work)
+		}
+	}
+
+	t.Run("Move", func(t *testing.T) {
+		svc := newService(t)
+		a := arrange(t, svc)
+		for _, tt := range []struct{ id, before, want string }{
+			{"D", "A", "D A B C"},
+			{"D", "B", "A D B C"},
+			{"A", "C", "D B A C"},
+			{"D", "", "B A C D"},
+			{"D", "", "B A C D"},  // last already
+			{"B", "A", "B A C D"}, // there already
+			{"C", "C", "B A C D"},
+			{"B", "D", "A C B D"},
+		} {
+			move(t, svc, a.views[tt.id], a.views[tt.before])
+			want(t, svc, a, tt.want, "X Y")
+		}
+		move(t, svc, a.views["Y"], a.views["X"])
+		want(t, svc, a, "A C B D", "Y X")
+
+		mustSaveView(t, svc, todo.View{Name: "New", Type: todo.ViewTable, Collection: a.home.ID})
+		want(t, svc, a, "A C B D New", "Y X")
+
+		// What else gives a collection's views has the same order.
+		task := mustCreateTask(t, svc, a.home.ID, "Milk")
+		matching, err := svc.MatchingViews(t.Context(), task.ID, todo.QueryOptions{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var names []string
+		for _, v := range matching {
+			names = append(names, v.Name)
+		}
+		if got := strings.Join(names, " "); got != "A C B D New" {
+			t.Errorf("MatchingViews = %s, want them in their order", got)
+		}
+		mustDelete(t, svc, a.home.ID)
+		if got := strings.Join(mustListTrash(t, svc)[0].ViewNames, " "); got != "A C B D New" {
+			t.Errorf("the deleted collection's views = %s, want them in their order", got)
+		}
+		mustRestore(t, svc, a.home.ID)
+		want(t, svc, a, "A C B D New", "Y X")
+	})
+
+	t.Run("Rejects", func(t *testing.T) {
+		svc := newService(t)
+		a := arrange(t, svc)
+		id := func(name string) todo.ViewID { return a.views[name].ID }
+		mustDelete(t, svc, id("B"))
+		for _, ids := range [][2]todo.ViewID{{999, 0}, {0, 0}, {999, id("A")}, {id("A"), 999}, {id("B"), 0}, {id("A"), id("B")}, {999, 999}} {
+			if err := svc.MoveView(t.Context(), ids[0], ids[1]); !isKind(err, todo.ErrNotFound) {
+				t.Errorf("MoveView%v error = %v, want ErrNotFound", ids, err)
+			}
+		}
+		if err := svc.MoveView(t.Context(), id("A"), id("B")); err == nil || !strings.Contains(err.Error(), "Trash") {
+			t.Errorf("MoveView before one in the Trash: error = %v, want it to say where that is", err)
+		}
+		if err := svc.MoveView(t.Context(), id("A"), id("X")); !isKind(err, todo.ErrInvalid) {
+			t.Errorf("MoveView before one of another collection: error = %v, want ErrInvalid", err)
+		}
+		want(t, svc, a, "A C D", "X Y")
+	})
+
+	// A client may save a view as it read it before a move: that leaves the
+	// view where it was moved to.
+	t.Run("SavingAnOldCopyKeepsThePlace", func(t *testing.T) {
+		svc := newService(t)
+		a := arrange(t, svc)
+		move(t, svc, a.views["D"], a.views["A"])
+		for _, name := range []string{"B", "D", "A"} {
+			old := a.views[name]
+			old.Name += "2"
+			old.Type = todo.ViewChecklist
+			mustSaveView(t, svc, old)
+		}
+		want(t, svc, a, "D2 A2 B2 C", "X Y")
+	})
+
+	t.Run("AnotherCollection", func(t *testing.T) {
+		svc := newService(t)
+		a := arrange(t, svc)
+		v := a.views["A"]
+		v.Collection = a.work.ID
+		v = mustSaveView(t, svc, v)
+		want(t, svc, a, "B C D", "X Y A")
+		move(t, svc, v, a.views["X"])
+		want(t, svc, a, "B C D", "A X Y")
+		v.Collection = a.home.ID
+		mustSaveView(t, svc, v)
+		want(t, svc, a, "B C D A", "X Y")
+	})
+
+	t.Run("Duplicate", func(t *testing.T) {
+		svc := newService(t)
+		a := arrange(t, svc)
+		move(t, svc, a.views["D"], a.views["B"])
+		mustDelete(t, svc, a.views["B"].ID)
+		for _, name := range []string{"A", "D", "A", "C"} {
+			if _, err := svc.DuplicateView(t.Context(), a.views[name].ID); err != nil {
+				t.Fatal(err)
+			}
+		}
+		want(t, svc, a, "A A copy 2 A copy D D copy C C copy", "X Y")
+		mustRestore(t, svc, a.views["B"].ID)
+		want(t, svc, a, "A A copy 2 A copy D D copy B C C copy", "X Y")
+	})
+
+	t.Run("RestoredToItsPlace", func(t *testing.T) {
+		for _, tt := range []struct {
+			name, move, before string
+			want               string // once B is back
+		}{
+			{name: "nothing moved", want: "D A B C"},
+			{"moved across it", "C", "A", "D C A B"},
+			{"moved to the end", "D", "", "A B C D"},
+		} {
+			t.Run(tt.name, func(t *testing.T) {
+				svc := newService(t)
+				a := arrange(t, svc)
+				move(t, svc, a.views["D"], a.views["A"])
+				mustDelete(t, svc, a.views["B"].ID)
+				if tt.move != "" {
+					move(t, svc, a.views[tt.move], a.views[tt.before])
+				}
+				mustRestore(t, svc, a.views["B"].ID)
+				want(t, svc, a, tt.want, "X Y")
+			})
+		}
+	})
+
+	// A new view goes after one in the Trash that was last.
+	t.Run("NewAfterTrashed", func(t *testing.T) {
+		svc := newService(t)
+		a := arrange(t, svc)
+		mustDelete(t, svc, a.views["D"].ID)
+		mustSaveView(t, svc, todo.View{Name: "E", Type: todo.ViewTable, Collection: a.home.ID})
+		mustRestore(t, svc, a.views["D"].ID)
+		want(t, svc, a, "A B C D E", "X Y")
+	})
+
+	// A view's place belongs to the list, so a lock doesn't hold it.
+	t.Run("Locked", func(t *testing.T) {
+		svc := newService(t)
+		a := arrange(t, svc)
+		mustLock(t, svc, a.views["C"].ID, true)
+		move(t, svc, a.views["C"], a.views["A"])
+		move(t, svc, a.views["D"], a.views["C"])
+		want(t, svc, a, "D C A B", "X Y")
+		if !mustGetView(t, svc, a.views["C"].ID).Locked {
+			t.Error("moving the locked view unlocked it")
+		}
+	})
+}
+
 func testDuplicateView(t *testing.T, newService func(t *testing.T) todo.Service) {
 	t.Run("Naming", func(t *testing.T) {
 		svc := newService(t)
