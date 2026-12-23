@@ -8,6 +8,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/dsrosen6/todomux/internal/tui/keymap"
 	"github.com/dsrosen6/todomux/internal/tui/widget"
 )
 
@@ -117,6 +118,27 @@ func (a *Area) insert(s string) {
 	r := []rune(s)
 	a.text = slices.Insert(a.text, a.pos, r...)
 	a.pos += len(r)
+}
+
+// Delete is [Field.Delete].
+func (a *Area) Delete(action keymap.Action) {
+	switch action {
+	case keymap.DeleteWord:
+		a.DeleteWord()
+	case keymap.DeleteToStart:
+		a.DeleteToStart()
+	}
+}
+
+// DeleteToStart deletes from the cursor back to the start of its line, however
+// many rows that wraps onto. At the start of a line it does nothing.
+func (a *Area) DeleteToStart() {
+	i := a.pos
+	for i > 0 && a.text[i-1] != '\n' {
+		i--
+	}
+	a.text = slices.Delete(a.text, i, a.pos)
+	a.pos = i
 }
 
 // DeleteWord deletes the word before the cursor and any spaces after it,

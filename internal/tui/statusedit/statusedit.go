@@ -29,13 +29,14 @@ import (
 	"github.com/dsrosen6/todomux/internal/tui/widget"
 )
 
-// Keymap stacks, above Global: browsing borrows View settings' list keys
-// (add, delete, move) under its own, as option lists do.
+// Keymap stacks, above Global: browsing, on a status or not, naming an
+// entry, naming a new one, and choosing from a list.
 var (
-	browseContexts = []keymap.Context{keymap.OptionEditor, keymap.ViewForm, keymap.List}
-	namingContexts = []keymap.Context{keymap.Editing, keymap.ViewForm, keymap.List}
-	askingContexts = []keymap.Context{keymap.Prompt, keymap.ViewForm, keymap.List}
-	choiceContexts = []keymap.Context{keymap.Picker, keymap.List}
+	browseContexts = []keymap.Context{keymap.OptionEditor, keymap.List}
+	statusContexts = []keymap.Context{keymap.OptionEditor, keymap.OptionColor, keymap.List}
+	namingContexts = []keymap.Context{keymap.Editing, keymap.OptionEditor, keymap.List}
+	askingContexts = []keymap.Context{keymap.Prompt, keymap.OptionEditor, keymap.List}
+	choiceContexts = []keymap.Context{keymap.Choosing, keymap.List}
 )
 
 // Editor is the list of a Status column's categories and statuses.
@@ -143,6 +144,8 @@ func (e *Editor) Contexts() []keymap.Context {
 		return namingContexts
 	case e.choice != nil, e.color != nil:
 		return choiceContexts
+	case e.current().kind == statusRow:
+		return statusContexts
 	}
 	return browseContexts
 }
@@ -235,7 +238,7 @@ func (e *Editor) Action(a keymap.Action, count, shown int) (tea.Cmd, bool) {
 		return nil, true
 	}
 	switch a {
-	case keymap.Select, keymap.ToggleItem, keymap.AddItem, keymap.DeleteItem, keymap.MoveItemUp, keymap.MoveItemDown, keymap.SetColor:
+	case keymap.Select, keymap.AddItem, keymap.DeleteItem, keymap.MoveItemUp, keymap.MoveItemDown, keymap.SetColor:
 		if e.busy {
 			return nil, true
 		}
@@ -244,7 +247,7 @@ func (e *Editor) Action(a keymap.Action, count, shown int) (tea.Cmd, bool) {
 	}
 	r := e.current()
 	switch a {
-	case keymap.Select, keymap.ToggleItem:
+	case keymap.Select:
 		switch r.kind {
 		case categoryRow:
 			e.name = &naming{field: textfield.New(e.col.Categories[r.cat].Name), on: r}
@@ -292,8 +295,8 @@ func (e *Editor) namingAction(a keymap.Action) (tea.Cmd, bool) {
 		return e.submit(), true
 	case keymap.CancelEdit:
 		e.name = nil
-	case keymap.DeleteWord:
-		e.name.field.DeleteWord()
+	case keymap.DeleteWord, keymap.DeleteToStart:
+		e.name.field.Delete(a)
 	default:
 		return nil, false
 	}
@@ -323,13 +326,16 @@ func (e *Editor) cats() []todo.Category {
 	return out
 }
 
-// submit saves the open field's text. A blank one keeps it open; an
-// unchanged one just closes it.
+// submit saves the open field's text. A blank one keeps it open and
+// says so; an unchanged one just closes it.
 func (e *Editor) submit() tea.Cmd {
 	n := e.name
 	text := strings.TrimSpace(n.field.Value())
-	if text == "" || e.busy {
+	switch {
+	case e.busy:
 		return nil
+	case text == "":
+		return widget.EmptyCmd("the name")
 	}
 	cats := e.cats()
 	switch {
@@ -498,7 +504,7 @@ func (e *Editor) choiceAction(a keymap.Action, count, shown int) (tea.Cmd, bool)
 		return nil, true
 	}
 	switch a {
-	case keymap.Select, keymap.ToggleItem:
+	case keymap.Select:
 		if e.busy {
 			return nil, true
 		}
@@ -710,15 +716,11 @@ func (e *Editor) choiceView(width int) ([]string, int) {
 	return lines, c.cursor + 1
 }
 
-// Summary describes a Status column's statuses in a few words, as in "4
-// statuses in 3 categories".
+// Summary counts a Status column's statuses, as in "4 statuses". It leaves out
+// the categories, which Collection settings has no room for.
 func Summary(c todo.Column) string {
-	statuses := fmt.Sprintf("%d statuses", len(c.Statuses()))
-	if len(c.Statuses()) == 1 {
-		statuses = "1 status"
+	if n := len(c.Statuses()); n != 1 {
+		return fmt.Sprintf("%d statuses", n)
 	}
-	if len(c.Categories) == 1 {
-		return statuses + " in 1 category"
-	}
-	return fmt.Sprintf("%s in %d categories", statuses, len(c.Categories))
+	return "1 status"
 }

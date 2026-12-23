@@ -208,9 +208,9 @@ func TestTableEditTitle(t *testing.T) {
 		h.press("enter")
 		h.wantRows(v, "Oat milk|[ ]|Aldi|2|[ ]")
 
-		// A title can't be emptied: the field stays open.
+		// A title can't be emptied: the field stays open and says so.
 		h.press("e", "ctrl+w", "ctrl+w", "enter")
-		h.wantScreen("enter save")
+		h.wantFooter("Title can't be empty")
 		h.press("esc")
 		h.wantRows(v, "Oat milk|[ ]|Aldi|2|[ ]")
 	})
@@ -397,9 +397,9 @@ func TestTableColumnMenuAddRejectsName(t *testing.T) {
 		h.noScreen("New column name")
 		h.wantRows(v, "Milk|[ ]|Aldi|2|[ ]")
 
-		// A blank name does nothing.
+		// A blank name is refused.
 		h.press("m", "enter", "space", "enter")
-		h.wantScreen("New column name")
+		h.wantScreen("New column name", "the name can't be empty")
 	})
 }
 

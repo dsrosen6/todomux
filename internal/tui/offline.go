@@ -175,7 +175,7 @@ var changing = []keymap.Action{
 // forms are the contexts of lists in which choosing a row changes
 // something, or opens what has to be read.
 var forms = []keymap.Context{
-	keymap.ViewForm, keymap.CollectionForm, keymap.ManagerList, keymap.Picker, keymap.OptionFilter,
+	keymap.ViewForm, keymap.OptionEditor, keymap.CollectionForm, keymap.ManagerList, keymap.Choosing, keymap.Picker, keymap.OptionFilter,
 }
 
 // changes returns what a does that needs the server, "" when that is

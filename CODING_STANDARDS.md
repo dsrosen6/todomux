@@ -426,6 +426,11 @@ here updates the rule in the same commit, or doesn't break it.
   `Viewport.PlaceRows`: it scrolls and follows the cursor a row at a time while its `Scroll`
   counts lines for the scrollbar and rows (`Scroll.Rows`) for the position, and the widget maps
   clicks to rows by the lines it drew, not by `First`.
+- **A list open under a row of a page places itself with `Viewport.PlaceOpen`**, so that the page
+  scrolls to show the whole list with its row, or as much as fits, however low on the page it opens.
+- **In a list to choose one entry from, `space` chooses as `enter` does** (`keymap.Choosing`);
+  `keymap.Picker` is for options that `space` toggles. A context binds only what works in its place, as
+  help lists all of it (`TestHelpListsOnlyKeysThatWork`), never another context's keys as a loan.
 - **Content wider than its body implements `widget.SideScroller`**, reporting its `Scroll` across
   in cells: the chrome draws the bar in the frame's bottom edge with the same `Scroll.Thumb`,
   `FirstAt` and `scrollbar_size` glyphs, and the canvas scrolls it with sideways (or shifted)
@@ -755,7 +760,8 @@ Product rules the maintainer chose or approved. Change one only with their say-s
   focusing it or moving its cursor; keys move the cursor and the list follows it. Dragging the
   thumb or clicking the track scrolls too, without focusing; on a border shared with a neighbour
   the scrollbar wins over the divider, which the neighbour's side still grabs. When the top edge is
-  short the position goes after the detail and zoom flag, before the name is cut short. Content
+  short the name is cut short first, down to 8 cells, so that a long one never hides the task count.
+  Then the detail goes, the zoom flag and the position, which ends in the count too. Content
   wider than its body (a Table) has a scrollbar in its bottom edge too, shown when
   `scroll_indicator` shows scrollbars.
 - **A widget's title is its view's name only** (or its title override), with the detail (a task
@@ -846,6 +852,9 @@ Product rules the maintainer chose or approved. Change one only with their say-s
   clears the search and leaves the cursor. The match under the cursor has its own look
   (`widget.CurrentMatch`). Adding a task keeps the search. Pickers, help and the palette still
   narrow.
+- **`enter` on a blank name or title keeps the field open and says that it can't be empty**
+  (`widget.EmptyCmd`). A blank value, and a Number view's blank title, clears it, and a new task's blank
+  draft ends adding.
 - **In the vim keymap `esc` saves a one-line field that holds a value, and `ctrl+c` drops what was
   typed**: a title, a cell, a name, a filter's value. A blank name or title leaves the one there was,
   an empty new task isn't added, and text that isn't valid keeps the field open with its error. Fields

@@ -235,9 +235,9 @@ func TestChecklistEditKeys(t *testing.T) {
 		h.noScreen("nope")
 
 		// A task can't lose its title: saving it empty leaves the field
-		// open.
+		// open and says so.
 		h.press("e", "ctrl+w", "ctrl+w", "ctrl+w", "enter")
-		h.wantScreen("enter save · esc cancel edit")
+		h.wantFooter("Title can't be empty")
 		h.press("esc")
 		h.wantTasks(v, "Free q eggs")
 		h.wantScreen(" [ ] Free q eggs\n")

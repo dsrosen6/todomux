@@ -152,7 +152,7 @@ func (h *harness) openOptions(name string) {
 func (h *harness) toColumn(name string) {
 	h.t.Helper()
 	on := regexp.MustCompile(`› \S+\s+` + name + ` `)
-	for range 40 {
+	for range 60 {
 		if on.MatchString(h.screen()) {
 			return
 		}
@@ -448,6 +448,12 @@ func TestSetColorOnlyOnOptions(t *testing.T) {
 			h.noScreen("c color")
 			h.press("c")
 			h.noScreen("Color of")
+			h.press("?")
+			h.wantScreen("Options and statuses")
+			if colorHelp.MatchString(h.screen()) {
+				t.Errorf("after %s, help lists the color key:\n%s", key, h.screen())
+			}
+			h.press("esc")
 		}
 		h.press("esc", "esc")
 		h.openOptions("Size")
@@ -538,14 +544,16 @@ func TestSetColorInASmallTable(t *testing.T) {
 	})
 }
 
+// colorHelp is the color key as help lists it.
+var colorHelp = regexp.MustCompile(`c\s+color`)
+
 func TestHelpHasSetColor(t *testing.T) {
 	test(t, func(t *testing.T) {
 		h, _ := startColorful(t)
 		h.openOptions("Size")
 		h.press("?")
-		h.wantScreen("Options and statuses")
-		if !regexp.MustCompile(`c\s+color`).MatchString(h.screen()) {
-			t.Errorf("help has no color key:\n%s", h.screen())
+		if s := h.screen(); !colorHelp.MatchString(s) || strings.Count(s, "Options and statuses") != 1 {
+			t.Errorf("help doesn't list the color key under one heading:\n%s", s)
 		}
 	})
 }

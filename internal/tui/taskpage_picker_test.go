@@ -91,7 +91,7 @@ func TestTaskPageSelectAddsOption(t *testing.T) {
 
 		// Naming it: its keys are text, and esc goes back to the list.
 		h.press("enter")
-		h.wantFooter("enter save · esc cancel edit")
+		h.wantFooter("enter save · esc cancel")
 		h.typeText("zq j")
 		h.wantPageText("› + zq j")
 		h.press("esc")
@@ -103,7 +103,8 @@ func TestTaskPageSelectAddsOption(t *testing.T) {
 		h.wantPageText("› + Tags:")
 		h.typeText("  ")
 		h.press("enter")
-		h.wantFooter("enter save · esc cancel edit")
+		h.wantPageText("› + Tags:")
+		h.wantFooter("the name can't be empty")
 
 		// The option is added, chosen and saved, and the picker closes.
 		h.typeText("Some day")

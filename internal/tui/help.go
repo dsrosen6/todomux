@@ -74,8 +74,8 @@ func (m *Model) helpAction(a keymap.Action, count int) tea.Cmd {
 		case keymap.CancelEdit:
 			h.filter = nil
 			h.search("")
-		case keymap.DeleteWord:
-			h.filter.DeleteWord()
+		case keymap.DeleteWord, keymap.DeleteToStart:
+			h.filter.Delete(a)
 			h.search(h.filter.Value())
 		}
 		return nil
@@ -219,7 +219,9 @@ var contextTitles = map[keymap.Context]string{
 	keymap.TrashList:      "Trash",
 	keymap.ViewForm:       "View settings",
 	keymap.OptionEditor:   "Options and statuses",
+	keymap.OptionColor:    "Options and statuses",
 	keymap.CollectionForm: "Collection settings",
+	keymap.Choosing:       "Choosing",
 	keymap.Picker:         "Options",
 	keymap.TaskPage:       "Task page",
 	keymap.Browser:        "Collection browser",
@@ -235,14 +237,29 @@ var contextTitles = map[keymap.Context]string{
 	keymap.Global:         "Everywhere",
 }
 
-// helpSections groups the bindings reachable from stack by context, most
+// canvasOnly are the actions bound everywhere that do nothing in a window over
+// the canvas.
+var canvasOnly = []keymap.Action{keymap.FocusNext, keymap.FocusPrev, keymap.CloseWidget}
+
+// helpBindings are the bindings help lists for stack: those reachable from it,
+// less [canvasOnly] in a window over the canvas.
+func helpBindings(k keymap.Keymap, stack []keymap.Context) []keymap.Binding {
+	all := k.Effective(stack)
+	if slices.Contains(stack, keymap.Canvas) {
+		return all
+	}
+	return slices.DeleteFunc(all, func(b keymap.Binding) bool { return slices.Contains(canvasOnly, b.Action) })
+}
+
+// helpSections groups the bindings for stack ([helpBindings]) by context, most
 // specific first, and within a context by action in help order. An
 // action's keys are listed together. When several of a context's bindings
 // start with the same key (the canvas prefix), they get a section of their
-// own with that key written once in the heading.
+// own with that key written once in the heading. Contexts next to each other
+// with the same title share a section.
 func helpSections(k keymap.Keymap, stack []keymap.Context) []helpSection {
 	order := keymap.Actions()
-	effective := k.Effective(stack)
+	effective := helpBindings(k, stack)
 	var sections []helpSection
 	for _, c := range stack {
 		var bindings []keymap.Binding
@@ -266,7 +283,11 @@ func helpSections(k keymap.Keymap, stack []keymap.Context) []helpSection {
 		}
 		plain.noteSelecting()
 		for _, s := range []helpSection{plain, prefixed} {
-			if len(s.entries) > 0 {
+			switch n := len(sections); {
+			case len(s.entries) == 0:
+			case n > 0 && sections[n-1].title == s.title && sections[n-1].prefix == s.prefix:
+				sections[n-1].entries = append(sections[n-1].entries, s.entries...)
+			default:
 				sections = append(sections, s)
 			}
 		}

@@ -186,9 +186,7 @@ const zoomFlag = "zoomed"
 
 // topEdge draws a widget's top border, w cells wide:
 // "╭─ Name ───── detail · mode · position ─╮", with the scroll position
-// pos ("" for none). When there isn't room for everything the detail goes
-// first, then the mode, then the zoom flag, then the position, and then
-// the name is cut short.
+// pos ("" for none). When there isn't room for everything see [fitTitle].
 func topEdge(w int, t widget.Title, zoomed bool, pos string, bs, ts widget.Look) string {
 	inner := w - 2
 	if inner < 3 {
@@ -228,9 +226,14 @@ func titleWidth(name string) int {
 	return 3 + ansi.StringWidth(name)
 }
 
+// minName is how short a name is cut to make room for the parts at the right.
+const minName = 8
+
 // fitTitle returns what of a title fits in a top edge inner cells wide
-// (between the corners): the name, cut short if need be, and the parts
-// on the right, the scroll position pos last.
+// (between the corners): the name, and the parts on the right, the scroll
+// position pos last. The name is cut short first, down to minName cells, so
+// that a long one doesn't push out the count. Then the detail goes, the mode,
+// the zoom flag and the position, and then the rest of the name.
 func fitTitle(inner int, t widget.Title, zoomed bool, pos string) (name string, right []titlePart) {
 	name = t.Name
 	if t.Detail != "" {
@@ -255,13 +258,15 @@ func fitTitle(inner int, t widget.Title, zoomed bool, pos string) (name string, 
 		}
 		return n
 	}
-	for len(right) > 0 && titleWidth(name)+width() > inner {
+	least := 3 + min(ansi.StringWidth(name), minName)
+	for len(right) > 0 && least+width() > inner {
 		right = right[1:]
 	}
-	if titleWidth(name) > inner {
-		name = ansi.Truncate(name, inner-3, "…")
+	room := inner - 3
+	if len(right) > 0 {
+		room -= width()
 	}
-	return name, right
+	return ansi.Truncate(name, room, "…"), right
 }
 
 // dividerAt finds the divider whose borders are under (x, y). A

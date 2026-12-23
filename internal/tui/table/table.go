@@ -932,8 +932,8 @@ func (m *Model) editAction(a keymap.Action) (tea.Cmd, bool) {
 		if m.env.Remote && id != 0 && !slices.ContainsFunc(m.last.Tasks, func(t todo.Task) bool { return t.ID == id }) {
 			return m.query(), true // only the field kept its row
 		}
-	case keymap.DeleteWord:
-		m.edit.field.DeleteWord()
+	case keymap.DeleteWord, keymap.DeleteToStart:
+		m.edit.field.Delete(a)
 	default:
 		return nil, false
 	}
@@ -960,7 +960,7 @@ const (
 // adding.
 //
 // A value that doesn't parse, or an empty title for an existing task,
-// leaves the field open.
+// leaves the field open and says so.
 func (m *Model) save(then after) tea.Cmd {
 	e := m.edit
 	t, ok := m.editing()
@@ -977,8 +977,9 @@ func (m *Model) save(then after) tea.Cmd {
 	if e.draft == nil && p.Title != nil && *p.Title == "" {
 		if then == leaveEdit {
 			m.edit = nil
+			return nil
 		}
-		return nil
+		return widget.EmptyCmd(c.name())
 	}
 
 	var cmd tea.Cmd

@@ -249,13 +249,13 @@ func (m *Model) editAction(a keymap.Action) (tea.Cmd, bool) {
 	case keymap.SaveEdit, keymap.SaveEditNext:
 		name := strings.TrimSpace(m.edit.field.Value())
 		if name == "" {
-			return nil, true // a blank name keeps the field open
+			return widget.EmptyCmd("the name"), true // the field stays open
 		}
 		return m.edit.done(name), true
 	case keymap.CancelEdit:
 		m.edit = nil
-	case keymap.DeleteWord:
-		m.edit.field.DeleteWord()
+	case keymap.DeleteWord, keymap.DeleteToStart:
+		m.edit.field.Delete(a)
 	default:
 		return nil, false
 	}

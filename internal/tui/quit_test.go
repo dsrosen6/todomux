@@ -62,7 +62,7 @@ var quitPlaces = []quitPlace{
 	{"view settings", keymap.ViewForm, func(h *harness) { h.press("v") }},
 	{"collection settings", keymap.CollectionForm, func(h *harness) { h.press("C") }},
 	{"options", keymap.OptionEditor, func(h *harness) { h.openOptions("Priority") }},
-	{"option colors", keymap.Picker, func(h *harness) { h.openOptions("Priority"); h.press("c") }},
+	{"option colors", keymap.Choosing, func(h *harness) { h.openOptions("Priority"); h.press("c") }},
 	{"statuses", keymap.OptionEditor, func(h *harness) { h.openOptions("Stage") }},
 	{"new tasks' notes", keymap.EditingLines, func(h *harness) { h.press("C", "end", "enter"); h.typeText("X") }},
 	{"browser", keymap.Browser, func(h *harness) { h.press("C", "down", "enter") }},
@@ -71,7 +71,7 @@ var quitPlaces = []quitPlace{
 		h.typeText("rep")
 		h.press("enter")
 	}},
-	{"browser's column menu", keymap.Picker, func(h *harness) { h.press("C", "down", "enter", "m") }},
+	{"browser's column menu", keymap.Choosing, func(h *harness) { h.press("C", "down", "enter", "m") }},
 	{"task page", keymap.TaskPage, func(h *harness) { h.runEntry("open task") }},
 	{"task page over the browser", keymap.TaskPage, func(h *harness) {
 		h.press("C", "down", "enter")
@@ -83,7 +83,7 @@ var quitPlaces = []quitPlace{
 	}},
 	{"task page's options", keymap.Picker, func(h *harness) { h.runEntry("open task"); h.press("down", "down", "down", "down", "enter") }},
 	{"notes", keymap.EditingLines, func(h *harness) { h.runEntry("open task"); h.press("end", "enter"); h.typeText("X") }},
-	{"column menu", keymap.Picker, func(h *harness) { h.press("m") }},
+	{"column menu", keymap.Choosing, func(h *harness) { h.press("m") }},
 	{"column menu's options", keymap.OptionEditor, func(h *harness) {
 		h.press("right", "right", "right", "right", "m", "down", "down", "enter")
 	}},
@@ -208,6 +208,7 @@ func TestQuitKeysGoBack(t *testing.T) {
 func TestQuitPlacesAreAll(t *testing.T) {
 	canvas := []keymap.Context{
 		keymap.Checklist, keymap.Table, keymap.Number, keymap.ColumnResizing, keymap.List, keymap.Widget, keymap.Canvas, keymap.Base, keymap.Global,
+		keymap.OptionColor, // never in front
 	}
 	for c := range tui.ContextTitles {
 		if !slices.Contains(canvas, c) && !slices.ContainsFunc(quitPlaces, func(p quitPlace) bool { return p.top == c }) {

@@ -97,7 +97,7 @@ func TestCollectionSettingsDateAndSelectDefaults(t *testing.T) {
 		h.wantScreen("Words like today or fri follow each new task's day")
 		h.typeText("fri 2pm")
 		h.press("enter")
-		h.wantScreen("a default that follows the day has no time of day")
+		h.wantScreen("a default like today can't have a time: type the day alone, or a fixed date like 2026-12-15 14:30")
 		h.press("ctrl+w", "ctrl+w")
 		h.typeText("Tomorrow")
 		h.press("enter")

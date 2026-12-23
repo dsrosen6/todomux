@@ -184,7 +184,7 @@ func TestHelpSearches(t *testing.T) {
 		h.press("?")
 		h.wantFooter("/ search · esc cancel · ? help")
 		h.press("/")
-		h.wantFooter("enter save · esc cancel edit")
+		h.wantFooter("enter save · esc cancel")
 		// Every word must match a binding's description, keys or heading,
 		// ignoring case; q and ? are text here.
 		h.typeText("CANVAS NE?q")

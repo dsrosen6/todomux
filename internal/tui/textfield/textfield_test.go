@@ -3,6 +3,7 @@ package textfield_test
 import (
 	"testing"
 
+	"github.com/dsrosen6/todomux/internal/tui/keymap"
 	"github.com/dsrosen6/todomux/internal/tui/textfield"
 	"github.com/dsrosen6/todomux/internal/tui/tuitest"
 )
@@ -45,6 +46,33 @@ func TestDeleteWord(t *testing.T) {
 		f.DeleteWord()
 		if got := f.Value(); got != tt.want {
 			t.Errorf("DeleteWord on %q = %q, want %q", tt.start, got, tt.want)
+		}
+	}
+}
+
+func TestDeleteToStart(t *testing.T) {
+	tests := []struct {
+		start string
+		left  int
+		want  string
+	}{
+		{"big shop", 0, ""},
+		{"big shop", 4, "shop"},
+		{"big shop", 8, "big shop"},
+		{"", 0, ""},
+	}
+	for _, tt := range tests {
+		f := textfield.New(tt.start)
+		for range tt.left {
+			f.Key(tuitest.Key(t, "left"))
+		}
+		f.Delete(keymap.DeleteToStart)
+		if got := f.Value(); got != tt.want {
+			t.Errorf("%q, %d from the end = %q, want %q", tt.start, tt.left, got, tt.want)
+		}
+		f.Paste("_") // the cursor is at the start
+		if got := f.Value(); got != "_"+tt.want {
+			t.Errorf("typing then gives %q, want %q", got, "_"+tt.want)
 		}
 	}
 }

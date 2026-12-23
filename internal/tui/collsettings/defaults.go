@@ -247,7 +247,7 @@ func (m *Model) parseDefault(c todo.Column, text string) (todo.Default, error) {
 			return todo.Default{}, err
 		}
 		if d.HasTime && datefmt.RelativeWithTime(s) {
-			return todo.Default{}, fmt.Errorf("a default that follows the day has no time of day: type a day like today, or a fixed date and time like %s", m.env.Dates.Example(true))
+			return todo.Default{}, fmt.Errorf("a default like today can't have a time: type the day alone, or a fixed date like %s", m.env.Dates.Example(true))
 		}
 		if d.HasTime && !c.HasTime {
 			return todo.Default{}, fmt.Errorf("%s has no time of day: type a date only, like %s", c.Name, m.env.Dates.Example(false))

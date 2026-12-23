@@ -205,6 +205,9 @@ const (
 	LeaveEdit  Action = "edit.leave"
 	CancelEdit Action = "edit.cancel"
 	DeleteWord Action = "edit.delete-word"
+	// DeleteToStart deletes from the text cursor back to the start of the
+	// line.
+	DeleteToStart Action = "edit.delete-to-start"
 )
 
 // actions lists every action in help order, with its description.
@@ -316,6 +319,7 @@ var actions = []struct {
 	{LeaveEdit, "save and stop"},
 	{CancelEdit, "cancel edit"},
 	{DeleteWord, "delete word"},
+	{DeleteToStart, "delete to line start"},
 }
 
 // unboundByDefault are the actions the standard keymap leaves for users

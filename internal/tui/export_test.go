@@ -7,3 +7,6 @@ var ContextTitles = contextTitles
 
 // Stack is the keymap context stack that keys go through now.
 func (m *Model) Stack() []keymap.Context { return m.stack() }
+
+// HelpBindings are the bindings help would list if it opened now.
+func (m *Model) HelpBindings() []keymap.Binding { return helpBindings(m.env.Keymap, m.stack()) }

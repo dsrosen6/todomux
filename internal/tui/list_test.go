@@ -60,38 +60,38 @@ var listPlaces = []listPlace{
 	{name: "server connection", top: keymap.List, short: true, open: func(h *harness) { h.press("ctrl+w", "S") }},
 
 	{name: "view settings", top: keymap.ViewForm, open: func(h *harness) { h.press("v") }},
-	{name: "view settings' collections", top: keymap.Picker, open: func(h *harness) {
+	{name: "view settings' collections", top: keymap.Choosing, open: func(h *harness) {
 		h.press("v")
 		h.toRow("Collection")
 		h.press("enter")
 	}},
-	{name: "view settings' check", top: keymap.Picker, open: func(h *harness) { h.press("v"); h.toRow("Done when"); h.press("enter") }},
-	{name: "view settings' sorts", top: keymap.Picker, short: true, open: func(h *harness) { h.press("v"); h.toRow("Sort"); h.press("enter") }},
-	{name: "view settings' wrapping", top: keymap.Picker, short: true, open: func(h *harness) { h.press("v"); h.toRow("Columns"); h.press("w") }},
+	{name: "view settings' check", top: keymap.Choosing, open: func(h *harness) { h.press("v"); h.toRow("Done when"); h.press("enter") }},
+	{name: "view settings' sorts", top: keymap.Choosing, short: true, open: func(h *harness) { h.press("v"); h.toRow("Sort"); h.press("enter") }},
+	{name: "view settings' wrapping", top: keymap.Choosing, short: true, open: func(h *harness) { h.press("v"); h.toRow("Columns"); h.press("w") }},
 
 	{name: "collection settings", top: keymap.CollectionForm, open: func(h *harness) { h.press("C") }},
-	{name: "types of a new view", top: keymap.Picker, short: true, open: func(h *harness) {
+	{name: "types of a new view", top: keymap.Choosing, short: true, open: func(h *harness) {
 		h.press("C")
 		h.toRow("+ New view…")
 		h.press("enter")
 	}},
-	{name: "what marks tasks done", top: keymap.Picker, open: func(h *harness) { h.press("C", "down", "down", "enter") }},
-	{name: "a column's type", top: keymap.Picker, short: true, open: func(h *harness) { h.press("C"); h.toColumn("Size"); h.press("t") }},
-	{name: "a date column's time of day", top: keymap.Picker, short: true, open: func(h *harness) {
+	{name: "what marks tasks done", top: keymap.Choosing, open: func(h *harness) { h.press("C", "down", "down", "enter") }},
+	{name: "a column's type", top: keymap.Choosing, short: true, open: func(h *harness) { h.press("C"); h.toColumn("Size"); h.press("t") }},
+	{name: "a date column's time of day", top: keymap.Choosing, short: true, open: func(h *harness) {
 		h.press("C")
 		h.toColumn("Size")
 		h.press("t", "home", "down", "down", "enter")
 	}},
 	{name: "options", top: keymap.OptionEditor, open: func(h *harness) { h.openOptions("Size") }},
-	{name: "option colors", top: keymap.Picker, open: func(h *harness) { h.openOptions("Size"); h.press("c") }},
+	{name: "option colors", top: keymap.Choosing, open: func(h *harness) { h.openOptions("Size"); h.press("c") }},
 	{name: "statuses", top: keymap.OptionEditor, open: func(h *harness) { h.openOptions("Stage") }},
-	{name: "status colors", top: keymap.Picker, open: func(h *harness) { h.openOptions("Stage"); h.press("down", "c") }},
-	{name: "what becomes of a category's statuses", top: keymap.Picker, open: func(h *harness) { h.openOptions("Stage"); h.press("d", "d") }},
+	{name: "status colors", top: keymap.Choosing, open: func(h *harness) { h.openOptions("Stage"); h.press("down", "c") }},
+	{name: "what becomes of a category's statuses", top: keymap.Choosing, open: func(h *harness) { h.openOptions("Stage"); h.press("d", "d") }},
 	{name: "a default's options", top: keymap.Picker, open: func(h *harness) { h.press("C", "end", "up", "up", "enter") }},
 	{name: "a default's statuses", top: keymap.Picker, open: func(h *harness) { h.press("C", "end", "up", "enter") }},
 
 	{name: "browser", top: keymap.Browser, open: func(h *harness) { h.press("C", "down", "enter") }},
-	{name: "browser's column menu", top: keymap.Picker, short: true, open: func(h *harness) { h.press("C", "down", "enter", "m") }},
+	{name: "browser's column menu", top: keymap.Choosing, short: true, open: func(h *harness) { h.press("C", "down", "enter", "m") }},
 	{name: "task page", top: keymap.TaskPage, open: func(h *harness) { h.press("enter") }},
 	{name: "task page's options", top: keymap.Picker, open: func(h *harness) { h.press("enter", "down", "down", "enter") }},
 	{name: "task page's statuses", top: keymap.Picker, open: func(h *harness) { h.press("enter", "down", "down", "down", "enter") }},
@@ -99,22 +99,22 @@ var listPlaces = []listPlace{
 	{name: "option picker", top: keymap.Picker, open: func(h *harness) { h.press("right", "right", "a") }},
 	{name: "option picker, filtered", top: keymap.OptionFilter, open: func(h *harness) { h.press("right", "right", "a"); h.typeText("size") }},
 	{name: "status picker", top: keymap.Picker, open: func(h *harness) { h.press("right", "right", "right", "a") }},
-	{name: "column menu", top: keymap.Picker, open: func(h *harness) { h.press("right", "right", "m") }},
+	{name: "column menu", top: keymap.Choosing, open: func(h *harness) { h.press("right", "right", "m") }},
 	// The last column can't be pinned or moved right, which are entries among
 	// those that can be chosen.
-	{name: "column menu with entries that can't be chosen", top: keymap.Picker, open: func(h *harness) { h.press("right", "right", "right", "m") }},
-	{name: "column menu's types", top: keymap.Picker, short: true, open: func(h *harness) {
+	{name: "column menu with entries that can't be chosen", top: keymap.Choosing, open: func(h *harness) { h.press("right", "right", "right", "m") }},
+	{name: "column menu's types", top: keymap.Choosing, short: true, open: func(h *harness) {
 		h.press("m", "enter")
 		h.typeText("New")
 		h.press("enter")
 	}},
-	{name: "column menu's wrapping", top: keymap.Picker, short: true, open: func(h *harness) {
+	{name: "column menu's wrapping", top: keymap.Choosing, short: true, open: func(h *harness) {
 		h.press("m")
 		h.press(slices.Repeat([]string{"down"}, 20)...) // to the last that Title can have
 		h.press("enter")
 	}},
 	{name: "column menu's options", top: keymap.OptionEditor, open: func(h *harness) { h.press("right", "right", "m", "down", "down", "enter") }},
-	{name: "column menu's option colors", top: keymap.Picker, open: func(h *harness) {
+	{name: "column menu's option colors", top: keymap.Choosing, open: func(h *harness) {
 		h.press("right", "right", "m", "down", "down", "enter", "c")
 	}},
 	{name: "column menu's statuses", top: keymap.OptionEditor, open: func(h *harness) { h.press("right", "right", "right", "m", "down", "down", "enter") }},
@@ -123,10 +123,11 @@ var listPlaces = []listPlace{
 // noList are the contexts without a list that has pages: text fields (a
 // search's only takes the cursor up and down, and typed digits), questions,
 // and the widgets and modes without rows. What a window is over isn't in
-// front in it.
+// front in it, nor is the key for colors in an editor of options.
 var noList = []keymap.Context{
 	keymap.Editing, keymap.Prompt, keymap.EditingLines, keymap.Searching, keymap.ServerForm, keymap.Confirm,
 	keymap.Number, keymap.ColumnResizing, keymap.Widget, keymap.Canvas, keymap.Base, keymap.Global,
+	keymap.OptionColor,
 }
 
 // arrangeLists saves enough of everything for every list to be long, and a
@@ -162,6 +163,12 @@ func arrangeLists(t *testing.T, svc todo.Service) {
 // openList starts the app in the vim keymap and opens p.
 func openList(t *testing.T, p listPlace) *harness {
 	t.Helper()
+	return openListIn(t, p, keymap.Vim())
+}
+
+// openListIn starts the app in keymap k and opens p.
+func openListIn(t *testing.T, p listPlace, k keymap.Keymap) *harness {
+	t.Helper()
 	svc := localtest.New(t)
 	arrangeLists(t, svc)
 	f := newFakeSettings()
@@ -173,9 +180,9 @@ func openList(t *testing.T, p listPlace) *harness {
 		c.serve("nas", nasAddress, newRemote(svc))
 		c.connected("nas")
 	}
-	opts := append(withAssistant(assistantSetup, nil), tui.WithKeymap(keymap.Vim()), tui.WithSettings(f), tui.WithConnections(c))
+	opts := append(withAssistant(assistantSetup, nil), tui.WithKeymap(k), tui.WithSettings(f), tui.WithConnections(c))
 	h := start(t, svc, listScreen.w, listScreen.h, opts...)
-	h.vim = true
+	h.vim = k.LikeVim()
 	if p.open != nil {
 		p.open(h)
 	}

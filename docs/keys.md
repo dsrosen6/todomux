@@ -143,7 +143,7 @@ Places where you type: Command palette, Filtering options, Server connection, Se
 | `cursor.half-page-down` | half a page down | Rows | no key |
 | `cursor.row` | go to row | Rows | no key |
 | `list.select` | select | Command palette, Filtering options, Server connection, Rows | `enter` |
-| `list.select` | select | Themes | `enter`, `space` |
+| `list.select` | select | Themes, Options and statuses, Choosing | `enter`, `space` |
 | `task.add` | add task | Checklist, Table | `a` |
 | `task.delete` | delete task | Checklist, Table | `d`, `delete` |
 | `task.toggle-check` | toggle done | Checklist | `space` |
@@ -178,16 +178,16 @@ Places where you type: Command palette, Filtering options, Server connection, Se
 | `column.change-type` | change type | Collection settings | `t` |
 | `column.options` | edit options | Collection settings | `o` |
 | `item.rename` | rename | Collections, Collection settings | `r` |
-| `item.delete` | delete | Collections, Canvases, Trash, View settings, Collection settings | `d` |
+| `item.delete` | delete | Collections, Canvases, Trash, View settings, Options and statuses, Collection settings | `d` |
 | `item.restore` | restore | Trash | `enter`, `r` |
 | `trash.empty` | empty trash | Trash | `E` |
-| `item.add` | add | View settings, Collection settings | `a` |
+| `item.add` | add | View settings, Options and statuses, Collection settings | `a` |
 | `item.toggle` | toggle | View settings, Options | `space` |
 | `item.filter` | search | Help, Trash, Checklist, Table | `/` |
 | `search.next` | next match | Checklist, Table | no key |
 | `search.previous` | previous match | Checklist, Table | no key |
-| `item.move-up` | move up | View settings | `shift+up` |
-| `item.move-down` | move down | View settings | `shift+down` |
+| `item.move-up` | move up | View settings, Options and statuses | `shift+up` |
+| `item.move-down` | move down | View settings, Options and statuses | `shift+down` |
 | `option.color` | color | Options and statuses | `c` |
 | `setting.cycle` | change value | Settings | `enter`, `space` |
 | `choice.prev` | previous choice | Settings, View settings | `left`, `h` |
@@ -202,5 +202,6 @@ Places where you type: Command palette, Filtering options, Server connection, Se
 | `edit.cancel` | cancel edit | Editing, Search | `esc`, `ctrl+c` |
 | `edit.cancel` | cancel edit | Editing lines of text | `ctrl+c` |
 | `edit.delete-word` | delete word | Editing, Editing lines of text, Command palette, Search, Filtering options, Server connection | `ctrl+w` |
+| `edit.delete-to-start` | delete to line start | Editing, Editing lines of text, Command palette, Search, Filtering options, Server connection | `ctrl+u` |
 
 <!-- End of what the test writes -->

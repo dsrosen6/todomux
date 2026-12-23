@@ -299,8 +299,8 @@ func (p *Picker) Action(env widget.Env, a keymap.Action, count, shown int) (tea.
 			return p.add(env, p.Field.Value())
 		case keymap.CancelEdit:
 			p.Naming = false
-		case keymap.DeleteWord:
-			p.Field.DeleteWord()
+		case keymap.DeleteWord, keymap.DeleteToStart:
+			p.Field.Delete(a)
 		default:
 			return nil, Unhandled
 		}
@@ -309,8 +309,8 @@ func (p *Picker) Action(env widget.Env, a keymap.Action, count, shown int) (tea.
 	switch a {
 	case keymap.Select, keymap.ToggleItem:
 		return p.pick(env, a == keymap.ToggleItem)
-	case keymap.DeleteWord:
-		p.edit((*textfield.Field).DeleteWord)
+	case keymap.DeleteWord, keymap.DeleteToStart:
+		p.edit(func(f *textfield.Field) { f.Delete(a) })
 	case keymap.Cancel:
 		if !p.typed() {
 			return nil, Close
@@ -368,11 +368,14 @@ func (p *Picker) choose(id todo.OptionID) {
 }
 
 // add adds text as a new option of the column. A label the column already
-// has is chosen instead; a blank one does nothing.
+// has is chosen instead; a blank one is refused.
 func (p *Picker) add(env widget.Env, text string) (tea.Cmd, Outcome) {
 	label := strings.TrimSpace(text)
-	if label == "" || p.busy {
+	switch {
+	case p.busy:
 		return nil, Open
+	case label == "":
+		return widget.EmptyCmd("the name"), Open
 	}
 	if i := labelled(p.Column, label); i >= 0 {
 		return nil, p.named(p.Column.Options[i])

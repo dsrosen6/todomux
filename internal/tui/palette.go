@@ -377,8 +377,8 @@ func (p *palette) Action(a keymap.Action, count int) (tea.Cmd, bool) {
 		}
 		run := list[p.cursor].run
 		return func() tea.Msg { return paletteRunMsg{run: run} }, true
-	case keymap.DeleteWord:
-		p.field.DeleteWord()
+	case keymap.DeleteWord, keymap.DeleteToStart:
+		p.field.Delete(a)
 		p.cursor = 0
 	default:
 		i, ok := widget.MoveCursor(a, count, p.cursor, len(list), p.viewport.RowsShown())

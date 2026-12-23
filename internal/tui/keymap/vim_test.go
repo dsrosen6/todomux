@@ -56,6 +56,7 @@ func TestVimMatchesSpec(t *testing.T) {
 		{trash, RestoreItem, []string{"enter", "r"}},
 		{[]Context{CanvasList, List, Global}, DeleteItem, []string{"dd"}},
 		{[]Context{ViewForm, List, Global}, DeleteItem, []string{"dd"}},
+		{[]Context{OptionEditor, List, Global}, DeleteItem, []string{"dd"}},
 		{[]Context{ViewForm, List, Global}, AddItem, []string{"a"}},
 		{[]Context{CollectionForm, List, Global}, DeleteItem, []string{"dd"}},
 		{[]Context{CollectionForm, List, Global}, EditOptions, []string{"o"}},
@@ -119,7 +120,7 @@ func TestVimKeepsTheRest(t *testing.T) {
 	want := []string{
 		"editing edit.cancel esc",
 		"manager item.delete d", "canvas-picker item.delete d", "trash item.delete d",
-		"view-settings item.delete d", "collection-settings item.delete d",
+		"view-settings item.delete d", "option-editor item.delete d", "collection-settings item.delete d",
 		"task-page clipboard.copy y",
 		"checklist task.edit enter", "checklist task.add a", "checklist task.delete d", "checklist task.open o", "checklist clipboard.copy y",
 		"table cell.edit enter", "table task.add a", "table task.delete d", "table task.open o", "table clipboard.copy y",

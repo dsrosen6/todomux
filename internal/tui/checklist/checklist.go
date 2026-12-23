@@ -284,8 +284,8 @@ func (m *Model) editAction(a keymap.Action) (tea.Cmd, bool) {
 		if m.env.Remote && id != 0 && index(m.last.Tasks, id) < 0 {
 			return m.env.Query(m.view.ID), true // only the field kept its row
 		}
-	case keymap.DeleteWord:
-		m.edit.field.DeleteWord()
+	case keymap.DeleteWord, keymap.DeleteToStart:
+		m.edit.field.Delete(a)
 	default:
 		return nil, false
 	}
@@ -295,8 +295,8 @@ func (m *Model) editAction(a keymap.Action) (tea.Cmd, bool) {
 // save stores the open field's title. Saving a new task opens the next
 // one's draft below it, so the user can add task after task; saving an
 // empty draft discards it and stops adding. An existing task can't be
-// given an empty title, so the field stays open; an unchanged title just
-// closes it. With leave, the field always closes: no draft opens, and an
+// given an empty title, so the field stays open and says so; an unchanged
+// title just closes it. With leave, the field always closes: no draft opens, and an
 // empty title leaves the one there was.
 func (m *Model) save(leave bool) tea.Cmd {
 	e := m.edit
@@ -318,7 +318,7 @@ func (m *Model) save(leave bool) tea.Cmd {
 		m.edit = nil // the task has gone
 		return nil
 	case title == "" && !leave:
-		return nil
+		return widget.EmptyCmd(m.collection.Title().Name)
 	}
 	m.edit = nil
 	if title == "" || title == m.tasks[i].Title {

@@ -2,9 +2,10 @@
 // names and values, and a multi-line [Area] for a Text value on the task
 // page, with [Wrap] to lay text out the way an Area does.
 //
-// It only edits text. Saving, cancelling and deleting a word are actions
-// the keymap resolves (in the Editing context) and the owner carries out;
-// the field receives just the keys left over.
+// It only edits text. Saving, cancelling, and deleting a word or back to the
+// start of the line are actions the keymap resolves (in the Editing context).
+// The owner carries out the first two and passes the others on (see
+// [Field.Delete]); the field receives just the keys left over.
 package textfield
 
 import (
@@ -14,6 +15,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/dsrosen6/todomux/internal/tui/keymap"
 	"github.com/dsrosen6/todomux/internal/tui/widget"
 )
 
@@ -82,6 +84,24 @@ func (f *Field) insert(s string) {
 	r := []rune(s)
 	f.text = append(f.text[:f.pos], append(r, f.text[f.pos:]...)...)
 	f.pos += len(r)
+}
+
+// Delete carries out a, one of the actions that delete text in a field:
+// [keymap.DeleteWord] or [keymap.DeleteToStart].
+func (f *Field) Delete(a keymap.Action) {
+	switch a {
+	case keymap.DeleteWord:
+		f.DeleteWord()
+	case keymap.DeleteToStart:
+		f.DeleteToStart()
+	}
+}
+
+// DeleteToStart deletes everything before the cursor, as ctrl+u does in a
+// shell.
+func (f *Field) DeleteToStart() {
+	f.text = append([]rune(nil), f.text[f.pos:]...)
+	f.pos = 0
 }
 
 // DeleteWord deletes the word before the cursor and any spaces after it,

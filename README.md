@@ -89,6 +89,9 @@ need a restart.
 A setting can also come from an environment variable: `TODOMUX_WEEK_START` for `week_start`, and so
 on.
 
+In a text field, `ctrl+w` deletes the word before the cursor, and `ctrl+u` everything from the cursor
+back to the start of the line.
+
 To change which keys do what, add `keys` to the config file: [Keys](docs/keys.md) says how, and lists
 every action you can give a key.
 
@@ -209,7 +212,8 @@ On widgets and canvases:
 
 - **Typing**: `esc` saves what you typed in a title, a cell or another field with a value, and
   `ctrl+c` discards it. In a text of several lines, such as a task's Notes, `esc` saves and `ctrl+c`
-  discards too, as in the standard keymap. Search, the command palette, option pickers and the fields
+  discards too, as in the standard keymap. `ctrl+u` deletes back to the start of the line here, and moves
+  half a page only in lists. Search, the command palette, option pickers and the fields
   for connecting to a server cancel on either.
 - **Quitting**: `q` and `ctrl+c` quit todomux from the canvas only, in both keymaps. In a window or a
   menu they go back, as `esc` does.

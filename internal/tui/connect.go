@@ -218,9 +218,9 @@ func (d *connectDialog) Action(a keymap.Action, count int) (tea.Cmd, bool) {
 			d.onAddress = false
 		case keymap.CursorDown:
 			d.onAddress = d.whole
-		case keymap.DeleteWord:
+		case keymap.DeleteWord, keymap.DeleteToStart:
 			if d.onAddress {
-				d.address.DeleteWord()
+				d.address.Delete(a)
 			} else {
 				d.setCode("")
 			}

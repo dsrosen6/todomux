@@ -440,6 +440,12 @@ type ErrorMsg struct {
 	Err error
 }
 
+// EmptyCmd reports that what, such as "the name", was left empty in a field
+// that needs text, which stays open.
+func EmptyCmd(what string) tea.Cmd {
+	return ErrorCmd(fmt.Errorf("%s can't be empty", what))
+}
+
 // ErrorCmd returns a command reporting err, or nil when err is nil.
 func ErrorCmd(err error) tea.Cmd {
 	if err == nil {

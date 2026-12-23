@@ -144,6 +144,8 @@ type Viewport struct {
 	rows *rows
 	// stops is set by [Viewport.SetStops].
 	stops []int
+	// open is what [Viewport.PlaceOpen] was last given.
+	open Span
 }
 
 // rows is where a list of rows taller than a line was last placed: the
@@ -188,6 +190,27 @@ func (v *Viewport) PlaceWith(lead, cursor, total, room, top int) int {
 	first = max(first, 0)
 	v.scroll = Scroll{First: first, Shown: min(room, max(total-first, 0)), Total: total, Top: top}
 	return first
+}
+
+// PlaceOpen is [Viewport.PlaceWith] for a page with a list open under one of
+// its rows: open is the lines of that row and its list, the cursor's among
+// them, or none when no list is open. Following the cursor scrolls the page so
+// that all of open shows. When it doesn't fit, only open shows, from the row
+// if the cursor is near enough to it as the list opens.
+func (v *Viewport) PlaceOpen(open Span, lead, cursor, total, room, top int) int {
+	opened := open.Shown > 0 && (v.open.Shown == 0 || v.open.First != open.First)
+	v.open = open
+	if open.Shown == 0 || room <= 0 || v.free && cursor == v.cursor {
+		return v.PlaceWith(lead, cursor, total, room, top)
+	}
+	if opened && cursor-open.First < room {
+		lead = open.First
+	}
+	// From the row to the list's end: either all of it is between these two
+	// first lines, or nothing else is.
+	row, end := open.First, open.First+open.Shown-room
+	v.scroll.First = max(min(row, end), min(v.scroll.First, max(row, end)))
+	return v.PlaceWith(lead, cursor, total, room, top)
 }
 
 // PlaceRows is [Viewport.Place] for a list whose rows may take more than

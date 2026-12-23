@@ -91,6 +91,8 @@ type typed struct {
 type editor struct {
 	field textfield.Field
 	done  func(text string) tea.Cmd
+	// names is set for a name, which can't be blank.
+	names bool
 }
 
 // A row is one line of the form.
@@ -247,18 +249,18 @@ func (m *Model) general() []row {
 		if a != keymap.Select {
 			return nil, false
 		}
-		m.edit = &editor{field: textfield.New(m.view.Name), done: m.rename}
+		m.edit = &editor{field: textfield.New(m.view.Name), done: m.rename, names: true}
 		return nil, true
 	}
 	return []row{name}
 }
 
-// rename saves a new name. A blank name keeps the field open; an
-// unchanged one just closes it.
+// rename saves a new name. A blank name keeps the field open and
+// says so; an unchanged one just closes it.
 func (m *Model) rename(text string) tea.Cmd {
 	name := strings.TrimSpace(text)
 	if name == "" {
-		return nil
+		return widget.EmptyCmd("the name")
 	}
 	m.edit = nil
 	if name == m.view.Name {
@@ -703,6 +705,9 @@ func (m *Model) moveTo(i, n int) {
 
 // editAction handles an action while a text field is open.
 func (m *Model) editAction(a keymap.Action) (tea.Cmd, bool) {
+	if m.edit.names {
+		a = widget.LeaveNamed(a, m.edit.field.Value())
+	}
 	switch a {
 	case keymap.SaveEdit, keymap.SaveEditNext:
 		return m.edit.done(m.edit.field.Value()), true
@@ -710,13 +715,13 @@ func (m *Model) editAction(a keymap.Action) (tea.Cmd, bool) {
 		text := m.edit.field.Value()
 		cmd := m.edit.done(text)
 		if cmd == nil && strings.TrimSpace(text) == "" {
-			m.edit = nil // it can't be blank: leaving keeps what there was
+			m.edit = nil // a filter's value can't be blank: leaving keeps what there was
 		}
 		return cmd, true
 	case keymap.CancelEdit:
 		m.edit = nil
-	case keymap.DeleteWord:
-		m.edit.field.DeleteWord()
+	case keymap.DeleteWord, keymap.DeleteToStart:
+		m.edit.field.Delete(a)
 	default:
 		return nil, false
 	}

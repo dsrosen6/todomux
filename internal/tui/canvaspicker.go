@@ -122,13 +122,13 @@ func (p *namePrompt) Action(a keymap.Action, _ int) (tea.Cmd, bool) {
 	case keymap.SaveEdit, keymap.SaveEditNext:
 		name := strings.TrimSpace(p.field.Value())
 		if name == "" {
-			return nil, true // a blank name keeps the prompt open
+			return widget.EmptyCmd("the name"), true // the prompt stays open
 		}
 		return func() tea.Msg { return p.request(name) }, true
 	case keymap.CancelEdit:
 		return widget.Close, true
-	case keymap.DeleteWord:
-		p.field.DeleteWord()
+	case keymap.DeleteWord, keymap.DeleteToStart:
+		p.field.Delete(a)
 		return nil, true
 	}
 	return nil, false

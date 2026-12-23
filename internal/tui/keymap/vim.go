@@ -23,6 +23,7 @@ var vimChanges = []entry{
 	{CanvasList, DeleteItem, []string{"d d"}},
 	{TrashList, DeleteItem, []string{"d d"}},
 	{ViewForm, DeleteItem, []string{"d d"}},
+	{OptionEditor, DeleteItem, []string{"d d"}},
 	{CollectionForm, DeleteItem, []string{"d d"}},
 
 	{TaskPage, EditField, []string{"enter", "a", "e"}},

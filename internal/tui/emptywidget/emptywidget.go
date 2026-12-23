@@ -243,8 +243,11 @@ func (m *Model) namingAction(a keymap.Action) (tea.Cmd, bool) {
 	switch a {
 	case keymap.SaveEdit, keymap.SaveEditNext:
 		name := strings.TrimSpace(m.name.Value())
-		if name == "" || m.busy {
+		switch {
+		case m.busy:
 			return nil, true
+		case name == "":
+			return widget.EmptyCmd("the name"), true
 		}
 		m.busy = true
 		return m.createCollection(name), true
@@ -252,8 +255,8 @@ func (m *Model) namingAction(a keymap.Action) (tea.Cmd, bool) {
 		if !m.busy {
 			m.step, m.cursor = choosingCollection, m.collectionCursor
 		}
-	case keymap.DeleteWord:
-		m.name.DeleteWord()
+	case keymap.DeleteWord, keymap.DeleteToStart:
+		m.name.Delete(a)
 	default:
 		return nil, false
 	}
@@ -397,26 +400,20 @@ func (m *Model) View(width, height int, focused bool) string {
 		return m.menu("New view", " of "+c.Name+": choose a type", rows, width, height)
 	case choosingView:
 		views := m.viewsOf(m.chosen)
-		nameWidth := 0
+		var names, types []string
 		for _, v := range views {
-			nameWidth = max(nameWidth, ansi.StringWidth(v.Name))
+			names, types = append(names, v.Name), append(types, widget.TypeName(v.Type))
 		}
-		var rows []string
-		for i, v := range views {
-			rows = append(rows, menuRow(padTo(v.Name, nameWidth), widget.TypeName(v.Type), i == m.cursor, focused, width))
-		}
+		rows := m.menuRows(names, types, focused, width)
 		rows = append(rows, menuRow(newViewLabel, "", m.cursor == len(views), focused, width))
 		return m.menu("Choose a view", " of "+c.Name, rows, width, height)
 	}
 
-	nameWidth := 0
+	var names, counts []string
 	for _, c := range m.collections {
-		nameWidth = max(nameWidth, ansi.StringWidth(c.Name))
+		names, counts = append(names, c.Name), append(counts, viewCount(len(m.viewsOf(c.ID))))
 	}
-	var rows []string
-	for i, c := range m.collections {
-		rows = append(rows, menuRow(padTo(c.Name, nameWidth), viewCount(len(m.viewsOf(c.ID))), i == m.cursor, focused, width))
-	}
+	rows := m.menuRows(names, counts, focused, width)
 	rows = append(rows, menuRow(newCollectionLabel, "", m.cursor == len(m.collections), focused, width))
 	return m.menu("Choose a collection", "", rows, width, height)
 }
@@ -429,10 +426,25 @@ func viewCount(n int) string {
 	return fmt.Sprintf("%d views", n)
 }
 
-// padTo pads s with spaces to width cells.
-func padTo(s string, width int) string {
-	return s + strings.Repeat(" ", max(0, width-ansi.StringWidth(s)))
+// menuRows renders a list's entries: names, each with its detail in a column
+// after the longest. Names too long for that are cut short, so that every
+// detail shows.
+func (m *Model) menuRows(names, details []string, focused bool, width int) []string {
+	nameWidth, detailWidth := 0, 0
+	for i, name := range names {
+		nameWidth = max(nameWidth, ansi.StringWidth(name))
+		detailWidth = max(detailWidth, ansi.StringWidth(details[i]))
+	}
+	nameWidth = min(nameWidth, max(1, width-ansi.StringWidth(" › "+detailGap)-detailWidth))
+	var rows []string
+	for i, name := range names {
+		rows = append(rows, menuRow(widget.Fit(name, nameWidth), details[i], i == m.cursor, focused, width))
+	}
+	return rows
 }
+
+// detailGap is between a list entry's name and its detail.
+const detailGap = "   "
 
 // menu draws a list under its heading (bold, then faint more) and a blank
 // line (menuTop rows), scrolled so the cursor row shows.
@@ -451,7 +463,7 @@ func menuRow(label, detail string, cursor, focused bool, width int) string {
 		marker = "› "
 	}
 	if detail != "" {
-		detail = "   " + detail
+		detail = detailGap + detail
 	}
 	if cursor && focused {
 		return widget.Highlight(" "+marker+label+widget.Faint.Render(detail), width)

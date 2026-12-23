@@ -62,12 +62,19 @@ const (
 	TrashList Context = "trash"
 	ViewForm  Context = "view-settings"
 	// OptionEditor is the list of a column's options, or of its categories
-	// and statuses, being edited. It is above ViewForm, whose keys for
-	// lists it shares.
+	// and statuses, being edited.
 	OptionEditor Context = "option-editor"
+	// OptionColor goes behind OptionEditor where the entry under the cursor
+	// can have a color: anywhere but on a category.
+	OptionColor Context = "option-color"
 	// CollectionForm is the collection settings page.
 	CollectionForm Context = "collection-settings"
-	Picker         Context = "picker"
+	// Choosing is a list to choose one entry from, where space chooses as
+	// enter does: a Table's column menu, or the types of a column.
+	Choosing Context = "choosing"
+	// Picker is a list of options to choose for a value, in front of
+	// OptionFilter while nothing is typed there, or of a default's.
+	Picker Context = "picker"
 	// TaskPage is the task page, browsing its fields.
 	TaskPage Context = "task-page"
 	// Browser is the collection browser, over its Table's contexts while
@@ -105,7 +112,7 @@ const (
 )
 
 var contexts = []Context{
-	Editing, Prompt, EditingLines, CommandPalette, Searching, OptionFilter, ServerForm, AssistantSetup, ConfigProblems, Confirm, SettingsMenu, ThemeList, ManagerList, CanvasList, TrashList, ViewForm, OptionEditor, CollectionForm, Picker, TaskPage, Browser, HelpPage,
+	Editing, Prompt, EditingLines, CommandPalette, Searching, OptionFilter, ServerForm, AssistantSetup, ConfigProblems, Confirm, SettingsMenu, ThemeList, ManagerList, CanvasList, TrashList, ViewForm, OptionEditor, OptionColor, CollectionForm, Choosing, Picker, TaskPage, Browser, HelpPage,
 	Checklist, Table, Number, ColumnResizing, List, Widget, Canvas, Base, Global,
 }
 

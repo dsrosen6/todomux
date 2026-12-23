@@ -754,6 +754,9 @@ func (m *Model) hints() []hint {
 			continue
 		}
 		desc := a.Description()
+		if a == keymap.CancelEdit && stack[0] == keymap.Prompt {
+			desc = "cancel" // nothing there is being edited
+		}
 		if labeler != nil {
 			desc = cmp.Or(labeler.HintLabel(a), desc)
 		}

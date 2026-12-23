@@ -140,8 +140,8 @@ func (t *trash) action(a keymap.Action, count int) (tea.Cmd, bool) {
 	case keymap.CancelEdit:
 		t.typing = false
 		t.search("")
-	case keymap.DeleteWord:
-		t.field.DeleteWord()
+	case keymap.DeleteWord, keymap.DeleteToStart:
+		t.field.Delete(a)
 		t.cursor = 0
 	case keymap.Cancel:
 		if t.field.Value() == "" {

@@ -175,13 +175,12 @@ var columnTypes = []todo.ColumnType{
 	todo.TypeText, todo.TypeNumber, todo.TypeCheckbox, todo.TypeDate, todo.TypeSelect, todo.TypeMultiSelect, todo.TypeStatus,
 }
 
-// Keymap stacks for the menu, above Canvas and Global. The option list
-// borrows the View settings form's list keys (add, delete, move).
+// Keymap stacks for the menu, above Canvas and Global.
 var (
-	menuContexts    = []keymap.Context{keymap.Picker, keymap.List}
-	namingContexts  = []keymap.Context{keymap.Editing, keymap.Picker, keymap.List}
-	askingContexts  = []keymap.Context{keymap.Prompt, keymap.Picker, keymap.List}
-	optionsContexts = []keymap.Context{keymap.OptionEditor, keymap.ViewForm, keymap.List}
+	menuContexts    = []keymap.Context{keymap.Choosing, keymap.List}
+	namingContexts  = []keymap.Context{keymap.Editing, keymap.Choosing, keymap.List}
+	askingContexts  = []keymap.Context{keymap.Prompt, keymap.Choosing, keymap.List}
+	optionsContexts = []keymap.Context{keymap.OptionEditor, keymap.OptionColor, keymap.List}
 )
 
 func newMenu(c column) *menu {
@@ -325,15 +324,15 @@ func (m *Model) menuAction(a keymap.Action, count int) (tea.Cmd, bool) {
 			default:
 				m.menu = nil
 			}
-		case keymap.DeleteWord:
-			mu.field.DeleteWord()
+		case keymap.DeleteWord, keymap.DeleteToStart:
+			mu.field.Delete(a)
 		default:
 			return nil, false
 		}
 		return nil, true
 	}
 	switch a {
-	case keymap.Select, keymap.ToggleItem:
+	case keymap.Select:
 		return m.choose(), true
 	case keymap.AddItem, keymap.DeleteItem, keymap.MoveItemUp, keymap.MoveItemDown, keymap.SetColor:
 		if mu.stage != options {
@@ -410,12 +409,15 @@ func (m *Model) choose() tea.Cmd {
 
 // submitName takes the typed name: a column rename or an option's name is
 // saved, and an add goes on to choose the type. A blank name leaves the
-// field open.
+// field open and says so.
 func (m *Model) submitName() tea.Cmd {
 	mu := m.menu
 	name := strings.TrimSpace(mu.field.Value())
-	if name == "" || mu.busy {
+	switch {
+	case mu.busy:
 		return nil
+	case name == "" && mu.purpose != wrapLines:
+		return widget.EmptyCmd("the name")
 	}
 	switch mu.purpose {
 	case newColumn:

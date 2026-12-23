@@ -13,7 +13,7 @@ import (
 )
 
 // Contexts is the keymap stack while a picker is open.
-var Contexts = []keymap.Context{keymap.Picker, keymap.List}
+var Contexts = []keymap.Context{keymap.Choosing, keymap.List}
 
 // Picker is an open list.
 type Picker struct {
@@ -35,7 +35,7 @@ type Picker struct {
 // whether the picker is still open and whether it handled it.
 func (p *Picker) Action(a keymap.Action, count int) (cmd tea.Cmd, open, ok bool) {
 	switch a {
-	case keymap.Select, keymap.ToggleItem:
+	case keymap.Select:
 		return p.Chosen(p.Cursor), false, true
 	case keymap.Cancel:
 		return nil, false, true

@@ -99,11 +99,11 @@ func TestNewCanvasPrompt(t *testing.T) {
 		svc := localtest.New(t)
 		h := start(t, svc, 80, 24)
 
-		// A blank name keeps the prompt open.
+		// A blank name is refused and the prompt stays.
 		h.press("ctrl+w", "c")
 		h.typeText("  ")
 		h.press("enter")
-		h.wantScreen("New canvas")
+		h.wantScreen("New canvas", "the name can't be empty")
 
 		// A taken name, ignoring case, is refused and the prompt stays.
 		h.typeText("main")

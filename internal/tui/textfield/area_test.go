@@ -6,6 +6,7 @@ import (
 
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/dsrosen6/todomux/internal/tui/keymap"
 	"github.com/dsrosen6/todomux/internal/tui/textfield"
 	"github.com/dsrosen6/todomux/internal/tui/tuitest"
 )
@@ -114,6 +115,31 @@ func TestAreaDeleteWord(t *testing.T) {
 		a.DeleteWord()
 		if got := a.Value(); got != tt.want {
 			t.Errorf("DeleteWord on %q = %q, want %q", tt.start, got, tt.want)
+		}
+	}
+}
+
+func TestAreaDeleteToStart(t *testing.T) {
+	tests := []struct {
+		start string
+		left  int
+		want  string
+	}{
+		{"big shop", 0, ""},
+		{"one\ntwo three", 0, "one\n"},
+		{"one\ntwo three", 5, "one\nthree"},
+		{"one\n", 0, "one\n"}, // the line has nothing before the cursor
+		{"one\ntwo", 4, "\ntwo"},
+	}
+	for _, tt := range tests {
+		a := textfield.NewArea(tt.start)
+		a.View(4) // wrapping makes no other line
+		for range tt.left {
+			a.Key(tuitest.Key(t, "left"))
+		}
+		a.Delete(keymap.DeleteToStart)
+		if got := a.Value(); got != tt.want {
+			t.Errorf("%q, %d from the end = %q, want %q", tt.start, tt.left, got, tt.want)
 		}
 	}
 }

@@ -26,16 +26,19 @@ var standardBindings = []entry{
 	{Editing, SaveEditNext, []string{"tab"}},
 	{Editing, CancelEdit, []string{"esc", "ctrl+c"}},
 	{Editing, DeleteWord, []string{"ctrl+w"}},
+	{Editing, DeleteToStart, []string{"ctrl+u"}},
 
 	{Prompt, SaveEdit, []string{"enter"}},
 	{Prompt, SaveEditNext, []string{"tab"}},
 	{Prompt, CancelEdit, []string{"esc", "ctrl+c"}},
 	{Prompt, DeleteWord, []string{"ctrl+w"}},
+	{Prompt, DeleteToStart, []string{"ctrl+u"}},
 
 	// Text of several lines: enter breaks the line, and esc saves too.
 	{EditingLines, SaveEdit, []string{"ctrl+s", "esc"}},
 	{EditingLines, CancelEdit, []string{"ctrl+c"}},
 	{EditingLines, DeleteWord, []string{"ctrl+w"}},
+	{EditingLines, DeleteToStart, []string{"ctrl+u"}},
 
 	// The command palette: typing searches, and these move through
 	// and run the list.
@@ -46,6 +49,7 @@ var standardBindings = []entry{
 	{CommandPalette, CursorPageDown, []string{"pgdown"}},
 	{CommandPalette, Cancel, []string{"esc", "ctrl+c"}},
 	{CommandPalette, DeleteWord, []string{"ctrl+w"}},
+	{CommandPalette, DeleteToStart, []string{"ctrl+u"}},
 
 	// Searching tasks: typing searches, and up and down move through the
 	// rows meanwhile.
@@ -54,6 +58,7 @@ var standardBindings = []entry{
 	{Searching, CursorUp, []string{"up"}},
 	{Searching, CursorDown, []string{"down"}},
 	{Searching, DeleteWord, []string{"ctrl+w"}},
+	{Searching, DeleteToStart, []string{"ctrl+u"}},
 
 	// An option picker: typing filters, and these move through and choose
 	// the options. home and end are the list's, as the text is short.
@@ -66,6 +71,7 @@ var standardBindings = []entry{
 	{OptionFilter, CursorPageDown, []string{"pgdown"}},
 	{OptionFilter, Cancel, []string{"esc", "ctrl+c"}},
 	{OptionFilter, DeleteWord, []string{"ctrl+w"}},
+	{OptionFilter, DeleteToStart, []string{"ctrl+u"}},
 
 	// The Server connection dialog's fields.
 	{ServerForm, Select, []string{"enter"}},
@@ -73,6 +79,7 @@ var standardBindings = []entry{
 	{ServerForm, CursorDown, []string{"down", "tab"}},
 	{ServerForm, Cancel, []string{"esc", "ctrl+c"}},
 	{ServerForm, DeleteWord, []string{"ctrl+w"}},
+	{ServerForm, DeleteToStart, []string{"ctrl+u"}},
 
 	// Connecting an assistant.
 	{AssistantSetup, Copy, []string{"y", "enter"}},
@@ -104,7 +111,13 @@ var standardBindings = []entry{
 	{ViewForm, ColumnWrap, []string{"w"}},
 	{ViewForm, PrevChoice, []string{"left", "h"}},
 	{ViewForm, NextChoice, []string{"right", "l"}},
-	{OptionEditor, SetColor, []string{"c"}},
+	{OptionEditor, Select, []string{"enter", "space"}},
+	{OptionEditor, AddItem, []string{"a"}},
+	{OptionEditor, DeleteItem, []string{"d"}},
+	{OptionEditor, MoveItemUp, []string{"shift+up"}},
+	{OptionEditor, MoveItemDown, []string{"shift+down"}},
+	{OptionColor, SetColor, []string{"c"}},
+	{Choosing, Select, []string{"enter", "space"}},
 	{Picker, ToggleItem, []string{"space"}},
 	{CollectionForm, ChangeType, []string{"t"}},
 	{CollectionForm, EditOptions, []string{"o"}},

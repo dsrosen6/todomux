@@ -52,15 +52,16 @@ import (
 )
 
 // Keymap stacks, without Global: browsing the page, typing in a text
-// field, naming something new, choosing from a list (a type, or a collection), and editing a
-// column's options, which borrows View settings' list keys as the
-// Table's column menu does.
+// field, naming something new, typing the body's default, editing a column's
+// options, and choosing a default's. A list of types has the shared
+// [picker.Contexts].
 var (
 	contexts        = []keymap.Context{keymap.CollectionForm, keymap.List}
 	editingContexts = []keymap.Context{keymap.Editing, keymap.CollectionForm, keymap.List}
 	askingContexts  = []keymap.Context{keymap.Prompt, keymap.CollectionForm, keymap.List}
 	areaContexts    = []keymap.Context{keymap.EditingLines, keymap.CollectionForm, keymap.List}
-	optionContexts  = []keymap.Context{keymap.OptionEditor, keymap.ViewForm, keymap.List}
+	optionContexts  = []keymap.Context{keymap.OptionEditor, keymap.OptionColor, keymap.List}
+	valueContexts   = []keymap.Context{keymap.Picker, keymap.List}
 )
 
 // columnTypes are the types a column can have, in the order offered.
@@ -256,7 +257,7 @@ func (t target) named() bool {
 }
 
 // editor is an open text field. done is called with the text when it is
-// saved.
+// saved; a name is never blank.
 type editor struct {
 	field textfield.Field
 	on    target
@@ -413,7 +414,7 @@ func (m *Model) Contexts() []keymap.Context {
 	case m.opts != nil:
 		return optionContexts
 	case m.choose != nil:
-		return picker.Contexts
+		return valueContexts
 	}
 	return contexts
 }
@@ -578,22 +579,23 @@ func (m *Model) action(a keymap.Action, count int) (tea.Cmd, bool) {
 	return nil, true
 }
 
-// editAction handles an action while a text field is open.
+// editAction handles an action while a text field is open. A blank name keeps
+// the field open and says so; a blank default is none.
 func (m *Model) editAction(a keymap.Action) (tea.Cmd, bool) {
+	text, names := m.edit.field.Value(), m.edit.on.kind != defaultItem
+	if names {
+		a = widget.LeaveNamed(a, text)
+	}
 	switch a {
-	case keymap.SaveEdit, keymap.SaveEditNext:
-		return m.edit.done(m.edit.field.Value()), true
-	case keymap.LeaveEdit:
-		text := m.edit.field.Value()
-		cmd := m.edit.done(text)
-		if cmd == nil && strings.TrimSpace(text) == "" {
-			m.edit = nil // it can't be blank: leaving keeps what there was
+	case keymap.SaveEdit, keymap.SaveEditNext, keymap.LeaveEdit:
+		if names && strings.TrimSpace(text) == "" {
+			return widget.EmptyCmd("the name"), true
 		}
-		return cmd, true
+		return m.edit.done(text), true
 	case keymap.CancelEdit:
 		m.edit = nil
-	case keymap.DeleteWord:
-		m.edit.field.DeleteWord()
+	case keymap.DeleteWord, keymap.DeleteToStart:
+		m.edit.field.Delete(a)
 	default:
 		return nil, false
 	}
@@ -616,8 +618,8 @@ func (m *Model) areaAction(a keymap.Action) (tea.Cmd, bool) {
 		area := m.area
 		m.area = nil
 		return m.setBodyDefault(text, area), true
-	case keymap.DeleteWord:
-		m.area.DeleteWord()
+	case keymap.DeleteWord, keymap.DeleteToStart:
+		m.area.Delete(a)
 	default:
 		return nil, false
 	}
@@ -651,13 +653,10 @@ func (m *Model) setCheck(c todo.Check) tea.Cmd {
 	}
 }
 
-// renameCollection saves a new name for the collection. A blank name
-// keeps the field open; an unchanged one just closes it.
+// renameCollection saves a new name for the collection. An unchanged one
+// just closes the field.
 func (m *Model) renameCollection(text string) tea.Cmd {
 	name := strings.TrimSpace(text)
-	if name == "" {
-		return nil
-	}
 	if name == m.collection.Name {
 		m.edit = nil
 		return nil
@@ -670,14 +669,10 @@ func (m *Model) renameCollection(text string) tea.Cmd {
 }
 
 // renameBuiltIn returns the editor's done function saving a new name
-// for built-in column c. A blank name keeps the field open; an unchanged
-// one just closes it.
+// for built-in column c. An unchanged one just closes the field.
 func (m *Model) renameBuiltIn(c todo.Column) func(string) tea.Cmd {
 	return func(text string) tea.Cmd {
 		name := strings.TrimSpace(text)
-		if name == "" {
-			return nil
-		}
 		if name == c.Name {
 			m.edit = nil
 			return nil
@@ -694,9 +689,6 @@ func (m *Model) renameBuiltIn(c todo.Column) func(string) tea.Cmd {
 func (m *Model) renameColumn(c todo.Column) func(string) tea.Cmd {
 	return func(text string) tea.Cmd {
 		name := strings.TrimSpace(text)
-		if name == "" {
-			return nil
-		}
 		if name == c.Name {
 			m.edit = nil
 			return nil
@@ -710,14 +702,11 @@ func (m *Model) renameColumn(c todo.Column) func(string) tea.Cmd {
 	}
 }
 
-// renameView returns the editor's done function renaming view v. A blank
-// name keeps the field open; an unchanged one just closes it.
+// renameView returns the editor's done function renaming view v. An
+// unchanged name just closes the field.
 func (m *Model) renameView(v todo.View) func(string) tea.Cmd {
 	return func(text string) tea.Cmd {
 		name := strings.TrimSpace(text)
-		if name == "" {
-			return nil
-		}
 		if name == v.Name {
 			m.edit = nil
 			return nil
@@ -761,7 +750,7 @@ func (m *Model) newViewAction(a keymap.Action, count int) (tea.Cmd, bool) {
 		return nil, true
 	}
 	switch a {
-	case keymap.Select, keymap.ToggleItem:
+	case keymap.Select:
 		m.newView = nil
 		return m.createView(widget.ViewTypes[p.cursor]), true
 	case keymap.Cancel:
@@ -796,9 +785,6 @@ func (m *Model) startAdd() {
 func (m *Model) startAddWith(name string) {
 	m.edit = &editor{field: textfield.New(name), on: target{kind: addItem}, done: func(text string) tea.Cmd {
 		name := strings.TrimSpace(text)
-		if name == "" {
-			return nil
-		}
 		m.edit = nil
 		m.pick = &typePicker{name: name}
 		return nil
@@ -813,7 +799,7 @@ func (m *Model) pickAction(a keymap.Action, count int) (tea.Cmd, bool) {
 		return nil, true
 	}
 	switch a {
-	case keymap.Select, keymap.ToggleItem:
+	case keymap.Select:
 		if !p.timing {
 			if t := columnTypes[p.cursor]; t == todo.TypeDate {
 				p.timing = true
@@ -955,7 +941,7 @@ func (m *Model) optionAction(a keymap.Action, count int) (tea.Cmd, bool) {
 	}
 	onOption := o.cursor < len(opts)
 	switch a {
-	case keymap.Select, keymap.ToggleItem:
+	case keymap.Select:
 		if onOption {
 			i := o.cursor
 			m.edit = &editor{field: textfield.New(opts[i].Label), on: target{kind: columnItem, col: o.col.ID, option: &i}, done: m.optionName(i)}
@@ -1017,7 +1003,7 @@ func (m *Model) newOption() {
 func (m *Model) optionName(i int) func(string) tea.Cmd {
 	return func(text string) tea.Cmd {
 		label := strings.TrimSpace(text)
-		if label == "" || m.opts == nil {
+		if m.opts == nil {
 			return nil
 		}
 		opts := slices.Clone(m.opts.col.Options)
@@ -1405,24 +1391,29 @@ func (m *Model) View(width, maxHeight int) string {
 	var lines []string
 	var stops []int
 	cursorLine := 0
+	var open widget.Span
 	switch {
 	case !m.loaded:
 		lines = []string{widget.Faint.Render("Loading…")}
 	default:
-		lines, stops, cursorLine = m.page(width)
+		lines, stops, cursorLine, open = m.page(width)
 	}
 	lines = append(lines, "")
 
-	first := m.viewport.Place(cursorLine, len(lines), max(1, maxHeight), 0)
+	lead := cursorLine
+	if open.Shown > 0 && len(stops) > 0 && cursorLine == stops[0] {
+		lead = open.First // the list's first entry shows with the row it is under
+	}
+	first := m.viewport.PlaceOpen(open, lead, cursorLine, len(lines), max(1, maxHeight), 0)
 	m.viewport.SetStops(stops)
 	out := lines[first : first+m.viewport.Scroll().Shown]
 	return widget.Block(out, width, len(out))
 }
 
 // page renders the page's sections, returning the lines the cursor stops on
-// (the entries of a list open under a row, or else the page's rows) and the
-// line it is on.
-func (m *Model) page(width int) (lines []string, stops []int, cursorLine int) {
+// (the entries of a list open under a row, or else the page's rows), the
+// line it is on, and the lines of that row and its list, if one is open.
+func (m *Model) page(width int) (lines []string, stops []int, cursorLine int, open widget.Span) {
 	nameW := min(22, max(8, width-28))
 	cur := m.selected()
 	browsing := m.pick == nil && m.newView == nil && m.opts == nil && m.edit == nil && m.choose == nil && m.status == nil && m.area == nil
@@ -1443,6 +1434,7 @@ func (m *Model) page(width int) (lines []string, stops []int, cursorLine int) {
 	// list adds the lines of a list open under a row, its entries on those at
 	// on, the cursor's at.
 	list := func(entries []string, on []int, at int) {
+		open = widget.Span{First: len(lines) - 1, Shown: 1 + len(entries)}
 		for _, i := range on {
 			stops = append(stops, len(lines)+i)
 		}
@@ -1564,7 +1556,7 @@ func (m *Model) page(width int) (lines []string, stops []int, cursorLine int) {
 			lines = append(lines, indent+l)
 		}
 	}
-	return lines, stops, cursorLine
+	return lines, stops, cursorLine, open
 }
 
 // doneWhenView describes the collection's check as View settings does a
@@ -1623,7 +1615,7 @@ func (m *Model) optionsView(o *optionList, width int) []string {
 	}
 	entries = append(entries, add)
 	if len(o.col.Options) == 0 && m.edit == nil {
-		entries[len(entries)-1] = add + widget.Fainter.Render("  (a Select needs options to choose from)")
+		entries[len(entries)-1] = add + widget.Fainter.Render("  (none to choose from yet)")
 	}
 	cursor := o.cursor
 	if m.edit != nil {

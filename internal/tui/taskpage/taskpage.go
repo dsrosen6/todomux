@@ -393,8 +393,8 @@ func (m *Model) fieldAction(a keymap.Action) (tea.Cmd, bool) {
 		return m.saveField(), true
 	case keymap.CancelEdit:
 		m.field = nil
-	case keymap.DeleteWord:
-		m.field.DeleteWord()
+	case keymap.DeleteWord, keymap.DeleteToStart:
+		m.field.Delete(a)
 	default:
 		return nil, false
 	}
@@ -402,7 +402,7 @@ func (m *Model) fieldAction(a keymap.Action) (tea.Cmd, bool) {
 }
 
 // saveField stores the open text field's value. A value that doesn't
-// parse, or an empty title, leaves the field open.
+// parse, or an empty title, leaves the field open and says so.
 func (m *Model) saveField() tea.Cmd {
 	c := m.selected()
 	text := m.field.Value()
@@ -410,7 +410,7 @@ func (m *Model) saveField() tea.Cmd {
 	if c.ID == todo.TitleColumnID {
 		title := strings.TrimSpace(text)
 		if title == "" {
-			return nil
+			return widget.EmptyCmd(c.Name)
 		}
 		p.Title = &title
 	} else {
@@ -440,8 +440,8 @@ func (m *Model) areaAction(a keymap.Action) (tea.Cmd, bool) {
 		m.area = nil
 		v, _ := values.Parse(c, text, m.env.Dates, time.Now(), m.env.QueryOptions.WeekStart)
 		return m.patch(values.Patch(c.ID, v), edit), true
-	case keymap.DeleteWord:
-		m.area.DeleteWord()
+	case keymap.DeleteWord, keymap.DeleteToStart:
+		m.area.Delete(a)
 	default:
 		return nil, false
 	}
@@ -593,19 +593,26 @@ func (m *Model) View(width, maxHeight int) string {
 	if !m.loaded {
 		return widget.Block([]string{"", widget.Faint.Render("  Loading…"), ""}, width, 3)
 	}
-	lines, stops, lead, cursorLine := m.page(width)
+	lines, stops, open, filterLine, cursorLine := m.page(width)
 	room := max(1, maxHeight)
-	first := m.viewport.PlaceWith(lead, cursorLine, len(lines), room, 0)
+	lead := cursorLine
+	if m.pick != nil {
+		lead = filterLine // what is typed shows with the cursor
+		if len(stops) > 0 && cursorLine == stops[0] && cursorLine-open.First < room {
+			lead = open.First // and the first entry with the field too
+		}
+	}
+	first := m.viewport.PlaceOpen(open, lead, cursorLine, len(lines), room, 0)
 	m.viewport.SetStops(stops)
 	out := lines[first : first+m.viewport.Scroll().Shown]
 	return widget.Block(out, width, len(out))
 }
 
 // page renders every line of the page, returning the lines the cursor stops
-// on (an open picker's entries, or else the fields), the line it is on, and
-// the line to keep in view with it: an open picker's filter line,
-// or else the same one.
-func (m *Model) page(width int) (lines []string, stops []int, lead, cursorLine int) {
+// on (an open picker's entries, or else the fields), the lines of an open
+// picker and of the field it is under, the picker's filter line, and the line
+// the cursor is on.
+func (m *Model) page(width int) (lines []string, stops []int, open widget.Span, filterLine, cursorLine int) {
 	fields := m.fields()
 	cur := m.selected()
 	browsing := !m.editing()
@@ -622,7 +629,6 @@ func (m *Model) page(width int) (lines []string, stops []int, lead, cursorLine i
 	vw := max(1, width-indent)
 
 	lines = []string{""}
-	filterLine := 0 // an open picker's
 	// add adds a field's lines, marked and highlighted under the cursor
 	// while browsing.
 	add := func(c todo.Column, field []string) {
@@ -693,6 +699,7 @@ func (m *Model) page(width int) (lines []string, stops []int, lead, cursorLine i
 		if c.ID == cur.ID && m.pick != nil {
 			entries, on, at := pickerLines(m.pick, width-indent)
 			filterLine = len(lines)
+			open = widget.Span{First: filterLine - len(field), Shown: len(field) + len(entries)}
 			for _, i := range on {
 				stops = append(stops, filterLine+i)
 			}
@@ -731,10 +738,7 @@ func (m *Model) page(width int) (lines []string, stops []int, lead, cursorLine i
 	if browsing && cur.ID == body.ID {
 		cursorLine = len(lines) - 1 // the last field shows the page's end
 	}
-	if m.pick != nil {
-		return lines, stops, filterLine, cursorLine
-	}
-	return lines, stops, cursorLine, cursorLine
+	return lines, stops, open, filterLine, cursorLine
 }
 
 // infoHeading heads the fields the page shows but can't edit.

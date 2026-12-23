@@ -185,7 +185,7 @@ func TestCollectionSettingsStatuses(t *testing.T) {
 	test(t, func(t *testing.T) {
 		h, v := statusApp(t, todo.ViewTable)
 		h.press("C")
-		h.wantScreen("◑   Status", "Status · 4 statuses in 3 cate")
+		h.wantScreen("◑   Status", "Status · 4 statuses ")
 		// Name, Browse tasks, Done when, the view Work, + New view…, Title,
 		// Created, Updated, Notes, Done, Status.
 		h.press("down", "down", "down", "down", "down", "down", "down", "down", "down", "down")

@@ -221,6 +221,17 @@ func TestStandardMatchesSpec(t *testing.T) {
 		{resizeStack, FocusUp, []string{"shift+up", "K"}},
 		{[]Context{ViewForm, List, Global}, MoveItemUp, []string{"shift+up"}},
 		{[]Context{ViewForm, List, Global}, FocusUp, nil},
+		{[]Context{OptionEditor, List, Global}, Select, []string{"enter", "space"}},
+		{[]Context{OptionEditor, List, Global}, AddItem, []string{"a"}},
+		{[]Context{OptionEditor, List, Global}, DeleteItem, []string{"d"}},
+		{[]Context{OptionEditor, List, Global}, MoveItemUp, []string{"shift+up"}},
+		{[]Context{OptionEditor, List, Global}, MoveItemDown, []string{"shift+down"}},
+		{[]Context{OptionEditor, OptionColor, List, Global}, SetColor, []string{"c"}},
+		{[]Context{OptionEditor, List, Global}, SetColor, nil}, // on a category
+		{[]Context{OptionEditor, List, Global}, ColumnPin, nil},
+		{[]Context{OptionEditor, List, Global}, ToggleItem, nil}, // space renames, as enter does
+		{[]Context{Choosing, List, Global}, Select, []string{"enter", "space"}},
+		{[]Context{Choosing, List, Global}, ToggleItem, nil},
 		{numberStack, ViewSettings, []string{"v"}},
 		{editing, SaveEdit, []string{"enter"}},
 		{editing, SaveEditNext, []string{"tab"}},
@@ -273,6 +284,28 @@ func TestStandardMatchesSpec(t *testing.T) {
 		if got := k.KeysFor(tt.action, tt.stack); !reflect.DeepEqual(got, tt.want) {
 			t.Errorf("KeysFor(%s, %v) = %q, want %q", tt.action, tt.stack, got, tt.want)
 		}
+	}
+}
+
+// Every text field deletes a word and back to the start of its line with the
+// same keys, in every keymap.
+func TestDeletingInTextFields(t *testing.T) {
+	for _, k := range presets(t) {
+		for _, c := range contexts {
+			if !c.IsText() {
+				continue
+			}
+			stack := []Context{c, List, Global}
+			if got := k.KeysFor(DeleteWord, stack); !reflect.DeepEqual(got, []string{"ctrl+w"}) {
+				t.Errorf("%s: %s deletes a word with %q", k.Name(), c, got)
+			}
+			if got := k.KeysFor(DeleteToStart, stack); !reflect.DeepEqual(got, []string{"ctrl+u"}) {
+				t.Errorf("%s: %s deletes to the start with %q", k.Name(), c, got)
+			}
+		}
+	}
+	if got := Vim().KeysFor(HalfPageUp, []Context{List, Global}); !reflect.DeepEqual(got, []string{"ctrl+u"}) {
+		t.Errorf("vim moves half a page up with %q", got)
 	}
 }
 

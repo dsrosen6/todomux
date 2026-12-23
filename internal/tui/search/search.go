@@ -199,8 +199,8 @@ func (s *Search) Action(a keymap.Action) bool {
 		default:
 			s.Clear()
 		}
-	case s.typing && a == keymap.DeleteWord:
-		s.field.DeleteWord()
+	case s.typing && (a == keymap.DeleteWord || a == keymap.DeleteToStart):
+		s.field.Delete(a)
 		s.typed()
 	case s.inPlace && s.typing && a == keymap.CancelEdit:
 		s.Restore(State{field: s.before, origin: s.origin})
