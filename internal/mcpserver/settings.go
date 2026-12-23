@@ -73,10 +73,10 @@ type settingResult struct {
 // config file, if anything, in words for the assistant, and whether none of
 // the file can be used for that.
 func (s *server) settings() (all []Setting, problem string, broken bool, err error) {
-	if s.opts.Settings == nil {
+	if s.config == nil {
 		return nil, "", false, errors.New("there are no settings here")
 	}
-	all, ignored, bad := s.opts.Settings.List()
+	all, ignored, bad := s.config.List()
 	switch {
 	case bad != nil:
 		problem = fmt.Sprintf("Something is wrong with the config file, so an open app goes on with the settings it had, and todomux won't start until the user has put it right: %v", bad)
@@ -136,7 +136,7 @@ func (s *server) editSettings(ctx context.Context, in editSettingsArgs) (any, er
 			out.Unchanged = true
 			return out, nil
 		}
-		if err := s.opts.Settings.Set(st.Key, value); err != nil {
+		if err := s.config.Set(st.Key, value); err != nil {
 			return nil, err
 		}
 		for _, v := range st.Values {

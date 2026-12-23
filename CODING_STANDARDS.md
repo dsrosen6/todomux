@@ -186,8 +186,9 @@ here updates the rule in the same commit, or doesn't break it.
 - **A launch has one source of tasks, the server or the local database, and never falls back from
   one to the other.** `--db` chooses a local database over whatever is configured; without it, a
   `server` set anywhere beats `db`. There is no flag for the server: its code is a secret. Every
-  command that touches tasks gets its service from `withService`, and the app from `runApp`; both
-  open it with `cli.Connections`, which is where that is decided.
+  command that touches tasks gets its service from `withService`, but for `todomux mcp`
+  (`assistantOpener`), and the app from `runApp`; all open it with `cli.Connections`, which is where
+  that is decided.
   With a server, no database file is opened or made. `todomux serve` is the exception: it always
   serves the local database, and runs whatever is wrong with `server`.
 - **The app changes its source only through `tui.Connections`**, which `cli.Connections` implements.
@@ -248,6 +249,11 @@ here updates the rule in the same commit, or doesn't break it.
 - **A tool speaks in names** and takes back the values it gives. Look names up through `names.go`,
   whose errors list what would be valid, and put values through `values.go`. A wrong argument is
   an error that says what to send instead.
+- **`todomux mcp` starts without the tasks when they can't be opened** (`mcpserver.Open`,
+  `cli.assistantOpener`), and each tool call then loads the configuration and tries again, calls at
+  the same time sharing one try. Every reason comes with what to do about it, in sentences the
+  assistant can pass on (`assistantOpener.explain`), and is printed on stderr once, at the start. A
+  new way for opening to fail gets its advice there and a case in `TestMCPWithoutTasks`.
 - **Few tools, each described for a reader who has only that text**, with a short example, enums
   for fixed choices, and what to use instead where two are easily confused. The server's
   `instructions` are all an assistant sees before it looks for a tool: keep what they are for in
@@ -658,9 +664,10 @@ here updates the rule in the same commit, or doesn't break it.
   instead. The app lists them in the Config problems window, commands warn on stderr, `config show`
   marks them, and an assistant hears of them from `list_settings`. Only a bad `db`, `server` or
   `token` (`atLaunch`), where a guess could show the wrong tasks or weaken security, and a file that
-  isn't JSON stop startup, naming the file and key. A missing file is fine. A setting made of
-  entries, as `keys` and `colors` are, checks them one by one (`sifted.bind`, `sifted.color`). The
-  value of a setting todomux doesn't know is never shown: it may be a mistyped `token`.
+  isn't JSON stop startup, naming the file and key (`todomux mcp` starts, and tells the
+  assistant). A missing file is fine. A setting made of entries, as `keys` and `colors` are, checks
+  them one by one (`sifted.bind`, `sifted.color`). The value of a setting todomux doesn't know is
+  never shown: it may be a mistyped `token`.
 - **An open app follows the config file** (`Settings.Changed`), by reading it every half second and
   taking what two looks in a row found, through the same `merge` as at startup. Ignored lines are
   told in the footer, once, when they change. A file that would stop startup changes nothing: the
@@ -697,10 +704,10 @@ here updates the rule in the same commit, or doesn't break it.
 - **`show --json` is a format of its own**, documented in the README, never the network format. From
   0.1.0 on it only gains fields, except in a release marked as breaking.
 - **Only the app and `todomux serve` make a database at a path the user chose** (`--db`, `db` or
-  `TODOMUX_DB`), which may be mistyped. Any other command says `no database at PATH`, exits 1 and
-  makes nothing, directories included. At the default path `add` and `mcp` make it too, and `show`
-  prints what it would for an empty one without making it. A command says which with the `whenMissing`
-  it gives `withService`.
+  `TODOMUX_DB`), which may be mistyped. Any other command says `no database at PATH`, exits 1
+  (`todomux mcp` goes on, and tells the assistant) and makes nothing, directories included.
+  At the default path `add` and `mcp` make it too, and `show` prints what it would for an empty one
+  without making it. A command says which with the `whenMissing` it gives `withService`.
 - **Completing a name never makes a database, prints an error or takes over 2 seconds**: it then
   offers nothing.
 - **`todomux serve` never takes the token as a flag** (it would show in shell history and process

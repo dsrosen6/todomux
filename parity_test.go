@@ -357,7 +357,8 @@ func TestDisparity(t *testing.T) {
 func toolNames(t *testing.T) []string {
 	t.Helper()
 	clientEnd, serverEnd := mcp.NewInMemoryTransports()
-	server, err := mcpserver.New(localtest.New(t), mcpserver.Options{}).Connect(t.Context(), serverEnd, nil)
+	open := func(context.Context) (mcpserver.Tasks, error) { return mcpserver.Tasks{Service: localtest.New(t)}, nil }
+	server, err := mcpserver.New(t.Context(), open, mcpserver.Options{}).Connect(t.Context(), serverEnd, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

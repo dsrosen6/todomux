@@ -252,7 +252,7 @@ func texts(v any) ([]string, bool) {
 // Other forms, such as 12/5, could mean two days. withTime says that a time
 // of day is wanted too, for the example in the error.
 func (s *server) date(text string, withTime bool) (todo.Date, error) {
-	return datefmt.Format{}.ParseAt(text, s.now(), s.opts.Query().WeekStart, withTime)
+	return datefmt.Format{}.ParseAt(text, s.now(), s.query().WeekStart, withTime)
 }
 
 // A taskArg is what is given for a task's title, body and columns. What is

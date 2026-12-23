@@ -374,7 +374,7 @@ func (s *server) readView(ctx context.Context, in readViewArgs) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	r, err := s.svc.QueryView(ctx, v.ID, s.opts.Query())
+	r, err := s.svc.QueryView(ctx, v.ID, s.query())
 	if err != nil {
 		return nil, err
 	}
@@ -430,7 +430,7 @@ func (s *server) findTasks(ctx context.Context, in findTasksArgs) (any, error) {
 	if q.Sorts, err = t.sorts(in.Sort); err != nil {
 		return nil, err
 	}
-	r, err := s.svc.FindTasks(ctx, c.ID, q, s.opts.Query())
+	r, err := s.svc.FindTasks(ctx, c.ID, q, s.query())
 	if err != nil {
 		return nil, err
 	}
@@ -490,7 +490,7 @@ type readTaskArgs struct {
 }
 
 func (s *server) readTask(ctx context.Context, in readTaskArgs) (any, error) {
-	task, err := s.svc.GetTask(ctx, in.ID, s.opts.Query())
+	task, err := s.svc.GetTask(ctx, in.ID, s.query())
 	if err != nil {
 		return nil, err
 	}
@@ -498,7 +498,7 @@ func (s *server) readTask(ctx context.Context, in readTaskArgs) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	views, err := s.svc.MatchingViews(ctx, in.ID, s.opts.Query())
+	views, err := s.svc.MatchingViews(ctx, in.ID, s.query())
 	if err != nil {
 		return nil, err
 	}

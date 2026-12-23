@@ -319,6 +319,10 @@ it is for those instead: `todomux mcp setup --db ~/work.db`. Run it again if you
 connect to a server later, or stop using one, restart the assistant. Other assistants that can start
 a local MCP server need the same command: todomux's full path, then `mcp`.
 
+If todomux can't get at your tasks, because of a mistake in its config file or a server that doesn't
+answer, the assistant can tell you why and what to do. Once that is done, ask it again: it needs no
+restart.
+
 An assistant can:
 
 - see your collections, views and canvases, read a view as you see it, and find tasks by any column

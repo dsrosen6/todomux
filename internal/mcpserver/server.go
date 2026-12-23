@@ -35,13 +35,6 @@ import (
 type Options struct {
 	// Version is todomux's version, for the assistant's logs.
 	Version string
-	// Query returns how dates are read now: the zone of this machine and
-	// the first day of the week, which is a setting. If nil, dates are
-	// read as with no options.
-	Query func() todo.QueryOptions
-	// Settings are this machine's. The tools for them only give an error
-	// without.
-	Settings Settings
 	// Now is the clock for dates given as words, time.Now if nil.
 	Now func() time.Time
 	// Log takes what goes wrong, which must not go to the assistant's
@@ -67,8 +60,12 @@ Changes are real and show in the user's app at once. Deleted things go to the Tr
 
 // A server is the tools' shared state.
 type server struct {
-	svc  todo.Service
-	opts Options
+	opts    Options
+	opening opening
+	// svc, query and config are the [Tasks], from when they are open.
+	svc    todo.Service
+	query  func() todo.QueryOptions
+	config Settings
 	// codes are the two-step changes described and not yet made.
 	codes confirmations
 	// seen is each canvas's layout as the assistant was last given it.
@@ -80,19 +77,22 @@ type server struct {
 	mcp    *mcp.Server
 }
 
-// New returns an MCP server with every tool, working on svc.
-func New(svc todo.Service, opts Options) *mcp.Server {
+// New returns an MCP server with every tool, working on the tasks that open
+// gives. It opens them at the first call of a tool, and until that has worked
+// each call tries again and fails with the reason. ctx bounds the opening.
+func New(ctx context.Context, open Open, opts Options) *mcp.Server {
+	return newServer(ctx, open, opts).mcp
+}
+
+func newServer(ctx context.Context, open Open, opts Options) *server {
 	if opts.Now == nil {
 		opts.Now = time.Now
-	}
-	if opts.Query == nil {
-		opts.Query = func() todo.QueryOptions { return todo.QueryOptions{} }
 	}
 	var logger *slog.Logger
 	if opts.Log != nil {
 		logger = slog.New(slog.NewTextHandler(opts.Log, &slog.HandlerOptions{Level: slog.LevelWarn}))
 	}
-	s := &server{svc: svc, opts: opts}
+	s := &server{opts: opts, opening: opening{ctx: ctx, open: open}}
 	s.mcp = mcp.NewServer(
 		&mcp.Implementation{Name: "todomux", Title: "todomux", Version: cmp.Or(opts.Version, "dev")},
 		&mcp.ServerOptions{
@@ -109,13 +109,21 @@ func New(svc todo.Service, opts Options) *mcp.Server {
 	s.addCanvasTools()
 	s.addTrashTools()
 	s.addSettingTools()
-	return s.mcp
+	return s
 }
 
 // Serve answers an assistant on in and out until in ends or ctx is done.
-// Nothing else may be written to out meanwhile.
-func Serve(ctx context.Context, svc todo.Service, opts Options, in io.Reader, out io.Writer) error {
-	err := New(svc, opts).Run(ctx, &mcp.IOTransport{Reader: io.NopCloser(in), Writer: nopWriteCloser{out}})
+// Nothing else may be written to out meanwhile. It opens the tasks at once,
+// but answers without waiting for that, and works as [New] says if it fails.
+// When it ends, so does the context open was given, and open isn't running
+// once it returns.
+func Serve(ctx context.Context, open Open, opts Options, in io.Reader, out io.Writer) error {
+	opening, stop := context.WithCancel(ctx)
+	s := newServer(opening, open, opts)
+	s.start()
+	defer s.opening.tries.Wait()
+	defer stop() // first, as nobody is left to wait for a try
+	err := s.mcp.Run(ctx, &mcp.IOTransport{Reader: io.NopCloser(in), Writer: nopWriteCloser{out}})
 	if ctx.Err() != nil {
 		return nil // told to stop
 	}
@@ -129,7 +137,7 @@ func (nopWriteCloser) Close() error { return nil }
 // now is the time dates given as words count from.
 func (s *server) now() time.Time {
 	now := s.opts.Now()
-	if z := s.opts.Query().Zone; z != nil {
+	if z := s.query().Zone; z != nil {
 		now = now.In(z)
 	}
 	return now
@@ -178,6 +186,9 @@ func addTool[In any](s *server, t tool, fn func(context.Context, In) (any, error
 			OpenWorldHint:   new(false),
 		},
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, in In) (*mcp.CallToolResult, any, error) {
+		if err := s.ready(ctx); err != nil {
+			return nil, nil, err
+		}
 		out, err := fn(ctx, in)
 		if err != nil {
 			return nil, nil, err

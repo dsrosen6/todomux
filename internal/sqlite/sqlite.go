@@ -179,6 +179,20 @@ func migrate(ctx context.Context, db *sql.DB, path string, migrations fs.FS) err
 	return nil
 }
 
+// An UnknownMigrationError is the refusal of a database that records a
+// migration this todomux doesn't have. It says all there is to say to the
+// user, what to do included.
+type UnknownMigrationError struct {
+	Path    string
+	Version int64
+}
+
+func (e *UnknownMigrationError) Error() string {
+	return fmt.Sprintf("database %s was made by a pre-release or newer todomux: "+
+		"it has migration v%d, which this todomux doesn't know. "+
+		"Update todomux, or move the database aside to start a new one.", e.Path, e.Version)
+}
+
 // refuseUnknown fails if the database at path has applied a migration that
 // isn't among sources.
 func refuseUnknown(path string, applied []int64, sources []*goose.Source) error {
@@ -188,9 +202,7 @@ func refuseUnknown(path string, applied []int64, sources []*goose.Source) error 
 	}
 	for _, v := range applied {
 		if !known[v] {
-			return fmt.Errorf("database %s was made by a pre-release or newer todomux: "+
-				"it has migration v%d, which this todomux doesn't know. "+
-				"Update todomux, or move the database aside to start a new one.", path, v)
+			return &UnknownMigrationError{Path: path, Version: v}
 		}
 	}
 	return nil

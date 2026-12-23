@@ -1,7 +1,11 @@
 package cli_test
 
 import (
+	"bytes"
+	"database/sql"
 	"encoding/json/v2"
+	"fmt"
+	"io"
 	"maps"
 	"os"
 	"os/exec"
@@ -10,6 +14,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/dsrosen6/todomux/internal/cli"
 	"github.com/dsrosen6/todomux/internal/daemon"
@@ -37,13 +43,240 @@ func TestMCP(t *testing.T) {
 	if r := h.run("mcp"); r != (result{}) {
 		t.Errorf("with its input at an end: %+v, want nothing said and success", r)
 	}
-	h.env["TODOMUX_SERVER"] = "nonsense"
-	if r := h.run("mcp"); r.code != 1 || r.stdout != "" || !strings.Contains(r.stderr, "TODOMUX_SERVER") {
-		t.Errorf("with a bad server: %+v, want an error and not the local tasks", r)
+	h.stdin = nil
+	wantFailure(t, h.run("mcp"), "there is no standard input")
+}
+
+// startMCP starts `todomux mcp` with args for an assistant. call calls a tool
+// of it, and stop ends it and returns what it did, but for its replies.
+func (h *harness) startMCP(args ...string) (call func(tool string) (reply string, isError bool), stop func() result) {
+	h.t.Helper()
+	stdin, toServer := io.Pipe()
+	fromServer, stdout := io.Pipe()
+	var stderr bytes.Buffer
+	code := make(chan int, 1)
+	go func() {
+		defer stdout.Close()
+		code <- cli.Execute(h.t.Context(), cli.Environment{
+			Args:      append([]string{"mcp"}, args...),
+			LookupEnv: func(k string) (string, bool) { v, ok := h.env[k]; return v, ok },
+			Stdin:     stdin,
+			Stdout:    stdout,
+			Stderr:    &stderr,
+		}, nil)
+	}()
+	session, err := mcp.NewClient(&mcp.Implementation{Name: "test", Version: "1"}, nil).
+		Connect(h.t.Context(), &mcp.IOTransport{Reader: fromServer, Writer: toServer}, nil)
+	if err != nil {
+		h.t.Fatalf("initialize: %v", err)
 	}
-	h.env["TODOMUX_SERVER"] = setupCode(t)
-	if r := h.run("mcp"); r.code != 1 || r.stdout != "" || strings.Contains(r.stderr, "s3cret") {
-		t.Errorf("with a server that isn't there: %+v, want an error and not the local tasks", r)
+	if tools, err := session.ListTools(h.t.Context(), nil); err != nil || len(tools.Tools) == 0 {
+		h.t.Fatalf("ListTools = %v, %v", tools, err)
+	}
+	call = func(tool string) (string, bool) {
+		h.t.Helper()
+		r, err := session.CallTool(h.t.Context(), &mcp.CallToolParams{Name: tool})
+		if err != nil {
+			h.t.Fatal(err)
+		}
+		return r.Content[0].(*mcp.TextContent).Text, r.IsError
+	}
+	return call, func() result {
+		h.t.Helper()
+		if err := session.Close(); err != nil {
+			h.t.Error(err)
+		}
+		return result{code: <-code, stderr: stderr.String()}
+	}
+}
+
+// newerDatabase has the database at path, which it makes if there is none,
+// record a migration this todomux doesn't have, or no longer do so.
+func (h *harness) newerDatabase(path string, newer bool) {
+	h.t.Helper()
+	change := "DELETE FROM goose_db_version WHERE version_id = 999"
+	if newer {
+		h.service(path)
+		change = "INSERT INTO goose_db_version (version_id, is_applied) VALUES (999, 1)"
+	}
+	db, err := sql.Open("sqlite", path)
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	defer db.Close()
+	if _, err := db.Exec(change); err != nil {
+		h.t.Fatal(err)
+	}
+}
+
+// TestMCPWithoutTasks shows that an assistant is told why the tasks can't be
+// opened and what to do about it, and gets them once that is done, from the
+// same process.
+func TestMCPWithoutTasks(t *testing.T) {
+	s, _ := served(t)
+	good := s.code()
+	nobody := nowhere(t)
+	config := func(format string, args ...any) func(h *harness) {
+		return func(h *harness) { h.writeConfig(h.configFile(), fmt.Sprintf(format, args...)) }
+	}
+	remove := func(h *harness) {
+		if err := os.Remove(h.configFile()); err != nil {
+			h.t.Fatal(err)
+		}
+	}
+	const asks = "opens it on this machine with `todomux`, which asks for one."
+	for _, tt := range []struct {
+		name       string
+		args       []string
+		spoil, fix func(h *harness)
+		// want is what a call says, ~ being the home directory, and
+		// stderr what the first line there starts with.
+		want   []string
+		stderr string
+		// has is a collection there is once it is fixed, if any.
+		has string
+	}{
+		{name: "config file that isn't JSON", spoil: config(`{"token": "hunter2" "server": %q}`, good), fix: config(`{"server": %q}`, good),
+			want: []string{"Config file ~/.config/todomux/config.json: it isn't valid JSON", "The user has to correct that file."}, stderr: "config file ~/.config", has: "Work"},
+		{name: "token that isn't quoted", spoil: config(`{"token": hunter2}`), fix: remove,
+			want: []string{"it isn't valid JSON"}, stderr: "config file ~"},
+		{name: "code that isn't quoted", spoil: config(`{"server": %s}`, good), fix: remove,
+			want: []string{"it isn't valid JSON"}, stderr: "config file ~"},
+		{name: "code cut short", spoil: config(`{"server": %q}`, good[:len(good)-5]), fix: config(`{"server": %q}`, good),
+			want: []string{"the connection code isn't complete", "Get one on the server with `todomux serve code`", asks}, stderr: "config file ~", has: "Work"},
+		{name: "refused token", spoil: config(`{"server": %q}`, codeFor(t, s.home, s.addr, "hunter2")), fix: config(`{"server": %q}`, good),
+			want: []string{"The todomux server on nas refused the token in the connection code from config file ~", "Get a new code with `todomux serve code`.", asks}, stderr: "the todomux server on nas refused the token", has: "Work"},
+		{name: "unreachable server", spoil: config(`{"server": %q}`, codeFor(t, s.home, nobody, token)), fix: config(`{"server": %q}`, good),
+			want: []string{"Can't reach the todomux server on nas", nobody, "Check with `todomux serve status` on the server.", asks}, stderr: "can't reach the todomux server on nas", has: "Work"},
+		{name: "server from the environment", spoil: func(h *harness) { h.env["TODOMUX_SERVER"] = codeFor(t, s.home, s.addr, "hunter2") },
+			want: []string{"refused the token", "The code comes from the environment variable TODOMUX_SERVER, so a new one has to go there."}, stderr: "the todomux server on nas refused the token"},
+		{name: "bad variable", spoil: func(h *harness) { h.env["TODOMUX_SERVER"] = "hunter2" },
+			want: []string{"Environment variable TODOMUX_SERVER", "where the assistant is told how to start todomux."}, stderr: "environment variable TODOMUX_SERVER"},
+		{name: "file that isn't a database",
+			spoil: func(h *harness) { h.writeConfig(h.defaultDB(), strings.Repeat("not a database ", 100)) },
+			fix: func(h *harness) {
+				if err := os.Rename(h.defaultDB(), h.defaultDB()+".old"); err != nil {
+					t.Fatal(err)
+				}
+			},
+			want: []string{"~/.local/share/todomux/todomux.db isn't a todomux database.", "move it rather than delete it"}, stderr: "~/.local/share/todomux/todomux.db isn't"},
+		{name: "chosen file that isn't a database",
+			spoil: func(h *harness) {
+				config(`{"db": "~/notes.txt"}`)(h)
+				h.writeConfig(filepath.Join(h.home, "notes.txt"), strings.Repeat("not a database ", 100))
+			},
+			fix:  remove,
+			want: []string{"~/notes.txt isn't a todomux database. The path comes from the config file ~/.config/todomux/config.json"}, stderr: "~/notes.txt isn't"},
+		{name: "database from a newer todomux", spoil: func(h *harness) { h.newerDatabase(h.defaultDB(), true) },
+			fix:  func(h *harness) { h.newerDatabase(h.defaultDB(), false) },
+			want: []string{"Database ~/.local/share/todomux/todomux.db was made by a pre-release or newer todomux", "to start a new one.\n\n"}, stderr: "database ~/.local/share"},
+		{name: "chosen database from a newer todomux", args: []string{"--db", "~/new.db"}, spoil: func(h *harness) { h.newerDatabase(filepath.Join(h.home, "new.db"), true) },
+			fix:  func(h *harness) { h.newerDatabase(filepath.Join(h.home, "new.db"), false) },
+			want: []string{"Database ~/new.db was made by a pre-release or newer todomux", "to start a new one.\n\n"}, stderr: "database ~/new.db"},
+		{name: "refused token in a chosen config file", args: []string{"--config", "~/my todomux.json"},
+			spoil: func(h *harness) {
+				h.writeConfig(filepath.Join(h.home, "my todomux.json"), fmt.Sprintf(`{"server": %q}`, codeFor(t, s.home, s.addr, "hunter2")))
+			},
+			fix: func(h *harness) {
+				h.writeConfig(filepath.Join(h.home, "my todomux.json"), fmt.Sprintf(`{"server": %q}`, good))
+			},
+			want: []string{"refused the token", "opens it on this machine with `todomux --config '~/my todomux.json'`, which asks for one."}, stderr: "the todomux server on nas refused the token", has: "Work"},
+		{name: "missing database", args: []string{"--db", "~/a b.db"}, spoil: func(*harness) {}, fix: func(h *harness) { h.service(filepath.Join(h.home, "a b.db")) },
+			want: []string{"No database at ~/a b.db. The path comes from the flag --db.", "`todomux --db '~/a b.db'` makes a database there."}, stderr: "no database at ~/a b.db"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			h := newHarness(t)
+			at := func(s string) string { return strings.ReplaceAll(s, "~", h.home) }
+			tt.spoil(h)
+			var args []string
+			for _, a := range tt.args {
+				args = append(args, at(a))
+			}
+			call, stop := h.startMCP(args...)
+			var said []string
+			for _, tool := range []string{"list_collections", "list_settings", "list_collections"} {
+				reply, isError := call(tool)
+				if !isError {
+					t.Errorf("%s = %s, want it to fail", tool, reply)
+				}
+				for _, want := range tt.want {
+					if !strings.Contains(reply, at(want)) {
+						t.Errorf("%s says %q, want %q in it", tool, reply, at(want))
+					}
+				}
+				said = append(said, reply)
+			}
+			if tt.fix != nil {
+				tt.fix(h)
+				reply, isError := call("list_collections")
+				if isError || !strings.Contains(reply, tt.has) {
+					t.Errorf("once fixed, list_collections = %s, want %q", reply, tt.has)
+				}
+				said = append(said, reply)
+			}
+			if tt.fix == nil || tt.has != "" {
+				h.wantNoDatabase() // in place of the server's
+			}
+			r := stop()
+			if r.code != 0 || !strings.HasPrefix(r.stderr, at(tt.stderr)) || strings.Count(r.stderr, "\n") > 2 {
+				t.Errorf("it ended with %+v, want the reason told once on stderr", r)
+			}
+			all := strings.Join(said, "\n") + r.stderr
+			wantNoSecret(t, all)
+			if strings.Contains(all, good[10:30]) {
+				t.Errorf("%q holds part of the connection code", all)
+			}
+		})
+	}
+}
+
+// TestMCPWarnsOnce shows that ignored lines are told once, though the
+// configuration is read at each try.
+func TestMCPWarnsOnce(t *testing.T) {
+	h := newHarness(t)
+	db := filepath.Join(h.home, "tasks.db")
+	h.writeConfig(h.configFile(), `{"db": "`+db+`", "mouse": "loud"}`)
+	call, stop := h.startMCP()
+	for range 2 {
+		if reply, isError := call("list_collections"); !isError {
+			t.Errorf("list_collections = %s, want it to fail", reply)
+		}
+	}
+	h.service(db)
+	if reply, isError := call("list_collections"); isError {
+		t.Errorf("list_collections = %s", reply)
+	}
+	if r := stop(); r.code != 0 || strings.Count(r.stderr, "mouse") != 1 || strings.Count(r.stderr, "no database at") != 1 {
+		t.Errorf("it ended with %+v, want the warning and the reason once each", r)
+	}
+}
+
+// TestMCPConfigFromPipe shows that a configuration that can be read only once
+// is kept from one try to the next.
+func TestMCPConfigFromPipe(t *testing.T) {
+	for _, tt := range []struct{ config, want string }{
+		{`{"db": "DB"}`, "No database at"},
+		{`{"db": `, "it isn't valid JSON"},
+	} {
+		h := newHarness(t)
+		db := filepath.Join(h.home, "tasks.db")
+		r, w, err := os.Pipe()
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer r.Close()
+		if _, err := io.WriteString(w, strings.ReplaceAll(tt.config, "DB", db)); err != nil {
+			t.Fatal(err)
+		}
+		w.Close()
+		call, stop := h.startMCP("--config", fmt.Sprintf("/dev/fd/%d", r.Fd()))
+		for range 2 {
+			if reply, isError := call("list_collections"); !isError || !strings.Contains(reply, tt.want) {
+				t.Errorf("with %s, list_collections = %s, want %q", tt.config, reply, tt.want)
+			}
+		}
+		stop()
 	}
 }
 

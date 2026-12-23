@@ -1,6 +1,8 @@
 package cli
 
 import (
+	"cmp"
+	"context"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"errors"
@@ -15,6 +17,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/dsrosen6/todomux/internal/mcpserver"
+	"github.com/dsrosen6/todomux/internal/sqlite"
 	"github.com/dsrosen6/todomux/internal/todo"
 )
 
@@ -28,27 +31,27 @@ Model Context Protocol (MCP).
 You don't run this yourself: the assistant does, and talks to it on standard
 input and output. Run 'todomux mcp setup' for what to tell it. It uses the same
 tasks as todomux run the same way: the configured server's, or else the local
-database's. A database chosen with --db or the "db" setting must exist already.`,
+database's. A database chosen with --db or the "db" setting must exist already.
+While the tasks can't be opened, the assistant is told why, and each time it
+asks for something todomux tries again.`,
 		Args: cobra.NoArgs,
-		RunE: func(cmd *cobra.Command, _ []string) error {
+		RunE: func(cmd *cobra.Command, _ []string) (err error) {
 			if env.Stdin == nil {
 				return errors.New("there is no standard input for an assistant to talk on")
 			}
-			return withService(cmd, env, createMissing, func(svc todo.Service, l *loaded) error {
-				if env.Host != nil && env.Host.Terminal {
-					fmt.Fprintln(cmd.ErrOrStderr(), quoted("This waits for an AI assistant, which starts it by itself: see `todomux mcp setup`. Press ctrl+c to stop."))
+			if env.Host != nil && env.Host.Terminal {
+				fmt.Fprintln(cmd.ErrOrStderr(), quoted("This waits for an AI assistant, which starts it by itself: see `todomux mcp setup`. Press ctrl+c to stop."))
+			}
+			o := &assistantOpener{env: env, cmd: cmd}
+			defer func() {
+				if cerr := o.close(); err == nil {
+					err = cerr
 				}
-				settings := &Settings{l: l}
-				return mcpserver.Serve(cmd.Context(), svc, mcpserver.Options{
-					Version: appVersion(),
-					Query: func() todo.QueryOptions {
-						_ = settings.Refresh() // list_settings says what is wrong
-						return settings.Config().QueryOptions()
-					},
-					Settings: assistantSettings{settings},
-					Log:      cmd.ErrOrStderr(),
-				}, env.Stdin, cmd.OutOrStdout())
-			})
+			}()
+			return mcpserver.Serve(cmd.Context(), o.open, mcpserver.Options{
+				Version: appVersion(),
+				Log:     cmd.ErrOrStderr(),
+			}, env.Stdin, cmd.OutOrStdout())
 		},
 	}
 	cmd.AddCommand(&cobra.Command{
@@ -74,6 +77,129 @@ as this command, with --config, --db and environment variables included.`,
 		},
 	})
 	return cmd
+}
+
+// An assistantOpener opens the tasks for an assistant, as [mcpserver.Open]
+// says: with the configuration as it is at each try.
+type assistantOpener struct {
+	env Environment
+	cmd *cobra.Command
+	// l is the configuration last loaded, or bad why it couldn't be.
+	l   *loaded
+	bad error
+	// tried is set after the first try, and warned once what is ignored of
+	// the configuration has been told.
+	tried, warned bool
+	// conns has the tasks once they are open.
+	conns *Connections
+}
+
+func (o *assistantOpener) open(ctx context.Context) (mcpserver.Tasks, error) {
+	err := o.connect(ctx)
+	first := !o.tried
+	o.tried = true
+	if err != nil {
+		// Once the assistant has gone, a try fails for that alone, unless
+		// it never got as far as anything that could be stopped.
+		if first && (ctx.Err() == nil || o.bad != nil || errors.Is(err, sqlite.ErrNoDatabase)) {
+			printError(ctx, o.cmd.ErrOrStderr(), err)
+		}
+		return mcpserver.Tasks{}, o.explain(err)
+	}
+	settings := &Settings{l: o.l}
+	return mcpserver.Tasks{
+		Service: o.conns.service(),
+		Query: func() todo.QueryOptions {
+			_ = settings.Refresh() // list_settings says what is wrong
+			return settings.Config().QueryOptions()
+		},
+		Settings: assistantSettings{settings},
+	}, nil
+}
+
+// connect loads the configuration and opens the tasks it chooses.
+func (o *assistantOpener) connect(ctx context.Context) error {
+	if !o.readOnce() {
+		o.l, o.bad = loadForApp(o.env, o.cmd)
+	}
+	if o.bad != nil {
+		return o.bad
+	}
+	if !o.warned {
+		o.l.warn(o.cmd.ErrOrStderr())
+		o.warned = true
+	}
+	conns := o.l.connections(createMissing)
+	if err := conns.start(ctx); err != nil {
+		return err // and nothing is open
+	}
+	o.conns = conns
+	return nil
+}
+
+// readOnce reports whether the configuration was loaded from what can't be
+// read again (see the function).
+func (o *assistantOpener) readOnce() bool {
+	if o.l != nil {
+		return readOnce(o.l.paths.Config)
+	}
+	file, ok := errors.AsType[*fileError](o.bad)
+	return ok && readOnce(file.path)
+}
+
+// explain words err, from [assistantOpener.connect], for an assistant to
+// pass on: the reason, and then what to do about it.
+func (o *assistantOpener) explain(err error) error {
+	reason := strings.TrimRight(sentence(err), ".") + "."
+	say := func(advice string) error { return errors.New(reason + " " + advice) }
+	if o.bad != nil {
+		if _, ok := errors.AsType[*fileError](err); ok {
+			return say("The user has to correct that file.")
+		}
+		return say("That has to be corrected where the assistant is told how to start todomux.")
+	}
+	if e, ok := errors.AsType[*ConnectionError](err); ok {
+		advice := cmp.Or(e.commandAdvice, e.advice)
+		if advice == "" {
+			return errors.New(reason) // which says what to do itself
+		}
+		if from := o.l.origins["server"]; from.overridden() || o.readOnce() {
+			return say(advice + " The code comes from the " + describe(from, o.l.paths.Config) + ", so a new one has to go there.")
+		}
+		app := "todomux"
+		if o.cmd.Flags().Changed("config") {
+			// The one that the new code is to go in.
+			file := o.l.paths.Config
+			if abs, err := filepath.Abs(file); err == nil {
+				file = abs
+			}
+			app += " --config " + shellQuote(file)
+		}
+		return say(advice + " To give todomux a new code or address, the user opens it on this machine with `" + app + "`, which asks for one.")
+	}
+	if _, ok := errors.AsType[*sqlite.UnknownMigrationError](err); ok {
+		return errors.New(reason) // which says what to do itself
+	}
+	path, from := o.l.cfg.DB, o.l.origins["db"]
+	if from.kind == fromDefault {
+		return say("todomux keeps the tasks there unless told otherwise. The user should look at what is there, and move it rather than delete it, as it may hold their tasks.")
+	}
+	where := "the " + describe(from, o.l.paths.Config)
+	if errors.Is(err, sqlite.ErrNoDatabase) {
+		if abs, err := filepath.Abs(path); err == nil {
+			path = abs
+		}
+		return say("The path comes from " + where + ". If it is wrong, it has to be corrected there. If it is right, `todomux --db " + shellQuote(path) + "` makes a database there.")
+	}
+	return say("The path comes from " + where + ": check that it is the right one.")
+}
+
+// close closes the tasks, if they were opened.
+func (o *assistantOpener) close() error {
+	if o.conns == nil {
+		return nil
+	}
+	return o.conns.close()
 }
 
 // assistantSettings gives an assistant the Settings menu's settings, as the

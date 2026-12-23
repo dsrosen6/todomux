@@ -109,13 +109,19 @@ type TUIOptions struct {
 // server that can't be used, unless ctx being done is what stopped it.
 func Execute(ctx context.Context, env Environment, runTUI TUIRunner) int {
 	if err := NewRootCmd(env, runTUI).ExecuteContext(ctx); err != nil {
-		fmt.Fprintln(env.Stderr, quoted(err.Error()))
-		if e, ok := errors.AsType[*ConnectionError](err); ok && e.commandAdvice != "" && ctx.Err() == nil {
-			fmt.Fprintln(env.Stderr, quoted(e.commandAdvice))
-		}
+		printError(ctx, env.Stderr, err)
 		return 1
 	}
 	return 0
+}
+
+// printError prints err, and below it the advice it comes with, unless ctx
+// being done is what stopped the command.
+func printError(ctx context.Context, w io.Writer, err error) {
+	fmt.Fprintln(w, quoted(err.Error()))
+	if e, ok := errors.AsType[*ConnectionError](err); ok && e.commandAdvice != "" && ctx.Err() == nil {
+		fmt.Fprintln(w, quoted(e.commandAdvice))
+	}
 }
 
 // quoted is a message as the command line prints it: each command marked
@@ -247,10 +253,7 @@ func withService(cmd *cobra.Command, env Environment, atDefault whenMissing, fn 
 // withService is the function of the same name once the configuration is
 // loaded.
 func (l *loaded) withService(ctx context.Context, atDefault whenMissing, fn func(todo.Service, *loaded) error) (err error) {
-	conns := &Connections{l: l, missing: atDefault}
-	if l.origins["db"].kind != fromDefault {
-		conns.missing = refuseMissing
-	}
+	conns := l.connections(atDefault)
 	defer func() {
 		if cerr := conns.close(); err == nil {
 			err = cerr
@@ -260,6 +263,14 @@ func (l *loaded) withService(ctx context.Context, atDefault whenMissing, fn func
 		return err
 	}
 	return fn(conns.service(), l)
+}
+
+// connections are the ones [withService] opens the tasks with.
+func (l *loaded) connections(atDefault whenMissing) *Connections {
+	if l.origins["db"].kind != fromDefault {
+		return &Connections{l: l, missing: refuseMissing}
+	}
+	return &Connections{l: l, missing: atDefault}
 }
 
 // findCanvas returns the canvas called name, ignoring case. An unknown

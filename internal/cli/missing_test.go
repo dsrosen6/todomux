@@ -45,7 +45,7 @@ func TestNoDatabaseAtAChosenPath(t *testing.T) {
 				h.wantNoDatabase()
 			}
 			for _, args := range [][]string{
-				{"add", "Milk"}, {"add", "Milk", "-c", "Inbox"}, {"mcp"},
+				{"add", "Milk"}, {"add", "Milk", "-c", "Inbox"},
 				{"show"}, {"show", "--json"}, {"show", "Today"}, {"show", "-c", "Work"},
 			} {
 				args = append(args, chosen...)
@@ -54,6 +54,11 @@ func TestNoDatabaseAtAChosenPath(t *testing.T) {
 				}
 				wantNothing(args)
 			}
+			args := append([]string{"mcp"}, chosen...) // it tells the assistant
+			if r := h.run(args...); r != (result{0, "", "no database at " + db + "\n"}) {
+				t.Errorf("%q = %+v, want only that there is no database", args, r)
+			}
+			wantNothing(args)
 			for _, args := range [][]string{{"show", ""}, {"show", "-c", ""}, {"add", "Milk", "-c", ""}, {"--canvas", ""}} {
 				args = append(chosen, args...)
 				(&showing{harness: h}).wantCompletions(nil, args...)
@@ -77,9 +82,13 @@ func TestNoDatabaseAtAChosenPath(t *testing.T) {
 // commands that make nothing there.
 func TestNoDatabaseAtTheDefaultPath(t *testing.T) {
 	for name, run := range map[string]func(*harness) result{
-		"app":   func(h *harness) result { return h.run() },
-		"add":   func(h *harness) result { return h.run("add", "Milk") },
-		"mcp":   func(h *harness) result { return h.run("mcp") },
+		"app": func(h *harness) result { return h.run() },
+		"add": func(h *harness) result { return h.run("add", "Milk") },
+		"mcp": func(h *harness) result {
+			call, stop := h.startMCP()
+			call("list_collections") // waits for the database
+			return stop()
+		},
 		"serve": func(h *harness) result { return h.serve("--listen", "127.0.0.1:0").stop() },
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -111,8 +120,7 @@ func TestChosenPathThatCantBeOpened(t *testing.T) {
 		if path == locked && os.Getuid() == 0 {
 			continue // root may open anything
 		}
-		for _, args := range [][]string{{"add", "Milk"}, {"show"}, {"mcp"}} {
-			h.stdin = strings.NewReader("")
+		for _, args := range [][]string{{"add", "Milk"}, {"show"}} {
 			wantFailure(t, h.run(append(args, "--db", path)...), want)
 		}
 	}

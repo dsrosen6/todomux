@@ -20,7 +20,8 @@ func assistant(t *testing.T, svc todo.Service, hs ...*harness) func(tool string,
 	t.Helper()
 	ct, st := mcp.NewInMemoryTransports()
 	ctx, stop := context.WithCancel(t.Context())
-	go func() { _ = mcpserver.New(svc, mcpserver.Options{}).Run(ctx, st) }()
+	open := func(context.Context) (mcpserver.Tasks, error) { return mcpserver.Tasks{Service: svc}, nil }
+	go func() { _ = mcpserver.New(ctx, open, mcpserver.Options{}).Run(ctx, st) }()
 	session, err := mcp.NewClient(&mcp.Implementation{Name: "assistant", Version: "1"}, nil).Connect(t.Context(), ct, nil)
 	if err != nil {
 		t.Fatal(err)

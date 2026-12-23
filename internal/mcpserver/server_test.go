@@ -44,13 +44,19 @@ func connect(t *testing.T, svc todo.Service, version string) *assistant {
 // connectWith is connect on a machine with settings.
 func connectWith(t *testing.T, svc todo.Service, version string, settings mcpserver.Settings) *assistant {
 	t.Helper()
-	server := mcpserver.New(svc, mcpserver.Options{
-		Version: "test",
-		Query:   func() todo.QueryOptions { return todo.QueryOptions{Zone: time.UTC, WeekStart: time.Monday} },
-		Now:     func() time.Time { return now },
+	return connectTo(t, version, func(context.Context) (mcpserver.Tasks, error) {
+		return mcpserver.Tasks{
+			Service:  svc,
+			Query:    func() todo.QueryOptions { return todo.QueryOptions{Zone: time.UTC, WeekStart: time.Monday} },
+			Settings: settings,
+		}, nil
+	}, svc)
+}
 
-		Settings: settings,
-	})
+// connectTo is connect with the tasks that open gives, those of svc.
+func connectTo(t *testing.T, version string, open mcpserver.Open, svc todo.Service) *assistant {
+	t.Helper()
+	server := mcpserver.New(t.Context(), open, mcpserver.Options{Version: "test", Now: func() time.Time { return now }})
 	ct, st := mcp.NewInMemoryTransports()
 	ctx, stop := context.WithCancel(t.Context())
 	done := make(chan struct{})
