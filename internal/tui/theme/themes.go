@@ -63,7 +63,8 @@ var (
 			Selection: hex("#292E42"), Stripe: hex("#16161E"), Cell: hex("#3B4261"), // bg_highlight, bg_dark, fg_gutter
 		}},
 		{"tokyo-night-storm", Theme{
-			Background: hex("#24283B"), Accent: hex("#7AA2F7"), Border: hex("#3B4261"), // bg
+			// Its fg_gutter, the borders of the others, is lost on bg_visual.
+			Background: hex("#24283B"), Accent: hex("#7AA2F7"), Border: hex("#545C7E"), // bg, blue, dark3
 			Text: hex("#C0CAF5"), Muted: hex("#737AA2"), Faint: hex("#565F89"),
 			Done: hex("#9ECE6A"), Warning: hex("#F7768E"),
 			Gray: hex("#737AA2"), Red: hex("#F7768E"), Orange: hex("#FF9E64"), Yellow: hex("#E0AF68"),
@@ -87,10 +88,12 @@ var (
 			// gray, the bright ones, neutral_purple, bright_purple
 			Gray: hex("#928374"), Red: hex("#FB4934"), Orange: hex("#FE8019"), Yellow: hex("#FABD2F"),
 			Green: hex("#B8BB26"), Blue: hex("#83A598"), Purple: hex("#B16286"), Pink: hex("#D3869B"),
-			Selection: hex("#3C3836"), Stripe: hex("#32302F"), Cell: hex("#504945"), // dark1, dark0_soft, dark2
+			Selection: hex("#3C3836"), Stripe: hex("#1D2021"), Cell: hex("#504945"), // dark1, dark0_hard, dark2
 		}},
 		{"nord", Theme{
-			Background: hex("#2E3440"), Accent: hex("#88C0D0"), Border: hex("#4C566A"), // nord0, nord8, nord3
+			// Border is todomux's own, a lighter nord3, which is lost on the
+			// selection.
+			Background: hex("#2E3440"), Accent: hex("#88C0D0"), Border: hex("#56627A"), // nord0, nord8
 			// Faint is what nord-vim (github.com/nordtheme/vim) has for
 			// comments, nord3_gui_bright, as nord3 itself is too dark.
 			Text: hex("#ECEFF4"), Muted: hex("#81A1C1"), Faint: hex("#616E88"), // nord6, nord9
@@ -100,7 +103,9 @@ var (
 			// nord14, nord9 and nord15.
 			Gray: hex("#ADA9A4"), Red: hex("#BF616A"), Orange: hex("#D08770"), Yellow: hex("#EBCB8B"),
 			Green: hex("#A3BE8C"), Blue: hex("#81A1C1"), Purple: hex("#B48EAD"), Pink: hex("#E3AACB"),
-			Selection: hex("#434C5E"), Stripe: hex("#3B4252"), Cell: hex("#4C566A"), // nord2, nord1, nord3
+			// Stripe is todomux's own too, a darker nord0: on nord1 the
+			// selection doesn't stand out and Faint can't be read.
+			Selection: hex("#434C5E"), Stripe: hex("#292E39"), Cell: hex("#4C566A"), // nord2, nord3
 		}},
 	}
 
@@ -117,7 +122,7 @@ var (
 			Selection: hex("#DDE1EC"), Stripe: hex("#F1F2F6"), Cell: hex("#FFFFFF"),
 		}},
 		{"catppuccin-latte", Theme{
-			Background: hex("#EFF1F5"), Accent: hex("#1E66F5"), Border: hex("#BCC0CC"), // base, blue, surface1
+			Background: hex("#EFF1F5"), Accent: hex("#1E66F5"), Border: hex("#ACB0BE"), // base, blue, surface2
 			Text: hex("#4C4F69"), Muted: hex("#6C6F85"), Faint: hex("#9CA0B0"), // text, subtext0, overlay0
 			Done: hex("#40A02B"), Warning: hex("#D20F39"), // green, red
 			// overlay2, red, peach, yellow, green, blue, mauve, pink

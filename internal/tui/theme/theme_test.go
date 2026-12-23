@@ -22,11 +22,30 @@ import (
 var floors = map[string]float64{
 	"text on background": 4.5, "text on selection": 4.5, "text on stripe": 4.5,
 	"muted on background": 3.4, "muted on selection": 2.6, "muted on stripe": 3.1,
-	"faint on background": 2.3, "faint on selection": 1.6, "faint on stripe": 1.9,
+	"faint on background": 2.3, "faint on selection": 1.6, "faint on stripe": 2.1,
 	"accent on background": 3, "accent on selection": 2.9, "accent on stripe": 3, "accent on cell": 3,
 	"done on background": 2.9, "warning on background": 3,
 	"selection on accent":  2.9, // a search's current match
 	"border on background": 1.4, "selection on background": 1.15, "stripe on background": 1.04, "cell on selection": 1.1,
+	"border on selection": 1.25, // a Table's dividers on the cursor's row
+}
+
+// standOut is how far the selection is from a stripe, as distance measures
+// it, for the cursor's row to stand out among striped ones. A contrast ratio
+// can't say: between shades this dark or light it is about the same for the
+// themes where the row stands out and those where it doesn't. lessOut are the
+// floors of the themes whose official palette has no better pair.
+const standOut = 4.5
+
+var lessOut = map[string]float64{
+	// Its next darker shade is that of the dividers, and the only lighter
+	// one can hardly be told from the background.
+	"light gruvbox-light": 2.7,
+	// Nord has three light shades: the background, stripes and selection.
+	"light nord-light": 3.3,
+	// A darker selection makes the text on it, which is below its floor
+	// already, harder to read.
+	"light tokyo-night-day": 3.8,
 }
 
 // optionFloors are the floors of the colors of options and statuses, which
@@ -106,6 +125,15 @@ func TestContrast(t *testing.T) {
 				if got < floor {
 					t.Errorf("%s: %s has a contrast of %.2f, want at least %.2f", full, pair, got, floor)
 				}
+			}
+			apart, ok := lessOut[full]
+			if !ok {
+				apart = standOut
+			}
+			got := distance(th.Selection, th.Stripe)
+			t.Logf("%-26s %-24s %5.1f apart", full, "selection and stripe", got)
+			if got < apart {
+				t.Errorf("%s: the selection and a stripe are %.1f apart, want at least %.1f", full, got, apart)
 			}
 		}
 	}
@@ -343,7 +371,8 @@ func TestParseColor(t *testing.T) {
 // TestBackgroundsIn256 keeps every theme's selection, stripes and cursor
 // cell as quiet on a terminal with 256 colors as they are in full color: a
 // shade the terminal has, and no more colorful than the theme's own, where
-// the dark todomux theme's stripes used to turn navy.
+// the dark todomux theme's stripes used to turn navy. The selection can still
+// be told from a stripe there.
 func TestBackgroundsIn256(t *testing.T) {
 	colorful := func(c color.Color) int {
 		r, g, b, _ := c.RGBA()
@@ -367,6 +396,11 @@ func TestBackgroundsIn256(t *testing.T) {
 				if got, was := colorful(c.in), colorful(c.full); got > was+32 {
 					t.Errorf("%s: the %s is more colorful in 256 colors (%d between its channels) than in full (%d)", name, c.role, got, was)
 				}
+			}
+			got := distance(th.Selection, th.Stripe)
+			t.Logf("%-22s selection and stripe %5.1f apart", name, got)
+			if got < 2 {
+				t.Errorf("%s: the selection and a stripe are %.1f apart in 256 colors, want at least 2", name, got)
 			}
 		}
 	}

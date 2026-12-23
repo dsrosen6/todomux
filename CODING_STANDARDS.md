@@ -571,9 +571,11 @@ here updates the rule in the same commit, or doesn't break it.
 - **On a terminal with 256 colors the selection, stripes and cursor cell are the nearest of those
   colors in red, green and blue** (`theme.Theme.In256`, which `widget.SetTheme` applies): the
   terminal library matches hues first, which turns shades this close to the background navy or teal.
-- **A theme's colors are its project's official ones**, with where they come from beside them. A new
-  theme or role goes through `TestContrast`, which has floors for how readable each role is on the
-  background, the selection and a stripe; an exception says what the official palette lacks.
+- **A theme's colors are its project's official ones**, with where they come from beside them, but
+  for a shade the palette lacks, which is todomux's own and says so. A new theme or role goes through
+  `TestContrast`, which has floors for how readable each role is on the background, the selection and
+  a stripe, for a Table's dividers on the selection, and for how far the selection is from a stripe;
+  an exception says what the official palette lacks.
 - **The colors of options are roles of the theme too** (`Theme.Option`, by `todo.Color`'s names), with
   floors of their own in `TestContrast`. `TestOptionColorsAreDistinct` keeps each theme's eight apart,
   and says which are like its accent. In the app's own themes they must also stay apart on a terminal
