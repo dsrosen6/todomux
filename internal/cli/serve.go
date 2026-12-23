@@ -10,6 +10,7 @@ import (
 
 	"github.com/dsrosen6/todomux/internal/daemon"
 	"github.com/dsrosen6/todomux/internal/httpserver"
+	"github.com/dsrosen6/todomux/internal/sqlite"
 	"github.com/dsrosen6/todomux/internal/todo"
 	"github.com/dsrosen6/todomux/internal/wire"
 )
@@ -48,6 +49,10 @@ running as a service, without a login.`,
 			}
 			if l.cfg.Token == "" {
 				return fmt.Errorf(`the server needs a token: set "token" in %s, or %s, to a long random string`, l.paths.Config, envName("token"))
+			}
+			// Before the certificate is made.
+			if err := sqlite.CheckPath(l.cfg.DB); err != nil {
+				return err
 			}
 			// Listening comes first, so that a second server stops here
 			// before it touches the database.

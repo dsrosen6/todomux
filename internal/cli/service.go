@@ -25,6 +25,7 @@ import (
 	"github.com/dsrosen6/todomux/internal/daemon"
 	"github.com/dsrosen6/todomux/internal/httpclient"
 	"github.com/dsrosen6/todomux/internal/httpserver"
+	"github.com/dsrosen6/todomux/internal/sqlite"
 	"github.com/dsrosen6/todomux/internal/todo"
 	"github.com/dsrosen6/todomux/internal/wire"
 )
@@ -202,6 +203,9 @@ func (s *service) install(ctx context.Context, listen string, force bool) error 
 	}
 	l.used.shared = false // installing sees to that itself
 	l.warn(s.cmd.ErrOrStderr())
+	if err := sqlite.CheckPath(l.cfg.DB); err != nil {
+		return err
+	}
 	binary, err := s.host.Binary()
 	if err != nil {
 		return err
@@ -557,6 +561,9 @@ func (s *service) reload(ctx context.Context, st daemon.State) (string, error) {
 	if err := refuseEverywhere(listen); err != nil {
 		return "", fmt.Errorf("the service wasn't restarted, as it couldn't start again: %w", serviceAddressError(err))
 	}
+	if err := sqlite.CheckPath(l.cfg.DB); err != nil {
+		return "", fmt.Errorf("the service wasn't restarted, as it couldn't start again: %w", err)
+	}
 	l.warn(s.cmd.ErrOrStderr())
 	if l.cfg.Token == "" {
 		return "", fmt.Errorf("%s has no token any more: run `todomux serve install` to make one", l.paths.Config)
@@ -650,7 +657,12 @@ func (s *service) status(ctx context.Context) error {
 	}
 	fmt.Fprintf(tw, "Version:\t%s\n", s.versionStatus(st))
 	fmt.Fprintf(tw, "Config:\t%s\n", l.paths.Config)
-	fmt.Fprintf(tw, "Database:\t%s\n", l.cfg.DB)
+	badPath := sqlite.CheckPath(l.cfg.DB)
+	if badPath != nil {
+		fmt.Fprintf(tw, "Database:\trefused, %v\n", badPath)
+	} else {
+		fmt.Fprintf(tw, "Database:\t%s\n", l.cfg.DB)
+	}
 	if err := tw.Flush(); err != nil {
 		return err
 	}
@@ -660,7 +672,7 @@ func (s *service) status(ctx context.Context) error {
 	}
 	s.printLog(ctx, time.Time{}, 5)
 	_, gone := os.Stat(st.Spec.Binary)
-	return notRunning(refused == nil && gone == nil)
+	return notRunning(refused == nil && badPath == nil && gone == nil)
 }
 
 // notRunning is the error of a status that finds the service stopped. ready

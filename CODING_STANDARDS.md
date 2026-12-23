@@ -178,8 +178,9 @@ here updates the rule in the same commit, or doesn't break it.
   (`Host.Executable`) must be that path, resolved, or it refuses before asking Go anything else.
   Otherwise `./todomux` under `make try` would replace the real install and restart its service.
 - **A service installed by any older todomux goes on working after `serve restart`** alone, with its
-  unit, address and token as they were. The exception is an address that means every network, which
-  `serve restart` refuses, leaving the service as it is, until `serve install` changes it.
+  unit, address and token as they were. The exceptions are an address that means every network, until
+  `serve install` changes it, and a database path with a `?`, until the config file has another:
+  `serve restart` and `todomux update` refuse both before anything is stopped.
 - **`serve status` exits 0 for a running service**, answering or not, and 1 for a stopped one or none.
 - **Install changes nothing until everything it can check is right**, asks again after an address that
   can't be used where there is a terminal to ask on, replaces a unit todomux didn't
@@ -338,6 +339,10 @@ here updates the rule in the same commit, or doesn't break it.
   there is tightened as it is opened only at the default path, and failing at that stops nothing: one
   at a path the user chose may be shared on purpose (`openDatabase`). Never open and close a database
   file outside SQLite, not even to look: that drops the process's locks on it.
+- **A database path with a `?` is refused, never escaped** (`sqlite.CheckPath`): the driver takes what
+  follows it for options, and older versions kept the tasks under the cut-off name, which the error
+  gives when a file is there. `sqlite.Open` and `OpenExisting` check it themselves. A command that
+  makes something else first, or tells another program the path, calls `CheckPath` before that.
 - **The Store is plain CRUD plus "load one collection's tasks"**
   ([ADR 0003](docs/adr/0003-view-logic-in-go-not-sql.md)). No filter or sort parameters.
 - **sqlc output (`internal/sqlite/sqlcgen`) is generated, never hand-edited**: run `sqlc generate`

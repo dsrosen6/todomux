@@ -181,6 +181,10 @@ func TestMCPWithoutTasks(t *testing.T) {
 				h.writeConfig(filepath.Join(h.home, "my todomux.json"), fmt.Sprintf(`{"server": %q}`, good))
 			},
 			want: []string{"refused the token", "opens it on this machine with `todomux --config '~/my todomux.json'`, which asks for one."}, stderr: "the todomux server on nas refused the token", has: "Work"},
+		{name: "database path with a question mark", args: []string{"--db", "~/a?b.db"}, spoil: func(h *harness) { h.writeConfig(filepath.Join(h.home, "a"), "") },
+			want: []string{"The database path ~/a?b.db has a \"?\" in it", "Your tasks may be in ~/a: set the path to that file", "The path comes from the flag --db, so it has to be changed there."}, stderr: "the database path ~/a?b.db"},
+		{name: "default database path with a question mark", spoil: func(h *harness) { h.env["XDG_DATA_HOME"] = filepath.Join(h.home, "a?b") },
+			want: []string{"The database path ~/a?b/todomux/todomux.db has a \"?\" in it", "choose a path without a \"?\".\n\n"}, stderr: "the database path ~/a?b"},
 		{name: "missing database", args: []string{"--db", "~/a b.db"}, spoil: func(*harness) {}, fix: func(h *harness) { h.service(filepath.Join(h.home, "a b.db")) },
 			want: []string{"No database at ~/a b.db. The path comes from the flag --db.", "`todomux --db '~/a b.db'` makes a database there."}, stderr: "no database at ~/a b.db"},
 	} {

@@ -181,6 +181,12 @@ func (o *assistantOpener) explain(err error) error {
 		return errors.New(reason) // which says what to do itself
 	}
 	path, from := o.l.cfg.DB, o.l.origins["db"]
+	if _, ok := errors.AsType[*sqlite.PathError](err); ok {
+		if from.kind == fromDefault {
+			return errors.New(reason)
+		}
+		return say("The path comes from the " + describe(from, o.l.paths.Config) + ", so it has to be changed there.")
+	}
 	if from.kind == fromDefault {
 		return say("todomux keeps the tasks there unless told otherwise. The user should look at what is there, and move it rather than delete it, as it may hold their tasks.")
 	}
@@ -394,6 +400,9 @@ func (l *loaded) assistantCommand(env Environment) (startCommand, error) {
 	}
 	db := l.cfg.DB
 	if l.cfg.Server == "" {
+		if err := sqlite.CheckPath(db); err != nil {
+			return none, err
+		}
 		origin := l.origins["db"]
 		if !filepath.IsAbs(db) && !origin.overridden() {
 			return none, fmt.Errorf(`"db" in %s is %s, which depends on the directory todomux runs in, so an assistant's todomux wouldn't find it: make it an absolute path`, l.paths.Config, db)

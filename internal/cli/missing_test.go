@@ -1,8 +1,12 @@
 package cli_test
 
 import (
+	"fmt"
+	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -74,6 +78,60 @@ func TestNoDatabaseAtAChosenPath(t *testing.T) {
 			wantSuccess(t, h.serve(append(chosen, "--listen", "127.0.0.1:0")...).stop())
 			wantFile(t, db)
 		})
+	}
+}
+
+// TestQuestionMarkInDatabasePath shows that a path with a "?" is refused
+// however it was chosen, by whatever opens or sets up a database, and that
+// nothing is made.
+func TestQuestionMarkInDatabasePath(t *testing.T) {
+	choosing := maps.Clone(choosing)
+	choosing["default"] = func(h *harness, db string) []string {
+		h.env["XDG_DATA_HOME"] = filepath.Dir(filepath.Dir(db))
+		return nil
+	}
+	for how, choose := range choosing {
+		for _, tasks := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s/tasks=%t", how, tasks), func(t *testing.T) {
+				h := newHarness(t)
+				h.stdin = strings.NewReader("")
+				h.host, _ = assistantHost(t, h.home)
+				h.env["TODOMUX_TOKEN"] = token
+				db := filepath.Join(h.home, "a?b", "todomux", "todomux.db")
+				chosen := choose(h, db)
+				want := `the database path ` + db + ` has a "?" in it, and SQLite takes what follows that for options`
+				if cut := filepath.Join(h.home, "a"); tasks {
+					h.service(cut)
+					want += `. Your tasks may be in ` + cut + `: set the path to that file, or move it to another path without a "?" and set the path to that`
+				} else {
+					want += `: choose a path without a "?"`
+				}
+				files := func() (all []string) {
+					err := filepath.WalkDir(h.home, func(path string, _ fs.DirEntry, err error) error {
+						all = append(all, path)
+						return err
+					})
+					if err != nil {
+						t.Fatal(err)
+					}
+					return all
+				}
+				before := files()
+				for _, args := range [][]string{
+					{}, {"add", "Milk"}, {"show"}, {"show", "--json"}, {"serve", "--listen", "127.0.0.1:0"}, {"mcp", "setup"},
+				} {
+					if r := h.run(append(args, chosen...)...); r != (result{1, "", want + "\n"}) {
+						t.Errorf("%q = %+v, want only %q", args, r, want)
+					}
+				}
+				if h.tuiRan {
+					t.Error("the app ran")
+				}
+				if after := files(); !slices.Equal(after, before) {
+					t.Errorf("there is %q, want %q", after, before)
+				}
+			})
+		}
 	}
 }
 

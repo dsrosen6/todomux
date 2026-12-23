@@ -69,7 +69,7 @@ time does.
 Your tasks are in a database file, which is made the first time you open the app or add a task. To
 keep them in another file, name it with `--db`, or as `db` in the config file. Only opening the app
 or running `todomux serve` makes a file you name: `todomux add`, `todomux show` and an assistant say
-`no database at` that path when there is none, as it may be mistyped.
+`no database at` that path when there is none, as it may be mistyped. The path can't have a `?` in it.
 
 In the app, `?` lists every key, `:` finds any command, view or collection by name, and `,` opens
 the settings.

@@ -722,6 +722,7 @@ func TestInstallRefusals(t *testing.T) {
 		{"any port", func(*machine) {}, []string{"--listen", "127.0.0.1:0"}, "want a port from 1 to 65535"},
 		{"not our address", func(*machine) {}, []string{"--listen", "203.0.113.77:8636"}, "doesn't have the address 203.0.113.77:8636"},
 		{"relative db in the file", func(m *machine) { m.writeConfig(m.configFile(), `{"db": "my.db"}`) }, []string{"--listen", "127.0.0.1:8637"}, "make it an absolute path"},
+		{"db with a question mark", func(*machine) {}, []string{"--listen", "127.0.0.1:8637", "--db", "/tmp/a?b.db"}, `/tmp/a?b.db has a "?" in it`},
 		{"bad config", func(m *machine) { m.writeConfig(m.configFile(), `{"db": ""}`) }, []string{"--listen", "127.0.0.1:8637"}, `key "db": got ""`},
 		{"temporary binary", func(m *machine) { m.harness.host.TempDirs = []string{m.home} }, []string{"--listen", "127.0.0.1:8637"}, "a temporary file"},
 	}
@@ -779,6 +780,43 @@ func TestServiceOnEveryAddress(t *testing.T) {
 	if m.pid != pid || readFile(t, m.unit()) != unit {
 		t.Error("the running service was changed")
 	}
+}
+
+// TestServiceWithQuestionMarkInDatabasePath is a service from before such a
+// path was refused: it can't start again, so what runs is left running.
+func TestServiceWithQuestionMarkInDatabasePath(t *testing.T) {
+	m, port := newMachine(t), freePort(t)
+	wantSuccess(t, m.run("serve", "install", "--listen", "127.0.0.1:"+port))
+	db, tasks := filepath.Join(m.home, "a?b.db"), filepath.Join(m.home, "a")
+	m.writeConfig(tasks, "")
+	m.writeConfig(m.configFile(), fmt.Sprintf(`{"token": %q, "db": %q}`, token, db))
+	refusal := "the database path " + db + ` has a "?" in it`
+
+	pid := m.pid
+	r := m.run("serve", "restart")
+	wantFailure(t, r, "the service wasn't restarted, as it couldn't start again: "+refusal)
+	wantIn(t, r.stderr, "Your tasks may be in "+tasks)
+	if m.pid != pid {
+		t.Error("the running service was restarted")
+	}
+	r = m.run("serve", "status")
+	wantSuccess(t, r)
+	wantIn(t, r.stdout, "Database:   refused, "+refusal)
+
+	m.halt()
+	r = m.run("serve", "status")
+	if r.code != 1 {
+		t.Errorf("serve status exits %d with the service stopped, want 1", r.code)
+	}
+	wantIn(t, r.stdout, "Database:   refused, "+refusal)
+	wantIn(t, r.stderr, "the service isn't running: put right what is wrong above, then")
+	wantFailure(t, m.run("serve", "restart"), refusal)
+	if m.pid != 0 {
+		t.Error("the service was started")
+	}
+
+	m.writeConfig(m.configFile(), fmt.Sprintf(`{"token": %q}`, token))
+	wantSuccess(t, m.run("serve", "restart"))
 }
 
 func TestPublicAddress(t *testing.T) {

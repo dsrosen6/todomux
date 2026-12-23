@@ -2,6 +2,7 @@ package sqlite_test
 
 import (
 	"bytes"
+	"context"
 	"database/sql"
 	"errors"
 	"fmt"
@@ -471,6 +472,60 @@ func TestOpenSaysWhatIsWrongWithTheFile(t *testing.T) {
 		}
 		if err.Error() != want {
 			t.Errorf("Open(%s) = %q, want %q", path, err, want)
+		}
+	}
+}
+
+// TestQuestionMarkInPath shows that a path the driver would cut short is
+// refused before anything is made, and that the file it would have opened,
+// where tasks may be, is named if there is one.
+func TestQuestionMarkInPath(t *testing.T) {
+	for name, tt := range map[string]struct {
+		path     string // in a directory with a file "tasks" and a directory "dir"
+		existing string
+	}{
+		"nothing there":          {path: "a?b.db"},
+		"in a missing directory": {path: "new/a?b.db"},
+		"tasks there":            {path: "tasks?b.db", existing: "tasks"},
+		"tasks for a directory":  {path: "tasks?b/c.db", existing: "tasks"},
+		"options":                {path: "tasks?mode=ro", existing: "tasks"},
+		"a directory there":      {path: "dir?b.db"},
+		"nothing before it":      {path: "dir/?b.db"},
+	} {
+		for how, open := range map[string]func(context.Context, string) (*sqlite.Store, error){
+			"Open": sqlite.Open, "OpenExisting": sqlite.OpenExisting,
+		} {
+			t.Run(name+"/"+how, func(t *testing.T) {
+				dir := t.TempDir()
+				if err := os.WriteFile(filepath.Join(dir, "tasks"), nil, 0o600); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.Mkdir(filepath.Join(dir, "dir"), 0o700); err != nil {
+					t.Fatal(err)
+				}
+				t.Chdir(dir)
+				for _, path := range []string{tt.path, dir + "/" + tt.path} {
+					want := &sqlite.PathError{Path: path}
+					if tt.existing != "" {
+						want.Existing = filepath.Join(dir, tt.existing)
+					}
+					store, err := open(t.Context(), path)
+					if err == nil {
+						store.Close()
+					}
+					if got, ok := errors.AsType[*sqlite.PathError](err); !ok || *got != *want {
+						t.Errorf("%s(%s) = %#v, want %#v", how, path, err, want)
+					}
+				}
+				var left []string
+				err := filepath.WalkDir(dir, func(path string, _ fs.DirEntry, err error) error {
+					left = append(left, strings.TrimPrefix(path, dir))
+					return err
+				})
+				if want := []string{"", "/dir", "/tasks"}; err != nil || !slices.Equal(left, want) {
+					t.Errorf("there is %q, %v, want %q", left, err, want)
+				}
+			})
 		}
 	}
 }

@@ -69,6 +69,44 @@ func (s *Store) InTx(ctx context.Context, fn func(local.Store) error) error {
 // there is no file there.
 var ErrNoDatabase = errors.New("no database")
 
+// A PathError is the refusal of a database path with a "?" in it. SQLite's
+// driver takes what follows the "?" for options, and would open the file
+// named by what is before it. The error says all there is to say to the
+// user, what to do included.
+type PathError struct {
+	Path string
+	// Existing is the file, if there is one, that the driver would have
+	// opened for Path. Tasks may be in it, as todomux didn't always refuse
+	// such a path.
+	Existing string
+}
+
+func (e *PathError) Error() string {
+	problem := fmt.Sprintf(`the database path %s has a "?" in it, and SQLite takes what follows that for options`, e.Path)
+	if e.Existing == "" {
+		return problem + `: choose a path without a "?"`
+	}
+	return problem + fmt.Sprintf(`. Your tasks may be in %s: set the path to that file, or move it to another path without a "?" and set the path to that`, e.Existing)
+}
+
+// CheckPath fails with a [*PathError] if there can't be a database at path,
+// whether or not there is a file. [Open] and [OpenExisting] do so too: it is
+// for who does something else first.
+func CheckPath(path string) error {
+	opened, _, found := strings.Cut(path, "?")
+	if !found {
+		return nil
+	}
+	e := &PathError{Path: path}
+	if info, err := os.Stat(opened); err == nil && info.Mode().IsRegular() {
+		e.Existing = opened
+		if abs, err := filepath.Abs(opened); err == nil {
+			e.Existing = abs
+		}
+	}
+	return e
+}
+
 // Open opens the database at path, creating the file and its directories if
 // they are missing, and applies any pending migrations. It is for who may
 // start a database there: [OpenExisting] is for everyone else, since a path
@@ -84,7 +122,12 @@ var ErrNoDatabase = errors.New("no database")
 // What Open creates, backups included, is its owner's alone. The
 // permissions of a database that is there stay as they are: see
 // [MakePrivate].
+//
+// A path that [CheckPath] refuses fails before anything is made.
 func Open(ctx context.Context, path string) (*Store, error) {
+	if err := CheckPath(path); err != nil {
+		return nil, err
+	}
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return nil, fmt.Errorf("creating database directory: %w", err)
 	}
@@ -146,6 +189,9 @@ func MakePrivate(path string) error {
 // OpenExisting is [Open] for a database that must be there already. Where
 // there is no file, it creates nothing and the error wraps [ErrNoDatabase].
 func OpenExisting(ctx context.Context, path string) (*Store, error) {
+	if err := CheckPath(path); err != nil {
+		return nil, err
+	}
 	// Any other failure is left to open, which words it.
 	if _, err := os.Stat(path); errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ENOTDIR) {
 		return nil, fmt.Errorf("%w at %s", ErrNoDatabase, path)
@@ -160,7 +206,8 @@ func OpenEmpty(ctx context.Context) (*Store, error) {
 	return open(ctx, ":memory:", migrations)
 }
 
-// open opens the database at path, whose directory exists.
+// open opens the database at path, whose directory exists and which
+// [CheckPath] accepts.
 func open(ctx context.Context, path string, migrations fs.FS) (*Store, error) {
 	// busy_timeout lets a second process (a `todomux add` beside an open
 	// TUI) wait for a write lock instead of failing at once.
