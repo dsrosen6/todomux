@@ -42,6 +42,9 @@ type Picker struct {
 	// Always is how many of the first choices aren't the user's data, such as
 	// "None": every search leaves them.
 	Always int
+	// Keys tell the choices of a list that can be read again while it is open
+	// apart (see [Picker.Relist]). Without them their places do.
+	Keys []any
 	// Cursor is the index of the entry under the cursor.
 	Cursor int
 	// Chosen is called with the index of the entry chosen, as the picker
@@ -69,11 +72,29 @@ func (p *Picker) rows() []search.Row {
 	out := make([]search.Row, len(p.Choices))
 	for i, c := range p.Choices {
 		out[i].Key = i
+		if p.Keys != nil {
+			out[i].Key = p.Keys[i]
+		}
 		if i >= p.Always {
 			out[i].Texts = []string{c}
 		}
 	}
 	return out
+}
+
+// Relist gives the open list its choices again, as they are now, with their
+// keys. The cursor stays on its choice, wherever that is, or goes to the next
+// one if it has gone.
+func (p *Picker) Relist(choices []string, keys []any) {
+	was := p.Cursor
+	if i := slices.Index(keys, p.Keys[was]); i >= 0 {
+		p.Cursor = i
+	}
+	p.Choices, p.Keys = choices, keys
+	p.Cursor = p.search.Settle(p.rows(), p.Cursor)
+	if p.Cursor != was {
+		p.viewport.Follow()
+	}
 }
 
 // Action handles an action, with the count typed before it, reporting

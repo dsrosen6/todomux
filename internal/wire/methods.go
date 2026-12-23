@@ -15,6 +15,7 @@ func (m Method[Req, Resp]) Path() string { return "/api/" + m.name }
 var (
 	CreateCollection = Method[CollectionNameRequest, todo.Collection]{"create-collection"}
 	ListCollections  = Method[Empty, []todo.Collection]{"list-collections"}
+	MoveCollection   = Method[MoveCollectionRequest, Empty]{"move-collection"}
 	RenameCollection = Method[CollectionNameRequest, todo.Collection]{"rename-collection"}
 	RenameBuiltIn    = Method[RenameBuiltInRequest, todo.Collection]{"rename-built-in"}
 	DeleteCollection = Method[CollectionRequest, Empty]{"delete-collection"}
@@ -63,6 +64,13 @@ type Empty struct{}
 // CollectionRequest names a collection.
 type CollectionRequest struct {
 	ID todo.CollectionID `json:"id"`
+}
+
+// MoveCollectionRequest is [todo.Service]'s MoveCollection. Moving a collection
+// to the end leaves out Before.
+type MoveCollectionRequest struct {
+	ID     todo.CollectionID `json:"id"`
+	Before todo.CollectionID `json:"before,omitzero"`
 }
 
 // CollectionNameRequest names a collection anew. Creating one leaves out

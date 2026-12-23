@@ -2,10 +2,136 @@ package todotest
 
 import (
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/dsrosen6/todomux/internal/todo"
 )
+
+// testMoveCollection covers the order of collections.
+func testMoveCollection(t *testing.T, newService func(t *testing.T) todo.Service) {
+	// named makes collections, and returns their IDs by name, with 0 for "".
+	named := func(t *testing.T, svc todo.Service, names ...string) map[string]todo.CollectionID {
+		t.Helper()
+		ids := map[string]todo.CollectionID{"": 0}
+		for _, name := range names {
+			ids[name] = mustCreateCollection(t, svc, name).ID
+		}
+		return ids
+	}
+	move := func(t *testing.T, svc todo.Service, id, before todo.CollectionID) {
+		t.Helper()
+		if err := svc.MoveCollection(t.Context(), id, before); err != nil {
+			t.Fatalf("MoveCollection(%d, %d): %v", id, before, err)
+		}
+	}
+
+	t.Run("Move", func(t *testing.T) {
+		svc := newService(t)
+		ids := named(t, svc, "A", "B", "C", "D")
+		for _, tt := range []struct{ id, before, want string }{
+			{"D", "A", "D A B C"},
+			{"D", "B", "A D B C"},
+			{"A", "C", "D B A C"},
+			{"D", "", "B A C D"},
+			{"D", "", "B A C D"},  // last already
+			{"B", "A", "B A C D"}, // there already
+			{"C", "C", "B A C D"},
+			{"B", "D", "A C B D"},
+		} {
+			move(t, svc, ids[tt.id], ids[tt.before])
+			wantCollections(t, svc, tt.want)
+		}
+
+		mustCreateCollection(t, svc, "New")
+		wantCollections(t, svc, "A C B D New")
+	})
+
+	t.Run("Missing", func(t *testing.T) {
+		svc := newService(t)
+		ids := named(t, svc, "A", "B")
+		a, b := ids["A"], ids["B"]
+		mustDelete(t, svc, b)
+		for _, ids := range [][2]todo.CollectionID{{999, 0}, {0, 0}, {999, a}, {a, 999}, {b, 0}, {a, b}, {999, 999}} {
+			if err := svc.MoveCollection(t.Context(), ids[0], ids[1]); !isKind(err, todo.ErrNotFound) {
+				t.Errorf("MoveCollection%v error = %v, want ErrNotFound", ids, err)
+			}
+		}
+		if err := svc.MoveCollection(t.Context(), a, b); err == nil || !strings.Contains(err.Error(), "Trash") {
+			t.Errorf("MoveCollection before one in the Trash: error = %v, want it to say where that is", err)
+		}
+		wantCollections(t, svc, "A")
+	})
+
+	// A client that changes a collection as it read it before a move leaves
+	// the collection where it was moved to, whatever it changes.
+	t.Run("SavingAnOldCopyKeepsThePlace", func(t *testing.T) {
+		svc := newService(t)
+		a, b, c := mustCreateCollection(t, svc, "A"), mustCreateCollection(t, svc, "B"), mustCreateCollection(t, svc, "C")
+		move(t, svc, c.ID, a.ID)
+		for _, old := range []todo.Collection{b, c, a} {
+			if _, err := svc.RenameCollection(t.Context(), old.ID, old.Name+"2"); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := svc.RenameBuiltIn(t.Context(), old.ID, todo.TitleColumnID, "Task"); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := svc.SetBodyDefault(t.Context(), old.ID, "Notes"); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := svc.SetDefault(t.Context(), old.Check.Column, todo.Default{Value: todo.Checkbox(true)}); err != nil {
+				t.Fatal(err)
+			}
+			mustSetCheck(t, svc, old.ID, todo.Check{})
+		}
+		wantCollections(t, svc, "C2 A2 B2")
+	})
+
+	t.Run("RestoredToItsPlace", func(t *testing.T) {
+		for _, tt := range []struct {
+			name, move, before string
+			want               string // once B is back
+		}{
+			{name: "nothing moved", want: "D A B C"},
+			{"moved across it", "C", "A", "D C A B"},
+			{"moved to the end", "D", "", "A B C D"},
+		} {
+			t.Run(tt.name, func(t *testing.T) {
+				svc := newService(t)
+				ids := named(t, svc, "A", "B", "C", "D")
+				move(t, svc, ids["D"], ids["A"])
+				mustDelete(t, svc, ids["B"])
+				if tt.move != "" {
+					move(t, svc, ids[tt.move], ids[tt.before])
+				}
+				mustRestore(t, svc, ids["B"])
+				wantCollections(t, svc, tt.want)
+			})
+		}
+	})
+
+	// A new collection goes after one in the Trash that was last.
+	t.Run("NewAfterTrashed", func(t *testing.T) {
+		svc := newService(t)
+		ids := named(t, svc, "A", "B")
+		mustDelete(t, svc, ids["B"])
+		mustCreateCollection(t, svc, "C")
+		mustRestore(t, svc, ids["B"])
+		wantCollections(t, svc, "A B C")
+	})
+}
+
+// wantCollections checks the collections' names, in order.
+func wantCollections(t *testing.T, svc todo.Service, want string) {
+	t.Helper()
+	var names []string
+	for _, c := range mustList(t, svc) {
+		names = append(names, c.Name)
+	}
+	if got := strings.Join(names, " "); got != want {
+		t.Errorf("collections = %s, want %s", got, want)
+	}
+}
 
 // testRenameCollection covers the name rules of RenameCollection.
 func testRenameCollection(t *testing.T, newService func(t *testing.T) todo.Service) {

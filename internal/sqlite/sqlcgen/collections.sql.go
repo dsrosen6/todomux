@@ -10,8 +10,36 @@ import (
 	"database/sql"
 )
 
+const collectionOrder = `-- name: CollectionOrder :many
+SELECT id FROM collections ORDER BY position, id
+`
+
+func (q *Queries) CollectionOrder(ctx context.Context) ([]int64, error) {
+	rows, err := q.db.QueryContext(ctx, collectionOrder)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []int64
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const createCollection = `-- name: CreateCollection :one
-INSERT INTO collections (name) VALUES (?1)
+INSERT INTO collections (name, position)
+VALUES (?1, (SELECT coalesce(max(position), 0) + 1 FROM collections))
 RETURNING id, name, title_name, created_name, updated_name, body_name, defaults, body_default
 `
 
@@ -115,7 +143,7 @@ FROM collections c
 LEFT JOIN tasks t ON t.collection_id = c.id AND t.deleted_at IS NULL
 WHERE c.deleted_at IS NULL
 GROUP BY c.id
-ORDER BY c.id
+ORDER BY c.position, c.id
 `
 
 type ListCollectionsRow struct {
@@ -243,6 +271,20 @@ func (q *Queries) SetBodyDefault(ctx context.Context, arg SetBodyDefaultParams) 
 		return 0, err
 	}
 	return result.RowsAffected()
+}
+
+const setCollectionPosition = `-- name: SetCollectionPosition :exec
+UPDATE collections SET position = ?1 WHERE id = ?2
+`
+
+type SetCollectionPositionParams struct {
+	Position int64
+	ID       int64
+}
+
+func (q *Queries) SetCollectionPosition(ctx context.Context, arg SetCollectionPositionParams) error {
+	_, err := q.db.ExecContext(ctx, setCollectionPosition, arg.Position, arg.ID)
+	return err
 }
 
 const setDefaults = `-- name: SetDefaults :execrows

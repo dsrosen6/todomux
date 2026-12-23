@@ -377,9 +377,9 @@ here updates the rule in the same commit, or doesn't break it.
   edited: a change to the schema is a new migration, with a `TestMigrate…` test that puts data in at the
   version before it. Databases from before `00001` was the whole schema are refused, not upgraded.
 - **An order of the user's own is a `position` column, changed only by a move**
-  (`Service.MoveCanvas`: just before another, or to the end). Saving a thing whole never writes it, as a
-  client may save an old copy. What is in the Trash keeps its position, so a move orders all of them,
-  through `local`'s `reorder`. An assistant moves one with `before`, in the tool that edits it.
+  (`Service.MoveCanvas`, `MoveCollection`: just before another, or to the end). Saving a thing whole never
+  writes it, as a client may save an old copy. What is in the Trash keeps its position, so a move orders
+  all of them, through `local`'s `Service.move`. An assistant moves one with `before`, in the tool that edits it.
 - **`sqlite.Open` is the data-safety gate** (`OpenExisting`, which makes no database, goes through it
   too): before writing anything it refuses a database that
   records a migration the binary doesn't have (made by a newer todomux, or by a pre-release one
@@ -442,7 +442,7 @@ here updates the rule in the same commit, or doesn't break it.
   mouse implements `widget.Hoverer`; the app asks the terminal for all motion
   (`MouseModeAllMotion`) for it, and a move with no button held is a hover, never a drag.
 - **A change that key repeat can fire saves one at a time** (the Table's widths,
-  `table/resize.go`; the moves of canvases, `Model.moveCanvas`): commands run side by side, so saves
+  `table/resize.go`; the moves of canvases, `Model.moveCanvas`, and of collections, `move` in `manager`): commands run side by side, so saves
   sent together can land out of order.
   Show the change at once, send the latest when the running save ends, and keep the local value
   over results until then.
@@ -845,7 +845,7 @@ Product rules the maintainer chose or approved. Change one only with their say-s
   `dd` and `delete` in vim); `shift+up`/`down` move, where the order is the user's to set; and `enter`
   does the row's main thing, which the footer names. Only a status differs: `a` adds one to the cursor's
   category, and the last row adds a category. What is made keeps to creation order where it has no order
-  of the user's own (collections, views). Tasks have actions of their own (`task.add`,
+  of the user's own (views). Tasks have actions of their own (`task.add`,
   `task.delete`), with the same keys for deleting. A list for choosing one, such as an empty widget's, only chooses.
 - **The canvas picker** lists the canvases, then `+ New canvas…`. `enter` opens the canvas under the
   cursor; `r` renames any canvas, open or not, in its row, and the picker stays. `a` and the last row ask for
@@ -856,6 +856,10 @@ Product rules the maintainer chose or approved. Change one only with their say-s
   tabs, the picker, next and previous, a count before `gt`, the palette, `list_canvases` and the CLI's
   names. `ctrl+w [` and `ctrl+w ]` move the open canvas one place left or right, in both keymaps; at an
   end they do nothing. A new canvas goes last, and one restored from the Trash goes back to its place.
+- **Collections have the user's order** likewise, and every list of them follows it: the manager, the empty
+  widget, View settings, the palette, `list_collections`, `todomux show` and the CLI's names, which shells
+  are told not to sort. `shift+up`/`down` in the manager move the one under the cursor, as in the canvas
+  picker. A new collection goes last, and one restored from the Trash goes back to its place.
 - **View settings save on every change**, with no Save button, so every widget showing the view
   follows live. Duplicate view switches the widget it was opened from to the copy.
 - **A Settings change is written before it applies, and rebuilds every widget** (cursors reset).
@@ -906,8 +910,8 @@ Product rules the maintainer chose or approved. Change one only with their say-s
 - **The manager lists collections only** (`M`), in the collections' order, each row
   `Work   48 tasks · 7 views`, then `+ New collection…` and the Trash with how many things are in it.
   `enter` opens the collection's
-  Collection settings over the manager (`esc` comes back to it); `r` renames, `d` deletes and `a` on any
-  row names a new one. It
+  Collection settings over the manager (`esc` comes back to it); `r` renames, `d` deletes, `shift+up`/`down`
+  move and `a` on any row names a new one. It
   has no tree or folding, and `/` finds collections only: finding a view by name across collections is the command
   palette's job ("Show view: …").
 - **Collection settings has the collection's "Done when"**, third after the name and "Browse

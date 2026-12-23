@@ -5,7 +5,7 @@ A terminal app for keeping tasks in user-defined collections and laying out seve
 ## Data
 
 **Collection**:
-A user-created set of tasks sharing one schema of columns.
+A user-created set of tasks sharing one schema of columns. Collections have an order, the user's own, which every list of them follows: a new one goes last, and one restored from the Trash back to its place.
 _Avoid_: Database, list, board, table
 
 **Task**:
@@ -121,7 +121,7 @@ A widget that has no view, or whose view is in the Trash: it shows that view aga
 _Avoid_: Placeholder, blank pane, view picker
 
 **Manager**:
-The overlay listing every collection, with its task and view counts, titled "Collections" on screen, in help and in the command palette. Collections are renamed, deleted and created there, and each opens its Collection settings, which list its views. Its last row opens the Trash. Finding a view by name across collections is the command palette's job.
+The overlay listing every collection, with its task and view counts, titled "Collections" on screen, in help and in the command palette. Collections are renamed, reordered, deleted and created there, and each opens its Collection settings, which list its views. Its last row opens the Trash. Finding a view by name across collections is the command palette's job.
 _Avoid_: Library, view list, collection browser (that is the next entry)
 
 **Collection browser**:

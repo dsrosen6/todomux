@@ -7,7 +7,8 @@ type EventKind string
 const (
 	// CollectionCreated: a collection was created. CollectionID is set.
 	CollectionCreated EventKind = "collection.created"
-	// CollectionUpdated: a collection was renamed. CollectionID is set.
+	// CollectionUpdated: a collection was renamed, or moved among
+	// the others. CollectionID is set.
 	CollectionUpdated EventKind = "collection.updated"
 	// CollectionDeleted: a collection went to the Trash, with its tasks
 	// and columns (they get no events of their own). CollectionID is set.

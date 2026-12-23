@@ -8,6 +8,29 @@ import (
 	"github.com/dsrosen6/todomux/internal/todo"
 )
 
+// MoveCollection implements [todo.Service].
+func (s *Service) MoveCollection(ctx context.Context, id, before todo.CollectionID) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	moved, err := s.move(ctx, id, before, order[todo.CollectionID]{
+		thing: "collection",
+		shown: func(tx Store) (ids []todo.CollectionID, err error) {
+			collections, err := tx.ListCollections(ctx)
+			for _, c := range collections {
+				ids = append(ids, c.ID)
+			}
+			return ids, err
+		},
+		all: func(tx Store) ([]todo.CollectionID, error) { return tx.CollectionOrder(ctx) },
+		set: func(tx Store, ids []todo.CollectionID) error { return tx.SetCollectionOrder(ctx, ids) },
+	})
+	if err != nil || !moved {
+		return err
+	}
+	s.events.publish(todo.Event{Kind: todo.CollectionUpdated, CollectionID: id})
+	return nil
+}
+
 // RenameCollection implements [todo.Service].
 func (s *Service) RenameCollection(ctx context.Context, id todo.CollectionID, name string) (todo.Collection, error) {
 	name, err := cleanName("collection", name)

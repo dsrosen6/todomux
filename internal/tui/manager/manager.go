@@ -1,11 +1,10 @@
-// Package manager is the manager overlay (`M`): every collection, in
-// creation order (they have none of the user's own, so none can be moved), to
-// find and tidy them. Each row is a collection with its task and view
-// counts. Collections are renamed, deleted and created here (`a` on any row
-// does what "+ New collection…" does), and `enter` on one opens its settings page over the manager, where its views are
-// listed. Finding a view by name across collections is the command
-// palette's job; here they are searched by theirs. The last row opens the
-// Trash.
+// Package manager is the manager overlay (`M`): every collection, in the
+// user's order, to find and tidy them. Each row is a collection with its task
+// and view counts. Collections are moved up and down, renamed, deleted and
+// created here (`a` on any row does what "+ New collection…" does), and
+// `enter` on one opens its settings page over the manager, where its views are
+// listed. Finding a view by name across collections is the command palette's
+// job; here they are searched by theirs. The last row opens the Trash.
 //
 // Deleting a collection moves it to the Trash, and asks first, with what
 // goes with it.
@@ -20,6 +19,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/dsrosen6/todomux/internal/todo"
+	"github.com/dsrosen6/todomux/internal/tui/connection"
 	"github.com/dsrosen6/todomux/internal/tui/keymap"
 	"github.com/dsrosen6/todomux/internal/tui/search"
 	"github.com/dsrosen6/todomux/internal/tui/textfield"
@@ -55,6 +55,39 @@ type Model struct {
 	// edit is the open text field, if any: a rename, or a new
 	// collection's name.
 	edit *editor
+
+	// moves counts the moves made here, saving is set while one is being
+	// saved, and queued are those to save after it. unmoved is the order the
+	// service has meanwhile, to go back to if one can't be saved.
+	moves   int
+	saving  bool
+	queued  []move
+	unmoved []todo.Collection
+}
+
+// A move is one to save: of a collection to just before another, or to the
+// end when before is 0.
+type move struct {
+	id, before todo.CollectionID
+}
+
+// apply returns list with the move made.
+func (mv move) apply(list []todo.Collection) []todo.Collection {
+	at := func(id todo.CollectionID) int {
+		return slices.IndexFunc(list, func(c todo.Collection) bool { return c.ID == id })
+	}
+	list = slices.Clone(list)
+	from := at(mv.id)
+	if from < 0 {
+		return list
+	}
+	c := list[from]
+	list = slices.Delete(list, from, from+1)
+	to := at(mv.before)
+	if to < 0 {
+		to = len(list)
+	}
+	return slices.Insert(list, to, c)
 }
 
 // New returns the manager. It loads in Init.
@@ -83,7 +116,8 @@ func (it item) id() [2]int64 {
 	return [2]int64{int64(it.kind), int64(it.collection.ID)}
 }
 
-// items lists the rows in order: each collection, in creation order, then the new-collection row and the Trash.
+// items lists the rows in order: each collection, then the new-collection
+// row and the Trash.
 func (m *Model) items() []item {
 	out := make([]item, 0, len(m.collections)+2)
 	for _, c := range m.collections {
@@ -127,6 +161,16 @@ type loadedMsg struct {
 	collections []todo.Collection
 	canvases    []todo.Canvas
 	trashed     int
+	// moves is [Model.moves] from before they were read.
+	moves int
+}
+
+// MovedMsg reports the end of saving a move. The root gives it to the manager
+// even once that is covered or closed, as more moves may wait for it, and
+// reports Err itself.
+type MovedMsg struct {
+	move move
+	Err  error
 }
 
 // doneMsg reports the end of a change. A failed rename or create keeps
@@ -142,7 +186,7 @@ func (m *Model) Reconfigure(env widget.Env) { m.env = env }
 // counts and for what deleting a collection takes with it, and counts
 // what is in the Trash.
 func (m *Model) Init() tea.Cmd {
-	env := m.env
+	env, moves := m.env, m.moves
 	return func() tea.Msg {
 		views, err := env.Service.ListViews(env.Ctx)
 		if err != nil {
@@ -160,7 +204,7 @@ func (m *Model) Init() tea.Cmd {
 		if err != nil {
 			return widget.ErrorMsg{Err: err}
 		}
-		return loadedMsg{views: views, collections: collections, canvases: canvases, trashed: len(trash)}
+		return loadedMsg{views: views, collections: collections, canvases: canvases, trashed: len(trash), moves: moves}
 	}
 }
 
@@ -234,6 +278,10 @@ func (m *Model) action(a keymap.Action, count int) (tea.Cmd, bool) {
 		return nil, m.startRename(it)
 	case keymap.DeleteItem:
 		return m.askDelete(it), true
+	case keymap.MoveItemUp:
+		return m.move(it, -1), true
+	case keymap.MoveItemDown:
+		return m.move(it, 1), true
 	}
 	i, ok := m.search.Move(a, count, m.rows(), m.cursor, m.viewport.RowsShown())
 	m.cursor = i
@@ -253,6 +301,79 @@ func (m *Model) choose(it item) tea.Cmd {
 		m.startNew()
 	}
 	return nil
+}
+
+// move moves a collection past the one before it, for a step of -1, or after
+// it, for 1, of those that show, and the cursor with it. At either end, and on
+// the rows below the collections, it does nothing. The move shows at once, and
+// moves are saved one at a time, as key repeat makes them faster than that: of
+// several in a row of one collection only the last.
+func (m *Model) move(it item, step int) tea.Cmd {
+	if it.kind != collectionItem {
+		return nil
+	}
+	shown := m.search.Shown(m.rows())
+	i := slices.Index(shown, m.cursor) + step
+	if i < 0 || shown[i] >= len(m.collections) {
+		return nil
+	}
+	to := shown[i]
+	if step > 0 {
+		to++ // past that one
+	}
+	mv := move{id: it.collection.ID}
+	if to < len(m.collections) {
+		mv.before = m.collections[to].ID
+	}
+	if !m.saving {
+		m.unmoved = m.collections
+	}
+	m.moves++
+	m.list(mv.apply(m.collections))
+	if n := len(m.queued); n > 0 && m.queued[n-1].id == mv.id {
+		m.queued[n-1] = mv
+	} else {
+		m.queued = append(m.queued, mv)
+	}
+	if m.saving {
+		return nil
+	}
+	return m.saveMove()
+}
+
+// saveMove saves the first move waiting.
+func (m *Model) saveMove() tea.Cmd {
+	mv := m.queued[0]
+	m.queued, m.saving = m.queued[1:], true
+	env := m.env
+	return func() tea.Msg {
+		err := env.Service.MoveCollection(env.Ctx, mv.id, mv.before)
+		if err != nil {
+			err = fmt.Errorf("moving collection: %w", err)
+		}
+		return MovedMsg{move: mv, Err: err}
+	}
+}
+
+// moved handles the end of saving a move, and saves the next. When one fails,
+// those after it, which were made from the order it left, are dropped, and the
+// list goes back to the order last saved. After the last, it is read again.
+func (m *Model) moved(msg MovedMsg) tea.Cmd {
+	m.saving = false
+	if msg.Err == nil {
+		m.unmoved = msg.move.apply(m.unmoved)
+	} else {
+		m.queued = nil
+		m.list(m.unmoved)
+	}
+	if len(m.queued) > 0 {
+		return m.saveMove()
+	}
+	m.unmoved = nil
+	if connection.Lost(msg.Err) {
+		return nil // it is read again after reconnecting
+	}
+	return m.Init()
 }
 
 // startNew opens the field naming a new collection, on its row. The search
@@ -333,6 +454,8 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 	switch msg := msg.(type) {
 	case loadedMsg:
 		m.load(msg)
+	case MovedMsg:
+		return m.moved(msg)
 	case doneMsg:
 		if msg.err != nil {
 			return widget.ErrorCmd(msg.err)
@@ -354,14 +477,25 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 	return nil
 }
 
-// load shows freshly loaded lists, keeping the cursor on the item it was
-// on if that is still there.
+// load shows freshly loaded lists, unless a collection was moved here since
+// they were read or a move is still to be saved: they are read again after the
+// last move.
 func (m *Model) load(msg loadedMsg) {
+	if m.saving || msg.moves != m.moves {
+		return
+	}
+	m.views, m.canvases, m.trashed = msg.views, msg.canvases, msg.trashed
+	m.list(msg.collections)
+}
+
+// list shows collections, keeping the cursor on the item it was on if that is
+// still there.
+func (m *Model) list(collections []todo.Collection) {
 	var on [2]int64
 	if m.loaded {
 		on = m.selected().id()
 	}
-	m.views, m.collections, m.canvases, m.trashed, m.loaded = msg.views, msg.collections, msg.canvases, msg.trashed, true
+	m.collections, m.loaded = collections, true
 	if i := slices.IndexFunc(m.items(), func(it item) bool { return it.id() == on }); i >= 0 {
 		m.cursor = i
 	}
@@ -379,7 +513,11 @@ func (m *Model) Hints() []keymap.Action {
 	if m.selected().kind != collectionItem {
 		return m.search.Hints([]keymap.Action{keymap.Select, keymap.Cancel})
 	}
-	return m.search.Hints([]keymap.Action{keymap.Select, keymap.RenameItem, keymap.DeleteItem, keymap.AddItem, keymap.Cancel})
+	hints := m.search.Hints([]keymap.Action{keymap.Select, keymap.RenameItem, keymap.DeleteItem, keymap.AddItem, keymap.Cancel})
+	if i := slices.Index(hints, keymap.Cancel); i >= 0 { // not while a search is typed
+		hints = slices.Insert(hints, i, keymap.MoveItemUp)
+	}
+	return hints
 }
 
 // HintLabel implements [widget.HintLabeler]: enter on a collection opens
@@ -389,7 +527,10 @@ func (m *Model) HintLabel(a keymap.Action) string {
 	if m.edit != nil || !m.loaded {
 		return ""
 	}
-	if a != keymap.Select {
+	switch {
+	case a == keymap.MoveItemUp:
+		return "move"
+	case a != keymap.Select:
 		return m.search.HintLabel(a)
 	}
 	switch m.selected().kind {

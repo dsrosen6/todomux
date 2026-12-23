@@ -417,7 +417,7 @@ func (s *Store) DataVersion(ctx context.Context) (int64, error) {
 	return v, nil
 }
 
-// CreateCollection inserts a collection. A name already taken (ignoring
+// CreateCollection inserts a collection, after every other. A name already taken (ignoring
 // ASCII case) gives an error wrapping [todo.ErrConflict].
 func (s *Store) CreateCollection(ctx context.Context, name string) (todo.Collection, error) {
 	row, err := s.q.CreateCollection(ctx, name)
@@ -429,8 +429,33 @@ func (s *Store) CreateCollection(ctx context.Context, name string) (todo.Collect
 		BodyDefault: row.BodyDefault}, nil
 }
 
-// ListCollections returns every collection with its task count, in
-// creation order.
+// CollectionOrder returns every collection, those in the Trash too, in their
+// order.
+func (s *Store) CollectionOrder(ctx context.Context) ([]todo.CollectionID, error) {
+	rows, err := s.q.CollectionOrder(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("reading the order of collections: %w", err)
+	}
+	ids := make([]todo.CollectionID, len(rows))
+	for i, id := range rows {
+		ids[i] = todo.CollectionID(id)
+	}
+	return ids, nil
+}
+
+// SetCollectionOrder gives collections the order of ids, which must be every
+// collection, as [Store.CollectionOrder] returns them.
+func (s *Store) SetCollectionOrder(ctx context.Context, ids []todo.CollectionID) error {
+	for i, id := range ids {
+		if err := s.q.SetCollectionPosition(ctx, sqlcgen.SetCollectionPositionParams{ID: int64(id), Position: int64(i + 1)}); err != nil {
+			return fmt.Errorf("ordering collection %d: %w", id, err)
+		}
+	}
+	return nil
+}
+
+// ListCollections returns every collection with its task count, in the order
+// of [Store.CollectionOrder].
 func (s *Store) ListCollections(ctx context.Context) ([]todo.Collection, error) {
 	rows, err := s.q.ListCollections(ctx)
 	if err != nil {

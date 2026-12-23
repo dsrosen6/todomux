@@ -1,5 +1,6 @@
 -- name: CreateCollection :one
-INSERT INTO collections (name) VALUES (@name)
+INSERT INTO collections (name, position)
+VALUES (@name, (SELECT coalesce(max(position), 0) + 1 FROM collections))
 RETURNING id, name, title_name, created_name, updated_name, body_name, defaults, body_default;
 
 -- name: ListCollections :many
@@ -8,7 +9,13 @@ FROM collections c
 LEFT JOIN tasks t ON t.collection_id = c.id AND t.deleted_at IS NULL
 WHERE c.deleted_at IS NULL
 GROUP BY c.id
-ORDER BY c.id;
+ORDER BY c.position, c.id;
+
+-- name: CollectionOrder :many
+SELECT id FROM collections ORDER BY position, id;
+
+-- name: SetCollectionPosition :exec
+UPDATE collections SET position = @position WHERE id = @id;
 
 -- name: RenameCollection :execrows
 UPDATE collections SET name = @name WHERE id = @id;

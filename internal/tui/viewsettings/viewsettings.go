@@ -75,6 +75,9 @@ type Model struct {
 	draft *filterDraft
 	// pick is the open picker, if any.
 	pick *picker.Picker
+	// collectionPick is the last opened list of collections, which follows
+	// changes made elsewhere while it is open.
+	collectionPick *picker.Picker
 	// unsaved are texts that couldn't be saved because the connection was
 	// lost, to open again once nothing else is open.
 	unsaved []*typed
@@ -360,21 +363,23 @@ func (m *Model) collectionOf(id todo.CollectionID) (todo.Collection, bool) {
 
 // openCollectionPicker lists every collection, the cursor on the view's.
 func (m *Model) openCollectionPicker() {
-	collections := slices.Clone(m.collections)
-	names := make([]string, len(collections))
-	cursor := 0
-	for i, c := range collections {
-		names[i] = c.Name
-		if c.ID == m.view.Collection {
-			cursor = i
-		}
-	}
-	m.pick = &picker.Picker{Title: "Collection", Choices: names, Searched: true, Things: "collections", Cursor: cursor, Chosen: func(i int) tea.Cmd {
-		if collections[i].ID == m.view.Collection {
+	names, ids := m.collectionChoices()
+	cursor := max(0, slices.Index(ids, any(m.view.Collection)))
+	m.pick = &picker.Picker{Title: "Collection", Choices: names, Keys: ids, Searched: true, Things: "collections", Cursor: cursor, Chosen: func(i int) tea.Cmd {
+		if m.collections[i].ID == m.view.Collection {
 			return nil
 		}
-		return m.retarget(collections[i])
+		return m.retarget(m.collections[i])
 	}}
+	m.collectionPick = m.pick
+}
+
+// collectionChoices are the collections' names and IDs, in their order.
+func (m *Model) collectionChoices() (names []string, ids []any) {
+	for _, c := range m.collections {
+		names, ids = append(names, c.Name), append(ids, c.ID)
+	}
+	return names, ids
 }
 
 // retargetMsg carries the view moved to another collection, and how many
@@ -825,6 +830,9 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 	case loadedMsg:
 		m.view, m.collections, m.columns, m.loaded = msg.view, msg.collections, msg.columns, true
 		m.last = msg
+		if m.pick != nil && m.pick == m.collectionPick {
+			m.pick.Relist(m.collectionChoices())
+		}
 		m.moveTo(m.cursor, len(m.active()))
 		m.settle()
 	case retargetMsg:

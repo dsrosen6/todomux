@@ -28,6 +28,7 @@ type Collection struct {
 	BodyDefault string
 	DeletedAt   sql.NullString
 	DoneWhen    string
+	Position    int64
 }
 
 type Column struct {

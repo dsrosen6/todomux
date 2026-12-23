@@ -460,6 +460,49 @@ func TestMigrateLocks(t *testing.T) {
 	}
 }
 
+// TestMigrateCollectionOrder upgrades a database from before collections had an
+// order of the user's own: they keep the one they were shown in, that of their
+// IDs, and one in the Trash comes back to its place in it.
+func TestMigrateCollectionOrder(t *testing.T) {
+	ctx, path := t.Context(), filepath.Join(t.TempDir(), "todomux.db")
+	openWith(t, path, realMigrations(t, 3)).Close()
+	db, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = db.Exec(`INSERT INTO collections (id, name, deleted_at) VALUES
+		(7, 'Work', NULL), (2, 'Inbox', NULL), (5, 'Old', '2026-12-20T10:00:00Z'), (9, 'Home', NULL)`)
+	db.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	s := openWith(t, path, realMigrations(t, 4))
+	names := func() (names []string) {
+		t.Helper()
+		collections, err := s.ListCollections(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, c := range collections {
+			names = append(names, c.Name)
+		}
+		return names
+	}
+	if got, want := names(), []string{"Inbox", "Work", "Home"}; !slices.Equal(got, want) {
+		t.Errorf("collections = %q, want %q", got, want)
+	}
+	if err := s.Restore(ctx, todo.InTrash(todo.CollectionID(5)), "Old"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.CreateCollection(ctx, "New"); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := names(), []string{"Inbox", "Old", "Work", "Home", "New"}; !slices.Equal(got, want) {
+		t.Errorf("collections = %q, want %q", got, want)
+	}
+}
+
 // TestOptionColors reads options stored before they had colors, and with one
 // only a newer todomux knows: they are plain.
 func TestOptionColors(t *testing.T) {

@@ -85,7 +85,8 @@ the settings. **About todomux** in the `:` palette shows the version, where the 
 where your tasks are: the database file, or the server with its address and version.
 
 Canvases are the tabs at the bottom. `ctrl+w` `[` and `ctrl+w` `]` move the one you are on left and
-right, and in the list of canvases `shift+up` and `shift+down` move any of them.
+right, and in the list of canvases `shift+up` and `shift+down` move any of them. The same keys move a
+collection in the list of collections (`M`), and every other list of them follows that order.
 
 To keep a canvas or a view from being changed by accident, lock it: `:` then **Lock canvas** or **Lock
 view**, for the canvas you are on or the view in the focused widget. A padlock after its name shows that
@@ -356,8 +357,8 @@ An assistant can:
   or by words in them
 - add, edit, complete and delete tasks, several at a time
 - make a collection from a description, such as "a reading list with a status and a rating"
-- rename and delete collections and columns, add columns, change their types, options and statuses
-  with their colors, and set what new tasks start with
+- rename and delete collections and columns, put collections in order, add columns, change their types,
+  options and statuses with their colors, and set what new tasks start with
 - make a view from a description, such as "unread books sorted by rating", and change any of its
   settings: filter, sort, what counts as done, a table's columns, a number's sum and style
 - copy and delete views

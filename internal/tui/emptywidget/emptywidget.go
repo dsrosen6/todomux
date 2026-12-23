@@ -354,7 +354,19 @@ func (m *Model) Click(_, y int) (tea.Cmd, keymap.Action) {
 func (m *Model) Update(msg tea.Msg) tea.Cmd {
 	switch msg := msg.(type) {
 	case loadedMsg:
+		// Their order may have changed: the cursor stays on its row, and going
+		// back goes to the collection chosen.
+		var on any
+		if rows := m.rows(); m.cursor < len(rows) {
+			on = rows[m.cursor].Key
+		}
 		m.views, m.collections, m.loaded = msg.views, msg.collections, true
+		if i := slices.IndexFunc(m.rows(), func(r search.Row) bool { return r.Key == on }); on != nil && i >= 0 {
+			m.cursor = i
+		}
+		if i := slices.IndexFunc(m.collections, func(c todo.Collection) bool { return c.ID == m.chosen }); i >= 0 {
+			m.collectionCursor = i
+		}
 		if _, ok := m.collection(); !ok && (m.step == choosingView || m.step == choosingType) {
 			// The chosen collection has gone.
 			m.goTo(choosingCollection, m.collectionCursor)

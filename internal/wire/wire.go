@@ -27,9 +27,9 @@ import (
 // Version 1 was spoken over plain HTTP, version 2 knew no Trash,
 // version 3 had no find-tasks, in version 4 a Number view had no style,
 // in version 5 a collection had no check, in version 6 an option had no
-// color, in version 7 canvases couldn't be moved, and in version 8 nothing
-// could be locked.
-const APIVersion = 9
+// color, in version 7 canvases couldn't be moved, in version 8 nothing
+// could be locked, and in version 9 collections couldn't be moved.
+const APIVersion = 10
 
 // Paths of the two routes that aren't a [Method]. Both are GETs.
 // [VersionPath], the form of [Version] and the way the token is sent must

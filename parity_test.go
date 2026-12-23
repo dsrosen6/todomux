@@ -57,6 +57,7 @@ const (
 var methodParity = map[string]parity{
 	"CreateCollection": tools("create_collection"),
 	"ListCollections":  tools("list_collections"),
+	"MoveCollection":   tools("edit_collection"),
 	"RenameCollection": tools("edit_collection"),
 	"RenameBuiltIn":    tools("edit_collection", "create_collection"),
 	"DeleteCollection": tools("delete_collections"),

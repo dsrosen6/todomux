@@ -684,17 +684,41 @@ func TestShowFromAServer(t *testing.T) {
 }
 
 // wantCompletions checks what the shell is offered, and that it is told
-// not to offer files and, for canvases, to keep their order.
+// not to offer files and, for canvases and collections, to keep their order.
 func (s *showing) wantCompletions(want []string, args ...string) {
 	s.t.Helper()
 	directive := cobra.ShellCompDirectiveNoFileComp
-	if slices.Contains(args, "--canvas") {
+	if n := len(args); n > 1 && slices.Contains([]string{"--canvas", "--collection", "-c"}, args[n-2]) {
 		directive |= cobra.ShellCompDirectiveKeepOrder
 	}
 	r := s.run(append([]string{"__complete"}, args...)...)
 	got := strings.Split(strings.TrimSpace(r.stdout), "\n")
 	if n := len(got) - 1; r.code != 0 || got[n] != fmt.Sprintf(":%d", directive) || strings.Join(got[:n], "|") != strings.Join(want, "|") {
 		s.t.Errorf("completing %q gave %+v, want %q", args, r, want)
+	}
+}
+
+// The names of collections come in the order the user gave them.
+func TestCollectionNamesInOrder(t *testing.T) {
+	s := &showing{harness: newHarness(t)}
+	svc := s.service(s.defaultDB())
+	createCollections(t, svc, "Work", "Home", "Garden")
+	cs := must[[]todo.Collection](t)(svc.ListCollections(t.Context()))
+	if err := svc.MoveCollection(t.Context(), cs[2].ID, cs[0].ID); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"Garden", "Work", "Home"}
+	s.wantCompletions(want, "show", "-c", "")
+	s.wantCompletions(want, "add", "Milk", "-c", "")
+	wantFailure(t, s.run("show", "-c", "Nope"), `no collection named "Nope"; collections: Garden, Work, Home`)
+
+	var at []int
+	out := s.run("show").stdout
+	for _, name := range want {
+		at = append(at, strings.Index(out, name))
+	}
+	if at[0] < 0 || !slices.IsSorted(at) {
+		t.Errorf("show lists\n%s\nwant them in the order %q", out, want)
 	}
 }
 

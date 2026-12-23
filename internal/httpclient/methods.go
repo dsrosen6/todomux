@@ -47,6 +47,12 @@ func (c *Client) ListCollections(ctx context.Context) ([]todo.Collection, error)
 	return c.read(ctx, wire.ListCollections, wire.Empty{})
 }
 
+// MoveCollection implements [todo.Service].
+func (c *Client) MoveCollection(ctx context.Context, id, before todo.CollectionID) error {
+	_, err := c.write(ctx, wire.MoveCollection, wire.MoveCollectionRequest{ID: id, Before: before})
+	return err
+}
+
 // RenameCollection implements [todo.Service].
 func (c *Client) RenameCollection(ctx context.Context, id todo.CollectionID, name string) (todo.Collection, error) {
 	return c.write(ctx, wire.RenameCollection, wire.CollectionNameRequest{ID: id, Name: name})

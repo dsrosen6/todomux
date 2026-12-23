@@ -161,9 +161,7 @@ func NewRootCmd(env Environment, runTUI TUIRunner) *cobra.Command {
 	}
 	root.Flags().String("canvas", "", "open the canvas with this name (default: the last one used)")
 	err := root.RegisterFlagCompletionFunc("canvas", func(cmd *cobra.Command, _ []string, typed string) ([]string, cobra.ShellCompDirective) {
-		names, directive := completions(cmd, env, typed, canvasNames)
-		// The order is the user's own: shells sort names otherwise.
-		return names, directive | cobra.ShellCompDirectiveKeepOrder
+		return completionsInOrder(cmd, env, typed, canvasNames)
 	})
 	if err != nil {
 		panic(err) // root has no such flag

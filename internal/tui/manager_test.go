@@ -1,6 +1,8 @@
 package tui_test
 
 import (
+	"context"
+	"errors"
 	"reflect"
 	"strings"
 	"testing"
@@ -44,7 +46,7 @@ func TestManagerLists(t *testing.T) {
 			"│   Work        0 tasks · 2 views ",
 			"│   + New collection… ",
 			"│   Trash       empty ",
-			"enter settings · r rename · d delete · a add · / search · esc cancel")
+			"enter settings · r rename · d delete · a add · / search · shift+up move · esc cancel")
 		h.press("end")
 		h.wantScreen("enter open · / search · esc cancel")
 		h.press("up")
@@ -355,4 +357,267 @@ func TestCollectionSettingsAddsBySection(t *testing.T) {
 			}
 		})
 	}
+}
+
+// startFour opens the manager on four collections, One to Four.
+func startFour(t *testing.T, svc todo.Service) *harness {
+	t.Helper()
+	for _, name := range []string{"One", "Two", "Three", "Four"} {
+		mustCreateCollection(t, svc, name)
+	}
+	h := start(t, svc, 120, 24)
+	h.press("M")
+	return h
+}
+
+// wantOrder checks the order the manager shows, the cursor's row marked, less
+// the counts and the rows below the collections.
+func (h *harness) wantOrder(want string) {
+	h.t.Helper()
+	got, _, _ := strings.Cut(strings.ReplaceAll(h.modal("Collections"), " 0 tasks · 0 views", ""), " + New")
+	if got = strings.TrimSuffix(got, " ›"); got != want {
+		h.t.Errorf("manager has %q, want %q:\n%s", got, want, h.screen())
+	}
+}
+
+func wantSavedOrder(t *testing.T, svc todo.Service, want string) {
+	t.Helper()
+	var names []string
+	for _, c := range mustList(t, svc) {
+		names = append(names, c.Name)
+	}
+	if got := strings.Join(names, " "); got != want {
+		t.Errorf("saved order = %q, want %q", got, want)
+	}
+}
+
+func TestManagerMovesCollections(t *testing.T) {
+	test(t, func(t *testing.T) {
+		svc := localtest.New(t)
+		h := startFour(t, svc)
+		h.wantScreen("a add · / search · shift+up move · esc cancel")
+
+		// The cursor goes with the collection, and at either end nothing
+		// happens.
+		h.press("down", "shift+up")
+		h.wantOrder("› Two One Three Four")
+		h.press("shift+up")
+		h.wantOrder("› Two One Three Four")
+		wantSavedOrder(t, svc, "Two One Three Four")
+		h.press("shift+down", "shift+down", "shift+down")
+		h.wantOrder("One Three Four › Two")
+		h.press("shift+down")
+		h.wantOrder("One Three Four › Two")
+		wantSavedOrder(t, svc, "One Three Four Two")
+
+		// The rows below the collections stay where they are.
+		h.press("down", "shift+up", "shift+down", "down", "shift+up")
+		h.wantOrder("One Three Four Two")
+		wantSavedOrder(t, svc, "One Three Four Two")
+
+		// While a search hides some, a collection moves past the next that
+		// shows, and at the last of those stays.
+		h.press("/")
+		h.typeText("o")
+		h.press("enter", "home", "shift+down")
+		h.wantOrder("/ o Four › One Two")
+		wantSavedOrder(t, svc, "Three Four One Two")
+		h.press("shift+down", "shift+down")
+		wantSavedOrder(t, svc, "Three Four Two One")
+		h.press("shift+up", "shift+up", "shift+up")
+		h.wantOrder("/ o › One Four Two")
+		wantSavedOrder(t, svc, "Three One Four Two")
+	})
+}
+
+// Every list of collections has their order, and follows a move made
+// elsewhere, the cursor staying on its row.
+func TestCollectionsMovedElsewhere(t *testing.T) {
+	test(t, func(t *testing.T) {
+		svc := localtest.New(t)
+		h := startFour(t, svc)
+		cs := mustList(t, svc)
+		move := func(id, before todo.CollectionID) {
+			t.Helper()
+			if err := svc.MoveCollection(t.Context(), id, before); err != nil {
+				t.Fatal(err)
+			}
+			h.settle()
+		}
+		h.press("down")
+		move(cs[3].ID, cs[0].ID)
+		h.wantOrder("Four One › Two Three")
+		move(cs[1].ID, cs[3].ID)
+		h.wantOrder("› Two Four One Three")
+
+		// The empty widget, on Two: the third row, and then the first.
+		h.press("esc", "end", "up", "up")
+		h.wantScreen("› One ")
+		move(cs[0].ID, cs[1].ID)
+		h.wantInOrder("› One ", "Two ", "Four ", "Three ", "+ New collection…")
+		// Going back from the chosen one's views finds it where it is now.
+		h.press("enter")
+		h.wantScreen("Choose a view of One")
+		move(cs[0].ID, 0)
+		h.press("esc")
+		h.wantInOrder("Two ", "Four ", "Three ", "› One ", "+ New collection…")
+
+		h.press(":")
+		h.typeText("collection settings")
+		h.wantInOrder("Collection settings: Two", "Collection settings: Four")
+		move(cs[0].ID, cs[1].ID)
+		h.wantInOrder("Collection settings: One", "Collection settings: Two")
+	})
+}
+
+// View settings lists the collections in their order, and follows a change made
+// elsewhere while the list is open, the cursor staying on its row.
+func TestViewSettingsCollectionsInOrder(t *testing.T) {
+	test(t, func(t *testing.T) {
+		svc := localtest.New(t)
+		s := arrangeShared(t, svc)
+		zoo := mustCreateCollection(t, svc, "Zoo")
+		if err := svc.MoveCollection(t.Context(), zoo.ID, s.view.Collection); err != nil {
+			t.Fatal(err)
+		}
+		h := start(t, svc, 120, 40)
+		h.press("v")
+		h.toRow("Collection")
+		h.press("enter")
+		h.wantInOrder("Zoo ", "› Groceries ", "Work ")
+
+		h.press("end")
+		h.wantInOrder("Zoo ", "Groceries ", "› Work ")
+		if err := svc.MoveCollection(t.Context(), zoo.ID, 0); err != nil {
+			t.Fatal(err)
+		}
+		h.settle()
+		h.wantInOrder("Groceries ", "› Work ", "Zoo ")
+		attic := mustCreateCollection(t, svc, "Attic")
+		if err := svc.MoveCollection(t.Context(), attic.ID, s.view.Collection); err != nil {
+			t.Fatal(err)
+		}
+		h.settle()
+		h.wantInOrder("Attic ", "Groceries ", "› Work ", "Zoo ")
+
+		// What is chosen is what is under the cursor now, also in a search.
+		h.press("/")
+		h.typeText("zoo")
+		h.press("enter")
+		h.wantScreen("› Zoo ")
+		if err := svc.MoveCollection(t.Context(), zoo.ID, attic.ID); err != nil {
+			t.Fatal(err)
+		}
+		h.settle()
+		h.wantScreen("/ zoo", "› Zoo ")
+		h.press("enter")
+		h.wantScreen("› Collection  Zoo")
+	})
+}
+
+// wantInOrder checks that the open window, or the canvas, has lines with each
+// of want, in that order.
+func (h *harness) wantInOrder(want ...string) {
+	h.t.Helper()
+	rest := h.screen()
+	for _, w := range want {
+		_, after, ok := strings.Cut(rest, w)
+		if !ok {
+			h.t.Errorf("no %q in its place, want in order %q:\n%s", w, want, h.screen())
+			return
+		}
+		rest = after
+	}
+}
+
+// heldCollectionMoves is heldMoves for collections.
+type heldCollectionMoves struct {
+	todo.Service
+	release chan error
+}
+
+func (s *heldCollectionMoves) MoveCollection(ctx context.Context, id, before todo.CollectionID) error {
+	select {
+	case err := <-s.release:
+		if err != nil {
+			return err
+		}
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+	return s.Service.MoveCollection(ctx, id, before)
+}
+
+// Moves show at once, whatever is read meanwhile, and are saved in turn.
+func TestCollectionMovesFasterThanTheyAreSaved(t *testing.T) {
+	test(t, func(t *testing.T) {
+		svc := &heldCollectionMoves{Service: localtest.New(t), release: make(chan error)}
+		h := startFour(t, svc)
+		release := func(err error) {
+			t.Helper()
+			svc.release <- err
+			h.settle()
+		}
+		h.press("shift+down", "shift+down", "shift+down")
+		h.wantOrder("Two Three Four › One")
+		mustCreateCollection(t, svc, "Five") // the list is read again
+		h.settle()
+		h.wantOrder("Two Three Four › One")
+		release(nil)
+		h.wantOrder("Two Three Four › One")
+		release(nil)
+		h.wantOrder("Two Three Four Five › One")
+		wantSavedOrder(t, svc, "Two Three Four Five One")
+
+		// One that can't be saved takes those after it back too.
+		h.press("shift+up", "shift+up")
+		h.wantOrder("Two Three › One Four Five")
+		release(errors.New("no more room"))
+		h.wantScreen("moving collection: no more room")
+		h.wantOrder("Two Three Four Five › One")
+
+		// Those waiting are saved with the manager covered, and it is as it
+		// should be when it comes back.
+		h.press("shift+up", "shift+up", "enter")
+		h.wantScreen("One · collection settings")
+		release(nil)
+		release(nil)
+		wantSavedOrder(t, svc, "Two Three One Four Five")
+		h.press("esc")
+		h.wantOrder("Two Three › One Four Five")
+
+		// It comes back while they are being saved, too.
+		h.press("shift+up", "shift+up", "enter", "esc")
+		h.wantOrder("› One Two Three Four Five")
+		mustCreateCollection(t, svc, "Six")
+		release(nil)
+		release(nil)
+		h.wantOrder("› One Two Three Four Five Six")
+
+		// And with it closed, where a failure still shows.
+		h.press("shift+down", "shift+down", "esc")
+		release(nil)
+		release(nil)
+		wantSavedOrder(t, svc, "Two Three One Four Five Six")
+		h.press("M", "shift+down", "esc")
+		release(errors.New("no more room"))
+		h.wantScreen("moving collection: no more room")
+	})
+}
+
+// A move that can't be saved for want of the server goes back.
+func TestCollectionMoveWithoutServer(t *testing.T) {
+	test(t, func(t *testing.T) {
+		svc := localtest.New(t)
+		for _, name := range []string{"One", "Two"} {
+			mustCreateCollection(t, svc, name)
+		}
+		r := newRemote(svc)
+		h := start(t, r, 120, 24)
+		h.press("M")
+		r.cutNext(cutBefore)
+		h.press("shift+down")
+		h.wantOrder("› One Two")
+		wantSavedOrder(t, svc, "One Two")
+	})
 }

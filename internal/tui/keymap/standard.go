@@ -97,6 +97,8 @@ var standardBindings = []entry{
 	{ManagerList, AddItem, []string{"a"}},
 	{ManagerList, RenameItem, []string{"r"}},
 	{ManagerList, DeleteItem, []string{"d", "delete"}},
+	{ManagerList, MoveItemUp, []string{"shift+up"}},
+	{ManagerList, MoveItemDown, []string{"shift+down"}},
 	{ManagerList, FilterItems, []string{"/"}},
 	{HelpPage, FilterItems, []string{"/"}},
 	{CanvasList, AddItem, []string{"a"}},

@@ -138,6 +138,11 @@ func (r *remote) RenameCollection(ctx context.Context, id todo.CollectionID, nam
 	return r.call(true, func() (todo.Collection, error) { return r.Service.RenameCollection(ctx, id, name) })
 }
 
+func (r *remote) MoveCollection(ctx context.Context, id, before todo.CollectionID) error {
+	_, err := r.call(true, func() (struct{}, error) { return struct{}{}, r.Service.MoveCollection(ctx, id, before) })
+	return err
+}
+
 func (r *remote) RenameBuiltIn(ctx context.Context, id todo.CollectionID, column todo.ColumnID, name string) (todo.Collection, error) {
 	return r.call(true, func() (todo.Collection, error) { return r.Service.RenameBuiltIn(ctx, id, column, name) })
 }

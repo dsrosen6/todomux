@@ -57,6 +57,15 @@ func testEvents(t *testing.T, newService func(t *testing.T) todo.Service) {
 		}
 		wantEvent(t, events, todo.Event{Kind: todo.CanvasUpdated, CanvasID: moved.ID})
 
+		second := mustCreateCollection(t, svc, "Other")
+		wantEvent(t, events, todo.Event{Kind: todo.CollectionCreated, CollectionID: second.ID})
+		for range 2 {
+			if err := svc.MoveCollection(ctx, second.ID, c.ID); err != nil {
+				t.Fatalf("MoveCollection: %v", err)
+			}
+		}
+		wantEvent(t, events, todo.Event{Kind: todo.CollectionUpdated, CollectionID: second.ID})
+
 		if err := svc.DeleteTask(ctx, milk.ID); err != nil {
 			t.Fatalf("DeleteTask: %v", err)
 		}
@@ -159,6 +168,7 @@ func testEvents(t *testing.T, newService func(t *testing.T) todo.Service) {
 			func() error { return svc.DeleteTask(ctx, 999) },
 			func() error { return svc.DeleteCanvas(ctx, 999) },
 			func() error { return svc.MoveCanvas(ctx, 999, 0) },
+			func() error { return svc.MoveCollection(ctx, 999, 0) },
 			func() error { return svc.DeleteCollection(ctx, 999) },
 			func() error { _, err := svc.RenameCollection(ctx, 999, "X"); return err },
 			func() error { _, err := svc.RenameCollection(ctx, c.ID, " "); return err },

@@ -16,7 +16,7 @@ import (
 func (s *server) addCollectionTools() {
 	addTool(s, tool{
 		name: "create_collection", title: "Create a collection", effect: adds,
-		description: `Creates a collection with all its columns. Example, a reading list: {"name":"Reading","columns":[{"name":"Author","type":"text"},` +
+		description: `Creates a collection with all its columns, after those there are. Example, a reading list: {"name":"Reading","columns":[{"name":"Author","type":"text"},` +
 			`{"name":"Status","type":"status","categories":[{"name":"Not started","statuses":["To read"]},{"name":"In progress","statuses":["Reading"]},{"name":"Complete","statuses":["Read"]}],"default":"To read"},` +
 			`{"name":"Rating","type":"select","options":["★","★★","★★★"]}],"done_when":{"column":"Status","category":"Complete"}}. ` + builtInNote + ` ` +
 			`It starts with a "Done" checkbox column too, unless a status column is among its columns, since one of them is enough to say what is done: done_checkbox decides otherwise. ` +
@@ -26,8 +26,9 @@ func (s *server) addCollectionTools() {
 	}, s.createCollection)
 	addTool(s, tool{
 		name: "edit_collection", title: "Edit a collection", effect: replaces,
-		description: `Renames a collection, renames its built-in columns, sets the body its new tasks start with, or sets what marks its tasks done (done_when: a checkbox column, or a status or category of a status column), which complete_tasks goes by and new views start with; views there are keep their own. Only what is named changes. ` +
-			`Example: {"collection":"Reading","name":"Books","built_in_columns":{"title":"Book","body":"Review"}}. For its other columns, use add_columns and edit_columns.`,
+		description: `Renames a collection, renames its built-in columns, sets the body its new tasks start with, or sets what marks its tasks done (done_when: a checkbox column, or a status or category of a status column), which complete_tasks goes by and new views start with; views there are keep their own. It also moves it among the collections: before puts it in front of another. Only what is named changes. ` +
+			`Example: {"collection":"Reading","name":"Books","built_in_columns":{"title":"Book","body":"Review"}}. For its other columns, use add_columns and edit_columns. ` +
+			`To set the whole order of the collections, call this for every one of them in that order, one call after the other, each with before null, as each is moved to the end.`,
 	}, s.editCollection)
 	addTool(s, tool{
 		name: "delete_collections", title: "Delete collections", effect: replaces,
@@ -286,6 +287,7 @@ func (s *server) adoptDone(ctx context.Context, id todo.CollectionID, a columnAr
 type editCollectionArgs struct {
 	Collection string        `json:"collection" jsonschema:"the collection's name now, as list_collections gives it"`
 	Name       string        `json:"name,omitzero" jsonschema:"a new name for it"`
+	Before     part[string]  `json:"before,omitzero" jsonschema:"moves it to just before this collection, by name, in the order the app lists them; null moves it to the end"`
 	BuiltIn    builtInArgs   `json:"built_in_columns,omitzero" jsonschema:"new names for built-in columns, which can't be changed otherwise"`
 	Body       part[string]  `json:"default_body,omitzero" jsonschema:"the body every new task starts with, as a template, in place of all of the old one; null for none"`
 	DoneWhen   part[doneArg] `json:"done_when,omitzero" jsonschema:"what marks its tasks done; null for nothing"`
@@ -312,6 +314,17 @@ func (s *server) editCollection(ctx context.Context, in editCollectionArgs) (any
 		}
 		steps = append(steps, s.setDone(ctx, c, in.DoneWhen.value))
 	}
+	if in.Before.set {
+		var before todo.CollectionID // 0 for the end
+		if in.Before.value != "" {
+			other, err := s.collection(ctx, in.Before.value)
+			if err != nil {
+				return nil, fmt.Errorf("before: %w. Nothing was changed", err)
+			}
+			before = other.ID
+		}
+		steps = append(steps, step{"before", func() error { return s.svc.MoveCollection(ctx, c.ID, before) }})
+	}
 	if in.Name != "" {
 		steps = append(steps, step{"name", func() error {
 			_, err := s.svc.RenameCollection(ctx, c.ID, in.Name)
@@ -319,7 +332,7 @@ func (s *server) editCollection(ctx context.Context, in editCollectionArgs) (any
 		}})
 	}
 	if len(steps) == 0 {
-		return nil, errors.New("nothing to change was given: name a name, built_in_columns, default_body or done_when")
+		return nil, errors.New("nothing to change was given: name a name, before, built_in_columns, default_body or done_when")
 	}
 	b, err := take(ctx, "changed", steps)
 	if err != nil {

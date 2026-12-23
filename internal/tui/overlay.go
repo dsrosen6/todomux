@@ -11,6 +11,7 @@ import (
 	"github.com/dsrosen6/todomux/internal/tui/collsettings"
 	"github.com/dsrosen6/todomux/internal/tui/keymap"
 	"github.com/dsrosen6/todomux/internal/tui/layout"
+	"github.com/dsrosen6/todomux/internal/tui/manager"
 	"github.com/dsrosen6/todomux/internal/tui/taskpage"
 	"github.com/dsrosen6/todomux/internal/tui/viewsettings"
 	"github.com/dsrosen6/todomux/internal/tui/widget"
@@ -237,6 +238,18 @@ func (m *Model) overlayMsg(msg overlayMsg) tea.Cmd {
 		return m.delete(del, func(cmd tea.Cmd) tea.Cmd {
 			return tag(cmd, func(inner tea.Msg) tea.Msg { return overlayMsg{gen: msg.gen, msg: inner, from: msg.from} })
 		})
+	}
+	if moved, ok := msg.msg.(manager.MovedMsg); ok {
+		// The manager saves the moves that wait for it even if it is covered
+		// or has closed.
+		if moved.Err != nil {
+			m.report(moved.Err)
+		}
+		cmd := msg.from.Update(moved)
+		if o != nil && o.overlay == msg.from {
+			return m.toOverlay(cmd)
+		}
+		return tag(cmd, func(inner tea.Msg) tea.Msg { return overlayMsg{gen: msg.gen, msg: inner, from: msg.from} })
 	}
 	if done, ok := msg.msg.(trashDoneMsg); ok {
 		// What left the Trash has, even if the overlay has closed.

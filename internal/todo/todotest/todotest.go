@@ -17,6 +17,7 @@ import (
 // service for each call; it is called once per subtest.
 func Run(t *testing.T, newService func(t *testing.T) todo.Service) {
 	t.Run("Collections", func(t *testing.T) { testCollections(t, newService) })
+	t.Run("MoveCollection", func(t *testing.T) { testMoveCollection(t, newService) })
 	t.Run("RenameCollection", func(t *testing.T) { testRenameCollection(t, newService) })
 	t.Run("DeleteCollection", func(t *testing.T) { testDeleteCollection(t, newService) })
 	t.Run("Columns", func(t *testing.T) { testColumns(t, newService) })

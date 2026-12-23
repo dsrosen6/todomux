@@ -18,7 +18,7 @@ import (
 func (s *server) addReadTools() {
 	addTool(s, tool{
 		name: "list_collections", title: "List collections", effect: reads,
-		description: "Lists the user's collections of tasks, with each one's columns: their names, types, options or statuses, and what they start as in a new task, all in the form create_collection and add_columns take. done_when is what marks each one's tasks done, null for nothing. " +
+		description: "Lists the user's collections of tasks, in the order the user gave them, with each one's columns: their names, types, options or statuses, and what they start as in a new task, all in the form create_collection and add_columns take. done_when is what marks each one's tasks done, null for nothing. " +
 			"Call it first: the other tools take these names. It also says what day it is for the user.",
 	}, s.listCollections)
 	addTool(s, tool{

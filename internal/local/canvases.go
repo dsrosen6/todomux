@@ -99,33 +99,17 @@ func (s *Service) SaveCanvas(ctx context.Context, c todo.Canvas) (todo.Canvas, e
 func (s *Service) MoveCanvas(ctx context.Context, id, before todo.CanvasID) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	moved := false
-	err := s.store.InTx(ctx, func(tx Store) error {
-		canvases, err := tx.ListCanvases(ctx)
-		if err != nil {
-			return err
-		}
-		shown := make([]todo.CanvasID, len(canvases))
-		for i, c := range canvases {
-			shown[i] = c.ID
-		}
-		named := []todo.CanvasID{id}
-		if before != 0 {
-			named = append(named, before)
-		}
-		for _, n := range named {
-			if !slices.Contains(shown, n) {
-				return s.missing(ctx, tx, todo.InTrash(n), todo.NotFoundf("there is no canvas %d", n))
+	moved, err := s.move(ctx, id, before, order[todo.CanvasID]{
+		thing: "canvas",
+		shown: func(tx Store) (ids []todo.CanvasID, err error) {
+			canvases, err := tx.ListCanvases(ctx)
+			for _, c := range canvases {
+				ids = append(ids, c.ID)
 			}
-		}
-		all, err := tx.CanvasOrder(ctx)
-		if err != nil {
-			return err
-		}
-		if all, moved = reorder(all, shown, id, before); !moved {
-			return nil
-		}
-		return tx.SetCanvasOrder(ctx, all)
+			return ids, err
+		},
+		all: func(tx Store) ([]todo.CanvasID, error) { return tx.CanvasOrder(ctx) },
+		set: func(tx Store, ids []todo.CanvasID) error { return tx.SetCanvasOrder(ctx, ids) },
 	})
 	if err != nil || !moved {
 		return err

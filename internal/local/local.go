@@ -19,7 +19,13 @@ import (
 // duplicate name is [todo.ErrConflict]).
 type Store interface {
 	CreateCollection(ctx context.Context, name string) (todo.Collection, error)
+	// ListCollections returns the collections that aren't in the Trash, in the
+	// order of CollectionOrder. A new collection is the last of all.
 	ListCollections(ctx context.Context) ([]todo.Collection, error)
+	// CollectionOrder returns every collection, those in the Trash too, in
+	// their order, and SetCollectionOrder changes it, given all of them.
+	CollectionOrder(ctx context.Context) ([]todo.CollectionID, error)
+	SetCollectionOrder(ctx context.Context, ids []todo.CollectionID) error
 	RenameCollection(ctx context.Context, id todo.CollectionID, name string) error
 	// RenameBuiltIns writes the names c gives its built-in columns.
 	RenameBuiltIns(ctx context.Context, c todo.Collection) error

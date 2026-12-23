@@ -177,8 +177,8 @@ type listed struct {
 	views []todo.View
 }
 
-// showList prints every collection with its views, both in the order they
-// were created.
+// showList prints every collection, in the user's order, with its views, in
+// the order they were created.
 func showList(cmd *cobra.Command, env Environment, svc todo.Service, colors theme.Choice, asJSON bool) error {
 	cs, err := svc.ListCollections(cmd.Context())
 	if err != nil {
@@ -237,7 +237,7 @@ const completionTime = 2 * time.Second
 // cmd's -c.
 func completeCollections(cmd *cobra.Command, env Environment) {
 	err := cmd.RegisterFlagCompletionFunc("collection", func(cmd *cobra.Command, _ []string, typed string) ([]string, cobra.ShellCompDirective) {
-		return completions(cmd, env, typed, collectionNames)
+		return completionsInOrder(cmd, env, typed, collectionNames)
 	})
 	if err != nil {
 		panic(err) // cmd has no such flag
@@ -269,6 +269,13 @@ func collectionNames(ctx context.Context, svc todo.Service) ([]string, error) {
 		names[i] = c.Name
 	}
 	return names, err
+}
+
+// completionsInOrder is completions for names in an order of the user's own:
+// shells sort them otherwise.
+func completionsInOrder(cmd *cobra.Command, env Environment, typed string, list func(context.Context, todo.Service) ([]string, error)) ([]string, cobra.ShellCompDirective) {
+	names, directive := completions(cmd, env, typed, list)
+	return names, directive | cobra.ShellCompDirectiveKeepOrder
 }
 
 // completions offers the names list gives that start with what is typed,

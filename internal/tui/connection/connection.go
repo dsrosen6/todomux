@@ -118,6 +118,11 @@ func (g *guard) RenameCollection(ctx context.Context, id todo.CollectionID, name
 	return g.change(maybe, func() (todo.Collection, error) { return g.Service.RenameCollection(ctx, id, name) })
 }
 
+func (g *guard) MoveCollection(ctx context.Context, id, before todo.CollectionID) error {
+	_, err := g.change(maybe, func() (struct{}, error) { return struct{}{}, g.Service.MoveCollection(ctx, id, before) })
+	return err
+}
+
 func (g *guard) RenameBuiltIn(ctx context.Context, id todo.CollectionID, column todo.ColumnID, name string) (todo.Collection, error) {
 	return g.change(maybe, func() (todo.Collection, error) { return g.Service.RenameBuiltIn(ctx, id, column, name) })
 }

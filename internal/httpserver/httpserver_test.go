@@ -178,6 +178,12 @@ func TestCollectionsAndColumns(t *testing.T) {
 	if len(cols) != 1 || cols[0].Name != todo.DoneColumn {
 		t.Errorf("columns = %+v, want only Done", cols)
 	}
+	second := must(t, s, wire.CreateCollection, wire.CollectionNameRequest{Name: "Second"})
+	must(t, s, wire.MoveCollection, wire.MoveCollectionRequest{ID: second.ID, Before: c.ID})
+	if got := must(t, s, wire.ListCollections, wire.Empty{}); len(got) != 2 || got[0].ID != second.ID {
+		t.Errorf("collections after moving the second = %+v", got)
+	}
+	must(t, s, wire.DeleteCollection, wire.CollectionRequest{ID: second.ID})
 	must(t, s, wire.DeleteCollection, wire.CollectionRequest{ID: c.ID})
 	if got := must(t, s, wire.ListCollections, wire.Empty{}); len(got) != 0 {
 		t.Errorf("collections after deleting the only one = %+v", got)

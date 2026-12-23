@@ -17,6 +17,9 @@ func (h *Handler) methods() {
 	handle(h, wire.ListCollections, func(ctx context.Context, _ wire.Empty) ([]todo.Collection, error) {
 		return svc.ListCollections(ctx)
 	})
+	handle(h, wire.MoveCollection, func(ctx context.Context, r wire.MoveCollectionRequest) (wire.Empty, error) {
+		return wire.Empty{}, svc.MoveCollection(ctx, r.ID, r.Before)
+	})
 	handle(h, wire.RenameCollection, func(ctx context.Context, r wire.CollectionNameRequest) (todo.Collection, error) {
 		return svc.RenameCollection(ctx, r.ID, r.Name)
 	})

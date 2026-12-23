@@ -1,6 +1,51 @@
 package local
 
-import "slices"
+import (
+	"context"
+	"slices"
+
+	"github.com/dsrosen6/todomux/internal/todo"
+)
+
+// An order is the user's own order of the things of one kind, in the store.
+type order[ID todo.CollectionID | todo.CanvasID] struct {
+	// thing is what one is called, for errors.
+	thing string
+	// shown reads those that aren't in the Trash, and all those that are
+	// too, both in their order. set changes that of all.
+	shown, all func(Store) ([]ID, error)
+	set        func(Store, []ID) error
+}
+
+// move moves the thing with the given ID to just before another, or to the end
+// if before is 0, and reports whether that changed the order of those shown.
+// The caller holds s.mu and publishes the event.
+func (s *Service) move[ID todo.CollectionID | todo.CanvasID](ctx context.Context, id, before ID, o order[ID]) (moved bool, err error) {
+	err = s.store.InTx(ctx, func(tx Store) error {
+		shown, err := o.shown(tx)
+		if err != nil {
+			return err
+		}
+		named := []ID{id}
+		if before != 0 {
+			named = append(named, before)
+		}
+		for _, n := range named {
+			if !slices.Contains(shown, n) {
+				return s.missing(ctx, tx, todo.InTrash(n), todo.NotFoundf("there is no %s %d", o.thing, n))
+			}
+		}
+		all, err := o.all(tx)
+		if err != nil {
+			return err
+		}
+		if all, moved = reorder(all, shown, id, before); !moved {
+			return nil
+		}
+		return o.set(tx, all)
+	})
+	return moved, err
+}
 
 // reorder returns all, the order of things of one kind, with id moved to just
 // before the one called before, or to the end if that is 0, and whether that

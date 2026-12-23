@@ -33,10 +33,21 @@ type Service interface {
 	// column: a Checkbox
 	// named [DoneColumn], an ordinary column the user may rename or
 	// delete, which is also its first check (see [Service.SetCheck]).
+	//
+	// It goes last. Nothing changes its place among the others but
+	// [Service.MoveCollection].
 	CreateCollection(ctx context.Context, name string) (Collection, error)
 	// ListCollections returns every collection, with its task count, in
-	// creation order.
+	// the order the user gave them with [Service.MoveCollection].
 	ListCollections(ctx context.Context) ([]Collection, error)
+	// MoveCollection moves the collection with the given ID to just before
+	// another one, or to the end if before is 0. The others keep their order.
+	// Moving it to where it is, or before itself, changes nothing. If either
+	// collection is missing it is [ErrNotFound].
+	//
+	// A collection in the Trash keeps its place among the others, to which it
+	// goes back when it is restored.
+	MoveCollection(ctx context.Context, id, before CollectionID) error
 	// RenameCollection renames the collection with the given ID and
 	// returns it as it now is. The name rules are CreateCollection's; a
 	// collection may change the case of its own name. Views keep their
