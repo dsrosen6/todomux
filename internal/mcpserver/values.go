@@ -145,7 +145,7 @@ func (s *server) decode(c todo.Column, v any) (todo.Value, error) {
 		if !isText {
 			return nil, wrong()
 		}
-		d, err := s.date(text)
+		d, err := s.date(text, c.HasTime)
 		if err != nil {
 			return nil, fmt.Errorf("column %q: %w", c.Name, err)
 		}
@@ -249,9 +249,10 @@ func texts(v any) ([]string, bool) {
 }
 
 // date reads a date as the app's date fields do, in ISO form or in words.
-// Other forms, such as 12/5, could mean two days.
-func (s *server) date(text string) (todo.Date, error) {
-	return datefmt.Format{}.ParseAt(text, s.now(), s.opts.Query().WeekStart)
+// Other forms, such as 12/5, could mean two days. withTime says that a time
+// of day is wanted too, for the example in the error.
+func (s *server) date(text string, withTime bool) (todo.Date, error) {
+	return datefmt.Format{}.ParseAt(text, s.now(), s.opts.Query().WeekStart, withTime)
 }
 
 // A taskArg is what is given for a task's title, body and columns. What is

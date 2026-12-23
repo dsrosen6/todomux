@@ -175,6 +175,9 @@ func decodeValue(typ todo.ColumnType, msg json.RawMessage) (todo.Value, error) {
 	case todo.TypeNumber:
 		var f float64
 		err := json.Unmarshal(msg, &f)
+		if f == 0 {
+			f = 0 // not the -0 that earlier versions stored
+		}
 		return todo.Number(f), err
 	case todo.TypeCheckbox:
 		var b bool

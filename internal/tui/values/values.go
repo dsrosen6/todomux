@@ -169,9 +169,12 @@ func Parse(c todo.Column, s string, dates datefmt.Format, now time.Time, weekSta
 		if err != nil || math.IsNaN(f) || math.IsInf(f, 0) {
 			return nil, fmt.Errorf("%q isn't a number", s)
 		}
+		if f == 0 {
+			f = 0 // "-0" shows as 0 before it is saved too
+		}
 		return todo.Number(f), nil
 	case todo.TypeDate:
-		d, err := dates.ParseAt(s, now, weekStart)
+		d, err := dates.ParseAt(s, now, weekStart, c.HasTime)
 		switch {
 		case err != nil:
 			return nil, err

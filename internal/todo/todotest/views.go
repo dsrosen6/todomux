@@ -398,6 +398,19 @@ func testQueryView(t *testing.T, newService func(t *testing.T) todo.Service) {
 		want("minimum", number(todo.NumberSettings{Aggregate: todo.AggMin, Column: homeEst.ID}), 3)
 		want("maximum", number(todo.NumberSettings{Aggregate: todo.AggMax, Column: homeEst.ID}), 5)
 
+		// Without a column there is nothing to reduce, though the view saves.
+		for _, a := range todo.Aggregates {
+			if !a.NeedsColumn() {
+				continue
+			}
+			if got := number(todo.NumberSettings{Aggregate: a}); got != nil {
+				t.Errorf("%s with no column = %v, want no value", a, *got)
+			}
+			if v.Number.Aggregate != a {
+				t.Errorf("saved aggregate = %q, want %q", v.Number.Aggregate, a)
+			}
+		}
+
 		v.Type = todo.ViewChecklist
 		v = mustSaveView(t, svc, v)
 		if got := mustQuery(t, svc, v.ID).Number; got != nil {

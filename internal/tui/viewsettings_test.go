@@ -177,10 +177,14 @@ func TestShowAsKeepsTheView(t *testing.T) {
 		if !reflect.DeepEqual(got, want) {
 			t.Errorf("after switching to Number, view = %+v, want %+v", got, want)
 		}
+		// The sorts are kept, though a Number view has no row for them.
 		h.wantScreen("Aggregate   Count")
+		h.noScreen("Sort", "Title · descending")
 		h.press("esc")
 		h.wantScreen("Count")
 		h.noScreen("Milk")
+		h.press("v", "space")
+		h.wantScreen("Sort        Title · descending")
 	})
 }
 

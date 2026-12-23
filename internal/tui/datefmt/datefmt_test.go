@@ -117,7 +117,7 @@ func TestParseAt(t *testing.T) {
 		{datefmt.Format{}, "today 00:00", todo.NewDateTime(2026, time.December, 16, 0, 0)},
 	}
 	for _, tt := range tests {
-		got, err := tt.f.ParseAt(tt.in, wed, time.Monday)
+		got, err := tt.f.ParseAt(tt.in, wed, time.Monday, false)
 		if err != nil || !reflect.DeepEqual(got, tt.want) {
 			t.Errorf("%+v.ParseAt(%q) = %v, %v; want %v", tt.f, tt.in, got, err, tt.want)
 		}
@@ -129,19 +129,22 @@ func TestParseAtRejects(t *testing.T) {
 	us := datefmt.Format{Order: datefmt.US}
 	tests := []struct {
 		f       datefmt.Format
+		timed   bool
 		in, err string
 	}{
-		{us, "someday", `"someday" isn't a date like 12/15/2026, tomorrow, fri or dec 20`},
-		{datefmt.Format{}, " someday ", `"someday" isn't a date like 2026-12-15, tomorrow, fri or dec 20`},
-		{datefmt.Format{}, "2pm", ""},
-		{datefmt.Format{}, "at 2pm", ""},
-		{datefmt.Format{}, "fri at", ""},
-		{datefmt.Format{}, "fri 25:00", ""},
-		{datefmt.Format{}, "fri noon", ""},
-		{datefmt.Format{}, "past 7 days", ""},
+		{us, false, "someday", `"someday" isn't a date like 12/15/2026, tomorrow, fri or dec 20`},
+		{datefmt.Format{}, false, " someday ", `"someday" isn't a date like 2026-12-15, tomorrow, fri or dec 20`},
+		{datefmt.Format{}, true, "3pm", `"3pm" isn't a date like 2026-12-15 14:30, tomorrow, fri or dec 20`},
+		{datefmt.Format{Order: datefmt.US, Clock: datefmt.H12}, true, "3pm", `"3pm" isn't a date like 12/15/2026 2:30 PM, tomorrow, fri or dec 20`},
+		{datefmt.Format{}, false, "2pm", `"2pm" isn't a date like 2026-12-15, tomorrow, fri or dec 20`},
+		{datefmt.Format{}, false, "at 2pm", ""},
+		{datefmt.Format{}, false, "fri at", ""},
+		{datefmt.Format{}, false, "fri 25:00", ""},
+		{datefmt.Format{}, false, "fri noon", ""},
+		{datefmt.Format{}, false, "past 7 days", ""},
 	}
 	for _, tt := range tests {
-		got, err := tt.f.ParseAt(tt.in, wed, time.Monday)
+		got, err := tt.f.ParseAt(tt.in, wed, time.Monday, tt.timed)
 		if err == nil {
 			t.Errorf("ParseAt(%q) = %v, want an error", tt.in, got)
 		} else if tt.err != "" && err.Error() != tt.err {

@@ -15,8 +15,13 @@ import (
 // sorts is the Sort section: one row per sort key, first key first, then
 // "+ New sort…". On a sort's row, enter or space flips its direction, d
 // deletes it, shift+up/down moves it up or down the priority order and a
-// adds a sort after it. A sort has no name of its own to change.
+// adds a sort after it. A sort has no name of its own to change. A Number
+// view, whose number no order changes, has no such section, but keeps its
+// sorts for when it is another type again.
 func (m *Model) sorts() []row {
+	if m.view.Type == todo.ViewNumber {
+		return nil
+	}
 	sorts := m.view.Sorts
 	rows := make([]row, 0, len(sorts)+1)
 	for i, s := range sorts {

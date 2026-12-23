@@ -397,7 +397,10 @@ func (s *server) readView(ctx context.Context, in readViewArgs) (any, error) {
 func numberShown(r todo.ViewResult) any {
 	n := r.View.Number
 	text := "no value: none of its tasks has one"
-	if r.Number != nil {
+	switch {
+	case r.Number == nil && n.Column == 0:
+		text = "no value: no number column is chosen for it (edit_views can choose one)"
+	case r.Number != nil:
 		text = n.Prefix + strconv.FormatFloat(*r.Number, 'f', -1, 64) + n.Suffix
 	}
 	return struct {

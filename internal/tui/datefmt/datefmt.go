@@ -105,8 +105,10 @@ func (f Format) Parse(s string) (todo.Date, error) {
 // [todo.ParseDay] does ("tomorrow", "fri", "in 3 days", "dec 20"),
 // resolved at now with weeks starting on weekStart, each optionally
 // followed by a time ("fri 2pm", "tomorrow at 14:30"). The result is a
-// fixed date. Blank text is the zero Date.
-func (f Format) ParseAt(s string, now time.Time, weekStart time.Weekday) (todo.Date, error) {
+// fixed date. Blank text is the zero Date. withTime says that a time of day
+// is wanted too, for the example in the error; the caller refuses one that
+// isn't.
+func (f Format) ParseAt(s string, now time.Time, weekStart time.Weekday, withTime bool) (todo.Date, error) {
 	s = strings.TrimSpace(s)
 	if d, err := f.Parse(s); err == nil {
 		return d, nil
@@ -130,7 +132,7 @@ func (f Format) ParseAt(s string, now time.Time, weekStart time.Weekday) (todo.D
 			return todo.NewDateTime(y, m, day, clock.Hour(), clock.Minute()), nil
 		}
 	}
-	return todo.Date{}, fmt.Errorf("%q isn't a date like %s, tomorrow, fri or dec 20", s, f.Example(false))
+	return todo.Date{}, fmt.Errorf("%q isn't a date like %s, tomorrow, fri or dec 20", s, f.Example(withTime))
 }
 
 // RelativeWithTime reports whether s, a date with a time, starts with

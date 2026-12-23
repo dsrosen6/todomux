@@ -88,8 +88,9 @@ func TestComputeNumber(t *testing.T) {
 		{"AvgEmpty", todo.NumberSettings{Aggregate: todo.AggAvg, Column: est.ID}, nil, nil},
 		{"MinNoValues", todo.NumberSettings{Aggregate: todo.AggMin, Column: est.ID}, noValues, nil},
 		{"MaxNoValues", todo.NumberSettings{Aggregate: todo.AggMax, Column: est.ID}, noValues, nil},
-		{"NoColumn", todo.NumberSettings{Aggregate: todo.AggSum}, tasks, new(0.0)},
+		{"NoColumn", todo.NumberSettings{Aggregate: todo.AggSum}, tasks, nil},
 		{"NoColumnAvg", todo.NumberSettings{Aggregate: todo.AggAvg}, tasks, nil},
+		{"SumNotNumberColumn", todo.NumberSettings{Aggregate: todo.AggSum, Column: notes.ID}, tasks, nil},
 		{"NotNumberColumn", todo.NumberSettings{Aggregate: todo.AggMax, Column: notes.ID}, tasks, nil},
 		{"UnknownColumn", todo.NumberSettings{Aggregate: todo.AggMax, Column: 99}, tasks, nil},
 	}

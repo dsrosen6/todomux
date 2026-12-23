@@ -242,7 +242,7 @@ func (m *Model) parseDefault(c todo.Column, text string) (todo.Default, error) {
 		if day, ok := todo.RelativeDay(s); ok {
 			return todo.Default{Day: day}, nil
 		}
-		d, err := m.env.Dates.ParseAt(s, time.Now(), m.env.QueryOptions.WeekStart)
+		d, err := m.env.Dates.ParseAt(s, time.Now(), m.env.QueryOptions.WeekStart, c.HasTime)
 		if err != nil {
 			return todo.Default{}, err
 		}

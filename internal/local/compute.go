@@ -26,20 +26,22 @@ func computeView(v todo.View, columns []todo.Column, tasks []todo.Task, now time
 }
 
 // aggregate reduces tasks to a Number view's number. Count and Sum of
-// nothing are 0; Avg, Min and Max of no values are nil. Tasks without a
-// value in the column are skipped, as are all tasks when the column is
-// not a Number column of the view.
+// nothing are 0; Avg, Min and Max of no values are nil, and so is each but
+// Count when the column is not a Number column of the view. Tasks without
+// a value in the column are skipped.
 func aggregate(s todo.NumberSettings, columns []todo.ViewColumn, tasks []todo.Task) *float64 {
 	if !s.Aggregate.NeedsColumn() {
 		return new(float64(len(tasks)))
 	}
+	col, ok := numberColumn(columns, s.Column)
+	if !ok {
+		return nil
+	}
 	var values []float64
-	if col, ok := numberColumn(columns, s.Column); ok {
-		for _, t := range tasks {
-			if v, ok := col.Value(t); ok {
-				if n, ok := v.(todo.Number); ok {
-					values = append(values, float64(n))
-				}
+	for _, t := range tasks {
+		if v, ok := col.Value(t); ok {
+			if n, ok := v.(todo.Number); ok {
+				values = append(values, float64(n))
 			}
 		}
 	}

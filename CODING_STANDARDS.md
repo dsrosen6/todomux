@@ -264,7 +264,8 @@ here updates the rule in the same commit, or doesn't break it.
   lost, counted as the app's own question counts it.
 - **What a list tool gives can be sent back** to the tools that make and change such a thing: a column
   from `list_collections` to `add_columns`, a view from `list_views` to `create_views`, and to
-  `edit_views`, which it then leaves unchanged. So a list shows a setting that follows something else
+  `edit_views`, which it then leaves unchanged. (Only a Number view that needs a column and has none can't be made
+  anew.) So a list shows a setting that follows something else
   as such (a Number view's style `default`), and what would otherwise be filled in as null. A canvas's
   layout comes back to the last digit (`layout.go`), links of emptied widgets included. A column's
   `colors` name every option, `none` included, or a plain one would be given a color in the copy. A
@@ -1090,8 +1091,14 @@ Product rules the maintainer chose or approved. Change one only with their say-s
   ID, so a rename or move keeps them.
 - **Date words are English**: a bare weekday is the next one, today included, and "next fri" is 7
   days after "fri". A time typed into a date-only column is rejected, not cut.
-- **Numbers show at most 2 decimals with trailing zeros trimmed and no thousands separators**;
-  a Number view's prefix and suffix are kept exactly as typed.
+- **A task's own number shows exactly as typed; a calculated one, a Number view's, is rounded to at
+  most 2 decimals.** Rounding a cell would hide what was typed, and `0.004` would show as `0`. Both
+  have trailing zeros trimmed and no thousands separators, and `-0` is `0`. A Number view's prefix
+  and suffix are kept exactly as typed.
+- **A Sum, Average, Minimum or Maximum with no Number column has no value and draws `–`**; a Sum of no
+  tasks over a column is `0`. The app can save a view so, but an assistant is told to choose a column.
+- **View settings has no Sort section for a Number view**, whose number no order changes. The view
+  keeps its sorts for when it is another type again.
 - **A Number view's Style is `default` (the machine's `number_style`), `solid`, `thin` or `plain`.**
   Solid and thin digits come in two sizes, drawn from one font: the larger when it fits with the
   view's title, else the smaller, else plain text.

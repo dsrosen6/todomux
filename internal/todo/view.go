@@ -129,7 +129,7 @@ type NumberSettings struct {
 	Aggregate Aggregate `json:"aggregate,omitzero"`
 	// Column is the Number column that Sum, Avg, Min and Max reduce. 0,
 	// or a column that is not a Number column of the view's collection,
-	// gives no values.
+	// gives no value, for a Sum too.
 	Column ColumnID `json:"column,omitzero"`
 	// Title is shown above the number, if set.
 	Title string `json:"title,omitzero"`
@@ -197,7 +197,9 @@ type ViewResult struct {
 	Hidden int `json:"hidden,omitzero"`
 	// Number is a Number view's aggregate over Tasks. It is nil for other
 	// view types, and when there is no value: the average, minimum or
-	// maximum of no values. A count or sum of nothing is 0.
+	// maximum of no values, or anything but a count with no Number column
+	// to reduce (see [NumberSettings.Column]). A count or sum of nothing
+	// is 0.
 	Number *float64 `json:"number,omitzero"`
 }
 

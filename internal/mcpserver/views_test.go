@@ -193,12 +193,25 @@ func TestEditViews(t *testing.T) {
 			maps.DeleteFunc(number, func(_ string, v any) bool { return v == nil })
 			wantJSON(t, fmt.Sprint(tt.edit), a.editView("Hours", object{"number": tt.edit}), hours)
 		}
-		// One with no column shows so, in a form that can be sent back.
-		if got := a.editView("Hours", object{"number": object{"column": nil}})["number"].(object); got["column"] != nil || len(got) != 5 {
-			t.Errorf("with no column = %v, want it null", got)
+		// One with no column, which the app can save, shows so, in a form that
+		// can be sent back, with something else changed too.
+		views := must(a.svc.ListViews(t.Context()))(t)
+		v := views[slices.IndexFunc(views, func(v todo.View) bool { return v.Name == "Hours" })]
+		v.Number.Column = 0
+		must(a.svc.SaveView(t.Context(), v))(t)
+		listed := a.viewNow("Hours")
+		if got, ok := listed["number"].(object)["column"]; !ok || got != nil {
+			t.Errorf("with no column = %v, want it null", listed)
 		}
-		if got := a.editView("Hours", a.viewNow("Hours")); got["unchanged"] != true {
+		if got := a.editView("Hours", listed); got["unchanged"] != true {
 			t.Errorf("sent back = %v", got)
+		}
+		listed["number"].(object)["title"] = "Left"
+		if got := a.editView("Hours", listed)["number"].(object); got["title"] != "Left" || got["column"] != nil {
+			t.Errorf("sent back with a title = %v", got)
+		}
+		if got := a.ask("read_view", object{"view": "Hours"}); got["number"] != nil || !strings.Contains(got["shown"].(string), "no number column is chosen") {
+			t.Errorf("read_view = %v, want no value", got)
 		}
 
 		// Another type keeps what it doesn't show.
@@ -245,6 +258,9 @@ func TestViewMistakes(t *testing.T) {
 			{"List", object{"wrap": object{"Client": "full"}}, []string{`only "Title"`}},
 			{"Hours", object{"done_when": nil}, []string{"checklist or table"}},
 			{"Hours", object{"number": object{"column": "Due"}}, []string{"needs a number column", `"Est"`}},
+			{"Hours", object{"number": object{"column": nil}}, []string{"works on a number column, so choose one", `"Est"`}},
+			{"Hours", object{"number": object{"aggregate": "avg", "column": nil}}, []string{"Average works on a number column", `"Est"`}},
+			{"Count", object{"number": object{"aggregate": "sum", "column": nil}}, []string{"Sum works on a number column", `"Est"`}},
 			{"Hours", object{"number": object{"style": "big"}}, []string{"enum"}},
 			{"Count", object{"number": object{"column": "Est"}}, []string{"takes no column", `"sum"`}},
 		} {
@@ -257,6 +273,11 @@ func TestViewMistakes(t *testing.T) {
 		a.editFails("Count", object{"number": object{"aggregate": "sum"}}, "name it in column", `"Est", "Cost"`)
 		a.ask("create_collection", object{"name": "Home"})
 		a.fails("create_views", object{"views": []object{{"name": "X", "type": "number", "collection": "Home", "number": object{"aggregate": "sum"}}}}, "has none (add_columns")
+		for _, aggregate := range []string{"sum", "avg", "min", "max"} {
+			a.fails("create_views", object{"views": []object{{"name": "X", "type": "number", "collection": "Work", "number": object{"aggregate": aggregate, "column": nil}}}}, "choose one and name it in column", `"Est", "Cost"`)
+		}
+		// Moving to another collection drops the column, and null doesn't do for it.
+		a.editFails("Hours", object{"collection": "Home", "number": object{"column": nil}}, "has none (add_columns")
 	})
 }
 

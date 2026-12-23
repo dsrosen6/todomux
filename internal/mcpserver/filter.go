@@ -213,7 +213,7 @@ func (s *server) operand(text string, within bool) (todo.DateOperand, bool) {
 	if rel, ok := todo.ParseRelative(text); ok {
 		return rel, rel.IsRange() == within
 	}
-	d, err := s.date(text)
+	d, err := s.date(text, false)
 	if err != nil || d.IsZero() || within {
 		return todo.DateOperand{}, false
 	}

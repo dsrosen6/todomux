@@ -2,6 +2,7 @@ package tui_test
 
 import (
 	"fmt"
+	"slices"
 	"testing"
 
 	"github.com/dsrosen6/todomux/internal/local/localtest"
@@ -141,6 +142,43 @@ func TestNumberEmpty(t *testing.T) {
 	}
 }
 
+// A task's own number shows as it was typed; what a Number view works out of
+// it is rounded.
+func TestNumberRoundsOnlyWhatItCalculates(t *testing.T) {
+	test(t, func(t *testing.T) {
+		svc := localtest.New(t)
+		v := arrangeTable(t, svc, tableRow{title: "Milk", qty: "2.123456789"})
+		r, err := svc.QueryView(t.Context(), v.ID, todo.QueryOptions{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		qty := r.Columns[slices.IndexFunc(r.Columns, func(c todo.ViewColumn) bool { return c.Name == "Qty" })]
+		avg := mustSaveView(t, svc, todo.View{Name: "Average", Type: todo.ViewNumber, Collection: v.Collection,
+			Number: todo.NumberSettings{Aggregate: todo.AggAvg, Column: qty.ID, Prefix: "<", Suffix: ">"}})
+		canvases, err := svc.ListCanvases(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		c := canvases[0]
+		c.Root = todo.Split{Dir: todo.TopBottom, Ratio: 0.5, A: todo.WidgetNode{ViewID: v.ID}, B: todo.WidgetNode{ViewID: avg.ID}}
+		mustSaveCanvas(t, svc, c)
+		h := start(t, svc, 120, 40, tui.WithNumberStyle(todo.NumberPlain))
+		h.wantScreen("2.123456789", "<2.12>")
+	})
+}
+
+func TestNumberWithoutColumn(t *testing.T) {
+	test(t, func(t *testing.T) {
+		svc := localtest.New(t)
+		c := mustCreateCollection(t, svc, "Home")
+		v := mustSaveView(t, svc, todo.View{Name: "Chores", Type: todo.ViewNumber, Collection: c.ID,
+			Number: todo.NumberSettings{Aggregate: todo.AggSum, Prefix: "<", Suffix: ">"}})
+		mustSaveCanvas(t, svc, todo.Canvas{Name: "Main", Root: todo.WidgetNode{ViewID: v.ID}})
+		h := start(t, svc, 80, 24, tui.WithNumberStyle(todo.NumberPlain))
+		h.wantScreen("<–>")
+	})
+}
+
 func TestNumberBigEmpty(t *testing.T) {
 	test(t, func(t *testing.T) {
 		svc := localtest.New(t)
@@ -181,12 +219,12 @@ func TestViewSettingsNumber(t *testing.T) {
 		s := arrangeHours(t, svc, todo.NumberSettings{}, nil)
 		h := start(t, svc, 80, 24, tui.WithNumberStyle(todo.NumberPlain))
 
-		// Name, Type, one source, the Filter's add row, "+ New sort…", then
-		// Aggregate.
+		// Show as, Name, Collection, the Filter's add row, then Aggregate:
+		// sorts would change nothing here.
 		h.press("v")
 		h.wantScreen("Aggregate   Count", "Title       None", "Prefix      None", "Suffix      None")
-		h.noScreen("Column")
-		h.press("down", "down", "down", "down", "down", "space")
+		h.noScreen("Column", "Sort")
+		h.press("down", "down", "down", "down", "space")
 		got := h.view(s.view.ID).Number
 		if want := (todo.NumberSettings{Aggregate: todo.AggSum, Column: s.est.ID}); got != want {
 			t.Fatalf("after cycling the aggregate, Number = %+v, want %+v (the first Number column chosen)", got, want)
@@ -217,6 +255,7 @@ func TestViewSettingsNumber(t *testing.T) {
 		// Other view types have no Number settings.
 		h.press("v", "space")
 		h.noScreen("Aggregate")
+		h.wantScreen("Sort        + New sort…")
 	})
 }
 
@@ -264,9 +303,11 @@ func TestViewSettingsNumberWithoutNumberColumn(t *testing.T) {
 		v := mustSaveView(t, svc, todo.View{Name: "Chores", Type: todo.ViewNumber, Collection: c.ID})
 		mustSaveCanvas(t, svc, todo.Canvas{Name: "Main", Root: todo.WidgetNode{ViewID: v.ID}})
 		h := start(t, svc, 80, 24)
-		h.press("v", "down", "down", "down", "down", "down", "space")
+		h.press("v", "down", "down", "down", "down", "space")
 		h.wantScreen("Aggregate   Sum", "Column      None")
 		h.press("down", "space")
 		h.wantScreen("This view's collection has no Number column")
+		h.press("esc")
+		h.wantScreen("Sum ─╮")
 	})
 }

@@ -504,6 +504,9 @@ func cleanValue(c todo.Column, v todo.Value) (todo.Value, error) {
 		if math.IsNaN(float64(v)) || math.IsInf(float64(v), 0) {
 			return nil, fmt.Errorf("column %q: %v is not a number that can be stored: %w", c.Name, v, todo.ErrInvalid)
 		}
+		if v == 0 {
+			return todo.Number(0), nil // never -0
+		}
 	case todo.Date:
 		if v.IsZero() {
 			return v, nil

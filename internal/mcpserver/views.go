@@ -144,7 +144,7 @@ type viewSettings struct {
 
 type numberArg struct {
 	Aggregate todo.Aggregate         `json:"aggregate,omitzero" jsonschema:"count counts the tasks; the others work on the values of column"`
-	Column    part[string]           `json:"column,omitzero" jsonschema:"the number column to add up, average and so on"`
+	Column    part[string]           `json:"column,omitzero" jsonschema:"the number column to add up, average and so on, which every aggregate but count needs"`
 	Title     part[string]           `json:"title,omitzero" jsonschema:"text above the number"`
 	Prefix    part[string]           `json:"prefix,omitzero" jsonschema:"text right before it, spaces kept, such as $"`
 	Suffix    part[string]           `json:"suffix,omitzero" jsonschema:"text right after it, spaces kept"`
@@ -200,7 +200,7 @@ func (s *server) createViews(ctx context.Context, in createViewsArgs) (any, erro
 		if err != nil {
 			return nil, err
 		}
-		v, err := s.set(t, todo.View{Name: a.Name, Type: a.Type, Collection: c.ID}, viewEdit{viewSettings: a.viewSettings})
+		v, err := s.set(t, todo.View{}, todo.View{Name: a.Name, Type: a.Type, Collection: c.ID}, viewEdit{viewSettings: a.viewSettings})
 		if err != nil {
 			return nil, err
 		}
@@ -292,7 +292,7 @@ func (s *server) editView(ctx context.Context, e viewEdit) (savedView, error) {
 	if to.ID != from.ID {
 		v, dropped = from.moved(v, to, e.viewSettings)
 	}
-	if v, err = s.set(to, v, e); err != nil {
+	if v, err = s.set(to, old, v, e); err != nil {
 		return none, fmt.Errorf("%w. Nothing was changed", err)
 	}
 	// Saved with nothing but another name, a view keeps what it has of
@@ -318,9 +318,10 @@ func same(t table, a todo.View, u table, b todo.View) bool {
 	return reflect.DeepEqual(t.viewResult(a), u.viewResult(b)) && reflect.DeepEqual(t.arranged(a), u.arranged(b))
 }
 
-// set returns v, a view of t, with the settings e names. Every mistake is
-// reported, so that one more call can put them all right.
-func (s *server) set(t table, v todo.View, e viewEdit) (todo.View, error) {
+// set returns v, a view of t, with the settings e names. was is the view as
+// it is stored, zero for a new one. Every mistake is reported, so that one
+// more call can put them all right.
+func (s *server) set(t table, was, v todo.View, e viewEdit) (todo.View, error) {
 	var errs []error
 	failed := func(err error) bool {
 		if err != nil {
@@ -352,7 +353,7 @@ func (s *server) set(t table, v todo.View, e viewEdit) (todo.View, error) {
 	}
 	if e.Number != (numberArg{}) && !failed(only(v, "number", todo.ViewNumber)) {
 		var err error
-		v.Number, err = t.number(v.Number, e.Number)
+		v.Number, err = t.number(was.Number, v.Number, e.Number)
 		failed(err)
 	}
 	return v, joined(errs)
@@ -644,8 +645,10 @@ func (t table) pinned(v todo.View) string {
 	return t.Title().Name
 }
 
-// number returns n, a Number view's settings, with what a names changed.
-func (t table) number(n todo.NumberSettings, a numberArg) (todo.NumberSettings, error) {
+// number returns n, a Number view's settings, with what a names changed. was
+// is those settings as they are stored: one that has no column but needs one,
+// which the app can save, may be sent back as it is listed.
+func (t table) number(was, n todo.NumberSettings, a numberArg) (todo.NumberSettings, error) {
 	if a.Aggregate != "" {
 		n.Aggregate = a.Aggregate
 	}
@@ -673,8 +676,14 @@ func (t table) number(n todo.NumberSettings, a numberArg) (todo.NumberSettings, 
 		}
 	}
 	has := slices.ContainsFunc(cols, func(c todo.Column) bool { return c.ID == n.Column })
+	needed := func() error {
+		return fmt.Errorf("%s works on a number column, so choose one and name it in column: %s", n.Aggregate, t.numbers(names))
+	}
 	switch {
 	case a.Column.set && a.Column.value == "":
+		if n.Aggregate.NeedsColumn() && (was.Aggregate != n.Aggregate || was.Column != 0) {
+			return n, needed()
+		}
 		n.Column = 0
 	case a.Column.set && !n.Aggregate.NeedsColumn():
 		return n, fmt.Errorf("a count counts tasks and takes no column: leave column out, or give one of the aggregates %s", quoted([]string{string(todo.AggSum), string(todo.AggAvg), string(todo.AggMin), string(todo.AggMax)}))
@@ -691,7 +700,7 @@ func (t table) number(n todo.NumberSettings, a numberArg) (todo.NumberSettings, 
 	case len(cols) == 1:
 		n.Column = cols[0].ID
 	default:
-		return n, fmt.Errorf("%s works on a number column, so name it in column: %s", n.Aggregate, t.numbers(names))
+		return n, needed()
 	}
 	return n, nil
 }

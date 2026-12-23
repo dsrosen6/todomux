@@ -182,7 +182,7 @@ type Service interface {
 	// empty. Each custom value must belong to a column of the collection
 	// and match its type ([ErrInvalid]); empty values (an empty Text, an
 	// unchecked Checkbox, a zero Date, Select or Status, an empty MultiSelect) are
-	// dropped, and a Number must be finite. A Text is stored as given, spaces,
+	// dropped, and a Number must be finite, -0 being stored as 0. A Text is stored as given, spaces,
 	// line breaks and tabs included, without other control characters. A Date has no time unless its
 	// column has HasTime, and is stored to the minute. A Select or
 	// MultiSelect must name options of its column, and a Status one of

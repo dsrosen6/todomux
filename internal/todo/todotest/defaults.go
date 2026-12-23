@@ -115,6 +115,33 @@ func testDefaults(t *testing.T, newService func(t *testing.T) todo.Service) {
 		}
 	})
 
+	// "-0" is a number to Go and to JSON, but not to a reader.
+	t.Run("NegativeZeroIsZero", func(t *testing.T) {
+		svc, c, cs := setup(t)
+		zero := func(what string, v todo.Value) {
+			t.Helper()
+			if n, ok := v.(todo.Number); !ok || n != 0 || math.Signbit(float64(n)) {
+				t.Errorf("%s = %v, want 0", what, v)
+			}
+		}
+		negative := todo.Number(math.Copysign(0, -1))
+		zero("the default SetDefault returns", set(t, svc, cs.num.ID, todo.Default{Value: negative}).Defaults[cs.num.ID].Value)
+		zero("the default listed", defaultsOf(t, svc, c.ID)[cs.num.ID].Value)
+		zero("a new task's default", mustCreateTask(t, svc, c.ID, "Plan").Values[cs.num.ID])
+
+		task := mustCreateTaskWith(t, svc, todo.Task{CollectionID: c.ID, Title: "Do", Values: values{cs.num.ID: negative}})
+		zero("the value CreateTask returns", task.Values[cs.num.ID])
+		task, err := svc.UpdateTask(t.Context(), task.ID, todo.TaskPatch{Set: values{cs.num.ID: negative}}, todo.QueryOptions{})
+		if err != nil {
+			t.Fatalf("UpdateTask: %v", err)
+		}
+		zero("the value UpdateTask returns", task.Values[cs.num.ID])
+		if task, err = svc.GetTask(t.Context(), task.ID, todo.QueryOptions{}); err != nil {
+			t.Fatalf("GetTask: %v", err)
+		}
+		zero("the value stored", task.Values[cs.num.ID])
+	})
+
 	t.Run("RelativeDay", func(t *testing.T) {
 		svc, c, cs := setup(t)
 		got := set(t, svc, cs.date.ID, todo.Default{Day: "  Tomorrow "})

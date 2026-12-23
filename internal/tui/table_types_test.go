@@ -194,8 +194,13 @@ func TestTableDateEntry(t *testing.T) {
 		h.press("esc")
 		h.wantWork(v, rows...)
 
-		// A timed column takes a time in either clock, or none.
+		// A timed column takes a time in either clock, or none, but not a time
+		// alone, and its example has one.
 		h.press("right", "enter")
+		h.typeText("3pm")
+		h.press("enter")
+		h.wantScreen(`"3pm" isn't a date like 12/15/2026 2:30 PM`)
+		h.press("ctrl+w")
 		h.typeText("1/2/2027 9:15 pm")
 		h.press("enter")
 		rows[2].at = "2027-01-02T21:15"

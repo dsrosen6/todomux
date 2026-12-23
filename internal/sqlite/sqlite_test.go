@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"math"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -13,6 +14,7 @@ import (
 	"strings"
 	"testing"
 	"testing/fstest"
+	"time"
 
 	"github.com/dsrosen6/todomux/internal/sqlite"
 	"github.com/dsrosen6/todomux/internal/todo"
@@ -365,6 +367,46 @@ func TestOptionColors(t *testing.T) {
 	want := []todo.Option{{ID: 1, Label: "S", Color: todo.ColorNone}, {ID: 2, Label: "L", Color: todo.ColorNone}, {ID: 3, Label: "M", Color: todo.ColorRed}}
 	if got, err := s.ListColumns(t.Context(), coll.ID); err != nil || len(got) != 1 || !reflect.DeepEqual(got[0].Options, want) {
 		t.Errorf("ListColumns = %+v, %v; want the options %+v", got, err, want)
+	}
+}
+
+// TestNegativeZeroReadsAsZero reads values stored as -0, as earlier versions
+// did.
+func TestNegativeZeroReadsAsZero(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "todomux.db")
+	s, err := sqlite.Open(t.Context(), path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	coll, err := s.CreateCollection(t.Context(), "Work")
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, err := s.CreateColumn(t.Context(), todo.Column{CollectionID: coll.ID, Name: "Est", Type: todo.TypeNumber})
+	if err != nil {
+		t.Fatal(err)
+	}
+	negative := todo.Number(math.Copysign(0, -1))
+	task, err := s.CreateTask(t.Context(), todo.Task{CollectionID: coll.ID, Title: "Plan", Values: map[todo.ColumnID]todo.Value{c.ID: negative}}, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetDefaults(t.Context(), coll.ID, map[todo.ColumnID]todo.Default{c.ID: {Value: negative}}); err != nil {
+		t.Fatal(err)
+	}
+	if task, err = s.GetTask(t.Context(), task.ID); err != nil {
+		t.Fatal(err)
+	}
+	if n, ok := task.Values[c.ID].(todo.Number); !ok || n != 0 || math.Signbit(float64(n)) {
+		t.Errorf("value = %v, want 0", task.Values[c.ID])
+	}
+	colls, err := s.ListCollections(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n, ok := colls[0].Defaults[c.ID].Value.(todo.Number); !ok || n != 0 || math.Signbit(float64(n)) {
+		t.Errorf("default = %v, want 0", colls[0].Defaults[c.ID].Value)
 	}
 }
 
