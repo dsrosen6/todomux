@@ -42,7 +42,7 @@ here updates the rule in the same commit, or doesn't break it.
   `go test -race -timeout 40m ./...` (`make vet test`) pass on its code**, once: not again for code that
   has passed. `internal/tui` alone can take longer than Go's default limit of 10 minutes. No CI
   runs the tests. A `let-him-cook` branch takes each issue's commit on vet and the tests without
-  `-race`, and passes the race run once, on the last of its commits that lands (`gate` and `race` in
+  `-race`, and passes the race run once, on the last of its commits that lands (`gate` and `final` in
   `.claude/cook/config.sh`): under `-race` `internal/tui` takes twenty minutes, ten times as long as
   without, and a cook would pay that for every issue. A commit that changes only Markdown files skips both; if it touches `docs/keys.md`,
   run the tests that read it: `go test ./internal/tui ./internal/cli -run TestKeysPage`.
