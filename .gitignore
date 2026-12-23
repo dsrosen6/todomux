@@ -13,3 +13,6 @@
 
 .DS_Store
 .claude/worktrees/
+
+# cook runs: logs, notes and reports of unattended builds
+.claude/cook/runs/
