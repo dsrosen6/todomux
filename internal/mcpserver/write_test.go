@@ -141,7 +141,8 @@ func TestCompleteTasks(t *testing.T) {
 		ids := []any{w.call.ID}
 		a.fails("complete_tasks", object{"ids": ids, "view": "Unticked"}, `nothing marks tasks done in view "Unticked"`, `"Done", "Status"`)
 		a.fails("complete_tasks", object{"ids": ids, "view": "Board", "done_when": object{"column": "Done"}}, "not both")
-		a.fails("complete_tasks", object{"ids": ids, "done_when": object{"column": "Status"}}, `"To do", "Doing", "Done", "Cancelled"`, `"Complete"`)
+		a.fails("complete_tasks", object{"ids": ids, "done_when": object{"column": "Status", "status": "Done", "category": "Complete"}}, "both a status and a category", "not both", `"To do", "Doing", "Done", "Cancelled"`, `"Complete"`)
+		a.fails("complete_tasks", object{"ids": ids, "done_when": object{"column": "Status"}}, "nothing says", "not both", `"To do", "Doing", "Done", "Cancelled"`, `"Complete"`)
 		a.fails("complete_tasks", object{"ids": ids, "done_when": object{"column": "Client"}}, "can't mark tasks done")
 		a.fails("complete_tasks", object{"ids": []any{999}}, "not found")
 

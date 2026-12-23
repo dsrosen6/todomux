@@ -1,6 +1,7 @@
 package mcpserver
 
 import (
+	"cmp"
 	"context"
 	"encoding/json/jsontext"
 	"errors"
@@ -333,7 +334,12 @@ func (t table) check(a doneArg) (todo.Check, error) {
 		for _, k := range c.Categories {
 			categories = append(categories, k.Name)
 		}
-		return none, fmt.Errorf("say which status of %q means done, one of %s, or which category, one of %s", c.Name, quoted(labelsOf(c.Statuses())), quoted(categories))
+		wrong := "nothing says what in %q means done"
+		if a.Status != "" {
+			wrong = "%q is given both a status and a category"
+		}
+		return none, fmt.Errorf(wrong+": give either a status or a category, not both. Its statuses: %s. Its categories: %s",
+			c.Name, cmp.Or(quoted(labelsOf(c.Statuses())), "none"), cmp.Or(quoted(categories), "none"))
 	case a.Status != "":
 		o, err := option(c, a.Status)
 		return todo.Check{Column: c.ID, Status: o.ID}, err

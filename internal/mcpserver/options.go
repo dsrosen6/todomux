@@ -372,8 +372,12 @@ func (s *server) changeColumnType(ctx context.Context, in changeTypeArgs) (any, 
 // giving a column its own type can do. As in the app, only turning it off
 // where some date has one needs a second step.
 func (s *server) changeTime(ctx context.Context, name string, in changeTypeArgs, t table, c todo.Column) (any, error) {
-	if c.Type != todo.TypeDate {
+	switch c.Type {
+	case todo.TypeDate:
+	case todo.TypeSelect, todo.TypeMultiSelect, todo.TypeStatus:
 		return nil, fmt.Errorf("column %q is a %s column already. To change its options or statuses, use edit_options", c.Name, c.Type)
+	default:
+		return nil, fmt.Errorf("column %q is a %s column already: nothing would change", c.Name, c.Type)
 	}
 	if in.HasTime == nil || *in.HasTime == c.HasTime {
 		return nil, fmt.Errorf("column %q is a date column already, with has_time %t: nothing would change", c.Name, c.HasTime)

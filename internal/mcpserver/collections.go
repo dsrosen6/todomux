@@ -287,7 +287,7 @@ type editCollectionArgs struct {
 	Collection string        `json:"collection" jsonschema:"the collection's name now, as list_collections gives it"`
 	Name       string        `json:"name,omitzero" jsonschema:"a new name for it"`
 	BuiltIn    builtInArgs   `json:"built_in_columns,omitzero" jsonschema:"new names for built-in columns, which can't be changed otherwise"`
-	Body       given         `json:"default_body,omitzero" jsonschema:"the body every new task starts with, as a template, in place of all of the old one; null for none"`
+	Body       part[string]  `json:"default_body,omitzero" jsonschema:"the body every new task starts with, as a template, in place of all of the old one; null for none"`
 	DoneWhen   part[doneArg] `json:"done_when,omitzero" jsonschema:"what marks its tasks done; null for nothing"`
 }
 
@@ -298,11 +298,7 @@ func (s *server) editCollection(ctx context.Context, in editCollectionArgs) (any
 	}
 	steps := s.renames(ctx, c, in.BuiltIn)
 	if in.Body.set {
-		body, ok := in.Body.value.(string)
-		if !ok && in.Body.value != nil {
-			return nil, errors.New("default_body takes text, or null for none. Nothing was changed")
-		}
-		steps = append(steps, s.setBody(ctx, c, body))
+		steps = append(steps, s.setBody(ctx, c, in.Body.value))
 	}
 	if in.DoneWhen.set {
 		if a := in.DoneWhen.value; a != (doneArg{}) {

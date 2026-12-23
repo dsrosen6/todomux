@@ -54,7 +54,8 @@ func TestCreateCollectionDoneWhen(t *testing.T) {
 			want string
 		}{
 			{object{"column": "Nope"}, `no column in Bad called "Nope"`},
-			{object{"column": "Stage"}, `"Open", "Shut"`},
+			{object{"column": "Stage"}, `nothing says what in "Stage" means done: give either a status or a category, not both. Its statuses: "New", "Won", "Lost". Its categories: "Open", "Shut"`},
+			{object{"column": "Stage", "status": "Won", "category": "Shut"}, `"Stage" is given both a status and a category: give either a status or a category, not both. Its statuses: "New", "Won", "Lost". Its categories: "Open", "Shut"`},
 			{object{"column": "Stage", "category": "Nope"}, `"Nope"`},
 			{object{"column": "Done"}, `"Done"`}, // left out for the status
 			{object{"column": "Title"}, "can't mark tasks done"},
@@ -98,6 +99,9 @@ func TestEditCollectionDoneWhen(t *testing.T) {
 		}
 		a.fails("complete_tasks", object{"ids": []any{w.call.ID}}, "nothing marks tasks done in Work", "edit_collection", `"Done", "Status"`)
 		a.fails("edit_collection", object{"collection": "Work", "name": "Job", "done_when": object{"column": "Due"}}, "can't mark tasks done", "Nothing was changed")
+		for _, done := range []object{{"column": "Status"}, {"column": "Status", "status": "Done", "category": "Complete"}} {
+			a.fails("edit_collection", object{"collection": "Work", "done_when": done}, "give either a status or a category, not both", `"To do", "Doing", "Done", "Cancelled"`, `"Complete"`, "Nothing was changed")
+		}
 		a.collectionNow("Work")
 	})
 }

@@ -145,7 +145,7 @@ func TestEditCollection(t *testing.T) {
 		}
 		a.fails("edit_collection", object{"collection": "Jobs"}, "nothing to change")
 		a.fails("edit_collection", object{"collection": "Work", "name": "x"}, "no collection called", `"Jobs"`)
-		a.fails("edit_collection", object{"collection": "Jobs", "default_body": 3}, "takes text")
+		a.fails("edit_collection", object{"collection": "Jobs", "default_body": 3}, "default_body", "string")
 	})
 }
 
@@ -584,5 +584,24 @@ func TestLostServerWhileCreating(t *testing.T) {
 	wantJSON(t, "not_tried", r["not_tried"], []string{`column "Cost"`, "default_body"})
 	if svc.calls != 2 {
 		t.Errorf("%d columns sent, want 2", svc.calls)
+	}
+}
+
+// TestChangeToOwnType checks that only a column with options or statuses
+// is said to have them.
+func TestChangeToOwnType(t *testing.T) {
+	a := connect(t, localService(t), "")
+	newWork(t, a.svc)
+	for column, tt := range map[string]struct {
+		typ        string
+		hasOptions bool
+	}{
+		"Client": {"text", false}, "Est": {"number", false}, "Done": {"checkbox", false}, "Due": {"date", false},
+		"Size": {"select", true}, "Tags": {"multi_select", true}, "Status": {"status", true},
+	} {
+		text, isError := a.call("change_column_type", object{"collection": "Work", "column": column, "type": tt.typ})
+		if !isError || !strings.Contains(text, "column already") || strings.Contains(text, "edit_options") != tt.hasOptions {
+			t.Errorf("%s to its own type: %s, want edit_options named: %t", column, text, tt.hasOptions)
+		}
 	}
 }

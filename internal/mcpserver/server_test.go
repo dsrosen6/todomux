@@ -293,6 +293,9 @@ func TestTools(t *testing.T) {
 			if p := p.(object); p["description"] == nil && p["items"] == nil {
 				t.Errorf("%s: argument %s has no description", tool.Name, name)
 			}
+			if tool.Name == "edit_collection" && name == "default_body" {
+				wantJSON(t, "the type of default_body", p.(object)["type"], []string{"string", "null"})
+			}
 		}
 	}
 	if len(names) != len(effects) {

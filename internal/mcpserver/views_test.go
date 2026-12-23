@@ -227,7 +227,7 @@ func TestViewMistakes(t *testing.T) {
 			{"Week", object{"type": "board"}, []string{"enum"}},
 			{"Week", object{"columns": nil}, []string{"columns"}},
 			{"Week", object{"sort": []object{{"column": "Tags"}}, "done_when": object{"column": "Status"}, "hidden_columns": []string{"Nope"}},
-				[]string{"can't be sorted", `which category, one of "Not started"`, `no column in Work called "Nope"`, "Nothing was changed"}},
+				[]string{"can't be sorted", `Its categories: "Not started"`, `no column in Work called "Nope"`, "Nothing was changed"}},
 			{"Week", object{"filter": object{"conditions": []object{{"column": "Est", "operator": "is"}}}}, []string{`"eq"`}},
 			{"Week", object{"done_when": object{"column": "Due"}}, []string{"can't mark tasks done", `"Done", "Status"`}},
 			{"Week", object{"hidden_columns": []string{"Title"}}, []string{"the title always shows"}},

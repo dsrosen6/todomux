@@ -148,6 +148,46 @@ func TestCreateCanvases(t *testing.T) {
 	})
 }
 
+// TestMisreadLayout checks that a mistake inside a layout is told in the
+// tools' own words: where it is, and what belongs there.
+func TestMisreadLayout(t *testing.T) {
+	a := connect(t, localService(t), "")
+	newViews(t, a.svc, "Today")
+	a.ask("create_canvases", object{"canvases": []object{{"name": "Main"}}})
+	in := func(part any) object { return object{"left_to_right": []any{object{"view": "Today"}, part}} }
+	const at = "part 2 of left_to_right"
+	for name, tt := range map[string]struct {
+		layout object
+		want   string
+	}{
+		"view":         {in(object{"view": 5}), "view of " + at + " must be text, the name of a view, or null"},
+		"title":        {in(object{"title": []int{1}}), "title of " + at + " must be text"},
+		"share":        {in(object{"view": "Today", "share": "wide"}), "share of " + at + " must be a number"},
+		"widget":       {in(object{"widget": "Today"}), "widget of " + at + " must be a whole number"},
+		"half widget":  {in(object{"widget": 1.5}), "widget of " + at + " must be a whole number"},
+		"trashed_view": {in(object{"trashed_view": true}), "trashed_view of " + at + " must be a whole number"},
+		"list":         {in(object{"top_to_bottom": object{"view": "Today"}}), "top_to_bottom of " + at + " must be a list of parts"},
+		"part":         {in(object{"top_to_bottom": []any{"Today"}}), "part 1 of top_to_bottom in " + at + " must be an object"},
+		"deep":         {in(object{"top_to_bottom": []any{in(object{"share": true})}}), "share of " + at + " in part 1 of top_to_bottom in " + at + " must be a number"},
+		"unknown key":  {in(object{"veiw": "Today"}), at + ` has "veiw", which isn't a key it can have. Those are view, left_to_right, top_to_bottom, share, title, widget, trashed_view.`},
+		"deep unknown": {in(object{"top_to_bottom": []any{object{"a/b": 1}}}), "part 1 of top_to_bottom in " + at + ` has "a/b"`},
+	} {
+		for tool, entry := range map[string]object{
+			"create_canvases": {"name": "X", "layout": tt.layout},
+			"edit_canvases":   {"canvas": "Main", "layout": tt.layout},
+		} {
+			args := object{"canvases": []object{entry}}
+			a.fails(tool, args, "layout can't be read: "+tt.want, `Each part of it is a widget, such as {"view":"Today"}`)
+			text, _ := a.call(tool, args)
+			for _, bad := range []string{"Go", "json:", "jsontext", "unmarshal", "float64", "int", "mcpserver", "todo."} {
+				if strings.Contains(text, bad) {
+					t.Errorf("%s, %s: %s, want it without %q", tool, name, text, bad)
+				}
+			}
+		}
+	}
+}
+
 // TestLayoutRoundTrip sends layouts of every shape back as they are given,
 // to a new canvas and to their own: nothing may change, to the last digit.
 func TestLayoutRoundTrip(t *testing.T) {

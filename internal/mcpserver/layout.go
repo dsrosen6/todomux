@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"math"
 	"slices"
+	"strconv"
+	"strings"
 
 	"github.com/dsrosen6/todomux/internal/todo"
 )
@@ -54,7 +56,7 @@ func (l layoutArg) tile(views []todo.View, old *tile) (*tile, error) {
 	}
 	var p layoutPart
 	if err := json.Unmarshal(l.raw, &p, json.RejectUnknownMembers(true)); err != nil {
-		return nil, fmt.Errorf("layout can't be read: %w. Each part of it is a widget, %s, or parts in left_to_right or top_to_bottom", err, widgetForms)
+		return nil, fmt.Errorf("layout can't be read: %s. Each part of it is a widget, %s, or parts in left_to_right or top_to_bottom", misread(err), widgetForms)
 	}
 	if p.Share != nil {
 		return nil, errors.New("share is for the parts in left_to_right or top_to_bottom: the layout itself takes the whole canvas")
@@ -64,6 +66,60 @@ func (l layoutArg) tile(views []todo.View, old *tile) (*tile, error) {
 
 // widgetForms says how a widget is written in a layout.
 const widgetForms = `such as {"view":"Today"}, or {"view":null} for an empty one`
+
+// partKeys are the keys of a [layoutPart] and what each must be.
+var partKeys = []struct{ key, want string }{
+	{"view", "text, the name of a view, or null for an empty widget"},
+	{"left_to_right", "a list of parts"},
+	{"top_to_bottom", "a list of parts"},
+	{"share", "a number, such as 0.5"},
+	{"title", "text"},
+	{"widget", "a whole number"},
+	{"trashed_view", "a whole number"},
+}
+
+// misread says where in a layout err, from reading it as a [layoutPart],
+// arose, and what belongs there. The error's own text names Go's types.
+func misread(err error) string {
+	var at jsontext.Pointer
+	if e, ok := errors.AsType[*json.SemanticError](err); ok {
+		at = e.JSONPointer
+	}
+	// A key and the number of a part take turns, down to where it is. A
+	// key at the end is what is wrong in that part.
+	part, key := "the layout", ""
+	for tok := range at.Tokens() {
+		if key == "" {
+			key = tok
+			continue
+		}
+		i, err := strconv.Atoi(tok)
+		if err != nil {
+			break // unreachable: only lists of parts have anything in them
+		}
+		in := ""
+		if part != "the layout" {
+			in = " in " + part
+		}
+		part, key = fmt.Sprintf("part %d of %s%s", i+1, key, in), ""
+	}
+	switch {
+	case errors.Is(err, json.ErrUnknownName):
+		var keys []string
+		for _, k := range partKeys {
+			keys = append(keys, k.key)
+		}
+		return fmt.Sprintf("%s has %q, which isn't a key it can have. Those are %s", part, key, strings.Join(keys, ", "))
+	case key == "":
+		return part + " must be an object"
+	}
+	for _, k := range partKeys {
+		if k.key == key {
+			return fmt.Sprintf("%s of %s must be %s", key, part, k.want)
+		}
+	}
+	return part + " has something wrong in it" // unreachable: every key is in partKeys
+}
 
 func (p layoutPart) tile(views []todo.View, old *tile) (*tile, error) {
 	dir, parts := todo.LeftRight, p.LeftRight
