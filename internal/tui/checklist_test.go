@@ -303,9 +303,9 @@ func TestChecklistCursor(t *testing.T) {
 		{[]string{"end"}, "Task 50"},
 		{[]string{"end", "down"}, "Task 50"},
 		{[]string{"end", "home"}, "Task 01"},
-		{[]string{"pgdown"}, "Task 22"},
+		{[]string{"pgdown"}, "Task 21"},
 		{[]string{"pgdown", "pgdown", "pgdown"}, "Task 50"},
-		{[]string{"end", "pgup"}, "Task 29"},
+		{[]string{"end", "pgup"}, "Task 30"},
 		{[]string{"end", "pgup", "pgup", "pgup"}, "Task 01"},
 	}
 	for _, tt := range tests {

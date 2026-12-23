@@ -209,10 +209,10 @@ func TestColumnMenuPages(t *testing.T) {
 		svc := localtest.New(t)
 		arrangeMenus(t, svc)
 		h := start(t, svc, 80, 24)
-		h.press("right", "right", "m", "down", "down", "enter", "pgdown")
+		h.press("right", "right", "m", "down", "down", "enter", "pgdown", "pgdown")
 		h.wantScreen("Size 16")
 		h.noScreen("Size 00")
-		h.press("pgup")
+		h.press("pgup", "pgup")
 		h.wantScreen("Size 00")
 	})
 }

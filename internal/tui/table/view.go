@@ -107,7 +107,6 @@ func (m *Model) body(width, height int, focused bool) string {
 		heights[i] = m.height(r, p)
 	}
 	first, shown := m.viewport.PlaceRows(cursor, heights, m.gapLines(), height-headerRows, headerRows)
-	m.page = max(1, shown)
 	for i := first; i < first+shown; i++ {
 		if i > first && m.gapLines() > 0 {
 			lines = append(lines, m.rule(p, false))

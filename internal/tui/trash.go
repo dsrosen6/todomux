@@ -132,22 +132,7 @@ func (t *trash) Action(a keymap.Action, count int) (tea.Cmd, bool) {
 
 func (t *trash) action(a keymap.Action, count int) (tea.Cmd, bool) {
 	e, ok := t.current()
-	last := max(0, len(t.shown())-1)
-	steps := max(1, count)
-	page := max(1, t.viewport.Scroll().Shown-1)
 	switch a {
-	case keymap.CursorUp:
-		t.cursor = max(0, t.cursor-steps)
-	case keymap.CursorDown:
-		t.cursor = min(last, t.cursor+steps)
-	case keymap.CursorTop:
-		t.cursor = 0
-	case keymap.CursorBottom:
-		t.cursor = last
-	case keymap.CursorPageUp:
-		t.cursor = max(0, t.cursor-steps*page)
-	case keymap.CursorPageDown:
-		t.cursor = min(last, t.cursor+steps*page)
 	case keymap.FilterItems:
 		t.typing = true
 	case keymap.SaveEdit:
@@ -176,7 +161,7 @@ func (t *trash) action(a keymap.Action, count int) (tea.Cmd, bool) {
 			return widget.Confirm(emptyTrashPrompt(t.entries), t.empty()), true
 		}
 	default:
-		i, ok := widget.Jump(a, count, t.cursor, last+1, t.viewport.Scroll().Shown)
+		i, ok := widget.MoveCursor(a, count, t.cursor, len(t.shown()), t.viewport.RowsShown())
 		t.cursor = i
 		return nil, ok
 	}

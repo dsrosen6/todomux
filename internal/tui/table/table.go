@@ -68,13 +68,12 @@ type Model struct {
 	follow    todo.TaskID
 	followCol todo.ColumnID
 
-	// viewport is the rows' scroll position and page the number of rows
-	// shown, as last drawn; rowAt is the row drawn on each body line, or
-	// -1; placed is where the columns were drawn, natural their own
-	// widths, and bottom the last body line with a row (or the line under
-	// the header). Clicks, hovering, paging and resizing use them.
+	// viewport is the rows' scroll position, as last drawn; rowAt is the
+	// row drawn on each body line, or -1; placed is where the columns were
+	// drawn, natural their own widths, and bottom the last body line with a
+	// row (or the line under the header). Clicks, hovering, paging and
+	// resizing use them.
 	viewport widget.Viewport
-	page     int
 	rowAt    []int
 	placed   placement
 	natural  []int
@@ -395,18 +394,6 @@ func (m *Model) action(a keymap.Action, count int) (tea.Cmd, bool) {
 		}
 	}
 	switch a {
-	case keymap.CursorUp:
-		m.moveTo(m.row - steps)
-	case keymap.CursorDown:
-		m.moveTo(m.row + steps)
-	case keymap.CursorTop:
-		m.moveTo(0)
-	case keymap.CursorBottom:
-		m.moveTo(len(m.tasks) - 1)
-	case keymap.CursorPageUp:
-		m.moveTo(m.row - steps*max(1, m.page))
-	case keymap.CursorPageDown:
-		m.moveTo(m.row + steps*max(1, m.page))
 	case keymap.CellLeft:
 		m.col = max(0, m.col-steps)
 	case keymap.CellRight:
@@ -458,16 +445,11 @@ func (m *Model) action(a keymap.Action, count int) (tea.Cmd, bool) {
 	case keymap.ColumnResize:
 		m.mode = true
 	default:
-		i, ok := widget.Jump(a, count, m.row, len(m.tasks), m.page)
+		i, ok := widget.MoveCursor(a, count, m.row, len(m.tasks), m.viewport.RowsShown())
 		m.row = i
 		return nil, ok
 	}
 	return nil, true
-}
-
-// moveTo puts the cursor on row i, kept within the table.
-func (m *Model) moveTo(i int) {
-	m.row = max(0, min(i, len(m.tasks)-1))
 }
 
 // current returns the task under the cursor.

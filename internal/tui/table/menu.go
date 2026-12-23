@@ -243,33 +243,28 @@ func (mu *menu) can(it item) bool {
 	return true
 }
 
-// move puts the cursor on the first enabled entry after from in the
-// direction step (1 or -1), leaving it alone when there is none.
-func (mu *menu) move(from, step int) {
-	for i := from + step; i >= 0 && i < mu.size(); i += step {
+// stops lists the entries of the current list that the cursor can be on: those
+// that can be chosen.
+func (mu *menu) stops() []int {
+	var stops []int
+	for i := range mu.size() {
 		if mu.stage != choosing || mu.enabled(i) {
-			mu.cursor = i
-			return
+			stops = append(stops, i)
 		}
 	}
+	return stops
 }
 
-// settle puts the cursor on entry i, within the list, or if that is disabled
-// on the nearest enabled one the way the cursor was going, else back the
-// other way.
-func (mu *menu) settle(i int) {
-	i = max(0, min(i, mu.size()-1))
-	step := 1
-	if i < mu.cursor {
-		step = -1
+// moveCursor applies a cursor movement to the current list, reporting whether
+// a is one. Entries that can't be chosen don't count.
+func (mu *menu) moveCursor(a keymap.Action, count int) bool {
+	stops := mu.stops()
+	at, _ := slices.BinarySearch(stops, mu.cursor)
+	at, ok := widget.MoveCursor(a, count, at, len(stops), mu.viewport.RowsShown())
+	if ok {
+		mu.cursor = stops[at]
 	}
-	was := mu.cursor
-	mu.cursor = -1
-	mu.move(i-step, step)
-	if mu.cursor < 0 {
-		mu.cursor = was
-		mu.move(i, -step)
-	}
+	return ok
 }
 
 // size is the number of entries in the current list.
@@ -301,7 +296,7 @@ func (m *Model) menuAction(a keymap.Action, count int) (tea.Cmd, bool) {
 	mu := m.menu
 	mu.viewport.Follow()
 	if mu.stage == statuses {
-		if cmd, ok := mu.status.Action(a, count); ok {
+		if cmd, ok := mu.status.Action(a, count, mu.viewport.RowsShown()); ok {
 			return cmd, true
 		}
 		if a == keymap.Cancel {
@@ -337,20 +332,7 @@ func (m *Model) menuAction(a keymap.Action, count int) (tea.Cmd, bool) {
 		}
 		return nil, true
 	}
-	steps, page := max(1, count), max(1, mu.viewport.Scroll().Shown)
 	switch a {
-	case keymap.CursorUp:
-		mu.settle(mu.cursor - steps)
-	case keymap.CursorDown:
-		mu.settle(mu.cursor + steps)
-	case keymap.CursorPageUp:
-		mu.settle(mu.cursor - steps*page)
-	case keymap.CursorPageDown:
-		mu.settle(mu.cursor + steps*page)
-	case keymap.CursorTop:
-		mu.move(-1, 1)
-	case keymap.CursorBottom:
-		mu.move(mu.size(), -1)
 	case keymap.Select, keymap.ToggleItem:
 		return m.choose(), true
 	case keymap.AddItem, keymap.DeleteItem, keymap.MoveItemUp, keymap.MoveItemDown, keymap.SetColor:
@@ -361,11 +343,7 @@ func (m *Model) menuAction(a keymap.Action, count int) (tea.Cmd, bool) {
 	case keymap.Cancel:
 		m.menu = nil
 	default:
-		i, ok := widget.Jump(a, count, mu.cursor, mu.size(), page)
-		if ok {
-			mu.settle(i)
-		}
-		return nil, ok
+		return nil, mu.moveCursor(a, count)
 	}
 	return nil, true
 }
@@ -685,6 +663,12 @@ func (mu *menu) view(height int) string {
 		cursor = min(len(list)-1, mu.cursor+room-menuHead-1)
 	}
 	first := mu.viewport.PlaceWith(lead, cursor, len(list), room-menuHead, menuHead)
+	switch mu.stage {
+	case choosing:
+		mu.viewport.SetStops(mu.stops())
+	case statuses:
+		mu.viewport.SetStops(mu.status.Stops())
+	}
 	lines := append([]string{title}, list[first:first+mu.viewport.Scroll().Shown]...)
 	return menuStyle().Render(strings.Join(lines, "\n"))
 }

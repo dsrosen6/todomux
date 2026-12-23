@@ -94,7 +94,7 @@ func (m *Model) setDefault(id todo.ColumnID, d todo.Default) tea.Cmd {
 func (m *Model) chooseAction(a keymap.Action, count int) (tea.Cmd, bool) {
 	v := m.choose
 	opts := v.options()
-	if moved, ok := move(a, count, v.cursor, len(opts)); ok {
+	if moved, ok := widget.MoveCursor(a, count, v.cursor, len(opts), m.viewport.RowsShown()); ok {
 		v.cursor = moved
 		return nil, true
 	}
@@ -257,22 +257,28 @@ func (m *Model) parseDefault(c todo.Column, text string) (todo.Default, error) {
 	return todo.Default{}, fmt.Errorf("%s defaults can't be typed", c.Type)
 }
 
-// line is the cursor's line in chooseView: a Status's category headings
-// come before its statuses.
-func (v *valuePicker) line() int {
+// stops are the lines of chooseView the cursor can be on: a Status's category
+// headings come before its statuses.
+func (v *valuePicker) stops() []int {
 	if v.col.Type != todo.TypeStatus {
-		return v.cursor
+		return each(len(v.col.Options))
 	}
-	line, i := 0, 0
+	var out []int
+	line := 0
 	for _, k := range v.col.Categories {
 		line++
 		for range k.Statuses {
-			if i == v.cursor {
-				return line
-			}
+			out = append(out, line)
 			line++
-			i++
 		}
 	}
-	return line
+	return out
+}
+
+// line is the cursor's line in chooseView.
+func (v *valuePicker) line() int {
+	if stops := v.stops(); v.cursor < len(stops) {
+		return stops[v.cursor]
+	}
+	return 0
 }

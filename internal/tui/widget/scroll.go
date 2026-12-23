@@ -142,6 +142,8 @@ type Viewport struct {
 	free bool
 	// rows is set by [Viewport.PlaceRows]: see [rows].
 	rows *rows
+	// stops is set by [Viewport.SetStops].
+	stops []int
 }
 
 // rows is where a list of rows taller than a line was last placed: the
@@ -164,7 +166,7 @@ func (v *Viewport) Place(cursor, total, room, top int) int {
 // cursor's, belongs with it, such as the text being typed that moves the
 // cursor: following the cursor shows both when they fit.
 func (v *Viewport) PlaceWith(lead, cursor, total, room, top int) int {
-	v.rows = nil
+	v.rows, v.stops = nil, nil
 	if cursor != v.cursor {
 		v.cursor, v.free = cursor, false
 	}
@@ -202,6 +204,7 @@ func (v *Viewport) PlaceRows(cursor int, heights []int, gap, room, top int) (fir
 		v.cursor, v.free = cursor, false
 	}
 	n := len(heights)
+	v.stops = nil
 	r := &rows{starts: make([]int, n+1)}
 	for i, h := range heights {
 		r.starts[i+1] = r.starts[i] + h
@@ -258,6 +261,29 @@ func (v *Viewport) PlaceRows(cursor int, heights []int, gap, room, top int) (fir
 // SetLines records how many body lines the lines placed take, when that
 // isn't one each: see [Scroll.Lines]. Call it after Place.
 func (v *Viewport) SetLines(n int) { v.scroll.Lines = n }
+
+// SetStops records the lines the cursor stops on, for a list with others
+// between them, such as a form's headings. Call it after Place.
+func (v *Viewport) SetStops(lines []int) { v.stops = lines }
+
+// RowsShown is how many rows the last draw showed that the cursor stops on,
+// which is what a page is measured in: see [MoveCursor].
+func (v *Viewport) RowsShown() int {
+	switch s := v.scroll; {
+	case v.rows != nil:
+		return s.Rows.Shown
+	case v.stops != nil:
+		n := 0
+		for _, line := range v.stops {
+			if line >= s.First && line < s.First+s.Shown {
+				n++
+			}
+		}
+		return n
+	default:
+		return s.Shown
+	}
+}
 
 // First is the first line shown, as last placed.
 func (v *Viewport) First() int { return v.scroll.First }

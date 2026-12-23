@@ -333,17 +333,7 @@ func (m *Model) action(a keymap.Action, count int) (tea.Cmd, bool) {
 	case !m.loaded:
 		return nil, false
 	}
-	n := len(m.fields())
-	steps := max(1, count)
 	switch a {
-	case keymap.CursorUp:
-		m.cursor = max(0, m.cursor-steps)
-	case keymap.CursorDown:
-		m.cursor = min(n-1, m.cursor+steps)
-	case keymap.CursorTop, keymap.CursorPageUp:
-		m.cursor = 0
-	case keymap.CursorBottom, keymap.CursorPageDown:
-		m.cursor = n - 1
 	case keymap.EditField, keymap.EditAtStart, keymap.ClearEdit:
 		return m.edit(m.selected(), widget.EditAtOf(a)), true
 	case keymap.ToggleCell:
@@ -354,7 +344,7 @@ func (m *Model) action(a keymap.Action, count int) (tea.Cmd, bool) {
 		c := m.selected()
 		return widget.Copy(values.Show(c, m.value(c), m.env.Dates), c.Name), true
 	default:
-		i, ok := widget.Jump(a, count, m.cursor, n, n)
+		i, ok := widget.MoveCursor(a, count, m.cursor, len(m.fields()), m.viewport.RowsShown())
 		m.cursor = i
 		return nil, ok
 	}
@@ -603,17 +593,19 @@ func (m *Model) View(width, maxHeight int) string {
 	if !m.loaded {
 		return widget.Block([]string{"", widget.Faint.Render("  Loading…"), ""}, width, 3)
 	}
-	lines, lead, cursorLine := m.page(width)
+	lines, stops, lead, cursorLine := m.page(width)
 	room := max(1, maxHeight)
 	first := m.viewport.PlaceWith(lead, cursorLine, len(lines), room, 0)
+	m.viewport.SetStops(stops)
 	out := lines[first : first+m.viewport.Scroll().Shown]
 	return widget.Block(out, width, len(out))
 }
 
-// page renders every line of the page, returning the line the cursor is
-// on, and the line to keep in view with it: an open picker's filter line,
+// page renders every line of the page, returning the lines the cursor stops
+// on (an open picker's entries, or else the fields), the line it is on, and
+// the line to keep in view with it: an open picker's filter line,
 // or else the same one.
-func (m *Model) page(width int) (lines []string, lead, cursorLine int) {
+func (m *Model) page(width int) (lines []string, stops []int, lead, cursorLine int) {
 	fields := m.fields()
 	cur := m.selected()
 	browsing := !m.editing()
@@ -634,6 +626,9 @@ func (m *Model) page(width int) (lines []string, lead, cursorLine int) {
 	// add adds a field's lines, marked and highlighted under the cursor
 	// while browsing.
 	add := func(c todo.Column, field []string) {
+		if m.pick == nil {
+			stops = append(stops, len(lines))
+		}
 		if c.ID != cur.ID {
 			for _, l := range field {
 				lines = append(lines, "  "+l)
@@ -696,8 +691,11 @@ func (m *Model) page(width int) (lines []string, lead, cursorLine int) {
 			cursorLine += m.area.CursorRow()
 		}
 		if c.ID == cur.ID && m.pick != nil {
-			entries, at := pickerLines(m.pick, width-indent)
+			entries, on, at := pickerLines(m.pick, width-indent)
 			filterLine = len(lines)
+			for _, i := range on {
+				stops = append(stops, filterLine+i)
+			}
 			cursorLine = filterLine + at
 			for _, e := range entries {
 				lines = append(lines, strings.Repeat(" ", indent)+e)
@@ -734,9 +732,9 @@ func (m *Model) page(width int) (lines []string, lead, cursorLine int) {
 		cursorLine = len(lines) - 1 // the last field shows the page's end
 	}
 	if m.pick != nil {
-		return lines, filterLine, cursorLine
+		return lines, stops, filterLine, cursorLine
 	}
-	return lines, cursorLine, cursorLine
+	return lines, stops, cursorLine, cursorLine
 }
 
 // infoHeading heads the fields the page shows but can't edit.

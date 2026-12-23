@@ -358,16 +358,30 @@ func LeaveNamed(a keymap.Action, text string) keymap.Action {
 	return keymap.SaveEdit
 }
 
-// Jump moves a cursor, on row cursor of n, for the actions that go half a
-// page (shown is how many rows show) or to the row a count names, reporting
-// whether a is one of them. Every list takes these beside its own movements.
-func Jump(a keymap.Action, count, cursor, n, shown int) (int, bool) {
-	half := max(1, count) * max(1, shown/2)
+// MoveCursor applies a cursor movement to the cursor of a list, on row cursor
+// of n, reporting whether a is one: up, down, top, bottom, a page, half a page
+// or the row a count names. shown is how many rows show ([Viewport.RowsShown]).
+// A page is one less, so that a row stays in sight, and a count multiplies
+// every step. Every list moves through it, so that they all move alike.
+func MoveCursor(a keymap.Action, count, cursor, n, shown int) (int, bool) {
+	steps := max(1, count)
 	switch a {
+	case keymap.CursorUp:
+		cursor -= steps
+	case keymap.CursorDown:
+		cursor += steps
+	case keymap.CursorPageUp:
+		cursor -= steps * max(1, shown-1)
+	case keymap.CursorPageDown:
+		cursor += steps * max(1, shown-1)
 	case keymap.HalfPageUp:
-		cursor -= half
+		cursor -= steps * max(1, shown/2)
 	case keymap.HalfPageDown:
-		cursor += half
+		cursor += steps * max(1, shown/2)
+	case keymap.CursorTop:
+		cursor = 0
+	case keymap.CursorBottom:
+		cursor = n - 1
 	case keymap.CursorRow:
 		cursor = n - 1
 		if count > 0 {

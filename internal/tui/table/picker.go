@@ -36,7 +36,7 @@ func newPicker(c column, col int, t todo.Task) *picker {
 // pickerAction handles an action while the picker is open.
 func (m *Model) pickerAction(a keymap.Action, count int) (tea.Cmd, bool) {
 	m.picker.viewport.Follow()
-	cmd, outcome := m.picker.Action(m.env, a, count)
+	cmd, outcome := m.picker.Action(m.env, a, count, m.picker.viewport.RowsShown())
 	switch outcome {
 	case optionpicker.Unhandled:
 		return nil, false
@@ -120,6 +120,7 @@ func (p *picker) view(width, height int) string {
 		lead-- // a category's first status shows with its heading
 	}
 	first := p.viewport.PlaceWith(lead, cursor, total, room, pickerHead)
+	p.viewport.SetStops(optionpicker.Stops(list))
 	for _, l := range list[first : first+room] {
 		lines = append(lines, p.line(l, width))
 	}

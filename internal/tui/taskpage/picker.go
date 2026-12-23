@@ -15,7 +15,7 @@ import (
 // pickAction handles an action while the picker is open under the field
 // under the cursor.
 func (m *Model) pickAction(a keymap.Action, count int) (tea.Cmd, bool) {
-	cmd, outcome := m.pick.Action(m.env, a, count)
+	cmd, outcome := m.pick.Action(m.env, a, count, m.viewport.RowsShown())
 	switch outcome {
 	case optionpicker.Unhandled:
 		return nil, false
@@ -58,12 +58,16 @@ func (m *Model) optionAdded(msg optionpicker.AddedMsg) tea.Cmd {
 }
 
 // pickerLines renders picker p width cells wide: its filter line, then its
-// entries, marking those chosen. It returns the line the cursor is on. A
-// new option is named in place of the entry that adds one.
-func pickerLines(p *optionpicker.Picker, width int) ([]string, int) {
-	lines := []string{"  " + p.FilterLine(width-2)}
-	cursor := 0
-	for _, l := range p.Lines(width - 2) {
+// entries, marking those chosen. It also returns the lines the cursor stops
+// on, and the one it is on. A new option is named in place of the entry that
+// adds one.
+func pickerLines(p *optionpicker.Picker, width int) (lines []string, stops []int, cursor int) {
+	lines = []string{"  " + p.FilterLine(width-2)}
+	list := p.Lines(width - 2)
+	for _, i := range optionpicker.Stops(list) {
+		stops = append(stops, len(lines)+i)
+	}
+	for _, l := range list {
 		if l.Cursor {
 			cursor = len(lines)
 		}
@@ -73,7 +77,7 @@ func pickerLines(p *optionpicker.Picker, width int) ([]string, int) {
 		}
 		lines = append(lines, pickerLine(l, p.Status(), width))
 	}
-	return lines, cursor
+	return lines, stops, cursor
 }
 
 // pickerLine draws one line of a picker's list, a Status's statuses

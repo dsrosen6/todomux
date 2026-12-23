@@ -353,28 +353,10 @@ func (h *help) ScrollTo(first int)    { h.rows.ScrollTo(first) }
 // scrollRows scrolls rows, a list without a cursor, for a row action. It
 // reports whether a is one.
 func scrollRows(rows *widget.Viewport, a keymap.Action, count int) bool {
-	step := max(1, count)
 	s := rows.Scroll()
-	first := s.First
-	switch a {
-	case keymap.CursorDown:
-		first += step
-	case keymap.CursorUp:
-		first -= step
-	case keymap.CursorPageDown:
-		first += max(1, s.Shown-1) * step
-	case keymap.CursorPageUp:
-		first -= max(1, s.Shown-1) * step
-	case keymap.CursorTop:
-		first = 0
-	case keymap.CursorBottom:
-		first = s.Total
-	default:
-		to, ok := widget.Jump(a, count, first, s.Total, s.Shown)
-		if !ok {
-			return false
-		}
-		first = to
+	first, ok := widget.MoveCursor(a, count, s.First, s.Total, s.Shown)
+	if !ok {
+		return false
 	}
 	rows.ScrollTo(first)
 	return true

@@ -289,9 +289,10 @@ func (p *Picker) under() (todo.Option, bool) {
 	return todo.Option{}, false
 }
 
-// Action handles an action, moving the cursor count entries at a time.
+// Action handles an action, with the count typed before it. shown is how
+// many entries its owner last showed.
 // The command, if any, adds an option and ends in an [AddedMsg].
-func (p *Picker) Action(env widget.Env, a keymap.Action, count int) (tea.Cmd, Outcome) {
+func (p *Picker) Action(env widget.Env, a keymap.Action, count, shown int) (tea.Cmd, Outcome) {
 	if p.Naming {
 		switch a {
 		case keymap.SaveEdit, keymap.SaveEditNext:
@@ -305,16 +306,7 @@ func (p *Picker) Action(env widget.Env, a keymap.Action, count int) (tea.Cmd, Ou
 		}
 		return nil, Open
 	}
-	steps := max(1, count)
 	switch a {
-	case keymap.CursorUp:
-		p.cursor = max(0, p.cursor-steps)
-	case keymap.CursorDown:
-		p.cursor = max(0, min(p.size()-1, p.cursor+steps))
-	case keymap.CursorTop, keymap.CursorPageUp:
-		p.cursor = 0
-	case keymap.CursorBottom, keymap.CursorPageDown:
-		p.cursor = max(0, p.size()-1)
 	case keymap.Select, keymap.ToggleItem:
 		return p.pick(env, a == keymap.ToggleItem)
 	case keymap.DeleteWord:
@@ -325,7 +317,11 @@ func (p *Picker) Action(env widget.Env, a keymap.Action, count int) (tea.Cmd, Ou
 		}
 		p.clear()
 	default:
-		return nil, Unhandled
+		i, ok := widget.MoveCursor(a, count, p.cursor, p.size(), shown)
+		if !ok {
+			return nil, Unhandled
+		}
+		p.cursor = i
 	}
 	return nil, Open
 }

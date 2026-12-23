@@ -258,16 +258,7 @@ func (s *settingsMenu) ScrollTo(first int) {
 }
 
 func (s *settingsMenu) action(a keymap.Action, count int) (tea.Cmd, bool) {
-	last := len(s.list) - 1
 	switch a {
-	case keymap.CursorUp:
-		s.cursor = max(0, s.cursor-1)
-	case keymap.CursorDown:
-		s.cursor = max(0, min(last, s.cursor+1))
-	case keymap.CursorTop, keymap.CursorPageUp:
-		s.cursor = 0
-	case keymap.CursorBottom, keymap.CursorPageDown:
-		s.cursor = max(0, last)
 	case keymap.CycleSetting:
 		if s.cursor < len(s.list) && s.list[s.cursor].Themes != NoThemes {
 			return s.openThemes(), true
@@ -277,12 +268,10 @@ func (s *settingsMenu) action(a keymap.Action, count int) (tea.Cmd, bool) {
 		return s.step(1), true
 	case keymap.PrevChoice:
 		return s.step(-1), true
-	default:
-		i, ok := widget.Jump(a, count, s.cursor, len(s.list), s.viewport.Scroll().Shown)
-		s.cursor = i
-		return nil, ok
 	}
-	return nil, true
+	i, ok := widget.MoveCursor(a, count, s.cursor, len(s.list), s.viewport.RowsShown())
+	s.cursor = i
+	return nil, ok
 }
 
 // step saves the value by values away from the setting under the

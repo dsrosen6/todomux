@@ -62,11 +62,9 @@ type Model struct {
 	// result arrives: a task just added.
 	follow todo.TaskID
 
-	// viewport is the scroll position, page the number of rows shown and
-	// rowAt the row drawn on each body line, as last drawn. Clicks and
-	// paging use them.
+	// viewport is the scroll position, and rowAt the row drawn on each
+	// body line, as last drawn, which clicks use.
 	viewport widget.Viewport
-	page     int
 	rowAt    []int
 
 	// edit is the open title field, if any.
@@ -223,18 +221,6 @@ func (m *Model) action(a keymap.Action, count int) (tea.Cmd, bool) {
 	}
 	steps := max(1, count)
 	switch a {
-	case keymap.CursorUp:
-		m.moveTo(m.cursor - steps)
-	case keymap.CursorDown:
-		m.moveTo(m.cursor + steps)
-	case keymap.CursorTop:
-		m.moveTo(0)
-	case keymap.CursorBottom:
-		m.moveTo(len(m.tasks) - 1)
-	case keymap.CursorPageUp:
-		m.moveTo(m.cursor - steps*max(1, m.page))
-	case keymap.CursorPageDown:
-		m.moveTo(m.cursor + steps*max(1, m.page))
 	case keymap.NextMatch, keymap.PrevMatch:
 		if a == keymap.PrevMatch {
 			steps = -steps
@@ -270,16 +256,11 @@ func (m *Model) action(a keymap.Action, count int) (tea.Cmd, bool) {
 	case keymap.DeleteTask:
 		return m.delete(steps), true
 	default:
-		i, ok := widget.Jump(a, count, m.cursor, len(m.tasks), m.page)
+		i, ok := widget.MoveCursor(a, count, m.cursor, len(m.tasks), m.viewport.RowsShown())
 		m.cursor = i
 		return nil, ok
 	}
 	return nil, true
-}
-
-// moveTo puts the cursor on row i, kept within the list.
-func (m *Model) moveTo(i int) {
-	m.cursor = max(0, min(i, len(m.tasks)-1))
 }
 
 // current returns the task under the cursor.
@@ -726,7 +707,6 @@ func (m *Model) body(width, height int, focused bool) string {
 		heights[i] = len(titles[i])
 	}
 	first, shown := m.viewport.PlaceRows(cursor, heights, 0, height, 0)
-	m.page = max(1, shown)
 	lines := make([]string, 0, height)
 	m.rowAt = m.rowAt[:0]
 	for i := first; i < first+shown; i++ {

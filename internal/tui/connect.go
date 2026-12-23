@@ -230,22 +230,13 @@ func (d *connectDialog) Action(a keymap.Action, count int) (tea.Cmd, bool) {
 		return nil, true
 	}
 	choices := d.choices()
-	last := max(0, len(choices)-1)
 	switch a {
-	case keymap.CursorUp:
-		d.cursor = max(0, d.cursor-max(1, count))
-	case keymap.CursorDown:
-		d.cursor = min(last, d.cursor+max(1, count))
-	case keymap.CursorTop, keymap.CursorPageUp:
-		d.cursor = 0
-	case keymap.CursorBottom, keymap.CursorPageDown:
-		d.cursor = last
 	case keymap.Select:
 		if len(choices) > 0 {
 			return choices[d.cursor].do(d), true
 		}
 	default:
-		i, ok := widget.Jump(a, count, d.cursor, len(choices), len(choices))
+		i, ok := widget.MoveCursor(a, count, d.cursor, len(choices), len(choices))
 		d.cursor = i
 		return nil, ok
 	}

@@ -49,14 +49,6 @@ func (p *canvasPicker) action(a keymap.Action, count int) (tea.Cmd, bool) {
 	last := len(canvases) - 1
 	p.cursor = max(0, min(p.cursor, last))
 	switch a {
-	case keymap.CursorUp:
-		p.cursor = max(0, p.cursor-1)
-	case keymap.CursorDown:
-		p.cursor = max(0, min(last, p.cursor+1))
-	case keymap.CursorTop, keymap.CursorPageUp:
-		p.cursor = 0
-	case keymap.CursorBottom, keymap.CursorPageDown:
-		p.cursor = max(0, last)
 	case keymap.Select:
 		if last < 0 {
 			return nil, true
@@ -69,12 +61,10 @@ func (p *canvasPicker) action(a keymap.Action, count int) (tea.Cmd, bool) {
 		}
 		c := canvases[p.cursor]
 		return func() tea.Msg { return deleteCanvasMsg{id: c.id} }, true
-	default:
-		i, ok := widget.Jump(a, count, p.cursor, len(canvases), p.viewport.Scroll().Shown)
-		p.cursor = i
-		return nil, ok
 	}
-	return nil, true
+	i, ok := widget.MoveCursor(a, count, p.cursor, len(canvases), p.viewport.RowsShown())
+	p.cursor = i
+	return nil, ok
 }
 
 func (p *canvasPicker) Text(tea.KeyPressMsg) tea.Cmd { return nil }

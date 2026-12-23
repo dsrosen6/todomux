@@ -193,29 +193,17 @@ func (m *Model) action(a keymap.Action, count int) (tea.Cmd, bool) {
 		return nil, false
 	}
 	it := m.selected()
-	n := len(m.items())
-	steps := max(1, count)
 	switch a {
-	case keymap.CursorUp:
-		m.cursor = max(0, m.cursor-steps)
-	case keymap.CursorDown:
-		m.cursor = min(n-1, m.cursor+steps)
-	case keymap.CursorTop, keymap.CursorPageUp:
-		m.cursor = 0
-	case keymap.CursorBottom, keymap.CursorPageDown:
-		m.cursor = n - 1
 	case keymap.Select:
 		return m.choose(it), true
 	case keymap.RenameItem:
 		return nil, m.startRename(it)
 	case keymap.DeleteItem:
 		return m.askDelete(it), true
-	default:
-		i, ok := widget.Jump(a, count, m.cursor, n, m.viewport.Scroll().Shown)
-		m.cursor = i
-		return nil, ok
 	}
-	return nil, true
+	i, ok := widget.MoveCursor(a, count, m.cursor, len(m.items()), m.viewport.RowsShown())
+	m.cursor = i
+	return nil, ok
 }
 
 // choose acts on `enter`: a collection opens its settings page, the

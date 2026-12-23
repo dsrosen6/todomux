@@ -450,6 +450,14 @@ here updates the rule in the same commit, or doesn't break it.
   breaks: anything that draws a value on one line draws `textfield.FirstLine`, never the raw
   string, and only the task page edits several lines.
 
+## A new list or window
+
+- **Cursor movement in a list goes through `widget.MoveCursor`**: a count multiplies, a page is the
+  rows shown less one. No list writes its own `CursorUp` case. A new list gets a line in
+  `listPlaces` (`internal/tui/list_test.go`). The rows shown are `Viewport.RowsShown`: a list with
+  lines the cursor skips, such as a form's headings, says which it stops on with
+  `Viewport.SetStops`.
+
 ## Rendering and chrome
 
 - **Every color and style comes from `widget/render.go`, which takes the colors from the theme.**

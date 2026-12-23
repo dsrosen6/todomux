@@ -75,7 +75,7 @@ func TestVimMovesOverRows(t *testing.T) {
 		h.press("ctrl+u")
 		at("Task 1")
 		h.press("ctrl+f")
-		at("Task 22")
+		at("Task 21")
 		h.press("ctrl+b")
 		at("Task 1")
 		h.keys("2")
@@ -376,8 +376,8 @@ func TestVimLists(t *testing.T) {
 		h.press("esc")
 		h.keys("0m12G")
 		h.wantOn("Wrap: off")
-		h.press("ctrl+u")
-		h.wantOn("Rename column")
+		h.press("ctrl+u") // half of the six that can be chosen
+		h.wantOn("Sort ascending")
 	})
 }
 

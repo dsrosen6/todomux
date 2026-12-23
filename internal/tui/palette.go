@@ -369,17 +369,8 @@ func (p *palette) Contexts() []keymap.Context {
 func (p *palette) Action(a keymap.Action, count int) (tea.Cmd, bool) {
 	list := p.matches()
 	last := len(list) - 1
-	steps := max(1, count)
 	p.cursor = max(0, min(p.cursor, last))
 	switch a {
-	case keymap.CursorUp:
-		p.cursor = max(0, p.cursor-steps)
-	case keymap.CursorDown:
-		p.cursor = max(0, min(last, p.cursor+steps))
-	case keymap.CursorPageUp:
-		p.cursor = max(0, p.cursor-p.page())
-	case keymap.CursorPageDown:
-		p.cursor = max(0, min(last, p.cursor+p.page()))
 	case keymap.Select:
 		if last < 0 {
 			return nil, true
@@ -390,7 +381,11 @@ func (p *palette) Action(a keymap.Action, count int) (tea.Cmd, bool) {
 		p.field.DeleteWord()
 		p.cursor = 0
 	default:
-		return nil, false
+		i, ok := widget.MoveCursor(a, count, p.cursor, len(list), p.viewport.RowsShown())
+		if !ok {
+			return nil, false
+		}
+		p.cursor = i
 	}
 	p.viewport.Follow()
 	return nil, true
@@ -434,9 +429,6 @@ func (p *palette) Title() string { return "Command palette" }
 func (p *palette) Hints() []keymap.Action {
 	return []keymap.Action{keymap.Select, keymap.Cancel}
 }
-
-// page is how far pgup and pgdown move: the rows the list last showed.
-func (p *palette) page() int { return max(1, p.viewport.Scroll().Shown) }
 
 // View draws the search field, a rule, and the matching entries, each
 // label with its detail faint at the right, the cursor row highlighted.

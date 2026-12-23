@@ -64,48 +64,22 @@ func (d *assistantDialog) ScrollTo(first int)    { d.viewport.ScrollTo(first) }
 // Action moves between the parts and copies one. The page keys scroll the
 // text instead, so that all of it can be read on a small terminal.
 func (d *assistantDialog) Action(a keymap.Action, count int) (tea.Cmd, bool) {
-	last := max(0, len(d.setup.Parts)-1)
-	steps := max(1, count)
-	s := d.viewport.Scroll()
-	page := steps * max(1, s.Shown-1)
-	to := d.cursor
 	switch a {
-	case keymap.CursorUp:
-		to -= steps
-	case keymap.CursorDown:
-		to += steps
-	case keymap.CursorPageUp:
-		d.viewport.ScrollTo(s.First - page)
-		return nil, true
-	case keymap.CursorPageDown:
-		d.viewport.ScrollTo(s.First + page)
-		return nil, true
-	case keymap.CursorTop:
-		d.viewport.ScrollTo(0)
-		return nil, true
-	case keymap.CursorBottom:
-		d.viewport.ScrollTo(s.Total)
-		return nil, true
 	case keymap.Copy, keymap.Select:
 		if d.err != nil || len(d.setup.Parts) == 0 {
 			return nil, true
 		}
 		p := d.setup.Parts[d.cursor]
 		return widget.Copy(p.Copy, p.What), true
-	case keymap.HalfPageUp, keymap.HalfPageDown:
-		first, _ := widget.Jump(a, count, s.First, s.Total, s.Shown)
-		d.viewport.ScrollTo(first)
-		return nil, true
-	default:
-		i, ok := widget.Jump(a, count, d.cursor, last+1, s.Shown)
-		if !ok {
-			return nil, false
-		}
-		to = i
+	case keymap.CursorPageUp, keymap.CursorPageDown, keymap.HalfPageUp, keymap.HalfPageDown, keymap.CursorTop, keymap.CursorBottom:
+		return nil, scrollRows(&d.viewport, a, count)
 	}
-	d.cursor = min(max(to, 0), last)
-	d.viewport.Follow()
-	return nil, true
+	i, ok := widget.MoveCursor(a, count, d.cursor, len(d.setup.Parts), d.viewport.RowsShown())
+	if ok {
+		d.cursor = i
+		d.viewport.Follow()
+	}
+	return nil, ok
 }
 
 func (d *assistantDialog) Hints() []keymap.Action {

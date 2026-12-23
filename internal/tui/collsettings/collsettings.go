@@ -472,7 +472,7 @@ func (m *Model) ScrollTo(first int) {
 func (m *Model) action(a keymap.Action, count int) (tea.Cmd, bool) {
 	switch {
 	case m.status != nil:
-		if cmd, ok := m.status.Action(a, count); ok {
+		if cmd, ok := m.status.Action(a, count, m.viewport.RowsShown()); ok {
 			return cmd, true
 		}
 		if a == keymap.Cancel {
@@ -503,7 +503,7 @@ func (m *Model) action(a keymap.Action, count int) (tea.Cmd, bool) {
 	case !m.loaded:
 		return nil, false
 	}
-	if moved, ok := move(a, count, m.cursor, len(m.items())); ok {
+	if moved, ok := widget.MoveCursor(a, count, m.cursor, len(m.items()), m.viewport.RowsShown()); ok {
 		m.cursor = moved
 		return nil, true
 	}
@@ -576,25 +576,6 @@ func (m *Model) action(a keymap.Action, count int) (tea.Cmd, bool) {
 		return nil, false
 	}
 	return nil, true
-}
-
-// move applies a cursor movement to cursor in a list of n entries,
-// reporting whether a was one.
-func move(a keymap.Action, count, cursor, n int) (int, bool) {
-	steps := max(1, count)
-	switch a {
-	case keymap.CursorUp:
-		cursor -= steps
-	case keymap.CursorDown:
-		cursor += steps
-	case keymap.CursorTop, keymap.CursorPageUp:
-		cursor = 0
-	case keymap.CursorBottom, keymap.CursorPageDown:
-		cursor = n - 1
-	default:
-		return widget.Jump(a, count, cursor, n, n)
-	}
-	return max(0, min(cursor, n-1)), true
 }
 
 // editAction handles an action while a text field is open.
@@ -775,7 +756,7 @@ type viewTypePicker struct {
 // choosing one makes a view of that type of the collection.
 func (m *Model) newViewAction(a keymap.Action, count int) (tea.Cmd, bool) {
 	p := m.newView
-	if moved, ok := move(a, count, p.cursor, len(widget.ViewTypes)); ok {
+	if moved, ok := widget.MoveCursor(a, count, p.cursor, len(widget.ViewTypes), m.viewport.RowsShown()); ok {
 		p.cursor = moved
 		return nil, true
 	}
@@ -827,7 +808,7 @@ func (m *Model) startAddWith(name string) {
 // pickAction handles an action while the type list is open.
 func (m *Model) pickAction(a keymap.Action, count int) (tea.Cmd, bool) {
 	p := m.pick
-	if moved, ok := move(a, count, p.cursor, p.size()); ok {
+	if moved, ok := widget.MoveCursor(a, count, p.cursor, p.size(), m.viewport.RowsShown()); ok {
 		p.cursor = moved
 		return nil, true
 	}
@@ -968,7 +949,7 @@ func (m *Model) optionAction(a keymap.Action, count int) (tea.Cmd, bool) {
 		return cmd, ok
 	}
 	opts := o.col.Options
-	if moved, ok := move(a, count, o.cursor, len(opts)+1); ok {
+	if moved, ok := widget.MoveCursor(a, count, o.cursor, len(opts)+1, m.viewport.RowsShown()); ok {
 		o.cursor = moved
 		return nil, true
 	}
@@ -1422,29 +1403,34 @@ func (m *Model) View(width, maxHeight int) string {
 		return l.View(width, maxHeight)
 	}
 	var lines []string
+	var stops []int
 	cursorLine := 0
 	switch {
 	case !m.loaded:
 		lines = []string{widget.Faint.Render("Loading…")}
 	default:
-		lines, cursorLine = m.page(width)
+		lines, stops, cursorLine = m.page(width)
 	}
 	lines = append(lines, "")
 
 	first := m.viewport.Place(cursorLine, len(lines), max(1, maxHeight), 0)
+	m.viewport.SetStops(stops)
 	out := lines[first : first+m.viewport.Scroll().Shown]
 	return widget.Block(out, width, len(out))
 }
 
-// page renders the page's sections, returning the line the cursor is on.
-func (m *Model) page(width int) ([]string, int) {
+// page renders the page's sections, returning the lines the cursor stops on
+// (the entries of a list open under a row, or else the page's rows) and the
+// line it is on.
+func (m *Model) page(width int) (lines []string, stops []int, cursorLine int) {
 	nameW := min(22, max(8, width-28))
 	cur := m.selected()
 	browsing := m.pick == nil && m.newView == nil && m.opts == nil && m.edit == nil && m.choose == nil && m.status == nil && m.area == nil
-	var lines []string
-	cursorLine := 0
 	// row adds a selectable row, marked and highlighted under the cursor.
 	row := func(it item, text string) {
+		if browsing {
+			stops = append(stops, len(lines))
+		}
 		if it.is(cur) {
 			cursorLine = len(lines)
 			if browsing {
@@ -1453,6 +1439,15 @@ func (m *Model) page(width int) ([]string, int) {
 			}
 		}
 		lines = append(lines, "  "+text)
+	}
+	// list adds the lines of a list open under a row, its entries on those at
+	// on, the cursor's at.
+	list := func(entries []string, on []int, at int) {
+		for _, i := range on {
+			stops = append(stops, len(lines)+i)
+		}
+		cursorLine = len(lines) + at
+		lines = append(lines, entries...)
 	}
 	field := func(t target, w int) (string, bool) {
 		e := m.edit
@@ -1492,8 +1487,7 @@ func (m *Model) page(width int) ([]string, int) {
 		for _, t := range widget.ViewTypes {
 			entries = append(entries, widget.TypeName(t))
 		}
-		cursorLine = len(lines) + p.cursor
-		lines = append(lines, listView(entries, p.cursor, width)...)
+		list(listView(entries, p.cursor, width), each(len(entries)), p.cursor)
 	}
 
 	lines = append(lines, "", "  "+heading.Render("COLUMNS"))
@@ -1517,19 +1511,17 @@ func (m *Model) page(width int) ([]string, int) {
 		}
 		row(it, column(c.Type, c.Name, widget.Faint.Render(typeText(c))))
 		if p := m.pick; p != nil && p.col.ID == c.ID {
-			cursorLine = len(lines) + p.cursor
-			lines = append(lines, m.pickerView(p, width)...)
+			list(m.pickerView(p, width), each(p.size()), p.cursor)
 		}
 		if o := m.opts; o != nil && o.col.ID == c.ID {
-			cursorLine = len(lines) + o.cursor
-			lines = append(lines, m.optionsView(o, width)...)
+			list(m.optionsView(o, width), each(len(o.col.Options)+1), o.cursor)
 		}
 		if s := m.status; s != nil && s.Column().ID == c.ID {
 			ls, at := s.View(width - len(listIndent))
-			cursorLine = len(lines) + at
-			for _, l := range ls {
-				lines = append(lines, listIndent+l)
+			for i, l := range ls {
+				ls[i] = listIndent + l
 			}
+			list(ls, s.Stops(), at)
 		}
 	}
 	add := widget.Accent.Render("+ ") + widget.Faint.Render("Add column")
@@ -1540,8 +1532,7 @@ func (m *Model) page(width int) ([]string, int) {
 	}
 	row(item{kind: addItem}, add)
 	if p := m.pick; p != nil && p.col.ID == 0 {
-		cursorLine = len(lines) + p.cursor
-		lines = append(lines, m.pickerView(p, width)...)
+		list(m.pickerView(p, width), each(p.size()), p.cursor)
 	}
 
 	lines = append(lines, "", "  "+heading.Render("NEW TASKS START WITH"))
@@ -1556,8 +1547,7 @@ func (m *Model) page(width int) ([]string, int) {
 		}
 		row(item{kind: defaultItem, col: c}, column(c.Type, c.Name, m.defaultView(c)))
 		if v := m.choose; v != nil && v.col.ID == c.ID {
-			cursorLine = len(lines) + v.line()
-			lines = append(lines, m.chooseView(v, width)...)
+			list(m.chooseView(v, width), v.stops(), v.line())
 		}
 	}
 
@@ -1574,7 +1564,7 @@ func (m *Model) page(width int) ([]string, int) {
 			lines = append(lines, indent+l)
 		}
 	}
-	return lines, cursorLine
+	return lines, stops, cursorLine
 }
 
 // doneWhenView describes the collection's check as View settings does a
@@ -1654,6 +1644,15 @@ func (m *Model) optionField(o *optionList, i int) (string, bool) {
 
 // listIndent is how far a nested list is from its row's start.
 const listIndent = "      "
+
+// each lists the lines of n entries of one line each.
+func each(n int) []int {
+	out := make([]int, n)
+	for i := range out {
+		out[i] = i
+	}
+	return out
+}
 
 // listView renders a nested list, indented under the row it belongs to,
 // its cursor entry marked and highlighted.

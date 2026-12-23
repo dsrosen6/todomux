@@ -183,17 +183,7 @@ func (m *Model) action(a keymap.Action, count int) (tea.Cmd, bool) {
 	if m.step == naming {
 		return m.namingAction(a)
 	}
-	n := m.rows()
-	steps := max(1, count)
 	switch a {
-	case keymap.CursorUp:
-		m.cursor = max(0, m.cursor-steps)
-	case keymap.CursorDown:
-		m.cursor = min(n-1, m.cursor+steps)
-	case keymap.CursorTop, keymap.CursorPageUp:
-		m.cursor = 0
-	case keymap.CursorBottom, keymap.CursorPageDown:
-		m.cursor = n - 1
 	case keymap.Select:
 		if !m.loaded || m.busy {
 			return nil, true
@@ -201,12 +191,10 @@ func (m *Model) action(a keymap.Action, count int) (tea.Cmd, bool) {
 		return m.selectRow(), true
 	case keymap.Cancel:
 		return nil, m.back()
-	default:
-		i, ok := widget.Jump(a, count, m.cursor, n, m.viewport.Scroll().Shown)
-		m.cursor = i
-		return nil, ok
 	}
-	return nil, true
+	i, ok := widget.MoveCursor(a, count, m.cursor, m.rows(), m.viewport.RowsShown())
+	m.cursor = i
+	return nil, ok
 }
 
 // selectRow acts on the row under the cursor.

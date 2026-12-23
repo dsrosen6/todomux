@@ -35,20 +35,12 @@ type Picker struct {
 // whether the picker is still open and whether it handled it.
 func (p *Picker) Action(a keymap.Action, count int) (cmd tea.Cmd, open, ok bool) {
 	switch a {
-	case keymap.CursorUp:
-		p.Cursor = max(0, p.Cursor-1)
-	case keymap.CursorDown:
-		p.Cursor = min(len(p.Choices)-1, p.Cursor+1)
-	case keymap.CursorTop, keymap.CursorPageUp:
-		p.Cursor = 0
-	case keymap.CursorBottom, keymap.CursorPageDown:
-		p.Cursor = len(p.Choices) - 1
 	case keymap.Select, keymap.ToggleItem:
 		return p.Chosen(p.Cursor), false, true
 	case keymap.Cancel:
 		return nil, false, true
 	default:
-		i, ok := widget.Jump(a, count, p.Cursor, len(p.Choices), p.viewport.Scroll().Shown)
+		i, ok := widget.MoveCursor(a, count, p.Cursor, len(p.Choices), p.viewport.RowsShown())
 		if !ok {
 			return nil, true, false
 		}

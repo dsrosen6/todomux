@@ -692,22 +692,9 @@ func (m *Model) action(a keymap.Action, count int) (tea.Cmd, bool) {
 			return cmd, true
 		}
 	}
-	steps := max(1, count)
-	switch a {
-	case keymap.CursorUp:
-		m.moveTo(m.cursor-steps, len(rows))
-	case keymap.CursorDown:
-		m.moveTo(m.cursor+steps, len(rows))
-	case keymap.CursorTop, keymap.CursorPageUp:
-		m.moveTo(0, len(rows))
-	case keymap.CursorBottom, keymap.CursorPageDown:
-		m.moveTo(len(rows)-1, len(rows))
-	default:
-		i, ok := widget.Jump(a, count, m.cursor, len(rows), m.viewport.Scroll().Shown)
-		m.cursor = i
-		return nil, ok
-	}
-	return nil, true
+	i, ok := widget.MoveCursor(a, count, m.cursor, len(rows), m.viewport.RowsShown())
+	m.cursor = i
+	return nil, ok
 }
 
 func (m *Model) moveTo(i, n int) {
@@ -815,6 +802,7 @@ func (m *Model) View(width, maxHeight int) string {
 		return m.pick.View(width, maxHeight)
 	}
 	var lines []string
+	var stops []int
 	cursorLine, n := 0, 0
 	for i, sec := range m.sections() {
 		if len(sec) == 0 {
@@ -829,6 +817,7 @@ func (m *Model) View(width, maxHeight int) string {
 				cursorLine = len(lines)
 			}
 			if r.act != nil {
+				stops = append(stops, len(lines))
 				n++
 			}
 			lines = append(lines, m.line(r, cursor, width))
@@ -836,6 +825,7 @@ func (m *Model) View(width, maxHeight int) string {
 	}
 
 	first := m.viewport.Place(cursorLine, len(lines), maxHeight, 0)
+	m.viewport.SetStops(stops)
 	shown := m.viewport.Scroll().Shown
 	return widget.Block(lines[first:first+shown], width, shown)
 }

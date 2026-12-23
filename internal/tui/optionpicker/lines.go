@@ -101,6 +101,18 @@ func (p *Picker) Lines(width int) []Line {
 	return lines
 }
 
+// Stops lists the positions in lines the cursor can be on: its entries, not
+// the headings, notes and blank lines among them.
+func Stops(lines []Line) []int {
+	stops := []int{}
+	for i, l := range lines {
+		if l.Kind == OptionLine || l.Kind == AddLine {
+			stops = append(stops, i)
+		}
+	}
+	return stops
+}
+
 // newLabel is the entry that adds an option, in width cells: the text
 // typed is cut short inside its quotes.
 func (p *Picker) newLabel(width int) string {

@@ -168,6 +168,17 @@ func (e *Editor) Click(line int) {
 	e.cursor = e.rowAt[line]
 }
 
+// Stops lists the lines of the last [Editor.View] the cursor can be on.
+func (e *Editor) Stops() []int {
+	stops := []int{}
+	for line, entry := range e.rowAt {
+		if entry >= 0 {
+			stops = append(stops, line)
+		}
+	}
+	return stops
+}
+
 // Naming reports whether a text field is open.
 func (e *Editor) Naming() bool { return e.name != nil }
 
@@ -205,13 +216,13 @@ func (e *Editor) Actions() []keymap.Action {
 }
 
 // Action handles an action. Cancel while browsing is left to the host,
-// which closes the editor.
-func (e *Editor) Action(a keymap.Action, count int) (tea.Cmd, bool) {
+// which closes the editor. shown is how many entries the host last showed.
+func (e *Editor) Action(a keymap.Action, count, shown int) (tea.Cmd, bool) {
 	switch {
 	case e.name != nil:
 		return e.namingAction(a)
 	case e.choice != nil:
-		return e.choiceAction(a, count)
+		return e.choiceAction(a, count, shown)
 	case e.color != nil:
 		cmd, open, ok := e.color.Action(a, count)
 		if !open {
@@ -219,7 +230,7 @@ func (e *Editor) Action(a keymap.Action, count int) (tea.Cmd, bool) {
 		}
 		return cmd, ok
 	}
-	if moved, ok := move(a, count, e.cursor, len(e.rows())); ok {
+	if moved, ok := widget.MoveCursor(a, count, e.cursor, len(e.rows()), shown); ok {
 		e.cursor = moved
 		return nil, true
 	}
@@ -273,25 +284,6 @@ func (e *Editor) setColor(c todo.Color) tea.Cmd {
 		}
 	}
 	return nil
-}
-
-// move applies a cursor movement to cursor in a list of n entries,
-// reporting whether a was one.
-func move(a keymap.Action, count, cursor, n int) (int, bool) {
-	steps := max(1, count)
-	switch a {
-	case keymap.CursorUp:
-		cursor -= steps
-	case keymap.CursorDown:
-		cursor += steps
-	case keymap.CursorTop, keymap.CursorPageUp:
-		cursor = 0
-	case keymap.CursorBottom, keymap.CursorPageDown:
-		cursor = n - 1
-	default:
-		return widget.Jump(a, count, cursor, n, n)
-	}
-	return max(0, min(cursor, n-1)), true
 }
 
 func (e *Editor) namingAction(a keymap.Action) (tea.Cmd, bool) {
@@ -499,9 +491,9 @@ func (e *Editor) Update(msg tea.Msg) (tea.Cmd, bool) {
 	return nil, false
 }
 
-func (e *Editor) choiceAction(a keymap.Action, count int) (tea.Cmd, bool) {
+func (e *Editor) choiceAction(a keymap.Action, count, shown int) (tea.Cmd, bool) {
 	c := e.choice
-	if moved, ok := move(a, count, c.cursor, len(c.targets)+1); ok {
+	if moved, ok := widget.MoveCursor(a, count, c.cursor, len(c.targets)+1, shown); ok {
 		c.cursor = moved
 		return nil, true
 	}
