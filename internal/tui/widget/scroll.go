@@ -1,6 +1,11 @@
 package widget
 
-import "fmt"
+import (
+	"fmt"
+	"slices"
+
+	"github.com/dsrosen6/todomux/internal/tui/keymap"
+)
 
 // Scroll is what part of a list a widget or overlay showed when it last
 // drew: the lines First to First+Shown of Total. The frame around it draws
@@ -142,10 +147,27 @@ type Viewport struct {
 	free bool
 	// rows is set by [Viewport.PlaceRows]: see [rows].
 	rows *rows
-	// stops is set by [Viewport.SetStops].
-	stops []int
+	// stops is set by [Viewport.SetStops], and nil when every line is a row.
+	stops []Span
 	// open is what [Viewport.PlaceOpen] was last given.
 	open Span
+	// held is set by a click until the list next draws, and clicks tells a
+	// double click: see [Viewport.Click].
+	held   bool
+	clicks Clicks
+}
+
+// at takes line cursor as the cursor's. The list follows it there if it has
+// moved, unless a click moved it: that line is in sight, and a list that
+// scrolled would have another under the mouse for the second click.
+func (v *Viewport) at(cursor int) {
+	switch {
+	case v.held:
+		v.free = true
+	case cursor != v.cursor:
+		v.free = false
+	}
+	v.cursor, v.held = cursor, false
 }
 
 // rows is where a list of rows taller than a line was last placed: the
@@ -169,9 +191,7 @@ func (v *Viewport) Place(cursor, total, room, top int) int {
 // cursor: following the cursor shows both when they fit.
 func (v *Viewport) PlaceWith(lead, cursor, total, room, top int) int {
 	v.rows, v.stops = nil, nil
-	if cursor != v.cursor {
-		v.cursor, v.free = cursor, false
-	}
+	v.at(cursor)
 	if room <= 0 {
 		v.scroll = Scroll{First: v.scroll.First, Total: total, Top: top}
 		return v.scroll.First
@@ -200,7 +220,8 @@ func (v *Viewport) PlaceWith(lead, cursor, total, room, top int) int {
 func (v *Viewport) PlaceOpen(open Span, lead, cursor, total, room, top int) int {
 	opened := open.Shown > 0 && (v.open.Shown == 0 || v.open.First != open.First)
 	v.open = open
-	if open.Shown == 0 || room <= 0 || v.free && cursor == v.cursor {
+	v.at(cursor)
+	if open.Shown == 0 || room <= 0 || v.free {
 		return v.PlaceWith(lead, cursor, total, room, top)
 	}
 	if opened && cursor-open.First < room {
@@ -223,9 +244,7 @@ func (v *Viewport) PlaceOpen(open Span, lead, cursor, total, room, top int) int 
 // show, the last of them perhaps cut short at the bottom. With no room,
 // no row shows.
 func (v *Viewport) PlaceRows(cursor int, heights []int, gap, room, top int) (first, shown int) {
-	if cursor != v.cursor {
-		v.cursor, v.free = cursor, false
-	}
+	v.at(cursor)
 	n := len(heights)
 	v.stops = nil
 	r := &rows{starts: make([]int, n+1)}
@@ -287,7 +306,54 @@ func (v *Viewport) SetLines(n int) { v.scroll.Lines = n }
 
 // SetStops records the lines the cursor stops on, for a list with others
 // between them, such as a form's headings. Call it after Place.
-func (v *Viewport) SetStops(lines []int) { v.stops = lines }
+func (v *Viewport) SetStops(lines []int) {
+	rows := make([]Span, len(lines))
+	for i, line := range lines {
+		rows[i] = Span{First: line, Shown: 1}
+	}
+	v.SetRowStops(rows)
+}
+
+// SetRowStops is [Viewport.SetStops] for rows that may take more than a line,
+// such as the task page's fields: the lines of each. The cursor stops on the
+// first.
+func (v *Viewport) SetRowStops(rows []Span) { v.stops = append([]Span{}, rows...) }
+
+// Click handles a left click on line y of the body the list was last drawn in.
+// It moves cursor to the row there, counted among those the cursor stops on,
+// without scrolling the list. When that makes a double click it returns enter,
+// the action that key has on the row, to be carried out; otherwise, and where
+// there is no row, it returns "".
+//
+// A list placed by [Viewport.PlaceRows] finds its rows by the lines it drew
+// instead.
+func (v *Viewport) Click(y int, cursor *int, enter keymap.Action) keymap.Action {
+	row, ok := v.rowOn(y)
+	if !ok {
+		v.clicks = Clicks{}
+		return ""
+	}
+	*cursor, v.held = row, true
+	if v.clicks.Double(row) {
+		return enter
+	}
+	return ""
+}
+
+// rowOn returns the row drawn on line y of the body.
+func (v *Viewport) rowOn(y int) (int, bool) {
+	s := v.scroll
+	y -= s.Top
+	if v.rows != nil || y < 0 || y >= s.Shown {
+		return 0, false
+	}
+	line := s.First + y
+	if v.stops == nil {
+		return line, true
+	}
+	i := slices.IndexFunc(v.stops, func(r Span) bool { return line >= r.First && line < r.First+r.Shown })
+	return i, i >= 0
+}
 
 // RowsShown is how many rows the last draw showed that the cursor stops on,
 // which is what a page is measured in: see [MoveCursor].
@@ -297,8 +363,8 @@ func (v *Viewport) RowsShown() int {
 		return s.Rows.Shown
 	case v.stops != nil:
 		n := 0
-		for _, line := range v.stops {
-			if line >= s.First && line < s.First+s.Shown {
+		for _, row := range v.stops {
+			if row.First >= s.First && row.First < s.First+s.Shown {
 				n++
 			}
 		}
@@ -307,9 +373,6 @@ func (v *Viewport) RowsShown() int {
 		return s.Shown
 	}
 }
-
-// First is the first line shown, as last placed.
-func (v *Viewport) First() int { return v.scroll.First }
 
 // Scroll implements [Scroller].
 func (v *Viewport) Scroll() Scroll { return v.scroll }
@@ -337,5 +400,6 @@ func (v *Viewport) ScrollTo(first int) {
 }
 
 // Follow makes the list show the cursor again when it next draws, as a
-// key does even when it leaves the cursor where it is.
-func (v *Viewport) Follow() { v.free = false }
+// key does even when it leaves the cursor where it is. A click before the key
+// is no half of a double click after it.
+func (v *Viewport) Follow() { v.free, v.held, v.clicks = false, false, Clicks{} }

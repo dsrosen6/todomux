@@ -67,6 +67,8 @@ type connectDialog struct {
 	// when the form was opened from it.
 	menu, fromMenu bool
 	cursor         int
+	// rows is where the menu's rows were last drawn. They always fit.
+	rows widget.Viewport
 
 	// code is what was pasted or typed, and saved is set instead while the
 	// form is about the code in the config file. whole says that it is a
@@ -241,6 +243,14 @@ func (d *connectDialog) Action(a keymap.Action, count int) (tea.Cmd, bool) {
 		return nil, ok
 	}
 	return nil, true
+}
+
+// Click implements [clicker], for the menu: the form has only text fields.
+func (d *connectDialog) Click(_, y int) (tea.Cmd, keymap.Action) {
+	if !d.menu || d.doing != "" {
+		return nil, ""
+	}
+	return nil, d.rows.Click(y, &d.cursor, keymap.Select)
 }
 
 // back goes back a step, reporting false when that is out of the dialog.
@@ -436,6 +446,7 @@ func (d *connectDialog) menuLines(width int) []string {
 		lines = append(lines, explain(err, width, room-len(lines))...)
 		lines = append(lines, "")
 	}
+	d.rows.Place(d.cursor, len(choices), len(choices), len(lines))
 	for i, c := range choices {
 		if i == d.cursor {
 			lines = append(lines, widget.Highlight("› "+c.label, width))

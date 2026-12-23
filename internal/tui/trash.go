@@ -130,6 +130,12 @@ func (t *trash) Action(a keymap.Action, count int) (tea.Cmd, bool) {
 	return cmd, ok
 }
 
+// Click implements [clicker]. As in a Checklist or Table, it works while a
+// search is typed.
+func (t *trash) Click(_, y int) (tea.Cmd, keymap.Action) {
+	return nil, t.viewport.Click(y, &t.cursor, keymap.RestoreItem)
+}
+
 func (t *trash) action(a keymap.Action, count int) (tea.Cmd, bool) {
 	e, ok := t.current()
 	switch a {

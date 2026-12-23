@@ -307,15 +307,12 @@ func (m *Model) Text(msg tea.KeyPressMsg) tea.Cmd {
 const menuTop = 2
 
 // Click implements [widget.Widget]. Clicking a list entry moves the cursor
-// to it.
-func (m *Model) Click(_, y int) tea.Cmd {
+// to it, and a double click chooses it.
+func (m *Model) Click(_, y int) (tea.Cmd, keymap.Action) {
 	if m.step == naming || !m.loaded {
-		return nil
+		return nil, ""
 	}
-	if i := m.viewport.First() + y - menuTop; y >= menuTop && i < m.rows() {
-		m.cursor = i
-	}
-	return nil
+	return nil, m.viewport.Click(y, &m.cursor, keymap.Select)
 }
 
 // Update implements [widget.Widget].

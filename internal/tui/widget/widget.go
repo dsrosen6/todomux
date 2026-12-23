@@ -126,8 +126,10 @@ type Widget interface {
 	Text(msg tea.KeyPressMsg) tea.Cmd
 
 	// Click handles a left click at (x, y), relative to the widget's
-	// body. The canvas has already focused the widget.
-	Click(x, y int) tea.Cmd
+	// body. The canvas has already focused the widget. act is an action for
+	// the canvas to carry out then as if its key had been pressed, what enter
+	// does on a row clicked twice, or "" for none.
+	Click(x, y int) (cmd tea.Cmd, act keymap.Action)
 
 	// Update receives every other message for the widget: the results of
 	// its own commands, and every [todo.Event] from the service. A widget

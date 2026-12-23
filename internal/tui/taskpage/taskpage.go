@@ -343,6 +343,20 @@ func (m *Model) Action(a keymap.Action, count int) (tea.Cmd, bool) {
 	return cmd, ok
 }
 
+// Click handles a left click on line y of the body: it moves the cursor to the
+// field there, on any of its lines, or to the entry of the open picker, and a
+// double click does what enter does on it. While a field is typed into it does
+// nothing; what is typed into a picker only filters it.
+func (m *Model) Click(_, y int) (tea.Cmd, keymap.Action) {
+	switch {
+	case !m.loaded, m.field != nil, m.area != nil:
+		return nil, ""
+	case m.pick != nil:
+		return nil, m.pick.Click(&m.viewport, y)
+	}
+	return nil, m.viewport.Click(y, &m.cursor, keymap.EditField)
+}
+
 func (m *Model) action(a keymap.Action, count int) (tea.Cmd, bool) {
 	switch {
 	case m.field != nil:
@@ -627,21 +641,21 @@ func (m *Model) View(width, maxHeight int) string {
 	lead := cursorLine
 	if m.pick != nil {
 		lead = filterLine // what is typed shows with the cursor
-		if len(stops) > 0 && cursorLine == stops[0] && cursorLine-open.First < room {
+		if len(stops) > 0 && cursorLine == stops[0].First && cursorLine-open.First < room {
 			lead = open.First // and the first entry with the field too
 		}
 	}
 	first := m.viewport.PlaceOpen(open, lead, cursorLine, len(lines), room, 0)
-	m.viewport.SetStops(stops)
+	m.viewport.SetRowStops(stops)
 	out := lines[first : first+m.viewport.Scroll().Shown]
 	return widget.Block(out, width, len(out))
 }
 
-// page renders every line of the page, returning the lines the cursor stops
-// on (an open picker's entries, or else the fields), the lines of an open
-// picker and of the field it is under, the picker's filter line, and the line
-// the cursor is on.
-func (m *Model) page(width int) (lines []string, stops []int, open widget.Span, filterLine, cursorLine int) {
+// page renders every line of the page, returning the rows the cursor stops
+// on (an open picker's entries, or else the fields) with the lines of each, the
+// lines of an open picker and of the field it is under, the picker's filter
+// line, and the line the cursor is on.
+func (m *Model) page(width int) (lines []string, stops []widget.Span, open widget.Span, filterLine, cursorLine int) {
 	fields := m.fields()
 	cur := m.selected()
 	browsing := !m.editing()
@@ -662,7 +676,7 @@ func (m *Model) page(width int) (lines []string, stops []int, open widget.Span, 
 	// while browsing.
 	add := func(c todo.Column, field []string) {
 		if m.pick == nil {
-			stops = append(stops, len(lines))
+			stops = append(stops, widget.Span{First: len(lines), Shown: len(field)})
 		}
 		if c.ID != cur.ID {
 			for _, l := range field {
@@ -730,7 +744,7 @@ func (m *Model) page(width int) (lines []string, stops []int, open widget.Span, 
 			filterLine = len(lines)
 			open = widget.Span{First: filterLine - len(field), Shown: len(field) + len(entries)}
 			for _, i := range on {
-				stops = append(stops, filterLine+i)
+				stops = append(stops, widget.Span{First: filterLine + i, Shown: 1})
 			}
 			cursorLine = filterLine + at
 			for _, e := range entries {

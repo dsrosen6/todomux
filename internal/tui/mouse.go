@@ -3,6 +3,7 @@ package tui
 import (
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/dsrosen6/todomux/internal/tui/keymap"
 	"github.com/dsrosen6/todomux/internal/tui/layout"
 	"github.com/dsrosen6/todomux/internal/tui/widget"
 )
@@ -29,8 +30,10 @@ func (m *Model) mouse(msg tea.MouseMsg) tea.Cmd {
 // a click inside its body goes to the widget with coordinates relative to
 // the body (and, for a [widget.Dragger], so do the mouse's moves until
 // the button is released). While a confirm is open clicks are ignored,
-// and while help or an overlay is open only its scrollbars take them, and
-// a large overlay's body (see [largeOverlay]).
+// while help is open only its scrollbar takes them, and while an overlay is
+// open only its scrollbars and, for a [clicker], its body. In every list, a
+// widget's or an overlay's, a click on a row moves the cursor there and a
+// double click does what enter does on it.
 func (m *Model) click(ms tea.Mouse) tea.Cmd {
 	if ms.Button != tea.MouseLeft || m.confirm != nil {
 		return nil
@@ -39,10 +42,11 @@ func (m *Model) click(ms tea.Mouse) tea.Cmd {
 		if m.grabThumb(0, ms.X, ms.Y) || m.help != nil {
 			return nil
 		}
-		if lo, ok := m.overlay.overlay.(largeOverlay); ok {
+		if c, ok := m.overlay.overlay.(clicker); ok {
 			if body := m.chrome.body(m.overlay.box); body.Contains(ms.X, ms.Y) {
 				m.status = ""
-				return m.toOverlay(lo.Click(ms.X-body.X, ms.Y-body.Y))
+				cmd, act := c.Click(ms.X-body.X, ms.Y-body.Y)
+				return m.clicked(m.toOverlay(cmd), act)
 			}
 		}
 		return nil
@@ -83,7 +87,17 @@ func (m *Model) click(ms tea.Mouse) tea.Cmd {
 	if _, ok := w.(widget.Dragger); ok {
 		m.held = id
 	}
-	return m.toLeaf(id, w.Click(ms.X-body.X, ms.Y-body.Y))
+	cmd, act := w.Click(ms.X-body.X, ms.Y-body.Y)
+	return m.clicked(m.toLeaf(id, cmd), act)
+}
+
+// clicked is cmd and, unless it is "", what act does: it goes the way a key's
+// action does, so that it is refused when that would be.
+func (m *Model) clicked(cmd tea.Cmd, act keymap.Action) tea.Cmd {
+	if act == "" {
+		return cmd
+	}
+	return tea.Batch(cmd, m.action(act, 0))
 }
 
 // mouseOn reports whether the canvas takes mouse input: it has widgets and

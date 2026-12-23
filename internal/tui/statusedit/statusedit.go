@@ -160,17 +160,13 @@ func (e *Editor) Colors() *picker.Picker { return e.color }
 // category's statuses. The question is then the first line of its view.
 func (e *Editor) Choosing() bool { return e.choice != nil }
 
-// Click moves the cursor to the entry last drawn on line line of
-// [Editor.View], if there is one and no text field is open.
-func (e *Editor) Click(line int) {
-	if e.name != nil || line < 0 || line >= len(e.rowAt) || e.rowAt[line] < 0 {
-		return
-	}
+// Cursor is the entry under the cursor, counted among [Editor.Stops], for the
+// host to move with a click while no text field or list of colors is open.
+func (e *Editor) Cursor() *int {
 	if e.choice != nil {
-		e.choice.cursor = e.rowAt[line]
-		return
+		return &e.choice.cursor
 	}
-	e.cursor = e.rowAt[line]
+	return &e.cursor
 }
 
 // Stops lists the lines of the last [Editor.View] the cursor can be on.

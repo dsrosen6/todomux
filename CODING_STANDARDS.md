@@ -391,7 +391,9 @@ here updates the rule in the same commit, or doesn't break it.
   Show the change at once, send the latest when the running save ends, and keep the local value
   over results until then.
 - **An overlay implements `overlay` and opens with `m.openOverlay`**; an unhandled Cancel closes it,
-  and while it is open the mouse only scrolls it (wheel and scrollbar). One opened over another
+  and while it is open the mouse works in it alone: the wheel and the scrollbar scroll it, and an
+  overlay with a list is a `clicker`, whose rows take clicks. A click outside it does nothing, and
+  doesn't close it. One opened over another
   (`m.openOver`, as Collection settings over the manager) brings it back, re-`Init`ed, when it
   closes, and `widget.CloseAll` closes them all (a view put in its widget from Collection
   settings); an overlay implementing `assigner` is told as it opens whether there is a widget
@@ -402,8 +404,8 @@ here updates the rule in the same commit, or doesn't break it.
   small prompt such as the canvas name prompt, which never changes height, and the Config problems
   window, which does only when the file changes) are as tall as their
   content. A `largeOverlay` (the collection browser) fills the canvas less a margin (or all
-  of it, per `browser_size`), framed like a focused widget, and takes clicks in its body and
-  sideways scrolling as a widget does (no drags or hovering). A new keymap context needs entries
+  of it, per `browser_size`), framed like a focused widget, and scrolls
+  sideways as a widget does (no drags or hovering). A new keymap context needs entries
   in `keymap/context.go` (`contexts`) and `help.go` (`contextTitles`).
 - **Opening one thing from another never hides what it was opened from.** An overlay opened over
   another draws over it with the one beneath still drawn, dimmed, as the canvas is behind any
@@ -415,7 +417,7 @@ here updates the rule in the same commit, or doesn't break it.
   confirm's answers included.
 - **Every scrolling list uses the shared scrolling.** A widget or overlay whose list can be longer
   than its space implements `widget.Scroller` with a `widget.Viewport`: `Place` as it draws,
-  `Follow` when it handles an action, and clicks offset by `First`. It never draws its own
+  `Follow` when it handles an action, and `Click` for a click. It never draws its own
   scrollbar, position or scroll offset: the chrome draws both from its `widget.Scroll`, and the
   canvas scrolls it with the wheel and the scrollbar without moving the cursor. A list inside a
   list (a picker in an overlay) reports the open one's `Scroll`; one in a
@@ -425,7 +427,7 @@ here updates the rule in the same commit, or doesn't break it.
   than a line (wrapped cells and titles, a grid Table's rules) places them with
   `Viewport.PlaceRows`: it scrolls and follows the cursor a row at a time while its `Scroll`
   counts lines for the scrollbar and rows (`Scroll.Rows`) for the position, and the widget maps
-  clicks to rows by the lines it drew, not by `First`.
+  clicks to rows by the lines it drew, not with `Viewport.Click`.
 - **A list open under a row of a page places itself with `Viewport.PlaceOpen`**, so that the page
   scrolls to show the whole list with its row, or as much as fits, however low on the page it opens.
 - **In a list to choose one entry from, `space` chooses as `enter` does** (`keymap.Choosing`);
@@ -461,7 +463,14 @@ here updates the rule in the same commit, or doesn't break it.
   rows shown less one. No list writes its own `CursorUp` case. A new list gets a line in
   `listPlaces` (`internal/tui/list_test.go`). The rows shown are `Viewport.RowsShown`: a list with
   lines the cursor skips, such as a form's headings, says which it stops on with
-  `Viewport.SetStops`.
+  `Viewport.SetStops`, or `SetRowStops` when those take several lines.
+- **A click on a list's row moves the cursor there and a double click is its `enter`, in every
+  list.** Both go through `Viewport.Click`, which finds the row and doesn't scroll the list, and
+  `Click` returns the action `enter` has there for the app to carry out as if its key had been pressed.
+  Rows the cursor skips take no click, and while a text field is open none does, unless what is typed
+  only searches the list. The rows of tasks in a Checklist or Table are the exception: a double click
+  on the title opens the task page, whatever `enter` does. `TestListsTakeClicks` clicks in every one
+  of `listPlaces` that has rows to pick.
 - **A list of things the user made offers what every other one does**: see "Lists of things the user
   made" under Behaviour decisions. Its line in `listPlaces` says which of add, rename, delete and
   reorder it has (`made`), and `TestListsOfThingsTheUserMade` presses each of their keys; what it
@@ -772,6 +781,10 @@ Product rules the maintainer chose or approved. Change one only with their say-s
   as small as their content.
 - **Zoom is never saved**; focus moves, splits and closes end it, and resize does nothing while
   zoomed.
+- **A click on a row of any list moves the cursor there, and a double click does what `enter` does on
+  it**, in a widget and in a window alike, but for tasks, whose title opens the task page. It does
+  nothing on a heading, while a name or value is typed, or outside an open window or picker, which
+  stays open.
 - **Scrolling**: a list that overflows shows a scrollbar in its frame's right edge and its position
   ("11–61 of 120") in the top-right corner, per `scroll_indicator` (default both) and
   `scrollbar_size` (default thin); neither shows while it fits. The wheel scrolls the widget under
@@ -809,8 +822,8 @@ Product rules the maintainer chose or approved. Change one only with their say-s
   collection (those with no views too) with its view count (`Work   7 views`), then
   `+ New collection…`, which asks for a name, makes the collection and goes straight to its
   first view's type. "Choose a view of Work" lists that collection's views with their types,
-  then `+ New view…`, which asks only for the type. `esc` goes back a step; a click moves the
-  cursor. View settings doesn't say where the view is shown; deleting a collection still
+  then `+ New view…`, which asks only for the type. `esc` goes back a step. View
+  settings doesn't say where the view is shown; deleting a collection still
   says how many widgets it empties.
 - **The task page** opens with `o` on a Checklist or Table row, or by double-clicking a task's
   title, as an overlay over the canvas; `esc` closes it. `d` (`dd` in vim) or `delete` deletes the task

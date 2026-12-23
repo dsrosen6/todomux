@@ -395,6 +395,11 @@ func (p *palette) Action(a keymap.Action, count int) (tea.Cmd, bool) {
 func (p *palette) Scroll() widget.Scroll { return p.viewport.Scroll() }
 func (p *palette) ScrollTo(first int)    { p.viewport.ScrollTo(first) }
 
+// Click implements [clicker]: what is typed only searches the list.
+func (p *palette) Click(_, y int) (tea.Cmd, keymap.Action) {
+	return nil, p.viewport.Click(y, &p.cursor, keymap.Select)
+}
+
 // Text types into the search field. The list narrows, and the cursor
 // goes back to its best match, the first.
 func (p *palette) Text(msg tea.KeyPressMsg) tea.Cmd {

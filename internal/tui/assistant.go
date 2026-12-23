@@ -82,6 +82,11 @@ func (d *assistantDialog) Action(a keymap.Action, count int) (tea.Cmd, bool) {
 	return nil, ok
 }
 
+// Click implements [clicker]: a click on any line of a part goes to it.
+func (d *assistantDialog) Click(_, y int) (tea.Cmd, keymap.Action) {
+	return nil, d.viewport.Click(y, &d.cursor, keymap.Copy)
+}
+
 func (d *assistantDialog) Hints() []keymap.Action {
 	if d.err != nil {
 		return []keymap.Action{keymap.Cancel}
@@ -105,29 +110,35 @@ func (d *assistantDialog) HintLabel(a keymap.Action) string {
 }
 
 func (d *assistantDialog) View(width, maxHeight int) string {
-	lines, head, end := d.lines(width)
+	lines, parts := d.lines(width)
+	head, end := 0, 0
+	if len(parts) > 0 {
+		p := parts[d.cursor]
+		head, end = p.First, p.First+p.Shown-1
+		if d.cursor == 0 {
+			head = 0 // with the intro above it
+		}
+	}
 	// Following the cursor shows the whole part when it fits, and its
 	// name otherwise.
 	if end-head >= maxHeight {
 		end = head
 	}
 	first := d.viewport.PlaceWith(head, end, len(lines), maxHeight, 0)
+	d.viewport.SetRowStops(parts)
 	return widget.Block(lines[first:], width, maxHeight)
 }
 
-// lines draws all of the dialog. The cursor's part is lines head to end.
-func (d *assistantDialog) lines(width int) (lines []string, head, end int) {
+// lines draws all of the dialog, and returns the lines of each part.
+func (d *assistantDialog) lines(width int) (lines []string, parts []widget.Span) {
 	if d.err != nil {
-		return explain(d.err, width, overlayMaxHeight), 0, 0
+		return explain(d.err, width, overlayMaxHeight), nil
 	}
 	lines = faintLines(d.setup.Intro, width)
 	for i, p := range d.setup.Parts {
 		lines = append(lines, "")
+		head := len(lines)
 		if i == d.cursor {
-			head = len(lines)
-			if i == 0 {
-				head = 0 // with the intro above it
-			}
 			lines = append(lines, widget.Highlight("› "+p.Name, width))
 		} else {
 			lines = append(lines, "  "+p.Name)
@@ -135,11 +146,9 @@ func (d *assistantDialog) lines(width int) (lines []string, head, end int) {
 		lines = append(lines, indented(strings.Join(widget.MessageLines(nil, p.Steps, width-2), "\n"))...)
 		lines = append(lines, "")
 		lines = append(lines, indented(ansi.Hardwrap(p.Copy, width-2, true))...)
-		if i == d.cursor {
-			end = len(lines) - 1
-		}
+		parts = append(parts, widget.Span{First: head, Shown: len(lines) - head})
 	}
-	return lines, head, end
+	return lines, parts
 }
 
 // indented returns the lines of s, set in by two cells.

@@ -257,6 +257,14 @@ func (s *settingsMenu) ScrollTo(first int) {
 	s.viewport.ScrollTo(first)
 }
 
+// Click implements [clicker]: on the settings, or the open list of themes.
+func (s *settingsMenu) Click(_, y int) (tea.Cmd, keymap.Action) {
+	if s.themes != nil {
+		return nil, s.themes.Click(y)
+	}
+	return nil, s.viewport.Click(y, &s.cursor, keymap.CycleSetting)
+}
+
 func (s *settingsMenu) action(a keymap.Action, count int) (tea.Cmd, bool) {
 	switch a {
 	case keymap.CycleSetting:

@@ -573,20 +573,32 @@ func (mu *menu) list() widget.Scroller {
 	return &mu.viewport
 }
 
-// click puts the cursor on the entry drawn on line y of the table's body, if
-// there is one there that can be chosen.
-func (mu *menu) click(x, y int) {
-	y -= mu.box.Y + 1 + menuHead // below the top border
-	if x <= mu.box.X || x >= mu.box.X+mu.box.W-1 || y < 0 || y >= mu.viewport.Scroll().Shown ||
-		mu.busy || mu.naming() || mu.colors() != nil {
-		return
+// click puts the cursor on the entry drawn at (x, y) of the table's body, if
+// there is one there that can be chosen. It returns what to do then: see
+// [widget.Viewport.Click].
+func (mu *menu) click(x, y int) keymap.Action {
+	y, ok := inBox(mu.box, x, y)
+	switch {
+	case !ok, mu.busy, mu.naming(), mu.stage == statuses && mu.status.Naming():
+		return ""
+	case mu.colors() != nil:
+		return mu.colors().Click(y)
 	}
-	switch i := mu.viewport.First() + y; {
-	case mu.stage == statuses:
-		mu.status.Click(i)
-	case mu.stage != choosing || mu.enabled(i):
-		mu.cursor = i
+	if mu.stage == statuses {
+		return mu.viewport.Click(y, mu.status.Cursor(), keymap.Select)
 	}
+	stops := mu.stops()
+	at, _ := slices.BinarySearch(stops, mu.cursor)
+	act := mu.viewport.Click(y, &at, keymap.Select)
+	mu.cursor = stops[at]
+	return act
+}
+
+// inBox turns line y of the table's body into one of the inside of box, a menu
+// or picker drawn over it, reporting whether (x, y) is inside.
+func inBox(box widget.Box, x, y int) (int, bool) {
+	inside := x > box.X && x < box.X+box.W-1 && y > box.Y && y < box.Y+box.H-1
+	return y - box.Y - 1, inside
 }
 
 // view renders the menu in height lines, or [minMenuHeight] if that is more:

@@ -451,17 +451,28 @@ func TestStatusPickerScrollsInTable(t *testing.T) {
 	})
 }
 
-// Clicks are ignored while the Table's picker is open, text typed or not.
-func TestOptionFilterIgnoresClicks(t *testing.T) {
+// While the Table's picker is open, clicks work on its entries alone, text
+// typed or not: not on the cells beside it, nor on its title, filter line and
+// blank lines.
+func TestOptionFilterClicks(t *testing.T) {
 	test(t, func(t *testing.T) {
 		h, v := pageApp(t)
 		h.openCell(v, "Tags")
 		h.typeText("hom")
-		for y := 2; y < 14; y++ {
-			h.click(5, y)
-			h.click(100, y)
+		want := h.drawn()
+		home := h.rowOf("[ ] home")
+		for y := 1; y < 20; y++ {
+			h.doubleClick(5, y)
+			h.doubleClick(115, y)
+			if y != home && y != home+1 { // that one adds an option
+				h.doubleClick(90, y)
+			}
 		}
-		h.onPicker("hom home + New option")
+		if h.drawn() != want {
+			t.Errorf("clicks off the entries show\n%s", h.screen())
+		}
+		h.click(90, home+1)
+		h.click(90, home)
 		h.press("enter", "enter")
 		h.wantPicked(v, "Report", "Tags", "home,work,urgent")
 	})

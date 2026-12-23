@@ -498,26 +498,26 @@ func (m *Model) Text(msg tea.KeyPressMsg) tea.Cmd {
 // clicking its box also toggles it, and double-clicking its title opens
 // the task. Clicks are ignored while a title is being edited, and on the
 // search line; they work on the rows while a search is typed.
-func (m *Model) Click(x, y int) tea.Cmd {
+func (m *Model) Click(x, y int) (tea.Cmd, keymap.Action) {
 	y -= m.search.Top()
 	if m.edit != nil || !m.loaded {
-		return nil
+		return nil, ""
 	}
 	if y < 0 || y >= len(m.rowAt) || m.rowAt[y] >= len(m.tasks) {
-		return nil
+		return nil, ""
 	}
 	i := m.rowAt[y]
 	m.cursor = i
 	if x >= boxStart && x < boxEnd && m.boxed() {
 		m.clicks = widget.Clicks{}
 		cmd, _ := m.Action(keymap.ToggleCheck, 0)
-		return cmd
+		return cmd, ""
 	}
 	if t := m.tasks[i]; x >= m.titleStart() && t.ID != 0 && m.clicks.Double(t.ID) {
-		return widget.OpenTask(t.ID)
+		return widget.OpenTask(t.ID), ""
 	}
 	m.leaveLinger()
-	return nil
+	return nil, ""
 }
 
 // Update implements [widget.Widget].

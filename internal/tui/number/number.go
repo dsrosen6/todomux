@@ -57,7 +57,7 @@ func (m *Model) Action(keymap.Action, int) (tea.Cmd, bool) { return nil, false }
 func (m *Model) Text(tea.KeyPressMsg) tea.Cmd { return nil }
 
 // Click implements [widget.Widget].
-func (m *Model) Click(int, int) tea.Cmd { return nil }
+func (m *Model) Click(int, int) (tea.Cmd, keymap.Action) { return nil, "" }
 
 // Update implements [widget.Widget].
 func (m *Model) Update(msg tea.Msg) tea.Cmd {

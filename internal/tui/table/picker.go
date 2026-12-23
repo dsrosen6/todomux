@@ -48,6 +48,16 @@ func (m *Model) pickerAction(a keymap.Action, count int) (tea.Cmd, bool) {
 	return cmd, true
 }
 
+// click puts the cursor on the entry drawn at (x, y) of the table's body, if
+// there is one. It returns what to do then: see [widget.Viewport.Click].
+func (p *picker) click(x, y int) keymap.Action {
+	y, ok := inBox(p.box, x, y)
+	if !ok {
+		return ""
+	}
+	return p.Click(&p.viewport, y)
+}
+
 // savePick closes the picker and stores its choice, if it changed.
 func (m *Model) savePick() tea.Cmd {
 	p := m.picker

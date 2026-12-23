@@ -558,30 +558,33 @@ func (m *Model) Text(msg tea.KeyPressMsg) tea.Cmd {
 // it; clicking a checkbox also toggles it, and double-clicking a title
 // opens its task. Pressing a divider starts
 // dragging it, and pressing it twice makes its column automatic: see
-// [Model.pressDivider]. Neither scrolls the table. While the column menu is
-// open a click moves its cursor to the entry clicked. Clicks are ignored
-// while a cell is being edited or a picker is open, and on the search line;
-// they work on the rows while a search is typed.
-func (m *Model) Click(x, y int) tea.Cmd {
+// [Model.pressDivider]. Neither scrolls the table. While the column menu
+// or a picker is open a click moves its cursor to the entry clicked, and a
+// double click chooses that; clicks outside it are ignored. So are clicks
+// while a cell is being edited, and on the search line; they work on the rows
+// while a search is typed.
+func (m *Model) Click(x, y int) (tea.Cmd, keymap.Action) {
 	y -= m.search.Top()
 	if m.menu != nil {
-		m.menu.click(x, y)
-		return nil
+		return nil, m.menu.click(x, y)
 	}
-	if m.edit != nil || m.picker != nil || !m.loaded {
-		return nil
+	if m.picker != nil {
+		return nil, m.picker.click(x, y)
+	}
+	if m.edit != nil || !m.loaded {
+		return nil, ""
 	}
 	if i, ok := m.dividerAt(x, y); ok && !m.fixed {
 		m.scroll.free = true
-		return m.pressDivider(i, x)
+		return m.pressDivider(i, x), ""
 	}
 	i, ok := m.rowOf(y)
 	if !ok || i >= len(m.tasks) {
-		return nil
+		return nil, ""
 	}
 	col := slices.IndexFunc(m.placed.spans, func(s span) bool { return x >= s.start && x < s.end })
 	if col < 0 {
-		return nil
+		return nil, ""
 	}
 	m.row, m.col = i, col
 	m.scroll.free = true
@@ -590,13 +593,13 @@ func (m *Model) Click(x, y int) tea.Cmd {
 	switch c := m.columns[col]; {
 	case c.toggled():
 		m.clicks = widget.Clicks{}
-		return m.flip(c, t)
+		return m.flip(c, t), ""
 	case c.kind != titleColumn:
 		m.clicks = widget.Clicks{}
 	case m.clicks.Double(t.ID):
-		return widget.OpenTask(t.ID)
+		return widget.OpenTask(t.ID), ""
 	}
-	return nil
+	return nil, ""
 }
 
 // Update implements [widget.Widget].

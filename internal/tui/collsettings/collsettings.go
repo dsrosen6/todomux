@@ -472,6 +472,32 @@ func (m *Model) ScrollTo(first int) {
 	m.viewport.ScrollTo(first)
 }
 
+// Click handles a left click on line y of the body: it moves the cursor to the
+// row there, of the list that is open or else of the page, and a double click
+// does what enter does on it. While a text field is open it does nothing.
+func (m *Model) Click(_, y int) (tea.Cmd, keymap.Action) {
+	if l := m.list(); l != nil {
+		return nil, l.Click(y)
+	}
+	if !m.loaded || m.edit != nil || m.area != nil || m.status != nil && m.status.Naming() {
+		return nil, ""
+	}
+	cursor := &m.cursor
+	switch {
+	case m.status != nil:
+		cursor = m.status.Cursor()
+	case m.pick != nil:
+		cursor = &m.pick.cursor
+	case m.newView != nil:
+		cursor = &m.newView.cursor
+	case m.opts != nil:
+		cursor = &m.opts.cursor
+	case m.choose != nil:
+		cursor = &m.choose.cursor
+	}
+	return nil, m.viewport.Click(y, cursor, keymap.Select)
+}
+
 func (m *Model) action(a keymap.Action, count int) (tea.Cmd, bool) {
 	switch {
 	case m.status != nil:

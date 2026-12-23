@@ -326,6 +326,16 @@ func (p *Picker) Action(env widget.Env, a keymap.Action, count, shown int) (tea.
 	return nil, Open
 }
 
+// Click handles a left click on line y of the body of its owner, whose list v
+// is and has [Stops] set. It works while text is typed to filter the options,
+// but not while a new option is named.
+func (p *Picker) Click(v *widget.Viewport, y int) keymap.Action {
+	if p.Naming {
+		return ""
+	}
+	return v.Click(y, &p.cursor, keymap.Select)
+}
+
 // pick acts on the entry under the cursor: toggling it, or choosing it. A
 // Multi-select's choosing saves the choice, unless text is typed: then it
 // toggles the option and clears the text, for the next one.

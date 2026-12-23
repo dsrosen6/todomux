@@ -43,7 +43,9 @@ func (b *browser) Reconfigure(env widget.Env) { b.table.Reconfigure(env) }
 func (b *browser) Init() tea.Cmd                    { return b.table.Init() }
 func (b *browser) Text(msg tea.KeyPressMsg) tea.Cmd { return b.table.Text(msg) }
 func (b *browser) Update(msg tea.Msg) tea.Cmd       { return b.table.Update(msg) }
-func (b *browser) Click(x, y int) tea.Cmd           { return b.table.Click(x, y) }
+
+// Click implements [clicker].
+func (b *browser) Click(x, y int) (tea.Cmd, keymap.Action) { return b.table.Click(x, y) }
 
 // Contexts are the table's, with Browser in front while nothing is open
 // in it, for the browser's size.

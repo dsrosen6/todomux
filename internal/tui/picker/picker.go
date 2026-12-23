@@ -50,6 +50,12 @@ func (p *Picker) Action(a keymap.Action, count int) (cmd tea.Cmd, open, ok bool)
 	return nil, true, true
 }
 
+// Click moves the cursor to the entry on line y of the list as last drawn, its
+// title's being 0. It returns what to do then: see [widget.Viewport.Click].
+func (p *Picker) Click(y int) keymap.Action {
+	return p.viewport.Click(y, &p.Cursor, keymap.Select)
+}
+
 // Scroll and ScrollTo are those of a [widget.Scroller].
 func (p *Picker) Scroll() widget.Scroll { return p.viewport.Scroll() }
 

@@ -93,6 +93,14 @@ func (p *canvasPicker) Action(a keymap.Action, count int) (tea.Cmd, bool) {
 func (p *canvasPicker) Scroll() widget.Scroll { return p.viewport.Scroll() }
 func (p *canvasPicker) ScrollTo(first int)    { p.viewport.ScrollTo(first) }
 
+// Click implements [clicker].
+func (p *canvasPicker) Click(_, y int) (tea.Cmd, keymap.Action) {
+	if p.edit != nil {
+		return nil, ""
+	}
+	return nil, p.viewport.Click(y, &p.cursor, keymap.Select)
+}
+
 func (p *canvasPicker) action(a keymap.Action, count int) (tea.Cmd, bool) {
 	canvases, _ := p.canvases()
 	if p.edit != nil {

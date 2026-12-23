@@ -185,6 +185,15 @@ func (m *Model) Scroll() widget.Scroll {
 // ScrollTo implements [widget.Scroller].
 func (m *Model) ScrollTo(first int) { m.viewport.ScrollTo(first) }
 
+// Click handles a left click on line y of the body: it moves the cursor to the
+// row there, and a double click does what enter does on it.
+func (m *Model) Click(_, y int) (tea.Cmd, keymap.Action) {
+	if m.edit != nil {
+		return nil, ""
+	}
+	return nil, m.viewport.Click(y, &m.cursor, keymap.Select)
+}
+
 func (m *Model) action(a keymap.Action, count int) (tea.Cmd, bool) {
 	switch {
 	case m.edit != nil:

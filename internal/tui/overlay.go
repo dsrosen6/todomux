@@ -18,9 +18,10 @@ import (
 // View settings. While one is open it sits in front of the widgets: keys
 // resolve against its contexts and then Global, where the keys that quit the
 // app from the canvas cancel, every action goes to it alone (Cancel, if it
-// doesn't handle it, closes it), and the mouse only scrolls it, if it is a
-// [widget.Scroller]: the wheel and its scrollbar. A confirm can still open on
-// top of it.
+// doesn't handle it, closes it), and the mouse works in it alone: the wheel
+// and its scrollbar scroll it, if it is a [widget.Scroller], and clicks go to
+// the rows of its list, if it is a [clicker]. A click outside it does nothing.
+// A confirm can still open on top of it.
 //
 // Its commands' results come back to it through Update, as do service
 // events and pastes. It asks the canvas for things with the widget
@@ -63,6 +64,15 @@ type overlay interface {
 	View(width, maxHeight int) string
 }
 
+// A clicker is an overlay with a list, whose rows take clicks: one moves the
+// cursor to the row, and a double click does what enter does there.
+type clicker interface {
+	// Click handles a left click at (x, y) of the body as last drawn, as
+	// that of a [widget.Widget] does. While a text field is open it does
+	// nothing, but for one that searches the list.
+	Click(x, y int) (cmd tea.Cmd, act keymap.Action)
+}
+
 // A shortOverlay, such as the canvas name prompt, is a small prompt whose
 // box is as tall as its body, which never changes height, or the Config
 // problems window, whose body does only when the file changes. Every other
@@ -85,16 +95,14 @@ type wideOverlay interface {
 // whole canvas at the browser's full-screen size, framed as a
 // focused widget is: its title has a detail at the right, and content
 // wider than its body has a scrollbar in the bottom edge. The mouse works
-// in it as in a widget, but for drags and hovering: a left click in its
-// body goes to Click, relative to the body, and the wheel and both
-// scrollbars scroll it, if it is a [widget.Scroller] or a
+// in it as in a widget, but for drags and hovering: it takes clicks, and the
+// wheel and both scrollbars scroll it, if it is a [widget.Scroller] or a
 // [widget.SideScroller].
 type largeOverlay interface {
 	overlay
+	clicker
 	// Frame is what its frame's top edge says.
 	Frame() widget.Title
-	// Click receives a left click in its body.
-	Click(x, y int) tea.Cmd
 }
 
 // An assigner is an overlay that can put a view in the widget it was
