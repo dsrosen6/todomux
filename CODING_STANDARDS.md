@@ -42,8 +42,9 @@ here updates the rule in the same commit, or doesn't break it.
   tag: those marked `!`, then `feat`, then `fix`, `perf` and `revert`. A subject is read there by
   people who use todomux.
 - **The highlights of a release are the message of its tag**, in Markdown: a few plain paragraphs on
-  what is new. Agents draft them, but never tag. `git tag` drops the message's lines that start with
-  `#`, so it has no headings.
+  what is new. Each paragraph starts with what changed: no taglines, slogans or bold lead-ins. Keys,
+  commands and settings are in backticks. Agents draft them, but never tag. `git tag` drops the
+  message's lines that start with `#`, so it has no headings.
 - **Before a commit lands on `main`, `go vet ./...` and
   `go test -race -timeout 40m ./...` (`make vet test`) pass on its code**, once: not again for code that
   has passed. `internal/tui` alone can take longer than Go's default limit of 10 minutes. No CI
