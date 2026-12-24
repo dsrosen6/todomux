@@ -1,0 +1,29 @@
+# Builds the files of a release: the release workflow runs it for each version
+# tag, and `goreleaser release --snapshot --clean` tries it, into dist/. The
+# notes come from scripts/release-notes.sh, not from here.
+version: 2
+
+project_name: todomux
+
+builds:
+  - env: [CGO_ENABLED=0]
+    goos: [linux, darwin]
+    goarch: [amd64, arm64]
+    flags: [-trimpath]
+    # A snapshot is no release, so it isn't given the version of one: it
+    # reports what its build info says.
+    ldflags:
+      - -s -w{{ if not .IsSnapshot }} -X github.com/dsrosen6/todomux/internal/cli.version={{ .Tag }}{{ end }}
+    mod_timestamp: "{{ .CommitTimestamp }}"
+
+# The names of the archives and of the checksum file are a contract: what
+# downloads todomux relies on them. They have no version in them, so that
+# …/releases/latest/download/<name> is always the latest release's.
+archives:
+  - formats: [tar.gz]
+    name_template: "{{ .ProjectName }}_{{ .Os }}_{{ .Arch }}"
+    files: [LICENSE, README.md]
+
+checksum:
+  name_template: checksums.txt
+  algorithm: sha256

@@ -315,8 +315,8 @@ func TestUpdateFailures(t *testing.T) {
 		{"no Go", func(m *machine) { m.goes = nil }, "todomux updates itself with Go, and there is no go on the PATH: install Go from https://go.dev/dl/"},
 		{"can't fetch", func(m *machine) {
 			m.goes.listErr = errors.New("go: module github.com/dsrosen6/todomux: git ls-remote -q origin: exit status 128")
-		}, "asking Go for the latest todomux: go: module github.com/dsrosen6/todomux: git ls-remote -q origin: exit status 128; while the repository is private, Go needs the GOPRIVATE setup under Install in the README"},
-		{"can't build", func(m *machine) { m.goes.buildErr = errors.New("go: downloading failed") }, "'go install github.com/dsrosen6/todomux@v0.1.1': go: downloading failed; while the repository is private"},
+		}, "asking Go for the latest todomux: go: module github.com/dsrosen6/todomux: git ls-remote -q origin: exit status 128\n"},
+		{"can't build", func(m *machine) { m.goes.buildErr = errors.New("go: downloading failed") }, "'go install github.com/dsrosen6/todomux@v0.1.1': go: downloading failed\n"},
 		{"no version", func(m *machine) { m.goes.latest = "" }, "Go gave no version for github.com/dsrosen6/todomux@latest"},
 		{"no host", func(m *machine) { m.harness.host = nil }, "todomux can't update itself here"},
 		{"an argument", func(*machine) {}, "unknown command"},

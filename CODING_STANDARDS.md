@@ -34,10 +34,16 @@ here updates the rule in the same commit, or doesn't break it.
 - **Version tags are allowed from 0.1.0, and the maintainer tags.** The version comes from the build info
   (`go install …@v0.1.0` reports `v0.1.0`), with the ldflags `cli.version` as an override; a
   build from no tag (`(devel)`, empty, or a pseudo-version from a commit), or with local changes
-  (`+dirty`, even at a tag), reports `dev`.
-- **Pushing a version tag publishes a GitHub release** (`.github/workflows/release.yml`), whose notes
-  are the subjects of the commits since the last tag (`scripts/release-notes.sh`): those marked `!`,
-  then `feat`, then `fix`, `perf` and `revert`. A subject is read there by people who use todomux.
+  (`+dirty`, even at a tag), reports `dev`. A release's binaries are built with the override.
+- **Pushing a version tag publishes a GitHub release** (`.github/workflows/release.yml`) with
+  binaries for Linux and macOS (`.goreleaser.yaml`). The names of its files are a contract, with no
+  version in them, so that a link to the latest release's always works. Its notes
+  (`scripts/release-notes.sh`) are the highlights, then the subjects of the commits since the last
+  tag: those marked `!`, then `feat`, then `fix`, `perf` and `revert`. A subject is read there by
+  people who use todomux.
+- **The highlights of a release are the message of its tag**, in Markdown: a few plain paragraphs on
+  what is new. Agents draft them, but never tag. `git tag` drops the message's lines that start with
+  `#`, so it has no headings.
 - **Before a commit lands on `main`, `go vet ./...` and
   `go test -race -timeout 40m ./...` (`make vet test`) pass on its code**, once: not again for code that
   has passed. `internal/tui` alone can take longer than Go's default limit of 10 minutes. No CI

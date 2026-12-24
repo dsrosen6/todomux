@@ -24,11 +24,7 @@ import (
 // installs.
 const modulePath = "github.com/dsrosen6/todomux"
 
-var (
-	errNoGo = errors.New("todomux updates itself with Go, and there is no go on the PATH: install Go from https://go.dev/dl/, or put it on the PATH")
-	// fetchHelp follows an error of Go's that may come from fetching.
-	fetchHelp = "while the repository is private, Go needs the GOPRIVATE setup under Install in the README"
-)
+var errNoGo = errors.New("todomux updates itself with Go, and there is no go on the PATH: install Go from https://go.dev/dl/, or put it on the PATH")
 
 func newUpdateCmd(env Environment) *cobra.Command {
 	var yes bool
@@ -157,7 +153,7 @@ func (u *Updater) compare(ctx context.Context) (UpdateCheck, error) {
 		if errors.Is(err, errNoGo) || ctx.Err() != nil {
 			return UpdateCheck{}, err
 		}
-		return UpdateCheck{}, fmt.Errorf("asking Go for the latest todomux: %w; %s", err, fetchHelp)
+		return UpdateCheck{}, fmt.Errorf("asking Go for the latest todomux: %w", err)
 	}
 	var mod struct{ Version string }
 	if err := json.Unmarshal(out, &mod); err != nil || mod.Version == "" {
@@ -227,7 +223,7 @@ func (u *Updater) Install(ctx context.Context, version string) (UpdateResult, er
 		if errors.Is(err, errNoGo) || ctx.Err() != nil {
 			return r, err
 		}
-		return r, fmt.Errorf("`go install %s`: %w; %s", pkg, err, fetchHelp)
+		return r, fmt.Errorf("`go install %s`: %w", pkg, err)
 	}
 	r.Path = target
 	r.Notes, err = u.servers(ctx, target, version)

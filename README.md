@@ -22,14 +22,6 @@ go install github.com/dsrosen6/todomux@latest
 This puts `todomux` in `$(go env GOPATH)/bin`, which must be on your `PATH`. From a clone of this
 repository, `go install .` does the same.
 
-While this repository is private, Go needs to be told to fetch it with your own GitHub access. With
-an SSH key on GitHub, run this once first:
-
-```sh
-go env -w GOPRIVATE='github.com/dsrosen6/*'
-git config --global url."git@github.com:dsrosen6/".insteadOf "https://github.com/dsrosen6/"
-```
-
 ### Updating
 
 ```sh
@@ -37,8 +29,8 @@ todomux update
 ```
 
 This asks Go for the latest release and installs it with `go install`, where `go install` put the
-one before, so it needs Go and, while the repository is private, the setup above. It says
-`already up to date (v0.1.1)` when there is nothing newer, and `v0.1.0 → v0.1.1` when it installs.
+one before, so it needs Go. It says `already up to date (v0.1.1)` when there is nothing newer, and
+`v0.1.0 → v0.1.1` when it installs.
 
 On the server, if the [service](#on-the-server) runs the file it just replaced, it restarts the
 service on the new version. A service that runs todomux from somewhere else, and a `todomux serve`
@@ -620,3 +612,7 @@ To restore a backup, close todomux and stop the server (`systemctl --user stop t
 installed as a service). Delete any `todomux.db-wal` and `todomux.db-shm` beside the database, and
 put the backup in its place. Then start the server again, with `todomux serve restart` for the
 service.
+
+## License
+
+todomux is available under the [MIT license](LICENSE).
