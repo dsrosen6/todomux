@@ -36,7 +36,7 @@ import (
 // [widget.CloseMsg], [widget.CloseAllMsg], [widget.CollectionSettingsMsg]
 // (which opens that collection's settings page over it: it stays drawn,
 // dimmed, behind the page, and closing the page brings it back, reloaded),
-// [widget.DeleteMsg], [widget.TrashMsg] (the Trash, over it likewise),
+// [widget.EditMsg], [widget.AddMsg], [widget.DeleteMsg], [widget.TrashMsg] (the Trash, over it likewise),
 // [widget.BrowseMsg] (the collection browser, over it likewise) and
 // [widget.OpenTaskMsg] (the task page, over it likewise). Its key hints go
 // in the footer only: it lists them in Hints, and may word them as a
@@ -244,15 +244,10 @@ func (m *Model) overlayMsg(msg overlayMsg) tea.Cmd {
 		// They have been, even if the window has closed.
 		m.linesRemoved(removed)
 	}
-	if del, ok := msg.msg.(widget.DeleteMsg); ok {
-		return m.delete(del, func(cmd tea.Cmd) tea.Cmd {
-			return tag(cmd, func(inner tea.Msg) tea.Msg { return overlayMsg{gen: msg.gen, msg: inner, from: msg.from} })
-		})
-	}
-	if put, ok := msg.msg.(widget.PutMsg); ok {
-		return m.put(put, func(cmd tea.Cmd) tea.Cmd {
-			return tag(cmd, func(inner tea.Msg) tea.Msg { return overlayMsg{gen: msg.gen, msg: inner, from: msg.from} })
-		})
+	if cmd, ok := m.tasksRequest(msg.msg, func(cmd tea.Cmd) tea.Cmd {
+		return tag(cmd, func(inner tea.Msg) tea.Msg { return overlayMsg{gen: msg.gen, msg: inner, from: msg.from} })
+	}); ok {
+		return cmd
 	}
 	if moved, ok := msg.msg.(reorder.SavedMsg); ok {
 		// An overlay saves the moves that wait for it even if it is covered or

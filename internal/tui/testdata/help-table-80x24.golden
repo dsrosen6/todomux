@@ -1,4 +1,4 @@
-╭─ Help ────────────────────────────────────────────────────────── 1–20 of 33 ─╮
+╭─ Help ────────────────────────────────────────────────────────── 1–20 of 34 ─╮
 │ / search                                                                     │
 │ Table                                   Canvas                               ┃
 │   a               add task                z            zoom widget           ┃
@@ -11,7 +11,7 @@
 │   enter, e        edit cell             Canvas · ctrl+w, then                ┃
 │   space           toggle checkbox         |            split right           ┃
 │   m               column menu             -            split below           ┃
-│   <               narrow column           shift+left   resize left           ┃
+│   <               narrow column           shift+left   resize left           │
 │   >               widen column            shift+right  resize right          │
 │   =               automatic width         shift+up     resize up             │
 │   /               search                  shift+down   resize down           │

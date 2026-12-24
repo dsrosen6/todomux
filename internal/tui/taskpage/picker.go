@@ -31,7 +31,7 @@ func (m *Model) pickAction(a keymap.Action, count int) (tea.Cmd, bool) {
 func (m *Model) savePick() tea.Cmd {
 	p := m.pick
 	m.pick = nil
-	return m.patch(values.Patch(p.Column.ID, p.Value()), nil)
+	return m.patch(p.Column, values.Patch(p.Column.ID, p.Value()), nil)
 }
 
 // optionAdded handles the end of adding an option from a picker.

@@ -491,8 +491,10 @@ func (m *Model) toggle() tea.Cmd {
 	if c := m.columns[m.col]; c.toggled() {
 		return m.flip(c, t)
 	}
-	if p, ok := m.checks().ToggleCheck(t); ok {
-		return m.toggled(t.ID, p)
+	checks := m.checks()
+	if p, ok := checks.ToggleCheck(t); ok && values.Changes(t, p) {
+		c, _ := checks.CheckColumn()
+		return m.toggled(t, c.Column, p)
 	}
 	return nil
 }
@@ -500,30 +502,28 @@ func (m *Model) toggle() tea.Cmd {
 // flip toggles Checkbox column c's box in task t.
 func (m *Model) flip(c column, t todo.Task) tea.Cmd {
 	_, checked := t.Values[c.custom.ID]
-	return m.toggled(t.ID, todo.CheckPatch(c.custom.ID, !checked))
+	return m.toggled(t, c.custom.Column, todo.CheckPatch(c.custom.ID, !checked))
 }
 
 // toggled is [Model.patch] for a toggle: the task lingers if the view's
 // filter drops it.
-func (m *Model) toggled(id todo.TaskID, p todo.TaskPatch) tea.Cmd {
-	cmd := m.patch(id, p, nil)
-	if i := m.index(id); i >= 0 {
+func (m *Model) toggled(t todo.Task, c todo.Column, p todo.TaskPatch) tea.Cmd {
+	cmd := m.patch(t, c, p, nil)
+	if i := m.index(t.ID); i >= 0 {
 		cmd = tea.Batch(m.linger.Start(m.env.Waits, m.tasks[i], m.env.DoneLinger), cmd)
 	}
 	return cmd
 }
 
-// patch applies p to the task with the given ID: at once on screen, then
+// patch applies p, a change to column c, to t: at once on screen, then
 // through the service. e is the cell it was typed in, if it was.
-func (m *Model) patch(id todo.TaskID, p todo.TaskPatch, e *editor) tea.Cmd {
-	if i := m.index(id); i >= 0 {
+func (m *Model) patch(t todo.Task, c todo.Column, p todo.TaskPatch, e *editor) tea.Cmd {
+	if i := m.index(t.ID); i >= 0 {
 		m.tasks, m.row = m.search.Replace(m.tasks[i].Apply(p), m.tasks, m.row)
 	}
-	env := m.env
-	return func() tea.Msg {
-		t, err := env.Service.UpdateTask(env.Ctx, id, p, env.QueryOptions)
-		return savedMsg{task: t, edit: e, err: err}
-	}
+	return widget.Edit(t, c, p, func(saved todo.Task, err error) tea.Msg {
+		return savedMsg{task: saved, edit: e, err: err}
+	})
 }
 
 // copy copies tasks, some of the rows: the cell under the cursor when it is
@@ -1043,7 +1043,7 @@ func (m *Model) save(then after) tea.Cmd {
 	if e.draft != nil {
 		e.draft.task = t.Apply(p)
 	} else if values.Changes(t, p) {
-		cmd = m.patch(t.ID, p, e)
+		cmd = m.patch(t, c.custom.Column, p, e)
 		t = t.Apply(p)
 	}
 
@@ -1102,9 +1102,7 @@ func (m *Model) create(e *editor) tea.Cmd {
 			t.Values[c.ID] = nil
 		}
 	}
-	env := m.env
-	return func() tea.Msg {
-		created, err := env.Service.CreateTask(env.Ctx, t, env.QueryOptions)
+	return widget.Add(t, func(created todo.Task, err error) tea.Msg {
 		return savedMsg{focus: created.ID, task: created, edit: e, err: err}
-	}
+	})
 }

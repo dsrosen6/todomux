@@ -24,8 +24,8 @@
 │  │   end         bottom                    -               split below           ?          help                  │  │
 │  │   pgup        page up                   shift+left      resize left           tab        focus next widget     │  │
 │  │   pgdown      page down                 shift+right     resize right          shift+tab  focus previous widget │  │
-│  │                                         shift+up        resize up             u          undo delete or put    │  │
-│  │ Every view                              shift+down      resize down                                            │  │
+│  │                                         shift+up        resize up             u          undo                  │  │
+│  │ Every view                              shift+down      resize down           ctrl+r     redo                  │  │
 │  │   v           view settings             =               even out widgets                                       │  │
 │  │   C           collection settings                                                                              │  │
 │  ╰────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯  │

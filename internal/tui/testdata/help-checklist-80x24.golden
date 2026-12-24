@@ -1,4 +1,4 @@
-╭─ Help ────────────────────────────────────────────────────────── 1–20 of 30 ─╮
+╭─ Help ────────────────────────────────────────────────────────── 1–20 of 31 ─╮
 │ / search                                                                     │
 │ Checklist                               Canvas                               ┃
 │   a               add task                M            collections           ┃
@@ -12,7 +12,7 @@
 │                                           shift+right  resize right          ┃
 │ Rows                                      shift+up     resize up             ┃
 │   up, k           up                      shift+down   resize down           ┃
-│   down, j         down                    =            even out widgets      ┃
+│   down, j         down                    =            even out widgets      │
 │   home            top                     x            close widget          │
 │   end             bottom                  c            new canvas            │
 │   pgup            page up                 s            canvases              │

@@ -124,8 +124,6 @@ var vimChanges = []entry{
 	{Canvas, CanvasPicker, []string{Prefix + " t"}},
 	{Canvas, NewCanvas, []string{Prefix + " T"}},
 
-	{Global, Redo, []string{"ctrl+r"}},
-
 	// In a window these do nothing, but for the one that asks about closing a
 	// widget. Without them the q alone would count there, and close it.
 	{Global, CloseWidget, []string{Prefix + " c", Prefix + " q", Prefix + " x"}},

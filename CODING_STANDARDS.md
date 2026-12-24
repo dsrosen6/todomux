@@ -466,12 +466,18 @@ here updates the rule in the same commit, or doesn't break it.
   the root can say so and undo it (`undo.go`). What is deleted leaves its list at once, so that a key
   pressed again is for the next thing, and comes back if the delete fails. Tasks deleted by one key
   (`3dd`, `d3j`) go in one `widget.DeleteTasks`, which one `u` undoes.
+- **Every edit of a task and every task typed goes through `widget.Edit` and `widget.Add`** likewise
+  (`edit.go`), one message for each saved field or toggle, with the task as it was shown before. An undo
+  or redo writes the one value back with `TaskPatch.If`, so that the service checks in one step that
+  nobody has changed it since. What can't be undone any more is forgotten and the footer says why
+  (`cantError`); what only failed can be tried again.
 - **What was last copied or deleted is put by the root** (`put.go`), which alone remembers it
   (`Model.register`): a list of tasks asks with `widget.Put`, and shows what came of it on a
   `widget.PutShownMsg`. Which rows `d` and `y` cover is `widget.Covered`'s to say.
 - **Undoing and redoing use `Model.quietly`'s service, and everything else `Env.Service`**, whose guard
-  counts the changes, from when each starts: when there are more, there is nothing left to redo. A delete or put in
-  progress makes the next undo, redo or put wait (`Model.occupied`).
+  counts the changes, from when each starts: when there are more, there is nothing left to redo. A change in
+  progress makes the next undo, redo or put wait (`Model.occupied`). While a text field is open neither
+  action does anything, whatever its key (`Model.action`): it is the text that is being changed.
 - **A command that blocks must return when its ctx is cancelled**, or the synctest bubble in TUI
   tests deadlocks.
 - **A widget with something to drag implements `widget.Dragger`**: after a left click in its body
@@ -871,10 +877,17 @@ Product rules the maintainer chose or approved. Change one only with their say-s
 - **Deleting a task, view, canvas, collection or column moves it to the Trash for 30 days**, and
   the footer offers `u to undo`. Tasks, views and canvases go without a question. Collections and
   columns ask, with counts of what goes with them, in words that don't suggest the loss is final.
-  `u` goes back through what this window deleted or put, however long ago, and undoes nothing else: no
-  edits, and nothing another window, machine or assistant did. Undoing the delete of the open
-  canvas opens it again. Redo (`ctrl+r` in vim, no key in the standard keymap) does again what `u` last
-  took back, until anything else is changed in this window.
+  Undoing the delete of the open canvas opens it again.
+- **`u` goes back through what this window did, in the order it was done, since it opened**: edits of a
+  task's title, body and values, toggles, added tasks, puts, and deletes of anything. It undoes nothing
+  else: no change to a column, view, canvas, collection or setting but its delete, and nothing another
+  window, machine or assistant did. One saved field or toggle is one step; what failed or changed nothing
+  is none. It works wherever the task is, shown or not, leaves the cursor on its task, and the footer
+  names the value and the task (`Undid Status of "Milk"`). Undoing an edit puts back that value alone. If
+  it isn't what the edit left there any more, or can't be put back, as its option, column or task has
+  gone, nothing changes, the footer says why, and the next `u` goes to the change before. An added task
+  goes to the Trash, with what was edited in it since. Redo (`ctrl+r`, in both keymaps) does again what `u`
+  last took back, with the same check, until anything else is changed in this window.
 - **`p` and `P` in the vim keymap put the tasks last copied or deleted below or above the cursor's**:
   copies, with all their values as they are then, or the deleted tasks themselves, out of the Trash. The
   cursor goes to the first of them. In a view without a sort they go there in the collection's order of

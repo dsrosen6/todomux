@@ -253,7 +253,7 @@ func (s *Service) CreateTask(ctx context.Context, t todo.Task, opts todo.QueryOp
 	given := applyDefaults(coll, t.Values, now, opts.WeekStart)
 	t.Values = nil
 	if len(given) > 0 {
-		cols, err := s.columnsOf(ctx, t.CollectionID)
+		cols, err := columnsOf(ctx, s.store, t.CollectionID)
 		if err != nil {
 			return todo.Task{}, err
 		}
@@ -279,24 +279,55 @@ func (s *Service) CreateTask(ctx context.Context, t todo.Task, opts todo.QueryOp
 
 // UpdateTask implements [todo.Service].
 func (s *Service) UpdateTask(ctx context.Context, id todo.TaskID, p todo.TaskPatch, opts todo.QueryOptions) (todo.Task, error) {
-	var title string
 	if p.Title != nil {
-		title = strings.TrimSpace(oneLine(*p.Title))
+		title := strings.TrimSpace(oneLine(*p.Title))
 		if title == "" {
 			return todo.Task{}, todo.Invalidf("task title is empty")
 		}
+		p.Title = &title
 	}
 
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	t, err := s.task(ctx, id)
+	now := s.nowFor(opts)
+	var t todo.Task
+	update := func(store Store) error {
+		var err error
+		if t, err = s.patched(ctx, store, id, p); err != nil {
+			return err
+		}
+		return store.UpdateTask(ctx, t, now)
+	}
+	var err error
+	if len(p.If) > 0 {
+		// In a transaction, so that no other process writes after the check.
+		err = s.store.InTx(ctx, update)
+	} else {
+		err = update(s.store)
+	}
 	if err != nil {
 		return todo.Task{}, err
 	}
-	if len(p.Set) > 0 || len(p.Clear) > 0 {
-		cols, err := s.columnsOf(ctx, t.CollectionID)
+	t.Updated = now
+	t = inLocation(t, now.Location())
+	s.events.publish(taskEvent(todo.TaskUpdated, t))
+	return t, nil
+}
+
+// patched returns the task with the given ID with p, whose title is clean,
+// applied, after checking p.If against the task.
+func (s *Service) patched(ctx context.Context, store Store, id todo.TaskID, p todo.TaskPatch) (todo.Task, error) {
+	t, err := store.GetTask(ctx, id)
+	if err != nil {
+		return todo.Task{}, s.missing(ctx, store, todo.InTrash(id), err)
+	}
+	if len(p.Set) > 0 || len(p.Clear) > 0 || len(p.If) > 0 {
+		cols, err := columnsOf(ctx, store, t.CollectionID)
 		if err != nil {
+			return todo.Task{}, err
+		}
+		if err := checkIf(t, cols, p.If); err != nil {
 			return todo.Task{}, err
 		}
 		values := maps.Clone(t.Values)
@@ -315,19 +346,29 @@ func (s *Service) UpdateTask(ctx context.Context, id todo.TaskID, p todo.TaskPat
 		t.Values = nilIfEmpty(values)
 	}
 	if p.Title != nil {
-		t.Title = title
+		t.Title = *p.Title
 	}
 	if p.Body != nil {
 		t.Body = lines(*p.Body)
 	}
-	now := s.nowFor(opts)
-	if err := s.store.UpdateTask(ctx, t, now); err != nil {
-		return todo.Task{}, err
-	}
-	t.Updated = now
-	t = inLocation(t, now.Location())
-	s.events.publish(taskEvent(todo.TaskUpdated, t))
 	return t, nil
+}
+
+// checkIf checks that t, whose collection's columns are cols, has the values
+// in want (see [todo.TaskPatch.If]).
+func checkIf(t todo.Task, cols map[todo.ColumnID]todo.Column, want map[todo.ColumnID]todo.Value) error {
+	changed := false
+	for id, v := range want {
+		if _, ok := cols[id]; !ok && id != todo.TitleColumnID && id != todo.BodyColumnID {
+			return todo.Invalidf("column %d is not in collection %d", id, t.CollectionID)
+		}
+		now, _ := todo.ViewColumn{Column: todo.Column{ID: id}}.Value(t)
+		changed = changed || !todo.SameValue(now, v)
+	}
+	if changed {
+		return todo.Conflictf("task %d has been changed since", t.ID)
+	}
+	return nil
 }
 
 // nowFor returns the service's time in the zone opts gives, or in its

@@ -61,7 +61,7 @@ Where deleted tasks, collections, views, canvases and custom columns are for 30 
 _Avoid_: Bin, archive, deleted items
 
 **Undo**:
-Taking back the last delete or Put in this app window, then the one before, with `u`. Tasks deleted or put together are taken back together. It never undoes edits, nor what another window, machine or assistant did: what that deleted is restored from the Trash.
+Taking back the last change made to tasks in this app window, then the one before, with `u`: an edit of one value (a title, a body or a column's value, ticking included), adding a task, a delete or a Put. Deletes of views, canvases, collections and columns are taken back too. Tasks deleted or put together are taken back together, and an added task goes to the Trash. It leaves a value that has been changed since as it is, and never takes back what another window, machine or assistant did: what that deleted is restored from the Trash.
 _Avoid_: Revert, rollback
 
 **Redo**:

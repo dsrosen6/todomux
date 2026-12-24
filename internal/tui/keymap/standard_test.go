@@ -239,6 +239,7 @@ func TestStandardMatchesSpec(t *testing.T) {
 		{checklistStack, PrevCanvas, []string{"["}},
 		{checklistStack, CanvasPicker, []string{"ctrl+w s"}},
 		{checklistStack, Undo, []string{"u"}},
+		{checklistStack, Redo, []string{"ctrl+r"}},
 		{[]Context{TrashList, List, Global}, RestoreItem, []string{"enter"}},
 		{[]Context{TrashList, List, Global}, DeleteItem, []string{"d", "delete"}},
 		{[]Context{ConfigProblems, List, Global}, RemoveLines, []string{"d", "delete"}},

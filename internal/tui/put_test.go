@@ -318,15 +318,23 @@ func TestRedo(t *testing.T) {
 		h := startVim(t, slowUpdates{svc}, 80, 24)
 		h.keys("ddugg ")
 		h.press("ctrl+r")
-		h.wantFooter("Nothing to redo")
 		h.wantTasks(v, "Milk", "Eggs", "Bread")
 		wait(h, 2*time.Second)
+		h.wantFooter("Nothing to redo")
 		h.wantTasks(v, "x Milk", "Eggs", "Bread")
 
-		h.keys("ggdd u") // ticks Eggs just before the undo
+		h.keys("ggdd u") // the undo is of the tick, once that is saved
+		h.wantTasks(v, "Eggs", "Bread")
+		wait(h, 1500*time.Millisecond)
+		h.wantTasks(v, "x Eggs", "Bread")
 		wait(h, 2*time.Second)
-		h.press("ctrl+r")
-		h.wantFooter(`Deleted "Milk" · u to undo`)
+		h.wantFooter(`Undid Done of "Eggs"`)
+		h.wantTasks(v, "Eggs", "Bread")
+		h.keys("u")
+		h.wantTasks(v, "x Milk", "Eggs", "Bread")
+		h.press("ctrl+r", "ctrl+r")
+		wait(h, 2*time.Second)
+		h.wantFooter(`Redid Done of "Eggs"`)
 		h.wantTasks(v, "x Eggs", "Bread")
 	})
 }

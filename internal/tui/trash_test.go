@@ -46,7 +46,7 @@ func TestUndoGoesBackThroughDeletes(t *testing.T) {
 
 		// In the palette too, and typing a u is only text.
 		h.press("d", ":")
-		h.typeText("undo del")
+		h.typeText("undo")
 		h.press("enter")
 		h.wantTasks(v, "Milk", "Eggs", "Bread")
 	})

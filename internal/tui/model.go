@@ -95,7 +95,7 @@ type Model struct {
 	pageSize    TaskPageSize
 	browserSize BrowserSize
 
-	// done are the deletes and puts made here, for Undo, the last one last,
+	// done are the changes made here that Undo takes back, the last one last,
 	// and undone those it took back, for Redo, the last one last too, as
 	// long as nothing else has been changed: changes counts what has been,
 	// and is what it was at then. undoing is set while one is being taken
@@ -371,6 +371,10 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.deleteDone(msg)
 	case restoredMsg:
 		return m, m.restored(msg)
+	case editedMsg:
+		return m, m.editDone(msg)
+	case revertedMsg:
+		return m, m.reverted(msg)
 	case putDoneMsg:
 		return m, m.putDone(msg)
 	case putUndoneMsg:
@@ -384,11 +388,8 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 // leafMsg handles a widget command's result: requests to the canvas are
 // carried out here, and anything else goes back to the widget.
 func (m *Model) leafMsg(msg leafMsg) tea.Cmd {
-	if del, ok := msg.msg.(widget.DeleteMsg); ok {
-		return m.delete(del, func(cmd tea.Cmd) tea.Cmd { return m.toLeaf(msg.leaf, cmd) })
-	}
-	if put, ok := msg.msg.(widget.PutMsg); ok {
-		return m.put(put, func(cmd tea.Cmd) tea.Cmd { return m.toLeaf(msg.leaf, cmd) })
+	if cmd, ok := m.tasksRequest(msg.msg, func(cmd tea.Cmd) tea.Cmd { return m.toLeaf(msg.leaf, cmd) }); ok {
+		return cmd
 	}
 	var l *leaf
 	if m.canvas != nil {
@@ -417,6 +418,23 @@ func (m *Model) leafMsg(msg leafMsg) tea.Cmd {
 		return m.copy(inner)
 	}
 	return m.toLeaf(msg.leaf, l.widget.Update(msg.msg))
+}
+
+// tasksRequest carries out msg if it is a widget's or overlay's request for a
+// change that Undo takes back, which it is even if what asked has closed. wrap
+// sends the request's own result back to what asked.
+func (m *Model) tasksRequest(msg tea.Msg, wrap func(tea.Cmd) tea.Cmd) (cmd tea.Cmd, ok bool) {
+	switch msg := msg.(type) {
+	case widget.EditMsg:
+		return m.edit(msg, wrap), true
+	case widget.AddMsg:
+		return m.add(msg, wrap), true
+	case widget.DeleteMsg:
+		return m.delete(msg, wrap), true
+	case widget.PutMsg:
+		return m.put(msg, wrap), true
+	}
+	return nil, false
 }
 
 // copy puts msg's text on the system clipboard with OSC 52, which the
@@ -561,6 +579,9 @@ func (m *Model) action(a keymap.Action, count int) tea.Cmd {
 		return m.answer(a)
 	}
 	a, count = m.counted(a, count)
+	if (a == keymap.Undo || a == keymap.Redo) && slices.ContainsFunc(m.stack(), keymap.Context.IsText) {
+		return nil // it is the text that is being changed, not the tasks
+	}
 	switch {
 	case m.help != nil:
 		return m.helpAction(a, count)

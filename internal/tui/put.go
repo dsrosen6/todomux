@@ -3,6 +3,7 @@ package tui
 import (
 	"errors"
 	"fmt"
+	"slices"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -35,6 +36,10 @@ type putting struct {
 	before todo.TaskID
 	// back is where moved tasks were in that order.
 	back []todo.TaskRun
+	// again is the task moved tasks were right before when the put was
+	// undone, 0 if they were last. Unlike before it may be one in the Trash,
+	// such as a task added after them whose adding was undone first.
+	again todo.TaskID
 }
 
 // putDoneMsg reports the end of a put. things are those that were put, even
@@ -147,7 +152,14 @@ func putAgain(env widget.Env, d *change) putDoneMsg {
 	if msg.err != nil || d.put.source != nil || !d.put.placed {
 		return msg
 	}
-	msg.back, msg.err = move(env, taskIDs(msg.things), d.put.before)
+	ids := taskIDs(msg.things)
+	if d.put.again != 0 {
+		msg.back, msg.err = env.Service.MoveTasks(env.Ctx, ids, d.put.again)
+		if !errors.Is(msg.err, todo.ErrNotFound) {
+			return msg
+		}
+	}
+	msg.back, msg.err = move(env, ids, d.put.before)
 	return msg
 }
 
@@ -196,24 +208,35 @@ func (m *Model) putDone(msg putDoneMsg) tea.Cmd {
 // putUndoneMsg reports the end of undoing a put.
 type putUndoneMsg struct {
 	change *change
+	again  todo.TaskID // see [putting]
 	err    error
 }
 
 // takeAway takes back d, a put: the tasks go to the Trash, the moved ones
 // from where they were before, so that undoing their delete too has them
 // there.
-func takeAway(env widget.Env, d *change) error {
+func takeAway(env widget.Env, d *change) putUndoneMsg {
+	msg := putUndoneMsg{change: d, again: d.put.again}
+	ids := taskIDs(d.things)
 	for _, r := range d.put.back {
-		if _, err := move(env, r.IDs, r.Next); err != nil {
-			return err
+		were, err := move(env, r.IDs, r.Next)
+		if err != nil {
+			msg.err = err
+			return msg
+		}
+		for _, w := range were {
+			if slices.Contains(w.IDs, ids[len(ids)-1]) && !slices.Contains(ids, w.Next) {
+				msg.again = w.Next
+			}
 		}
 	}
 	for _, t := range d.things {
 		if err := deleteRef(env, t.Ref); err != nil && !errors.Is(err, todo.ErrNotFound) {
-			return err
+			msg.err = err
+			return msg
 		}
 	}
-	return nil
+	return msg
 }
 
 // putUndone notes the end of undoing a put, and starts what was asked for
@@ -221,6 +244,7 @@ func takeAway(env widget.Env, d *change) error {
 func (m *Model) putUndone(msg putUndoneMsg) tea.Cmd {
 	m.undoing = false
 	d := msg.change
+	d.put.again = msg.again
 	switch {
 	case msg.err != nil:
 		m.report(msg.err)

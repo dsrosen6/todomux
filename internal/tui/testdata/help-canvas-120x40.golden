@@ -23,9 +23,9 @@
      │   ,               settings             c            new canvas            ?          help                  │
      │   :               command palette      s            canvases              tab        focus next widget     │
      │                                        r            rename canvas         shift+tab  focus previous widget │
-     │                                        [            move canvas left      u          undo delete or put    │
+     │                                        [            move canvas left      u          undo                  │
+     │                                                                           ctrl+r     redo                  │
      ╰────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
-
 
 
 

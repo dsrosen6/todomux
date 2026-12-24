@@ -229,6 +229,7 @@ var standardBindings = []entry{
 	{Global, FocusNext, []string{"tab"}},
 	{Global, FocusPrev, []string{"shift+tab"}},
 	{Global, Undo, []string{"u"}},
+	{Global, Redo, []string{"ctrl+r"}},
 	{Global, Help, []string{"?"}},
 	// The keys that quit go back in a window, where Base isn't.
 	{Global, Cancel, []string{"esc", "q", "ctrl+c"}},

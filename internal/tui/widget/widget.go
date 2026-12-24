@@ -238,6 +238,39 @@ func Confirm(prompt string, yes tea.Cmd) tea.Cmd {
 	return func() tea.Msg { return ConfirmMsg{Prompt: prompt, Yes: yes} }
 }
 
+// EditMsg asks the canvas to give a task a new value in one column: every edit
+// of a task in the app goes through it, a toggle included, so that Undo can
+// take it back. It is carried out even if what asked has closed.
+type EditMsg struct {
+	// Task is the task as it was shown before the edit.
+	Task todo.Task
+	// Column is the column edited, which may be Title or the body, and
+	// Patch the change to it.
+	Column todo.Column
+	Patch  todo.TaskPatch
+	// Done makes the message that tells what asked how it went, with the
+	// task as saved. The canvas doesn't report a failure otherwise.
+	Done func(todo.Task, error) tea.Msg
+}
+
+// Edit returns a command asking the canvas to change column c of t with p.
+// See [EditMsg].
+func Edit(t todo.Task, c todo.Column, p todo.TaskPatch, done func(todo.Task, error) tea.Msg) tea.Cmd {
+	return func() tea.Msg { return EditMsg{Task: t, Column: c, Patch: p, Done: done} }
+}
+
+// AddMsg asks the canvas to add Task, as [EditMsg] does for an edit: every
+// task typed in the app is added through it.
+type AddMsg struct {
+	Task todo.Task
+	Done func(todo.Task, error) tea.Msg
+}
+
+// Add returns a command asking the canvas to add t. See [AddMsg].
+func Add(t todo.Task, done func(todo.Task, error) tea.Msg) tea.Cmd {
+	return func() tea.Msg { return AddMsg{Task: t, Done: done} }
+}
+
 // DeleteMsg asks the canvas to move Things to the Trash: every delete in
 // the app goes through it, so that the footer can say what was deleted and
 // one Undo can bring all of it back. It is carried out even if what asked has

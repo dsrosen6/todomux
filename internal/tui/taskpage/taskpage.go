@@ -410,7 +410,7 @@ func (m *Model) edit(c todo.Column, at widget.EditAt) tea.Cmd {
 		m.field, m.start = &f, text
 	case c.Type == todo.TypeCheckbox:
 		checked, _ := v.(todo.Checkbox)
-		return m.patch(todo.CheckPatch(c.ID, !bool(checked)), nil)
+		return m.patch(c, todo.CheckPatch(c.ID, !bool(checked)), nil)
 	default:
 		if c.Type == todo.TypeStatus && len(c.Statuses()) == 0 {
 			return widget.ErrorCmd(fmt.Errorf("%s has no statuses yet: add some in Collection settings", c.Name))
@@ -459,7 +459,7 @@ func (m *Model) saveField() tea.Cmd {
 	}
 	edit := m.typed()
 	m.field = nil
-	return m.patch(p, edit)
+	return m.patch(c, p, edit)
 }
 
 // areaAction handles an action while a text area is open. Only a keymap
@@ -476,7 +476,7 @@ func (m *Model) areaAction(a keymap.Action) (tea.Cmd, bool) {
 		edit := m.typed()
 		m.area = nil
 		v, _ := values.Parse(c, text, m.env.Dates, time.Now(), m.env.QueryOptions.WeekStart)
-		return m.patch(values.Patch(c.ID, v), edit), true
+		return m.patch(c, values.Patch(c.ID, v), edit), true
 	case keymap.DeleteWord, keymap.DeleteToStart:
 		m.area.Delete(a)
 	default:
@@ -485,19 +485,18 @@ func (m *Model) areaAction(a keymap.Action) (tea.Cmd, bool) {
 	return nil, true
 }
 
-// patch applies p to the task: at once on screen, then through the
+// patch applies p, a change to column c, to the task: at once on screen, then through the
 // service, if it changes anything. edit is the field it was typed in, if
 // it was.
-func (m *Model) patch(p todo.TaskPatch, edit *typed) tea.Cmd {
+func (m *Model) patch(c todo.Column, p todo.TaskPatch, edit *typed) tea.Cmd {
 	if !values.Changes(m.task, p) {
 		return nil
 	}
+	was := m.task
 	m.task = m.task.Apply(p)
-	env, id := m.env, m.id
-	return func() tea.Msg {
-		t, err := env.Service.UpdateTask(env.Ctx, id, p, env.QueryOptions)
+	return widget.Edit(was, c, p, func(t todo.Task, err error) tea.Msg {
 		return savedMsg{task: t, edit: edit, err: err}
-	}
+	})
 }
 
 // lost takes back a change the connection was lost under: the page goes

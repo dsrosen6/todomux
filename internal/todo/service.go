@@ -230,6 +230,13 @@ type Service interface {
 	// given, and "" empties it. Values in p.Set follow CreateTask's
 	// rules, and setting an empty value clears it. p.Clear must name
 	// columns of the task's collection. A missing task is [ErrNotFound].
+	//
+	// With p.If, the task is changed only if every value it names is the
+	// same now (see [SameValue]). If one isn't, it is [ErrConflict] and
+	// nothing is changed. The check and the change are one step: nothing
+	// another client does comes in between. p.If must name Title, the body
+	// or columns of the task's collection, or it is [ErrInvalid].
+	//
 	// The task's Updated becomes the time of the update. Nothing else
 	// changes Updated: changes to columns (renaming, retyping, deleting,
 	// editing options) leave it alone, even where they change values. The

@@ -19,6 +19,7 @@ import (
 	"github.com/dsrosen6/todomux/internal/tui/keymap"
 	"github.com/dsrosen6/todomux/internal/tui/search"
 	"github.com/dsrosen6/todomux/internal/tui/textfield"
+	"github.com/dsrosen6/todomux/internal/tui/values"
 	"github.com/dsrosen6/todomux/internal/tui/widget"
 )
 
@@ -330,14 +331,11 @@ func (m *Model) save(leave bool) tea.Cmd {
 	if title == "" || title == m.tasks[i].Title {
 		return nil
 	}
-	t := m.tasks[i]
-	t.Title = title
-	m.tasks, m.cursor = m.search.Replace(t, m.tasks, m.cursor)
-	env, id := m.env, e.task
-	return func() tea.Msg {
-		t, err := env.Service.UpdateTask(env.Ctx, id, todo.TaskPatch{Title: &title}, env.QueryOptions)
+	was, p := m.tasks[i], todo.TaskPatch{Title: &title}
+	m.tasks, m.cursor = m.search.Replace(was.Apply(p), m.tasks, m.cursor)
+	return widget.Edit(was, m.collection.Title(), p, func(t todo.Task, err error) tea.Msg {
 		return savedMsg{task: t, edit: e, err: err}
-	}
+	})
 }
 
 // create adds a task titled title, the draft e's, with the values the
@@ -349,11 +347,9 @@ func (m *Model) create(title string, e *editor) tea.Cmd {
 	given := m.view.Filter.NewTaskValues(m.columns, time.Now(), m.env.QueryOptions.WeekStart)
 	m.tasks, m.cursor = m.search.Insert(e.at, t.Apply(todo.TaskPatch{Set: given}))
 	t.Values = given // the empty ones too, which keep a default out
-	env := m.env
-	return func() tea.Msg {
-		created, err := env.Service.CreateTask(env.Ctx, t, env.QueryOptions)
+	return widget.Add(t, func(created todo.Task, err error) tea.Msg {
 		return savedMsg{focus: created.ID, task: created, edit: e, err: err}
-	}
+	})
 }
 
 // checks is what the view's check needs to read and toggle tasks: the
@@ -383,18 +379,21 @@ func (m *Model) toggle() tea.Cmd {
 	if !ok || t.ID == 0 {
 		return nil
 	}
-	p, ok := m.checks().ToggleCheck(t)
+	checks := m.checks()
+	p, ok := checks.ToggleCheck(t)
 	if !ok {
 		key := m.env.KeyFor(keymap.ViewSettings, widget.Stack(m))
 		return widget.ErrorCmd(fmt.Errorf("Nothing marks tasks done: choose \"Done when\" in View settings (%s)", key))
 	}
+	if !values.Changes(t, p) {
+		return nil // a category without statuses
+	}
+	c, _ := checks.CheckColumn()
 	ticked := t.Apply(p)
 	m.tasks, m.cursor = m.search.Replace(ticked, m.tasks, m.cursor)
-	env := m.env
-	return tea.Batch(m.linger.Start(env.Waits, ticked, env.DoneLinger), func() tea.Msg {
-		saved, err := env.Service.UpdateTask(env.Ctx, t.ID, p, env.QueryOptions)
+	return tea.Batch(m.linger.Start(m.env.Waits, ticked, m.env.DoneLinger), widget.Edit(t, c.Column, p, func(saved todo.Task, err error) tea.Msg {
 		return savedMsg{task: saved, err: err}
-	})
+	}))
 }
 
 // copy copies tasks, some of the rows: the title of one, or their titles.

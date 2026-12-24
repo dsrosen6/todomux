@@ -18,7 +18,7 @@
   │   shift+left      resize left          ?          help                  │
   │   shift+right     resize right         tab        focus next widget     │
   │   shift+up        resize up            shift+tab  focus previous widget │
-  │   shift+down      resize down          u          undo delete or put    │
+  │   shift+down      resize down          u          undo                  │
+  │                                        ctrl+r     redo                  │
   ╰─────────────────────────────────────────────────────────────────────────╯
-
  ◆ Main                                          / search · esc cancel · ? help

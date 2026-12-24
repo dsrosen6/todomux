@@ -11,7 +11,10 @@
 // internal/wire's. Stores have formats of their own and don't use the tags.
 package todo
 
-import "time"
+import (
+	"slices"
+	"time"
+)
 
 // IDs are assigned by the store. Each entity has its own type so that a
 // task ID can't be passed where a collection ID is expected.
@@ -87,6 +90,10 @@ type TaskPatch struct {
 	Set map[ColumnID]Value `json:"set,omitzero"`
 	// Clear empties custom columns.
 	Clear []ColumnID `json:"clear,omitzero"`
+	// If makes the patch conditional: it is applied only while the task has
+	// exactly these values, by column, nil for an empty one. Title and the
+	// body are in it as Text, by their built-in columns' IDs.
+	If map[ColumnID]Value `json:"if,omitzero"`
 }
 
 // Apply returns t with p applied, as a service stores it when p is
@@ -131,6 +138,23 @@ func CheckPatch(id ColumnID, checked bool) TaskPatch {
 		return TaskPatch{Set: map[ColumnID]Value{id: Checkbox(true)}}
 	}
 	return TaskPatch{Clear: []ColumnID{id}}
+}
+
+// SameValue reports whether a and b are the same value of a column: any two
+// empty ones are, and two MultiSelects with the same options in any order.
+func SameValue(a, b Value) bool {
+	if IsEmpty(a) || IsEmpty(b) {
+		return IsEmpty(a) && IsEmpty(b)
+	}
+	switch a := a.(type) {
+	case Date:
+		b, ok := b.(Date)
+		return ok && a.HasTime == b.HasTime && a.Time.Equal(b.Time)
+	case MultiSelect:
+		b, ok := b.(MultiSelect)
+		return ok && len(a) == len(b) && !slices.ContainsFunc(a, func(id OptionID) bool { return !slices.Contains(b, id) })
+	}
+	return a == b
 }
 
 // IsEmpty reports whether v is an empty value: nil, an empty Text, an

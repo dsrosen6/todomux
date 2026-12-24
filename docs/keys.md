@@ -98,8 +98,8 @@ Places where you type: Command palette, Filtering options, Server connection, Se
 | `help.open` | help | Everywhere | `?` |
 | `widget.focus-next` | focus next widget | Everywhere | `tab` |
 | `widget.focus-prev` | focus previous widget | Everywhere | `shift+tab` |
-| `app.undo` | undo delete or put | Everywhere | `u` |
-| `app.redo` | redo | Everywhere | no key |
+| `app.undo` | undo | Everywhere | `u` |
+| `app.redo` | redo | Everywhere | `ctrl+r` |
 | `canvas.split-right` | split right | Canvas | `ctrl+w \|` |
 | `canvas.split-below` | split below | Canvas | `ctrl+w -` |
 | `widget.focus-left` | focus left | Canvas | `shift+left`, `H` |

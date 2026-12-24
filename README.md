@@ -129,9 +129,14 @@ it is locked. You can go on editing the tasks, but not the canvas's widgets or t
 nor rename or delete it, until you choose **Unlock canvas** or **Unlock view**. It is locked for every
 machine and assistant that uses the same tasks.
 
-What you delete goes to the Trash for 30 days. `u` undoes the last delete, or the last put of tasks
-([`p` in the vim keymap](#vim-keys)), then the one before, and `:` then **Trash** lists everything
-there, to restore it or delete it for good.
+`u` undoes your last change to a task: a title, a value, a tick, its text, or adding it. Then it undoes
+the one before, wherever that task is now. It also undoes deletes, and puts of tasks
+([`p` in the vim keymap](#vim-keys)). `ctrl+r` redoes what `u` undid. Both cover what you did in this
+window since you opened it. A value that someone else has changed since is left alone. While you type in
+a field, `u` is only text.
+
+What you delete goes to the Trash for 30 days. `:` then **Trash** lists everything there, to restore it
+or delete it for good.
 
 `todomux config path` prints where the config file and the database are, and `todomux config show`
 every setting, its value and where it comes from. The config file is JSON:
@@ -264,7 +269,7 @@ On tasks:
 | `dd`, `yy` | delete the task, copy it |
 | `d` or `y`, then `j`, `k`, `G` or `gg` | delete or copy the tasks from this one to there |
 | `p` / `P` | put what was last copied or deleted below / above the task |
-| `u` / `ctrl+r` | undo / redo a delete or a put |
+| `u` / `ctrl+r` | undo / redo, as in the standard keymap |
 
 Counts work: `5j` goes down five, and `3dd` deletes three tasks and `d3j` four, which one `u` brings
 back.

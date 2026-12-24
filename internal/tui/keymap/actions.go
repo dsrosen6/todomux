@@ -12,9 +12,8 @@ const (
 	Help      Action = "help.open"
 	FocusNext Action = "widget.focus-next"
 	FocusPrev Action = "widget.focus-prev"
-	// Undo takes back the last delete or put ([Put]) of this app window, and
-	// Redo does again what Undo last took back. The standard keymap leaves
-	// Redo unbound.
+	// Undo takes back the last change to tasks, delete or put ([Put]) of this
+	// app window, and Redo does again what Undo last took back.
 	Undo Action = "app.undo"
 	Redo Action = "app.redo"
 )
@@ -282,7 +281,7 @@ var actions = []struct {
 	{Help, "help"},
 	{FocusNext, "focus next widget"},
 	{FocusPrev, "focus previous widget"},
-	{Undo, "undo delete or put"},
+	{Undo, "undo"},
 	{Redo, "redo"},
 
 	{SplitRight, "split right"},
@@ -413,7 +412,6 @@ var unboundByDefault = map[Action][]Context{
 	EditAtStart: {Checklist, Table, TaskPage}, EditAtEnd: {Checklist, Table, TaskPage}, ClearEdit: {Checklist, Table, TaskPage},
 	FirstColumn: {Table}, LastColumn: {Table},
 	NextMatch: {Checklist, Table}, PrevMatch: {Checklist, Table},
-	Redo:       {Global},
 	DeleteDown: {Checklist, Table}, DeleteUp: {Checklist, Table}, DeleteToTop: {Checklist, Table}, DeleteToBottom: {Checklist, Table},
 	CopyDown: {Checklist, Table}, CopyUp: {Checklist, Table}, CopyToTop: {Checklist, Table}, CopyToBottom: {Checklist, Table},
 	Put: {Checklist, Table}, PutAbove: {Checklist, Table},

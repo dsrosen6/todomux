@@ -15,18 +15,28 @@ import (
 )
 
 // This file is deleting and undoing it, and redoing what was undone; putting
-// tasks is in put.go. Everything the app deletes goes through [Model.delete]
-// or, for a canvas, [Model.deleteCanvas], which remember it, so that Undo can
-// restore the last of them from the Trash, then the one before. Only what
+// tasks is in put.go, and editing and adding them in edit.go. Everything the
+// app deletes goes through [Model.delete] or, for a canvas,
+// [Model.deleteCanvas], which remember it, so that Undo can restore the last
+// of them from the Trash, then the one before. Only what
 // this Model did is remembered: what another window, machine or assistant
 // deleted is restored from the Trash overlay (trash.go).
 
 // A change is what one key did here that Undo takes back: a delete of one
-// thing or of several tasks, or a put of tasks.
+// thing or of several tasks, a put of tasks, an edit of a task's value, or a
+// task added.
 type change struct {
-	// things are what was deleted, or put.
+	// things are what was deleted, put, edited or added.
 	things []widget.Thing
-	// put is how they were put, nil for a delete.
+	// edit is what an edit changed, nil for anything else, and added is set
+	// for a task added. collection is the task's, for both.
+	edit       *edit
+	added      bool
+	collection todo.CollectionID
+	// unsure is set for a task added when undoing or redoing that may have been
+	// carried out before, the connection having been lost.
+	unsure bool
+	// put is how they were put, nil for anything but a put.
 	put *putting
 	// running is set until it has finished.
 	running bool
@@ -39,7 +49,10 @@ type change struct {
 	fresh todo.CanvasID
 }
 
-// what names what was deleted or put: "Milk" in quotes, or "3 tasks".
+// isDelete reports whether d is a delete.
+func (d *change) isDelete() bool { return d.put == nil && d.edit == nil && !d.added }
+
+// what names what was changed: "Milk" in quotes, or "3 tasks".
 func (d *change) what() string { return nameAll(d.things) }
 
 func nameAll(things []widget.Thing) string {
@@ -150,8 +163,8 @@ func (m *Model) deleteDone(msg deletedMsg) tea.Cmd {
 	return m.doWaiting()
 }
 
-// ended notes that d has finished, having deleted or put things: with none,
-// there is nothing to undo.
+// ended notes that d has finished, having changed things: with none, there is
+// nothing to undo.
 func (m *Model) ended(d *change, things []widget.Thing) {
 	d.running, d.things = false, things
 	if len(things) == 0 {
@@ -198,7 +211,7 @@ type restoredMsg struct {
 }
 
 // occupied reports whether undoing, redoing or putting has to wait: for one
-// that is still being carried out, for the last delete, or for the canvas
+// that is still being carried out, for the last change, or for the canvas
 // that opens in place of one that has gone.
 func (m *Model) occupied() bool {
 	return m.undoing || m.canvas == nil || len(m.done) > 0 && m.done[len(m.done)-1].running
@@ -240,7 +253,7 @@ func (m *Model) freshen() {
 	m.at = n
 }
 
-// undo takes back the last thing deleted or put here.
+// undo takes back the last change made here.
 func (m *Model) undo() tea.Cmd {
 	n := len(m.done)
 	switch {
@@ -255,8 +268,11 @@ func (m *Model) undo() tea.Cmd {
 	m.done = m.done[:n-1]
 	m.undoing = true
 	env := m.quietly()
-	if d.put != nil {
-		return func() tea.Msg { return putUndoneMsg{change: d, err: takeAway(env, d)} }
+	switch {
+	case d.edit != nil || d.added:
+		return func() tea.Msg { return revert(env, d, false) }
+	case d.put != nil:
+		return func() tea.Msg { return takeAway(env, d) }
 	}
 	if d.fresh == 0 || m.canvas.id != d.fresh {
 		return func() tea.Msg {
@@ -289,7 +305,7 @@ func (m *Model) redo() tea.Cmd {
 		return nil
 	}
 	d, env := m.undone[n-1], m.quietly()
-	if ref := d.things[0].Ref; d.put == nil && ref.Kind == todo.TrashCanvas {
+	if ref := d.things[0].Ref; d.isDelete() && ref.Kind == todo.TrashCanvas {
 		cmd := m.deleteCanvas(env, todo.CanvasID(ref.ID))
 		if cmd != nil { // else it is locked, or gone
 			m.undone = m.undone[:n-1]
@@ -300,6 +316,9 @@ func (m *Model) redo() tea.Cmd {
 	d.running = true
 	m.remembers(d)
 	all := d.things
+	if d.edit != nil || d.added {
+		return func() tea.Msg { return revert(env, d, true) }
+	}
 	if d.put != nil {
 		return func() tea.Msg {
 			msg := putAgain(env, d)
@@ -449,7 +468,7 @@ func restoredStatus(name, now string) string {
 // doesn't come to them.
 func (m *Model) forget(refs []todo.TrashRef) {
 	m.done = slices.DeleteFunc(m.done, func(d *change) bool {
-		if d.running || d.put != nil {
+		if d.running || !d.isDelete() {
 			return false
 		}
 		d.things = slices.DeleteFunc(slices.Clone(d.things), func(t widget.Thing) bool { return slices.Contains(refs, t.Ref) })

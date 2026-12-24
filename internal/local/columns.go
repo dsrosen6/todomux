@@ -455,8 +455,8 @@ func checkColumnName(ctx context.Context, store Store, c todo.Column) error {
 }
 
 // columnsOf returns the columns of a collection by ID.
-func (s *Service) columnsOf(ctx context.Context, id todo.CollectionID) (map[todo.ColumnID]todo.Column, error) {
-	cols, err := s.store.ListColumns(ctx, id)
+func columnsOf(ctx context.Context, store Store, id todo.CollectionID) (map[todo.ColumnID]todo.Column, error) {
+	cols, err := store.ListColumns(ctx, id)
 	if err != nil {
 		return nil, err
 	}

@@ -146,6 +146,7 @@ var fieldParity = map[string]parity{
 	"TaskPatch.Body":    tools("edit_tasks"),
 	"TaskPatch.Set":     tools("edit_tasks", "complete_tasks"),
 	"TaskPatch.Clear":   tools("edit_tasks"),
+	"TaskPatch.If":      out("the app undoes an edit with it; an assistant sets an old value again with edit_tasks"),
 	"Date.Time":         tools("read_task", "add_tasks", "edit_tasks"),
 	"Date.HasTime":      tools("read_task", "add_tasks", "edit_tasks"),
 
