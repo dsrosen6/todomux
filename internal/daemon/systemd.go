@@ -32,6 +32,18 @@ func NewSystemd(h *Host, configHomes ...string) *Systemd {
 	return &Systemd{h, configHomes}
 }
 
+// Defined reports whether there is a unit with todomux's name where the
+// user's configuration may be. It asks systemd nothing, for when that can't
+// be reached.
+func (s *Systemd) Defined() bool {
+	for _, home := range s.configHomes {
+		if _, err := os.Lstat(filepath.Join(home, "systemd", "user", unitName)); err == nil {
+			return true
+		}
+	}
+	return false
+}
+
 // Check fails, saying why, unless the user has a systemd to run services.
 func (s *Systemd) Check(ctx context.Context) error {
 	_, err := s.systemctl(ctx, "show", "--property=Version")

@@ -204,7 +204,7 @@ func TestSettingsList(t *testing.T) {
 		{Key: "done_linger", Value: "2", Values: []string{"0", "1", "2", "3", "5", "10"}},
 		{Key: "task_page_size", Value: "centered", Values: []string{"centered", "side", "full"}},
 		{Key: "browser_size", Value: "large", Values: []string{"large", "full"}},
-		{Key: "updates", Value: "manual", Values: []string{"manual", "notify"}},
+		{Key: "updates", Value: "manual", Values: []string{"manual", "notify", "auto"}},
 	}
 	got := s.List()
 	if !slices.EqualFunc(got, want, func(a, b cli.SettingInfo) bool {

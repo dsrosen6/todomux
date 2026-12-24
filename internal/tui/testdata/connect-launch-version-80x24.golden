@@ -1,0 +1,24 @@
+
+
+
+        ╭─ Server connection ──────────────────────────────────────────╮
+        │ ✕ Not connected to nas                                       │
+        │                                                              │
+        │ Update this todomux: the todomux server on nas speaks API    │
+        │ version 13 (it is todomux v0.1.1) and this todomux version   │
+        │ 12 (v0.1.0).                                                 │
+        │                                                              │
+        │ › Try again                                                  │
+        │   Update todomux on this machine                             │
+        │   Change the address                                         │
+        │   Connect with another code                                  │
+        │   Use the tasks on this machine, and remove the code         │
+        │                                                              │
+        │                                                              │
+        │                                                              │
+        ╰──────────────────────────────────────────────────────────────╯
+
+
+
+
+                                                 enter select · q quit · ? help

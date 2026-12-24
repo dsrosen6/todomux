@@ -187,21 +187,39 @@ here updates the rule in the same commit, or doesn't break it.
   downloads the version that `/releases/latest` named, not the latest again, so it installs what it
   said. The todomux that checks the restarted server is still the old one, so a server that says it is
   the version just installed counts as started, whatever API version it speaks (`service.start`).
-- **A client asks before updating past its server**, which it learns from the version handshake
-  (`httpclient.Client.ServerVersion`), not a request of its own: the app from the connection it
-  has, `todomux update` by connecting to the configured server. A server that doesn't answer, or
-  says `dev` (no version to compare), isn't asked about; nor does `--db` look for one.
+- **A client asks before a release that can't talk to its server** (`Updater.weigh`), by the API versions
+  and not the releases': two releases that speak the same one work together. What the server speaks
+  comes from the version handshake, a refusal included (`httpclient.Client.Speaks`, `VersionError`), not a
+  request of its own: the app from the connection it has, `todomux update` by connecting to the configured
+  server. What the release speaks is asked of the release: the downloaded program is run as
+  `todomux version --json`, after its checksum is verified and before it replaces anything. **That command
+  and its answer, a `wire.Version`, are a contract with every todomux already installed: they never
+  change.** Only for a release from before it are the release versions compared. A server that
+  doesn't answer isn't asked about, nor does `--db` look for one.
 - **`todomux update` replaces the file it runs from** (`Host.Executable`, resolved), wherever that is,
   and no other, so `./todomux` under `make try` never replaces the real install. It never runs `go`.
   The new file is made beside the old one and renamed over it, never written into it, once its archive
   has the SHA-256 that `checksums.txt` gives; whatever fails before that leaves the old one as it was.
   A file or directory that can't be written is refused before anything is downloaded, as it belongs to
   whatever installed it.
-- **Nothing looks for a release unasked but the app, with `updates` at `notify`**, as it opens and once
-  a calendar day at most on each machine (`Updater.Newer`). The day is written to the state file before
-  the check, so one that fails or is quit during counts. A development build never looks, why it
-  failed is never said, the server isn't asked about, and nothing is installed. The notice waits until
-  the footer has no message, window, question, typing or key sequence to serve (`Model.sayRelease`).
+- **Nothing looks for a release or installs one unasked but the app, with `updates` at `notify` or `auto`**
+  (`cli/autoupdate.go`). It looks as it opens, once a calendar day at most on each machine
+  (`Updater.Look`): the day is written to the state file before the look, so one that fails or is quit
+  during counts, and why it failed is never said. It compares itself with its server each time it
+  connects or is refused (`Updater.Follow`). A development build does neither, and neither tells of a version
+  that couldn't be put in place of the file todomux runs from.
+- **What `auto` may install**: on a client (a machine with a server configured, even under `--db`) only the
+  version its server runs, and nothing while that isn't known; with no server, the latest release,
+  breaking or not. Never over the file that the machine's own service runs, or may run where that can't be told
+  (`Updater.serves`): a server is never updated or restarted unasked. Nor over a file that isn't the one this
+  todomux started from, which may be newer. All of it is asked again once the download is there, just
+  before the file is replaced. A failure is said, once in a run.
+- **Breaking changes are read from the releases' feed** (`releases.breaking`), by the heading that
+  `scripts/release-notes.sh` gives them, so that heading never changes. When the feed can't be read the
+  message says that there may be some.
+- **News about updates waits** until the footer has no message, window, question, typing or key sequence
+  to serve (`Model.sayNews`). Quitting waits for no download, only for a file being written
+  (`Updater.Close`), so nothing is left beside the binary.
 - **A service installed by any older todomux goes on working after `serve restart`** alone, with its
   unit, address and token as they were. The exceptions are an address that means every network, until
   `serve install` changes it, and a database path with a `?`, until the config file has another:
@@ -227,8 +245,8 @@ here updates the rule in the same commit, or doesn't break it.
   file, switch; if a step fails, the source and the file stay as they were. `--db` or
   `TODOMUX_SERVER` forces the source, and the dialog then says so and changes nothing.
 - **Switching starts a fresh `Model`** (`tui/source.go`), so nothing of the old source stays in
-  memory. Every command is counted and its result tagged with its `session`, but for the
-  look for a newer release, which isn't about the tasks (`lookForRelease`). The app waits for the old
+  memory. Every command is counted and its result tagged with its `session`, but for what is about
+  updating todomux and not the tasks (`Model.aside`). The app waits for the old
   session's commands (5s at most, then cancels them and says a change may not have been saved)
   before it switches, and drops anything later. So a command that only waits (a timer, the next
   event) is bound to `Env.Waits`, never `Env.Ctx`, or the switch hangs until the limit; timers use

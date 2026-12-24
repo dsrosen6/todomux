@@ -65,6 +65,9 @@ func (m *Model) connection(msg connectionMsg) tea.Cmd {
 	if m.lost != nil && m.status == m.notice {
 		m.status = "" // that it is connected is no longer so
 	}
+	if m.lost == nil || errors.Is(m.lost, todo.ErrRefused) {
+		m.aside(m.followServer())
+	}
 	return m.watchConnection(msg.changed)
 }
 
@@ -154,9 +157,13 @@ func (m *Model) refuse(what string) bool {
 	return true
 }
 
-// refuseAction refuses a, resolved from stack, if it changes something.
+// refuseAction refuses a, resolved from stack, if it changes something that
+// needs the server, as choosing which todomux to install doesn't.
 func (m *Model) refuseAction(a keymap.Action, stack []keymap.Context) bool {
 	if m.lost == nil {
+		return false
+	}
+	if _, ok := m.topOverlay().(*updateChoice); ok && a == keymap.Select {
 		return false
 	}
 	what := changes(a, stack)
@@ -222,7 +229,7 @@ func changes(a keymap.Action, stack []keymap.Context) string {
 // from the service.
 func readsAhead(o overlay) bool {
 	switch o.(type) {
-	case *palette, *settingsMenu, *canvasPicker, *namePrompt, *connectDialog, *problemsDialog, *aboutWindow:
+	case *palette, *settingsMenu, *canvasPicker, *namePrompt, *connectDialog, *problemsDialog, *aboutWindow, *updateChoice:
 		return false
 	}
 	return true

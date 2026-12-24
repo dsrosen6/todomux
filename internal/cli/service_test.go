@@ -55,6 +55,9 @@ type machine struct {
 	published *fakeReleases
 	// processes are what ps lists besides the service, as it prints them.
 	processes []string
+	// apis are the API versions that the releases downloaded speak. One
+	// that isn't here can't say.
+	apis map[string]int
 	// restarted, if set, runs once systemd has restarted the service.
 	restarted func()
 }
@@ -118,6 +121,16 @@ func (m *machine) command(_ context.Context, c daemon.Command) ([]byte, error) {
 	_, err := os.Stat(m.unit())
 	loaded := err == nil
 	switch {
+	case strings.HasPrefix(filepath.Base(c.Name), ".todomux-update-") && slices.Equal(c.Args, []string{"version", "--json"}):
+		// Another todomux, downloaded to be asked this.
+		version := strings.TrimPrefix(readFile(m.t, c.Name), "build of ")
+		if info, err := os.Stat(c.Name); err != nil || info.Mode().Perm()&0o100 == 0 {
+			m.t.Errorf("%s can't be run: %v", c.Name, err)
+		}
+		if api := m.apis[version]; api != 0 {
+			return fmt.Appendf(nil, `{"api":%d,"app":%q,"more":true}`, api, version), nil
+		}
+		return nil, errors.New("unknown flag: --json")
 	case c.Name == "systemctl" && m.busErr != nil:
 		return nil, m.busErr
 	case line == "systemctl --user show --property=Version":

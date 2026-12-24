@@ -6,6 +6,9 @@
 # a user (docs, test, build, …) are left out. A line ends with the number of
 # its pull request, which GitHub links, or else with the commit's hash.
 # REPO_URL, if set, adds a link to all of the changes.
+#
+# The heading "Breaking changes" is a contract: an app that has updated itself
+# finds it in the published notes, to say that there are some.
 set -euo pipefail
 
 tag=${1:?usage: release-notes.sh TAG}

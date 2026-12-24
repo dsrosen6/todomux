@@ -6,6 +6,7 @@ package cli
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -18,6 +19,7 @@ import (
 	"github.com/dsrosen6/todomux/internal/daemon"
 	"github.com/dsrosen6/todomux/internal/todo"
 	"github.com/dsrosen6/todomux/internal/tui/widget"
+	"github.com/dsrosen6/todomux/internal/wire"
 )
 
 // version, when a build sets it with
@@ -186,18 +188,26 @@ func NewRootCmd(env Environment, runTUI TUIRunner) *cobra.Command {
 	return root
 }
 
-// newVersionCmd prints what --version does.
+// newVersionCmd prints what --version does, or with --json the API version
+// too. An older todomux asks a downloaded one for that before it installs it
+// ([Updater.speaks]), so --json is a contract with the ones already out there:
+// it must go on working, and printing a [wire.Version].
 func newVersionCmd() *cobra.Command {
-	return &cobra.Command{
-		Use:                   "version",
-		Short:                 "Print todomux's version",
-		Args:                  cobra.NoArgs,
-		DisableFlagsInUseLine: true,
+	var asJSON bool
+	cmd := &cobra.Command{
+		Use:   "version",
+		Short: "Print todomux's version",
+		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
+			if asJSON {
+				return json.NewEncoder(cmd.OutOrStdout()).Encode(wire.Version{API: wire.APIVersion, App: cmd.Root().Version})
+			}
 			_, err := fmt.Fprintf(cmd.OutOrStdout(), "todomux version %s\n", cmd.Root().Version)
 			return err
 		},
 	}
+	cmd.Flags().BoolVar(&asJSON, "json", false, "print it as JSON, with the version of the API that a client and its server must both speak")
+	return cmd
 }
 
 // showHelp is the RunE of a command that only holds others. With one, and
@@ -238,7 +248,9 @@ func runApp(cmd *cobra.Command, env Environment, runTUI TUIRunner) (err error) {
 	// What restarting the service prints would draw over the app: its
 	// errors say what the app needs to.
 	if u, err := NewUpdater(env, io.Discard, io.Discard); err == nil {
-		u.server = func(context.Context) string { return serverVersion(conns.service()) }
+		defer u.Close()
+		u.server = func(context.Context) wire.Version { return conns.server() }
+		u.client = conns.client
 		u.state = l.paths.State
 		opts.Update = u
 	}

@@ -173,7 +173,7 @@ func (f *fakeSettings) Options() []tui.Option {
 		tui.WithTableLines(widget.Lines(f.value("table_lines"))),
 		tui.WithTaskPageSize(tui.TaskPageSize(f.value("task_page_size"))),
 		tui.WithBrowserSize(tui.BrowserSize(f.value("browser_size"))),
-		tui.WithReleaseNotice(f.index("updates") >= 0 && f.value("updates") == "notify"),
+		tui.WithUpdates(f.updates()),
 	}
 }
 
@@ -427,4 +427,12 @@ func TestHelpInANarrowTerminal(t *testing.T) {
 			}
 		}
 	})
+}
+
+// updates is the value of that setting, manual without one.
+func (f *fakeSettings) updates() tui.Updates {
+	if f.index("updates") < 0 {
+		return tui.UpdatesManual
+	}
+	return tui.Updates(f.value("updates"))
 }

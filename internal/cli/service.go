@@ -89,15 +89,11 @@ func findService(ctx context.Context, cmd *cobra.Command, env Environment) (*ser
 	if h.UID == 0 {
 		return nil, errors.New("run this as yourself, without sudo: the service runs as the user who installs it, on that user's tasks (to serve root's own, run `todomux serve` instead)")
 	}
-	dirs, err := xdgDirs(env.LookupEnv)
+	systemd, err := userSystemd(env)
 	if err != nil {
 		return nil, err
 	}
-	homes := []string{dirs.config}
-	if home, _ := env.LookupEnv("HOME"); home != "" {
-		homes = append(homes, filepath.Join(home, ".config"))
-	}
-	s := &service{serviceManager: daemon.NewSystemd(h, homes...), env: env, host: h, cmd: cmd}
+	s := &service{serviceManager: systemd, env: env, host: h, cmd: cmd}
 	if env.Stdin != nil {
 		s.in = bufio.NewReader(env.Stdin)
 	}
@@ -108,6 +104,20 @@ func findService(ctx context.Context, cmd *cobra.Command, env Environment) (*ser
 		return nil, err
 	}
 	return s, nil
+}
+
+// userSystemd is the systemd of env's user, which may not be there: see
+// [daemon.Systemd.Check].
+func userSystemd(env Environment) (*daemon.Systemd, error) {
+	dirs, err := xdgDirs(env.LookupEnv)
+	if err != nil {
+		return nil, err
+	}
+	homes := []string{dirs.config}
+	if home, _ := env.LookupEnv("HOME"); home != "" {
+		homes = append(homes, filepath.Join(home, ".config"))
+	}
+	return daemon.NewSystemd(env.Host, homes...), nil
 }
 
 // printf prints a message on standard output, its commands quoted.

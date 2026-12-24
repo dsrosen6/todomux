@@ -50,7 +50,7 @@ type options struct {
 	assistant    func() (AssistantSetup, error)
 	about        func() About
 	updater      Updater
-	notice       bool
+	updates      Updates
 	problem      error
 }
 
@@ -161,11 +161,12 @@ func WithBrowserSize(s BrowserSize) Option {
 	return func(o *options) { o.browserSize = s }
 }
 
-// WithReleaseNotice has the app look for a newer release as it opens, with
-// its [Updater], and say so in the footer if there is one. The default is
-// off.
-func WithReleaseNotice(on bool) Option {
-	return func(o *options) { o.notice = on }
+// WithUpdates sets what the app does about new releases by itself, with its
+// [Updater]: it looks for one as it opens, and compares itself with its server
+// when it connects. The footer says what came of it. The default is
+// [UpdatesManual].
+func WithUpdates(u Updates) Option {
+	return func(o *options) { o.updates = u }
 }
 
 // WithTheme sets the colors the app is drawn in. The default is todomux's

@@ -29,6 +29,7 @@ func (m *Model) openConnection() tea.Cmd {
 		source:  m.opts.connections.Current(),
 		problem: m.opts.problem,
 		lost:    func() error { return m.lost },
+		updates: m.opts.updater != nil,
 	}
 	d.menu = d.problem != nil || d.source.Server != "" || d.source.SetBy != ""
 	return m.openOverlay(d, 0)
@@ -62,6 +63,8 @@ type connectDialog struct {
 	problem error
 	// lost returns why the server can't be reached now, if it can't.
 	lost func() error
+	// updates says that todomux can be updated here.
+	updates bool
 
 	// menu is set while the menu shows rather than the form, and fromMenu
 	// when the form was opened from it.
@@ -105,6 +108,13 @@ const spinEvery = 90 * time.Millisecond
 
 var spinner = []rune("⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏")
 
+// atLaunch reports whether this is the menu of a launch whose server can't
+// be used, with nothing under way.
+func (d *connectDialog) atLaunch() bool { return d.menu && d.problem != nil && d.doing == "" }
+
+// updateTodomuxMsg asks the root for Update todomux.
+type updateTodomuxMsg struct{}
+
 // connectChoice is a row of the menu.
 type connectChoice struct {
 	label string
@@ -119,6 +129,12 @@ func (d *connectDialog) choices() []connectChoice {
 	if (atLaunch || errors.Is(d.lost(), todo.ErrRefused)) && d.source.Server != "" {
 		out = append(out, connectChoice{"Try again", func(d *connectDialog) tea.Cmd {
 			return d.try("Connecting", d.conns.Retry)
+		}})
+	}
+	// At a launch there is no command palette to update todomux from.
+	if d.updates && errors.Is(cmp.Or(d.problem, d.lost()), todo.ErrOtherVersion) {
+		out = append(out, connectChoice{"Update todomux on this machine", func(*connectDialog) tea.Cmd {
+			return func() tea.Msg { return updateTodomuxMsg{} }
 		}})
 	}
 	if d.source.SetBy != "" {
@@ -193,7 +209,7 @@ func (d *connectDialog) Init() tea.Cmd { return nil }
 // go back to, so there the keys that quit do, unless there is an attempt to
 // stop.
 func (d *connectDialog) Contexts() []keymap.Context {
-	if d.menu && d.problem != nil && d.doing == "" {
+	if d.atLaunch() {
 		return []keymap.Context{keymap.List, keymap.Base}
 	}
 	if d.menu {

@@ -75,6 +75,7 @@ var listPlaces = []listPlace{
 	{name: "assistant", top: keymap.AssistantSetup, scrolls: true, open: (*harness).openAssistant},
 	{name: "config problems", top: keymap.ConfigProblems, scrolls: true},
 	{name: "server connection", top: keymap.List, short: true, open: func(h *harness) { h.press("ctrl+w", "S") }},
+	{name: "versions to update to", top: keymap.Choosing, short: true, open: (*harness).update},
 
 	{name: "view settings", top: keymap.ViewForm, open: func(h *harness) { h.press("v") }, made: []madeThings{viewSorts, viewConditions}},
 	{name: "view settings' collections", top: keymap.Choosing, open: func(h *harness) {
@@ -217,6 +218,9 @@ func openListIn(t *testing.T, p listPlace, k keymap.Keymap) *harness {
 		c.connected("nas")
 	}
 	opts := append(withAssistant(assistantSetup, nil), tui.WithKeymap(k), tui.WithSettings(f), tui.WithConnections(c))
+	if p.name == "versions to update to" {
+		opts = append(opts, tui.WithUpdater(newChoice()))
+	}
 	h := start(t, svc, listScreen.w, listScreen.h, opts...)
 	h.vim = k.LikeVim()
 	if p.open != nil {

@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -8,6 +9,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 
+	"github.com/dsrosen6/todomux/internal/todo"
 	"github.com/dsrosen6/todomux/internal/tui/collsettings"
 	"github.com/dsrosen6/todomux/internal/tui/keymap"
 	"github.com/dsrosen6/todomux/internal/tui/layout"
@@ -176,6 +178,14 @@ func (m *Model) showOverlay(o overlay, leaf layout.LeafID) tea.Cmd {
 	return m.toOverlay(o.Init())
 }
 
+// topOverlay is the open overlay, or nil.
+func (m *Model) topOverlay() overlay {
+	if m.overlay == nil {
+		return nil
+	}
+	return m.overlay.overlay
+}
+
 // openOver opens o over the open overlay, which comes back when o
 // closes.
 func (m *Model) openOver(o overlay) tea.Cmd {
@@ -265,6 +275,9 @@ func (m *Model) overlayMsg(msg overlayMsg) tea.Cmd {
 		m.leave()
 		return nil
 	}
+	if done, ok := msg.msg.(attemptMsg); ok && m.env.Service == nil && errors.Is(done.err, todo.ErrOtherVersion) {
+		m.aside(m.followServer()) // as at the launch
+	}
 	if o == nil || o.gen != msg.gen {
 		if lostText(msg.msg) != "" {
 			m.keepUnsaved(msg.from, msg.msg)
@@ -290,6 +303,12 @@ func (m *Model) overlayMsg(msg overlayMsg) tea.Cmd {
 	case paletteRunMsg:
 		m.closeOverlay()
 		return inner.run(m, o.leaf)
+	case updateTodomuxMsg:
+		m.updateTodomux()
+		return nil
+	case installMsg:
+		m.install(inner)
+		return m.backOverlay()
 	case widget.BrowseMsg:
 		return m.openOver(newBrowser(m.env, inner.Collection, true))
 	case widget.TrashMsg:

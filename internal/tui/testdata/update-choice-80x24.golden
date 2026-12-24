@@ -1,0 +1,24 @@
+╭─ Inbox ──────────────────────────────────────────────────────────── 0 tasks ─╮
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│       ╭─ Update todomux ─────────────────────────────────────────────╮       │
+│       │ The server runs v0.1.1, which v0.2.0 can't talk to: this     │       │
+│       │ machine won't reach the server until that is updated.        │       │
+│       │                                                              │       │
+│       │ › Install v0.1.1, which the server runs                      │       │
+│       │   Install v0.2.0, the latest release                         │       │
+│       ╰──────────────────────────────────────────────────────────────╯       │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+╰──────────────────────────────────────────────────────────────────────────────╯
+ ◆ Main                                     enter install · esc cancel · ? help

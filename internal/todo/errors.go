@@ -69,4 +69,7 @@ var (
 	// is wrong, or one of the two needs updating. Trying again doesn't
 	// help.
 	ErrRefused = errors.New("the todomux server refused this client")
+	// ErrOtherVersion comes with ErrRefused when the reason is that the
+	// server speaks another API version: updating one of the two helps.
+	ErrOtherVersion = errors.New("the todomux server speaks another API version")
 )

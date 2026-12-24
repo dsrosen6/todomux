@@ -7,12 +7,15 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/xml"
 	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"net/url"
 	"path"
+	"regexp"
+	"slices"
 	"strings"
 	"time"
 )
@@ -55,6 +58,79 @@ func (r releases) latest(ctx context.Context) (string, error) {
 		return "", errors.New("it named no release")
 	}
 	return version, nil
+}
+
+// A release is one of those published.
+type release struct {
+	version string
+	// breaking says that its notes have a section of breaking changes.
+	breaking bool
+}
+
+// breakingHeading is the heading of that section, as HTML. Only
+// scripts/release-notes.sh writes it, for a release that has some.
+var breakingHeading = regexp.MustCompile(`<h[1-6][^>]*>\s*Breaking changes\s*</h`)
+
+// published lists the releases published before the one called after, or the
+// latest if that is empty, newest first and some at a time. It reads their
+// Atom feed, which like the page of the latest has no hourly limit.
+func (r releases) published(ctx context.Context, after string) ([]release, error) {
+	ctx, cancel := context.WithTimeout(ctx, askLimit)
+	defer cancel()
+	resp, err := r.request(ctx, http.MethodGet, ".atom?after="+url.QueryEscape(after))
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("it answered %s", resp.Status)
+	}
+	var feed struct {
+		Entries []struct {
+			Link struct {
+				Href string `xml:"href,attr"`
+			} `xml:"link"`
+			Content string `xml:"content"`
+		} `xml:"entry"`
+	}
+	if err := xml.NewDecoder(io.LimitReader(resp.Body, maxDownload)).Decode(&feed); err != nil {
+		return nil, inWords(err)
+	}
+	var out []release
+	for _, e := range feed.Entries {
+		if v := path.Base(e.Link.Href); isRelease(v) {
+			out = append(out, release{v, breakingHeading.MatchString(e.Content)})
+		}
+	}
+	return out, nil
+}
+
+// breaking reports whether version, or a release skipped on the way there
+// from current, has breaking changes.
+func (r releases) breaking(ctx context.Context, current, version string) (bool, error) {
+	const maxPages = 50
+	after, found := "", false
+	for range maxPages {
+		page, err := r.published(ctx, after)
+		if err != nil {
+			return false, err
+		}
+		for _, p := range page {
+			if p.breaking && compareVersions(p.version, current) > 0 && compareVersions(p.version, version) <= 0 {
+				return true, nil
+			}
+			found = found || p.version == version
+		}
+		if len(page) == 0 || page[len(page)-1].version == after ||
+			slices.ContainsFunc(page, func(p release) bool { return p.version == current }) {
+			break
+		}
+		after = page[len(page)-1].version
+	}
+	if !found {
+		return false, fmt.Errorf("%s isn't among the releases", version)
+	}
+	return false, nil
 }
 
 // archive downloads the archive of version for a system, and checks it

@@ -96,7 +96,7 @@ type Config struct {
 	// full (screen).
 	BrowserSize string `mapstructure:"browser_size"`
 	// Updates is what the app does about new releases by itself: nothing
-	// (manual), or say that there is one (notify).
+	// (manual), say that there is one (notify), or install it (auto).
 	Updates string `mapstructure:"updates"`
 
 	// ThemeMode is which theme colors the app: auto, dark, light or
@@ -227,7 +227,7 @@ var settings = []setting{
 	seconds("done_linger", 2, 60, "0", "1", "2", "3", "5", "10").named("Checked tasks linger (seconds)"),
 	oneOf("task_page_size", "centered", "side", "full").named("Task page size"),
 	oneOf("browser_size", "large", "full").named("Collection browser size"),
-	oneOf("updates", "manual", "notify").named("Updates"),
+	oneOf("updates", "manual", "notify", "auto").named("Updates"),
 }
 
 // named gives s its label in the Settings menu: a short, sentence-case

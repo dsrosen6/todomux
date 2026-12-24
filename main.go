@@ -83,7 +83,7 @@ func clientOptions(cfg cli.Config) []tui.Option {
 		tui.WithDoneLinger(time.Duration(cfg.DoneLinger) * time.Second),
 		tui.WithTaskPageSize(tui.TaskPageSize(cfg.TaskPageSize)),
 		tui.WithBrowserSize(tui.BrowserSize(cfg.BrowserSize)),
-		tui.WithReleaseNotice(cfg.Updates == "notify"),
+		tui.WithUpdates(tui.Updates(cfg.Updates)),
 	}
 }
 
@@ -100,12 +100,18 @@ type updater struct {
 	u *cli.Updater
 }
 
-func (u updater) Check(ctx context.Context) (tui.UpdateCheck, error) {
-	c, err := u.u.Check(ctx)
+func (u updater) Check(ctx context.Context, downloading func(version string)) (tui.UpdateCheck, error) {
+	c, err := u.u.Check(ctx, downloading)
 	return tui.UpdateCheck(c), err
 }
 
-func (u updater) Newer(ctx context.Context) (string, error) { return u.u.Newer(ctx) }
+func (u updater) Look(ctx context.Context, auto bool) tui.UpdateNews {
+	return tui.UpdateNews(u.u.Look(ctx, auto))
+}
+
+func (u updater) Follow(ctx context.Context, auto bool) tui.UpdateNews {
+	return tui.UpdateNews(u.u.Follow(ctx, auto))
+}
 
 func (u updater) Install(ctx context.Context, version string) (tui.UpdateResult, error) {
 	r, err := u.u.Install(ctx, version)

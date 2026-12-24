@@ -42,11 +42,13 @@ const (
 	EventsPath  = "/api/events"
 )
 
-// Version is the reply to a GET of [VersionPath].
+// Version is the reply to a GET of [VersionPath]. `todomux version --json`
+// prints it too, for an older todomux to ask one it has downloaded which API
+// it speaks: neither the command nor this form may ever change.
 type Version struct {
-	// API is the server's [APIVersion].
+	// API is the [APIVersion] of the server, or of the todomux asked.
 	API int `json:"api"`
-	// App is the server's todomux version, as --version prints it, for
+	// App is its todomux version, as --version prints it, for
 	// telling the user which side to update.
 	App string `json:"app"`
 }

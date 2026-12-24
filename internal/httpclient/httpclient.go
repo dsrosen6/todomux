@@ -233,6 +233,21 @@ func (c *Client) ServerVersion() string {
 	return c.app
 }
 
+// Speaks is what the server says of itself: its todomux and API versions.
+// Unlike [Client.ServerVersion] it is known too once the server has refused
+// this client for its API version. It is zero while neither is known.
+func (c *Client) Speaks() wire.Version {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.verified {
+		return wire.Version{API: wire.APIVersion, App: c.app}
+	}
+	if e, ok := errors.AsType[*VersionError](c.refused); ok {
+		return e.Version
+	}
+	return wire.Version{}
+}
+
 // checkVersion fails unless v is the version this build speaks.
 func (c *Client) checkVersion(v wire.Version) error {
 	if v.API == wire.APIVersion {
@@ -243,7 +258,7 @@ func (c *Client) checkVersion(v wire.Version) error {
 		older = "this todomux"
 	}
 	return &VersionError{
-		App: v.App,
+		Version: v,
 		// What to do comes first: a footer may cut the rest short.
 		msg: fmt.Sprintf("update %s: the todomux server on %s speaks API version %d (it is todomux %s) and this todomux version %d (%s)",
 			older, c.where, v.API, v.App, wire.APIVersion, c.version),
@@ -251,16 +266,19 @@ func (c *Client) checkVersion(v wire.Version) error {
 }
 
 // A VersionError says that a todomux server answered and took the token, but
-// speaks another API version than this build. It wraps [todo.ErrRefused].
+// speaks another API version than this build. It wraps [todo.ErrRefused] and
+// [todo.ErrOtherVersion].
 type VersionError struct {
-	// App is the server's todomux version, as --version prints it there.
-	App string
+	// Version is what the server said of itself.
+	wire.Version
 	msg string
 }
 
 func (e *VersionError) Error() string { return e.msg }
 
-func (e *VersionError) Unwrap() error { return todo.ErrRefused }
+func (e *VersionError) Unwrap() []error {
+	return []error{todo.ErrRefused, todo.ErrOtherVersion}
+}
 
 // read calls a method that changes nothing.
 func (c *Client) read[Req, Resp any](ctx context.Context, m wire.Method[Req, Resp], req Req) (Resp, error) {

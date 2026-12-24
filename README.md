@@ -61,18 +61,37 @@ you started yourself, it leaves running and says so: restart those yourself.
 A development build, such as one from a clone, is replaced only once you say so (`--yes` in a script).
 
 In the app, **Update todomux** in the `:` palette does the same in the background, then says to
-quit and reopen todomux to use the new version. On a client, both update only that machine, never
-the server: run `todomux update` on the server first, as a client may not be able to reach a server
-that runs an older todomux. When the server runs an older version than the one about to be
-installed, both say so and ask before going on (`--yes` in a script); a server that can't be
-reached, or runs a development build, isn't asked about. Updating the server from a client is
-planned.
+quit and reopen todomux to use the new version. If the server refuses this todomux as the app starts,
+the window that says so has it too.
 
-todomux doesn't look for releases by itself unless you ask it to: set **Updates** in the Settings
-menu (`,`), or `updates` in the config file, to `notify` (the default is `manual`). The app then
-looks when you open it, in the background and once a day at most on each machine, and its bottom line
-says when a newer release is out. It installs nothing, and says nothing when it can't look, such as
-without a network, or when it couldn't replace the file it runs from. A development build never looks, and nor does any command.
+On a client, both update only that machine, never the server: run `todomux update` on the server
+first. If the latest release can't talk to the todomux your server runs, both say so and ask before
+going on (`--yes` in a script), because this machine won't reach the server until that is updated too.
+When the server runs a newer version than this machine, you can choose the server's version instead.
+Neither asks about a server that can't be reached.
+
+#### Updating by itself
+
+**Updates** in the Settings menu (`,`), or `updates` in the config file, is what the app does about
+new releases by itself:
+
+- `manual`, the default: nothing.
+- `notify`: when a newer release is out, the bottom line says so. On a client it also says when the
+  server runs a newer version than this machine, or an older one than the new release.
+- `auto`: the app installs it, and says to quit and reopen todomux. On a client it installs the version
+  the server runs, never a later one, so the two always work together. Without a server it installs
+  the latest release, even one with breaking changes, and then says so: what they are is in the
+  [release notes](https://github.com/dsrosen6/todomux/releases).
+
+It looks for releases in the background when you open the app, once a day at most on each machine, and
+at the server's version each time it connects. If an install fails, the bottom line says why, and your
+todomux stays as it was. With `notify` it says nothing when it couldn't replace the file it runs from,
+such as one that a package manager installed.
+
+A server is never updated by itself: on a machine whose service runs the same file as the app, `auto`
+does what `notify` does. So with `auto` on your clients, you only have to run `todomux update` on the
+server, and they follow. A development build does none of this, and nor does any command or assistant:
+only the open app does.
 
 ## Use
 
@@ -552,7 +571,8 @@ If the server gets other addresses, or another token, run `todomux serve code` o
 To use this machine's own database for once, name its file with `--db`. The `TODOMUX_SERVER`
 environment variable takes a code too, over the config file's.
 
-Keep todomux at the same version everywhere, with `todomux update` on each machine. When a client
+Keep todomux at the same version everywhere: run `todomux update` on the server, and then on each
+client, or have the clients [follow the server by themselves](#updating-by-itself). When a client
 and the server are too far apart to work together, the client says which of the two to update. A
 service updated some other way, such as with `install.sh` or `go install`, goes on running the old version until
 you run `todomux serve restart`.
@@ -581,7 +601,8 @@ second time.
 
 If something other than your server answers at its address, as on another network, nothing is sent to
 it. If the server refuses the token, or the versions don't match, todomux stops trying and says why. Fix
-that, then choose **Server connection** to connect again, with a new code if it is the token.
+that, then choose **Server connection** to connect again, with a new code if it is the token, or
+**Update todomux** if this machine is the older one.
 
 If the server can't be used when todomux starts, it says why and asks: try again, change the address,
 connect with another code, or use the tasks on this machine, which removes the code. It never shows

@@ -41,6 +41,10 @@ type Connections struct {
 	// be no more.
 	cancel context.CancelFunc
 	closed bool
+	// refusing is what the configured server said of itself when it last
+	// refused this todomux for its API version, zero once that is no
+	// longer so.
+	refusing wire.Version
 }
 
 // whenMissing is what to do about a local database that doesn't exist.
@@ -132,6 +136,27 @@ func (c *Connections) service() todo.Service {
 	return c.open[len(c.open)-1].Service
 }
 
+// server is what the server in use says of itself, or the configured one that
+// refuses this todomux for its API version. It is zero when there is none, or
+// it can't be told now.
+func (c *Connections) server() wire.Version {
+	if client, ok := c.service().(*httpclient.Client); ok {
+		return client.Speaks()
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.refusing
+}
+
+// client reports whether a server is configured, even if --db has a local
+// database open instead, or the connection code is no good.
+func (c *Connections) client() bool {
+	c.l.mu.Lock()
+	defer c.l.mu.Unlock()
+	from := c.l.origins["server"].kind // no flag but --db sets it
+	return c.l.cfg.Server != "" || from == fromFlag || c.l.badServer != nil && from == fromFile
+}
+
 // setBy names what chooses the source from outside the config file, if
 // anything. Hold l.mu.
 func (c *Connections) setBy() string {
@@ -170,6 +195,7 @@ func (c *Connections) use(o opened) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.open = append(c.open, o)
+	c.refusing = wire.Version{}
 }
 
 // Read reads a pasted connection code, returning its addresses for the user
@@ -237,6 +263,13 @@ func (c *Connections) Retry(ctx context.Context) error {
 		return err
 	}
 	o, err := openServer(ctx, code)
+	var refusing wire.Version
+	if e, ok := errors.AsType[*httpclient.VersionError](err); ok {
+		refusing = e.Version
+	}
+	c.mu.Lock()
+	c.refusing = refusing
+	c.mu.Unlock()
 	if e, ok := errors.AsType[*ConnectionError](err); ok && errors.Is(err, wire.ErrUnauthorized) {
 		e.err = fmt.Errorf("%w in the connection code from %s", e.err, from)
 	}

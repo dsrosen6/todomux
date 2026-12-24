@@ -186,7 +186,7 @@ A server that the operating system keeps running, set up with `todomux serve ins
 _Avoid_: Daemon, unit, agent, background process
 
 **Update**:
-Putting the latest release of todomux in place of the one that is running, on one machine, with `todomux update` or Update todomux in the app, and restarting the service if it runs the file replaced. The release's binary is downloaded, however the one before was installed. On a client it is that machine alone, never the server, and it asks first when the server runs an older todomux than the one it installs. An assistant never updates todomux. With the Updates Setting at `notify`, the app says when there is a newer release, for which it looks once a day at most; it still installs nothing by itself.
+Putting the latest release of todomux in place of the one that is running, on one machine, with `todomux update` or Update todomux in the app, and restarting the service if it runs the file replaced. The release's binary is downloaded, however the one before was installed. On a client it is that machine alone, never the server, and it asks first when the release speaks another API version than the server, offering the server's version too when that is newer than this one. An assistant never updates todomux. With the Updates Setting at `notify`, the app says when there is a newer release, for which it looks once a day at most, or when its server runs a newer version. At `auto` it installs by itself: on a client the server's version and no other, and with no server configured the latest release; but never over the file that the machine's own Service runs, where it does what `notify` does.
 _Avoid_: Upgrade, self-update, install (for the whole)
 
 ## Assistants

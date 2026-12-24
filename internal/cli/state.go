@@ -14,7 +14,7 @@ type state struct {
 	// LastCanvas is the name of the canvas open last.
 	LastCanvas string `json:"last_canvas,omitempty"`
 	// LastReleaseCheck is when the app last looked for a new release by
-	// itself, whatever came of it: see [Updater.Newer].
+	// itself, whatever came of it: see [Updater.Look].
 	LastReleaseCheck time.Time `json:"last_release_check,omitzero"`
 }
 

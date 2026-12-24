@@ -24,7 +24,8 @@ import (
 //
 // Every command's result is tagged with the session it was started in, so
 // step 2 knows when all have finished, and one that came later all the same
-// would be dropped.
+// would be dropped. Only what is about updating todomux isn't: see
+// [Model.aside].
 
 // leaveLimit is how long the app waits for the old service to finish what
 // it was asked, before it gives up and says that a change may not have been
@@ -168,7 +169,7 @@ func (m *Model) arrive() tea.Cmd {
 	next.pageSize, next.browserSize = m.pageSize, m.browserSize
 	next.settingsProblem, next.problemsShown = m.settingsProblem, m.problemsShown
 	next.light, next.asked = m.light, m.asked
-	next.newRelease, next.releaseSettled = m.newRelease, m.releaseSettled
+	next.news, next.releaseSettled = m.news, m.releaseSettled
 	*m = *next
 
 	now := "using the tasks on this machine"

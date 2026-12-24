@@ -377,21 +377,28 @@ func TestRefusedOnReconnecting(t *testing.T) {
 		name string
 		h    http.Handler
 		want string
+		says wire.Version
 	}{
-		{"newer API", version(wire.APIVersion + 1), "update this todomux"},
-		{"another token", unauthorized(), "refused the token"},
+		{"newer API", version(wire.APIVersion + 1), "update this todomux", wire.Version{API: wire.APIVersion + 1, App: "v-server"}},
+		{"another token", unauthorized(), "refused the token", wire.Version{}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			inBubble(t, func(t *testing.T, s *server) {
 				c := s.mustConnect(t, httpclient.Options{})
 				events := c.Subscribe(t.Context())
+				if got, want := c.Speaks(), (wire.Version{API: wire.APIVersion, App: "v-server"}); got != want {
+					t.Errorf("connected: Speaks = %+v, want %+v", got, want)
+				}
 				s.serve(tt.h)
 				s.h.CloseStreams()
 				time.Sleep(5 * time.Second)
 				wantConnection(t, "back", c, todo.ErrRefused)
 				if _, err := c.Connection(); !strings.Contains(fmt.Sprint(err), tt.want) {
 					t.Errorf("Connection = %v, want %q in it", err, tt.want)
+				}
+				if got := c.Speaks(); got != tt.says {
+					t.Errorf("refused: Speaks = %+v, want %+v", got, tt.says)
 				}
 				dials := len(s.dials)
 				time.Sleep(time.Hour)
@@ -454,6 +461,9 @@ func TestConnectErrors(t *testing.T) {
 				_, err := n.connect(t, httpclient.Options{})
 				if !errors.Is(err, tt.is) || errors.Is(err, todo.ErrMaybeSaved) {
 					t.Fatalf("Connect = %v, want %v and not ErrMaybeSaved", err, tt.is)
+				}
+				if got, want := errors.Is(err, todo.ErrOtherVersion), strings.HasSuffix(tt.name, "er server"); got != want {
+					t.Errorf("Connect = %v, is ErrOtherVersion: %t, want %t", err, got, want)
 				}
 				msg := err.Error()
 				if !strings.Contains(msg, tt.want) || strings.Contains(msg, token) || strings.Contains(msg, "\n") {

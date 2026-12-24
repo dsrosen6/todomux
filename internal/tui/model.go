@@ -138,11 +138,13 @@ type Model struct {
 	// until the footer can say so, and problemStatus the last it said.
 	settingsDue                    bool
 	settingsProblem, problemStatus string
-	// newRelease is a newer release that the footer is still to tell of, and
+	// news is what the footer is still to tell of updates, and
 	// releaseSettled is set once Update todomux has been chosen, which
-	// tells of it itself.
-	newRelease     string
+	// tells of a newer release itself. apart are commands to run apart from
+	// the session (see [Model.aside]).
+	news           []UpdateNews
 	releaseSettled bool
+	apart          []tea.Cmd
 	// light is set when the terminal last said that its background is, and
 	// asked while it has been asked as often as need be (see theme.go).
 	// background and foreground are the colors it said it has, if it has,
@@ -229,7 +231,7 @@ type expireMsg struct{}
 // the canvas, so no change made after the load is missed.
 func (m *Model) Init() tea.Cmd {
 	if m.env.Service == nil {
-		return tea.Batch(m.session.track(tea.Batch(m.openConnection(), m.watchSettings(), m.askBackground())), m.lookForRelease())
+		return tea.Batch(m.session.track(tea.Batch(m.openConnection(), m.watchSettings(), m.askBackground())), m.lookForRelease(), m.followServer())
 	}
 	return tea.Batch(m.session.track(tea.Batch(m.subscribe(), m.watchSettings(), m.showProblems(), m.askBackground())), m.lookForRelease())
 }
@@ -251,27 +253,32 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		cmd = tea.Batch(cmd, again)
 	}
 	m.setModes()
-	m.sayRelease()
+	m.sayNews()
 	if ask := m.askBackground(); ask != nil {
 		cmd = tea.Batch(cmd, ask)
 	}
 	cmd = m.session.track(cmd)
+	apart := m.apart
+	m.apart = nil
 	if m.leaving != nil && m.session.idle() {
-		return m, m.arrive()
+		cmd = m.arrive()
+	}
+	if len(apart) > 0 {
+		cmd = tea.Batch(append(apart, cmd)...)
 	}
 	return m, cmd
 }
 
 func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
+	case updateDownloadingMsg:
+		m.downloading(msg)
 	case updateCheckedMsg:
 		return m, m.checked(msg)
-	case releaseMsg:
-		if !m.releaseSettled {
-			m.newRelease = string(msg)
-		}
+	case updateNewsMsg:
+		m.news = append(m.news, UpdateNews(msg))
 	case installMsg:
-		return m, m.install(msg.check)
+		m.install(msg)
 	case updatedMsg:
 		m.updated(msg)
 		return m, nil
@@ -595,7 +602,8 @@ func (m *Model) action(a keymap.Action, count int) tea.Cmd {
 	case keymap.Assistant:
 		return m.openAssistant()
 	case keymap.Update:
-		return m.updateTodomux()
+		m.updateTodomux()
+		return nil
 	case keymap.About:
 		return m.openAbout()
 	}
