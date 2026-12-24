@@ -14,9 +14,15 @@
 // another category or delete them too. What a delete takes from tasks, and
 // whose Done when it turns off, is confirmed. Every change is saved at once,
 // through the host's save function.
+//
+// The entries are searched by name. A category that matches shows with all its
+// statuses, and a status that matches under its category. Moving an entry then
+// takes it past the next one that shows, a status still only within its
+// category: past the last that shows there it goes to the neighbouring one.
 package statusedit
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"slices"
@@ -27,18 +33,20 @@ import (
 	"github.com/dsrosen6/todomux/internal/todo"
 	"github.com/dsrosen6/todomux/internal/tui/keymap"
 	"github.com/dsrosen6/todomux/internal/tui/picker"
+	"github.com/dsrosen6/todomux/internal/tui/search"
 	"github.com/dsrosen6/todomux/internal/tui/textfield"
 	"github.com/dsrosen6/todomux/internal/tui/widget"
 )
 
-// Keymap stacks, above Global: browsing, on a status or not, naming an
-// entry, naming a new one, and choosing from a list.
+// Keymap stacks, above Global: browsing, on a status or not, typing a search,
+// naming an entry, naming a new one, and choosing from a list.
 var (
-	browseContexts = []keymap.Context{keymap.OptionEditor, keymap.List}
-	statusContexts = []keymap.Context{keymap.OptionEditor, keymap.OptionColor, keymap.List}
-	namingContexts = []keymap.Context{keymap.Editing, keymap.OptionEditor, keymap.List}
-	askingContexts = []keymap.Context{keymap.Prompt, keymap.OptionEditor, keymap.List}
-	choiceContexts = []keymap.Context{keymap.Choosing, keymap.List}
+	browseContexts    = []keymap.Context{keymap.OptionEditor, keymap.List}
+	statusContexts    = []keymap.Context{keymap.OptionEditor, keymap.OptionColor, keymap.List}
+	searchingContexts = []keymap.Context{keymap.Searching, keymap.OptionEditor, keymap.List}
+	namingContexts    = []keymap.Context{keymap.Editing, keymap.OptionEditor, keymap.List}
+	askingContexts    = []keymap.Context{keymap.Prompt, keymap.OptionEditor, keymap.List}
+	choiceContexts    = []keymap.Context{keymap.Choosing, keymap.List}
 )
 
 // Editor is the list of a Status column's categories and statuses.
@@ -48,6 +56,7 @@ type Editor struct {
 	save func(todo.Column) tea.Cmd
 
 	cursor int
+	search search.List
 	// rowAt is the entry on each line last drawn, or -1.
 	rowAt []int
 	// name is an open text field, if any.
@@ -107,9 +116,43 @@ func rowsOf(col todo.Column) []row {
 func (e *Editor) rows() []row { return rowsOf(e.col) }
 
 func (e *Editor) current() row {
+	e.cursor = e.search.Settle(e.found(), e.cursor)
+	return e.rows()[e.cursor]
+}
+
+// found are the entries as a search reads them.
+func (e *Editor) found() []search.Row {
 	rows := e.rows()
-	e.cursor = max(0, min(e.cursor, len(rows)-1))
-	return rows[e.cursor]
+	out := make([]search.Row, len(rows))
+	for i, r := range rows {
+		switch r.kind {
+		case categoryRow:
+			k := e.col.Categories[r.cat]
+			out[i] = search.Row{Key: k.ID, Texts: []string{k.Name}}
+		case statusRow:
+			k := e.col.Categories[r.cat]
+			s := k.Statuses[r.status]
+			out[i] = search.Row{Key: s.ID, Texts: []string{s.Label}, Under: k.ID}
+		}
+	}
+	return out
+}
+
+// hold keeps the entry under the cursor in the list, whatever it is changed
+// to, a category with those of its statuses that show.
+func (e *Editor) hold() {
+	rows := e.found()
+	on := rows[e.cursor].Key
+	if on == nil {
+		return // "+ New category…"
+	}
+	keys := []any{on}
+	for _, i := range e.search.Shown(rows) {
+		if rows[i].Under == on {
+			keys = append(keys, rows[i].Key)
+		}
+	}
+	e.search.Hold(keys...)
 }
 
 // naming is an open text field: renaming the entry at on, or, when
@@ -146,6 +189,8 @@ func (e *Editor) Contexts() []keymap.Context {
 		return namingContexts
 	case e.choice != nil, e.color != nil:
 		return choiceContexts
+	case e.search.Typing():
+		return searchingContexts
 	case e.current().kind == statusRow:
 		return statusContexts
 	}
@@ -160,13 +205,25 @@ func (e *Editor) Colors() *picker.Picker { return e.color }
 // category's statuses. The question is then the first line of its view.
 func (e *Editor) Choosing() bool { return e.choice != nil }
 
-// Cursor is the entry under the cursor, counted among [Editor.Stops], for the
-// host to move with a click while no text field or list of colors is open.
-func (e *Editor) Cursor() *int {
+// Click is [widget.Viewport.Click] on the entries, drawn with v, whose stops
+// are [Editor.Stops]. The host calls it while no text field or list of colors is
+// open.
+func (e *Editor) Click(v *widget.Viewport, y int) keymap.Action {
 	if e.choice != nil {
-		return &e.choice.cursor
+		return v.Click(y, &e.choice.cursor, keymap.Select)
 	}
-	return &e.cursor
+	return e.search.Click(v, y, e.found(), &e.cursor, keymap.Select)
+}
+
+// SearchLine draws the search line, which the host shows above the entries. It
+// names env's key for searching, but not while a choice is open, where it does
+// nothing.
+func (e *Editor) SearchLine(env widget.Env, width int) string {
+	key := ""
+	if e.choice == nil {
+		key = env.KeyFor(keymap.FilterItems, browseContexts)
+	}
+	return e.search.Line(key, width)
 }
 
 // Stops lists the lines of the last [Editor.View] the cursor can be on.
@@ -200,11 +257,27 @@ func (e *Editor) Hints() []Hint {
 	hints := []Hint{{keymap.Select, "rename"}, {keymap.AddItem, "new status"}}
 	switch e.current().kind {
 	case newCategoryRow:
-		return []Hint{{keymap.Select, "new category"}, {keymap.Cancel, "done"}}
+		return e.searchHints([]Hint{{keymap.Select, "new category"}, {keymap.Cancel, "done"}})
 	case statusRow:
 		hints = append(hints, Hint{keymap.SetColor, "color"})
 	}
-	return append(hints, Hint{keymap.DeleteItem, "delete"}, Hint{keymap.MoveItemUp, "move"}, Hint{keymap.Cancel, "done"})
+	return e.searchHints(append(hints, Hint{keymap.DeleteItem, "delete"}, Hint{keymap.MoveItemUp, "move"}, Hint{keymap.Cancel, "done"}))
+}
+
+// searchHints adds searching to the hints of an entry, or returns those of the
+// search while it is typed. One without a description has the action's own.
+func (e *Editor) searchHints(hints []Hint) []Hint {
+	var actions []keymap.Action
+	descs := map[keymap.Action]string{}
+	for _, h := range hints {
+		actions = append(actions, h.Action)
+		descs[h.Action] = h.Desc
+	}
+	var out []Hint
+	for _, a := range e.search.Hints(actions) {
+		out = append(out, Hint{a, cmp.Or(e.search.HintLabel(a), descs[a])})
+	}
+	return out
 }
 
 // Actions is Hints without their descriptions.
@@ -216,8 +289,8 @@ func (e *Editor) Actions() []keymap.Action {
 	return out
 }
 
-// Action handles an action. Cancel while browsing is left to the host,
-// which closes the editor. shown is how many entries the host last showed.
+// Action handles an action. Cancel while browsing, with no search to clear, is
+// left to the host, which closes the editor. shown is how many entries the host last showed.
 func (e *Editor) Action(a keymap.Action, count, shown int) (tea.Cmd, bool) {
 	switch {
 	case e.name != nil:
@@ -231,7 +304,11 @@ func (e *Editor) Action(a keymap.Action, count, shown int) (tea.Cmd, bool) {
 		}
 		return cmd, ok
 	}
-	if moved, ok := widget.MoveCursor(a, count, e.cursor, len(e.rows()), shown); ok {
+	if e.search.Action(a) {
+		e.current() // moves the cursor to a match
+		return nil, true
+	}
+	if moved, ok := e.search.Move(a, count, e.found(), e.cursor, shown); ok {
 		e.cursor = moved
 		return nil, true
 	}
@@ -244,6 +321,9 @@ func (e *Editor) Action(a keymap.Action, count, shown int) (tea.Cmd, bool) {
 		return nil, false
 	}
 	r := e.current()
+	if a != keymap.DeleteItem {
+		e.hold()
+	}
 	if a == keymap.RenameItem {
 		if r.kind == newCategoryRow {
 			return nil, true
@@ -258,9 +338,11 @@ func (e *Editor) Action(a keymap.Action, count, shown int) (tea.Cmd, bool) {
 		case statusRow:
 			e.name = &naming{field: textfield.New(e.col.Categories[r.cat].Statuses[r.status].Label), on: r}
 		default:
+			e.search.Stop()
 			e.name = &naming{on: r, adding: true}
 		}
 	case keymap.AddItem:
+		e.search.Stop()
 		on := r
 		if r.kind == statusRow {
 			on = row{kind: categoryRow, cat: r.cat}
@@ -307,17 +389,25 @@ func (e *Editor) namingAction(a keymap.Action) (tea.Cmd, bool) {
 	return nil, true
 }
 
-// Text types into the open text field.
+// Text types into the open text field, or the search.
 func (e *Editor) Text(msg tea.KeyPressMsg) {
-	if e.name != nil {
+	switch {
+	case e.name != nil:
 		e.name.field.Key(msg)
+	case e.choice == nil && e.color == nil:
+		e.search.Key(msg)
+		e.current() // moves the cursor to a match
 	}
 }
 
-// Paste pastes into the open text field.
+// Paste pastes into the open text field, or the search.
 func (e *Editor) Paste(s string) {
-	if e.name != nil {
+	switch {
+	case e.name != nil:
 		e.name.field.Paste(s)
+	case e.choice == nil && e.color == nil:
+		e.search.Paste(s)
+		e.current() // moves the cursor to a match
 	}
 }
 
@@ -416,16 +506,41 @@ func (e *Editor) delete(r row) tea.Cmd {
 }
 
 // near is where the cursor goes after deleting the entry at r: the entry
-// before it.
+// before it. For a status that is one that shows, never a category that shows
+// only for its statuses, which deleting again would then be about: when its
+// own category shows none before it, the next one there, or else the next
+// status anywhere.
 func (e *Editor) near(r row) followed {
-	k := e.col.Categories[r.cat]
-	switch {
-	case r.kind == statusRow && r.status > 0:
-		return followed{name: k.Statuses[r.status-1].Label}
-	case r.kind == statusRow:
-		return followed{category: true, name: k.Name}
-	case r.cat > 0:
-		return followed{category: true, name: e.col.Categories[r.cat-1].Name}
+	if r.kind == categoryRow {
+		if r.cat > 0 {
+			return followed{category: true, name: e.col.Categories[r.cat-1].Name}
+		}
+		return followed{}
+	}
+	rows, found := e.rows(), e.found()
+	at := slices.Index(rows, r)
+	shows := func(i int) bool { return rows[i].kind == statusRow && e.search.Shows(found, i) }
+	label := func(i int) followed {
+		return followed{name: e.col.Categories[rows[i].cat].Statuses[rows[i].status].Label}
+	}
+	top := at - r.status - 1 // its category
+	for i := at - 1; i > top; i-- {
+		if shows(i) {
+			return label(i)
+		}
+	}
+	if e.search.Finds(found, top) {
+		return followed{category: true, name: e.col.Categories[r.cat].Name}
+	}
+	for i := at + 1; i < len(rows); i++ {
+		if shows(i) {
+			return label(i)
+		}
+	}
+	for i := top - 1; i >= 0; i-- {
+		if shows(i) {
+			return label(i)
+		}
 	}
 	return followed{}
 }
@@ -533,25 +648,31 @@ func (e *Editor) choiceAction(a keymap.Action, count, shown int) (tea.Cmd, bool)
 }
 
 // move moves the entry at r one place in direction step (-1 up, 1 down).
-// A category swaps with its neighbour; a status moves within its
-// category, or past its edge into the neighbouring category.
+// A category moves past the next that shows; a status past the next that shows
+// in its category, or past the last of those into the neighbouring category.
 func (e *Editor) move(r row, step int) tea.Cmd {
 	cats := e.cats()
+	// The next entry like r that shows.
+	next, ok := r, false
+	rows, shown := e.rows(), e.search.Shown(e.found())
+	for i := slices.Index(shown, e.cursor) + step; i >= 0 && i < len(shown) && !ok; i += step {
+		next = rows[shown[i]]
+		ok = next.kind == r.kind && (r.kind == categoryRow || next.cat == r.cat)
+	}
 	switch r.kind {
 	case categoryRow:
-		j := r.cat + step
-		if j < 0 || j >= len(cats) {
+		if !ok {
 			return nil
 		}
-		cats[r.cat], cats[j] = cats[j], cats[r.cat]
-		return e.commit(cats, followed{category: true, name: cats[j].Name})
+		k := cats[r.cat]
+		cats = slices.Insert(slices.Delete(cats, r.cat, r.cat+1), next.cat, k)
+		return e.commit(cats, followed{category: true, name: k.Name})
 	case statusRow:
 		k := &cats[r.cat]
 		s := k.Statuses[r.status]
-		j := r.status + step
 		switch {
-		case j >= 0 && j < len(k.Statuses):
-			k.Statuses[r.status], k.Statuses[j] = k.Statuses[j], k.Statuses[r.status]
+		case ok:
+			k.Statuses = slices.Insert(slices.Delete(k.Statuses, r.status, r.status+1), next.status, s)
 		case r.cat+step < 0 || r.cat+step >= len(cats):
 			return nil
 		default:
@@ -656,7 +777,9 @@ func (e *Editor) View(width int) (lines []string, cursorLine int) {
 		}
 		return n.field.View(fieldW), true
 	}
-	for i, r := range e.rows() {
+	rows := e.rows()
+	for _, i := range e.search.Shown(e.found()) {
+		r := rows[i]
 		var text string
 		switch r.kind {
 		case categoryRow:

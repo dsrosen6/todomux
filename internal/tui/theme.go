@@ -128,6 +128,8 @@ func (s *settingsMenu) HintLabel(a keymap.Action) string {
 		return "save"
 	case a == keymap.CycleSetting && s.cursor < len(s.list) && s.list[s.cursor].Themes != NoThemes:
 		return "choose"
+	case s.themes == nil:
+		return s.search.HintLabel(a)
 	}
 	return ""
 }

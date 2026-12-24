@@ -253,8 +253,8 @@ On widgets and canvases:
   menu they go back, as `esc` does.
 - **Search**: `/` keeps every task on screen, highlights the matches and goes to the first. After
   `enter`, `n` and `N` go to the next and the previous one, and `esc` clears the highlights. Lists
-  of anything but tasks, such as canvases, collections and the Trash, narrow to what matches, as in
-  the standard keymap.
+  of anything but tasks, such as canvases, collections, a column's options, the Settings menu and the
+  Trash, narrow to what matches, as in the standard keymap.
 - **Commands**: after `:`, `q` closes the widget, or quits todomux from a canvas's last one, and `qa`
   always quits. `sp` and `vs` split, a number goes to that row, `noh` clears the search and `h` opens
   help. `w` only says that everything is already saved.

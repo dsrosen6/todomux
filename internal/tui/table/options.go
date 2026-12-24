@@ -9,6 +9,7 @@ import (
 	"github.com/dsrosen6/todomux/internal/todo"
 	"github.com/dsrosen6/todomux/internal/tui/keymap"
 	colors "github.com/dsrosen6/todomux/internal/tui/picker"
+	"github.com/dsrosen6/todomux/internal/tui/search"
 	"github.com/dsrosen6/todomux/internal/tui/statusedit"
 	"github.com/dsrosen6/todomux/internal/tui/widget"
 )
@@ -37,6 +38,9 @@ func (m *Model) optionAction(a keymap.Action) tea.Cmd {
 		return nil
 	}
 	opts, i := slices.Clone(mu.member.Options), mu.cursor
+	if a != keymap.DeleteItem {
+		mu.search.Hold(opts[i].ID) // whatever it is changed to
+	}
 	switch a {
 	case keymap.RenameItem:
 		return m.choose()
@@ -46,18 +50,12 @@ func (m *Model) optionAction(a keymap.Action) tea.Cmd {
 		o := opts[i]
 		prompt := func(n int) string { return widget.DeleteOptionPrompt(fmt.Sprintf("option %q", o.Label), n) }
 		return widget.ConfirmLoss(m.env, m.collection.ID, mu.member.ID, widget.HasOption(o.ID), prompt, m.saveOptionsCmd(slices.Delete(opts, i, i+1), i))
-	case keymap.MoveItemUp:
-		if i == 0 {
+	case keymap.MoveItemUp, keymap.MoveItemDown:
+		moved, to, ok := search.Shift(&mu.search, a, opts, mu.optionRows(), i)
+		if !ok {
 			return nil
 		}
-		opts[i-1], opts[i] = opts[i], opts[i-1]
-		return m.saveOptions(opts, i-1)
-	case keymap.MoveItemDown:
-		if i == len(opts)-1 {
-			return nil
-		}
-		opts[i+1], opts[i] = opts[i], opts[i+1]
-		return m.saveOptions(opts, i+1)
+		return m.saveOptions(moved, to)
 	}
 	return nil
 }
@@ -100,7 +98,8 @@ func (m *Model) optionsSaved(msg optionsSavedMsg) tea.Cmd {
 		if msg.err == nil && mu.member.ID == msg.col.ID {
 			mu.member = msg.col
 		}
-		mu.cursor = max(0, min(msg.cursor, mu.size()-1))
+		mu.cursor = msg.cursor
+		mu.settle()
 	}
 	return tea.Batch(widget.ErrorCmd(msg.err), m.query())
 }
@@ -191,7 +190,10 @@ func (m *Model) reloadMenu() {
 	if _, ok := mu.member.Option(mu.option); mu.stage == coloring && !ok {
 		mu.stage, mu.color = options, nil
 	}
-	if mu.stage == options || mu.stage == choosing {
+	switch mu.stage {
+	case options:
+		mu.settle()
+	case choosing:
 		mu.cursor = min(mu.cursor, mu.size()-1)
 	}
 }

@@ -13,6 +13,7 @@ import (
 	"github.com/dsrosen6/todomux/internal/todo"
 	"github.com/dsrosen6/todomux/internal/tui/datefmt"
 	"github.com/dsrosen6/todomux/internal/tui/keymap"
+	"github.com/dsrosen6/todomux/internal/tui/search"
 	"github.com/dsrosen6/todomux/internal/tui/textfield"
 	"github.com/dsrosen6/todomux/internal/tui/values"
 	"github.com/dsrosen6/todomux/internal/tui/widget"
@@ -23,12 +24,20 @@ import (
 // open under the default's row. As in a Table cell's picker, enter
 // chooses a Select's option or a status (or clears it, when it is the one
 // chosen); a Multi-select's options are toggled with space and saved with
-// enter.
+// enter, those chosen that a search hides too.
 type valuePicker struct {
 	col    todo.Column
 	chosen []todo.OptionID
 	cursor int
+	search search.List
 }
+
+// rows are the options as a search reads them: a Status's categories can't be
+// chosen, so it doesn't look for them.
+func (v *valuePicker) rows() []search.Row { return search.OptionRows(v.options()) }
+
+// settle puts the cursor on an option that shows.
+func (v *valuePicker) settle() { v.cursor = v.search.Settle(v.rows(), v.cursor) }
 
 func (v *valuePicker) multi() bool { return v.col.Type == todo.TypeMultiSelect }
 
@@ -93,8 +102,12 @@ func (m *Model) setDefault(id todo.ColumnID, d todo.Default) tea.Cmd {
 // chooseAction handles an action while a default's options are open.
 func (m *Model) chooseAction(a keymap.Action, count int) (tea.Cmd, bool) {
 	v := m.choose
+	if v.search.Action(a) {
+		v.settle()
+		return nil, true
+	}
 	opts := v.options()
-	if moved, ok := widget.MoveCursor(a, count, v.cursor, len(opts), m.viewport.RowsShown()); ok {
+	if moved, ok := v.search.Move(a, count, v.rows(), v.cursor, m.viewport.RowsShown()); ok {
 		v.cursor = moved
 		return nil, true
 	}
@@ -104,8 +117,8 @@ func (m *Model) chooseAction(a keymap.Action, count int) (tea.Cmd, bool) {
 	}
 	id := opts[v.cursor].ID
 	switch {
-	case a == keymap.Cancel:
-		m.choose = nil
+	case !v.search.Shows(v.rows(), v.cursor): // nothing matches
+		return nil, a == keymap.Select || a == keymap.ToggleItem
 	case a == keymap.ToggleItem && v.multi():
 		if slices.Contains(v.chosen, id) {
 			v.chosen = slices.DeleteFunc(v.chosen, func(c todo.OptionID) bool { return c == id })
@@ -136,36 +149,52 @@ func (m *Model) chooseAction(a keymap.Action, count int) (tea.Cmd, bool) {
 	return nil, true
 }
 
-// chooseView renders the open options of a default, marking those
-// chosen. A Status's statuses come under faint category headings.
-func (m *Model) chooseView(v *valuePicker, width int) []string {
-	entry := func(o todo.Option) string {
+// view renders the options that show, marking those chosen, a Status's under
+// faint headings with their categories. It also returns the lines the cursor can
+// be on, and the one it is on.
+func (v *valuePicker) view(width int) (lines []string, stops []int, at int) {
+	var entries []string
+	shown := v.search.Shown(v.rows())
+	cursor := -1
+	// add adds option i, if it shows.
+	add := func(i int, o todo.Option, indent string) {
+		if !slices.Contains(shown, i) {
+			return
+		}
+		if i == v.cursor {
+			cursor = len(entries)
+		}
 		mark := "  "
 		if slices.Contains(v.chosen, o.ID) {
 			mark = widget.Accent.Render("✓ ")
 		}
-		return mark + widget.OptionLabel(o)
+		stops = append(stops, len(entries))
+		entries = append(entries, indent+mark+widget.OptionLabel(o))
 	}
-	if v.col.Type != todo.TypeStatus {
-		entries := make([]string, len(v.col.Options))
-		for i, o := range v.col.Options {
-			entries[i] = entry(o)
-		}
-		return listView(entries, v.cursor, width)
-	}
-	var entries []string
-	cursor, i := -1, 0
-	for _, k := range v.col.Categories {
-		entries = append(entries, widget.Faint.Render(k.Name))
-		for _, s := range k.Statuses {
-			if i == v.cursor {
-				cursor = len(entries)
+	things := "options"
+	if v.col.Type == todo.TypeStatus {
+		things = "statuses"
+		i := 0
+		for _, k := range v.col.Categories {
+			end := i + len(k.Statuses)
+			// With nothing typed a category without statuses shows too.
+			if strings.TrimSpace(v.search.Value()) == "" || slices.ContainsFunc(shown, func(s int) bool { return s >= i && s < end }) {
+				entries = append(entries, widget.Faint.Render(k.Name))
 			}
-			entries = append(entries, "  "+entry(s))
-			i++
+			for _, s := range k.Statuses {
+				add(i, s, "  ")
+				i++
+			}
+		}
+	} else {
+		for i, o := range v.col.Options {
+			add(i, o, "")
 		}
 	}
-	return listView(entries, cursor, width)
+	if len(shown) == 0 {
+		entries = []string{widget.Faint.Render(search.NoneMatch(things))}
+	}
+	return listView(entries, cursor, width), stops, max(0, cursor)
 }
 
 // defaultText returns column c's default as it is typed: words for a
@@ -255,30 +284,4 @@ func (m *Model) parseDefault(c todo.Column, text string) (todo.Default, error) {
 		return todo.Default{Value: d}, nil
 	}
 	return todo.Default{}, fmt.Errorf("%s defaults can't be typed", c.Type)
-}
-
-// stops are the lines of chooseView the cursor can be on: a Status's category
-// headings come before its statuses.
-func (v *valuePicker) stops() []int {
-	if v.col.Type != todo.TypeStatus {
-		return each(len(v.col.Options))
-	}
-	var out []int
-	line := 0
-	for _, k := range v.col.Categories {
-		line++
-		for range k.Statuses {
-			out = append(out, line)
-			line++
-		}
-	}
-	return out
-}
-
-// line is the cursor's line in chooseView.
-func (v *valuePicker) line() int {
-	if stops := v.stops(); v.cursor < len(stops) {
-		return stops[v.cursor]
-	}
-	return 0
 }

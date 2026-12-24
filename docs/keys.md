@@ -188,7 +188,7 @@ Places where you type: Command palette, Filtering options, Server connection, Se
 | `trash.empty` | empty trash | Trash | `E` |
 | `item.add` | add | Collections, Canvases, View settings, Options and statuses, Collection settings | `a` |
 | `item.toggle` | toggle | View settings, Options | `space` |
-| `item.filter` | search | Collections, Help, Canvases, Trash, Lists to choose from, Collection settings, Checklist, Table | `/` |
+| `item.filter` | search | Settings, Collections, Help, Canvases, Trash, Options and statuses, Lists to choose from, Collection settings, Checklist, Table | `/` |
 | `search.next` | next match | Checklist, Table | no key |
 | `search.previous` | previous match | Checklist, Table | no key |
 | `item.move-up` | move up | Collections, Canvases, View settings, Options and statuses, Collection settings | `shift+up` |

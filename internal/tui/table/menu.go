@@ -11,6 +11,7 @@ import (
 	"github.com/dsrosen6/todomux/internal/todo"
 	"github.com/dsrosen6/todomux/internal/tui/keymap"
 	colors "github.com/dsrosen6/todomux/internal/tui/picker"
+	"github.com/dsrosen6/todomux/internal/tui/search"
 	"github.com/dsrosen6/todomux/internal/tui/statusedit"
 	"github.com/dsrosen6/todomux/internal/tui/textfield"
 	"github.com/dsrosen6/todomux/internal/tui/widget"
@@ -55,6 +56,8 @@ type menu struct {
 	// option the option's ID.
 	color  *colors.Picker
 	option todo.OptionID
+	// search is that of the options stage; status has its own.
+	search search.List
 	// viewport is where the stage's list is scrolled to when it is longer
 	// than the table's body has room for.
 	viewport widget.Viewport
@@ -186,6 +189,8 @@ var (
 	namingContexts  = []keymap.Context{keymap.Editing, keymap.Choosing, keymap.List}
 	askingContexts  = []keymap.Context{keymap.Prompt, keymap.Choosing, keymap.List}
 	optionsContexts = []keymap.Context{keymap.OptionEditor, keymap.OptionColor, keymap.List}
+
+	optionsSearchingContexts = append([]keymap.Context{keymap.Searching}, optionsContexts...)
 )
 
 func newMenu(c column) *menu {
@@ -204,6 +209,9 @@ func (mu *menu) contexts() []keymap.Context {
 		}
 		return namingContexts
 	case options:
+		if mu.search.Typing() {
+			return optionsSearchingContexts
+		}
 		return optionsContexts
 	}
 	return menuContexts
@@ -217,9 +225,9 @@ func (mu *menu) hints() []keymap.Action {
 		return []keymap.Action{keymap.SaveEdit, keymap.CancelEdit}
 	case options:
 		if mu.onNewOption() {
-			return []keymap.Action{keymap.Select, keymap.Cancel}
+			return mu.search.Hints([]keymap.Action{keymap.Select, keymap.Cancel})
 		}
-		return []keymap.Action{keymap.AddItem, keymap.Select, keymap.SetColor, keymap.DeleteItem, keymap.MoveItemUp, keymap.Cancel}
+		return mu.search.Hints([]keymap.Action{keymap.AddItem, keymap.Select, keymap.SetColor, keymap.DeleteItem, keymap.MoveItemUp, keymap.Cancel})
 	}
 	return []keymap.Action{keymap.Select, keymap.Cancel}
 }
@@ -236,6 +244,8 @@ func (mu *menu) hintLabel(a keymap.Action) string {
 		}
 	case mu.stage == options && mu.onNewOption() && a == keymap.Select:
 		return "new option"
+	case mu.stage == options:
+		return mu.search.HintLabel(a)
 	}
 	return ""
 }
@@ -263,6 +273,28 @@ func (mu *menu) can(it item) bool {
 	return true
 }
 
+// optionRows are the entries of the options stage as a search reads them.
+func (mu *menu) optionRows() []search.Row {
+	return append(search.OptionRows(mu.member.Options), search.Row{}) // and "+ New option…"
+}
+
+// settle puts the cursor of the options stage on an entry that shows.
+func (mu *menu) settle() { mu.cursor = mu.search.Settle(mu.optionRows(), mu.cursor) }
+
+// text types into the search of the options stage.
+func (mu *menu) text(msg tea.KeyPressMsg) {
+	mu.search.Key(msg)
+	mu.settle()
+	mu.viewport.Follow()
+}
+
+// paste types pasted text into it.
+func (mu *menu) paste(text string) {
+	mu.search.Paste(text)
+	mu.settle()
+	mu.viewport.Follow()
+}
+
 // stops lists the entries of the current list that the cursor can be on: those
 // that can be chosen.
 func (mu *menu) stops() []int {
@@ -277,10 +309,14 @@ func (mu *menu) stops() []int {
 
 // moveCursor applies a cursor movement to the current list, reporting whether
 // a is one. Entries that can't be chosen don't count.
-func (mu *menu) moveCursor(a keymap.Action, count int) bool {
+func (mu *menu) moveCursor(a keymap.Action, count int) (ok bool) {
+	if mu.stage == options {
+		mu.cursor, ok = mu.search.Move(a, count, mu.optionRows(), mu.cursor, mu.viewport.RowsShown())
+		return ok
+	}
 	stops := mu.stops()
 	at, _ := slices.BinarySearch(stops, mu.cursor)
-	at, ok := widget.MoveCursor(a, count, at, len(stops), mu.viewport.RowsShown())
+	at, ok = widget.MoveCursor(a, count, at, len(stops), mu.viewport.RowsShown())
 	if ok {
 		mu.cursor = stops[at]
 	}
@@ -352,6 +388,10 @@ func (m *Model) menuAction(a keymap.Action, count int) (tea.Cmd, bool) {
 		}
 		return nil, true
 	}
+	if mu.stage == options && mu.search.Action(a) {
+		mu.settle()
+		return nil, true
+	}
 	switch a {
 	case keymap.Select:
 		return m.choose(), true
@@ -386,8 +426,10 @@ func (m *Model) choose() tea.Cmd {
 		return nil
 	case options:
 		if mu.onNewOption() {
+			mu.search.Stop() // as it does when a task is added
 			mu.stage, mu.purpose, mu.field = naming, newOption, textfield.Field{}
 		} else {
+			mu.search.Hold(mu.member.Options[mu.cursor].ID) // whatever it is changed to
 			mu.stage, mu.purpose, mu.field = naming, optionName, textfield.New(mu.member.Options[mu.cursor].Label)
 		}
 		return nil
@@ -409,7 +451,7 @@ func (m *Model) choose() tea.Cmd {
 			mu.stage, mu.status = statuses, m.statusEditor(mu.member)
 			return nil
 		}
-		mu.stage, mu.cursor = options, 0
+		mu.stage, mu.cursor, mu.search = options, 0, search.List{}
 	case timeItem:
 		return m.toggleTime()
 	case deleteItem:
@@ -580,12 +622,17 @@ func (mu *menu) colors() *colors.Picker {
 }
 
 // menuHead is how many lines are above the list inside the menu's box: the
-// title.
-const menuHead = 1
+// title, and the search line of options and statuses.
+func (mu *menu) menuHead() int {
+	if mu.stage == options || mu.stage == statuses && !mu.status.Choosing() {
+		return 2
+	}
+	return 1
+}
 
-// minMenuHeight is the least the menu takes, in lines: its frame, its title
-// and one entry, or the field.
-const minMenuHeight = 4
+// minHeight is the least the menu takes, in lines: its frame, what is above the
+// list and one entry, or the field.
+func (mu *menu) minHeight() int { return mu.menuHead() + 3 }
 
 // list is what scrolls in the menu, or nil while it is a text field.
 func (mu *menu) list() widget.Scroller {
@@ -610,7 +657,10 @@ func (mu *menu) click(x, y int) keymap.Action {
 		return mu.colors().Click(y)
 	}
 	if mu.stage == statuses {
-		return mu.viewport.Click(y, mu.status.Cursor(), keymap.Select)
+		return mu.status.Click(&mu.viewport, y)
+	}
+	if mu.stage == options {
+		return mu.search.Click(&mu.viewport, y, mu.optionRows(), &mu.cursor, keymap.Select)
 	}
 	stops := mu.stops()
 	at, _ := slices.BinarySearch(stops, mu.cursor)
@@ -626,16 +676,19 @@ func inBox(box widget.Box, x, y int) (int, bool) {
 	return y - box.Y - 1, inside
 }
 
-// view renders the menu in height lines, or [minMenuHeight] if that is more:
-// a framed box of lines, the title above the list. A list too long for that
+// view renders the menu in height lines, or [menu.minHeight] if that is more:
+// a framed box of lines, the title above the list, with the search line of
+// options or statuses between them. A list too long for that
 // scrolls under the title.
 func (mu *menu) view(env widget.Env, height int) string {
-	room := max(minMenuHeight, height) - menuStyle().GetVerticalFrameSize()
+	room := max(mu.minHeight(), height) - menuStyle().GetVerticalFrameSize()
 	if list := mu.colors(); list != nil {
 		return menuStyle().Render(list.View(env, menuWidth, room))
 	}
 	var title string
 	var entries []string
+	at := mu.cursor // the cursor's among entries
+	head := make([]string, mu.menuHead())
 	switch mu.stage {
 	case choosing:
 		title = mu.col.name()
@@ -665,12 +718,20 @@ func (mu *menu) view(env widget.Env, height int) string {
 		entries, _ = widget.WrapChoices(mu.wrap)
 	case statuses:
 		title = fmt.Sprintf("Statuses of %q", mu.col.name())
+		if len(head) > 1 {
+			head[1] = mu.status.SearchLine(env, menuWidth)
+		}
 	case options:
 		title = fmt.Sprintf("Options of %q", mu.col.name())
-		for _, o := range mu.member.Options {
-			entries = append(entries, widget.OptionLabel(o))
+		head[1] = mu.search.Line(env.KeyFor(keymap.FilterItems, optionsContexts), menuWidth)
+		shown := mu.search.Shown(mu.optionRows())
+		for _, i := range shown {
+			if i < len(mu.member.Options) {
+				entries = append(entries, widget.OptionLabel(mu.member.Options[i]))
+			}
 		}
 		entries = append(entries, "+ New option…")
+		at = max(0, slices.Index(shown, mu.cursor))
 	}
 
 	title = widget.Bold.Render(widget.Fit(title, menuWidth))
@@ -678,7 +739,7 @@ func (mu *menu) view(env widget.Env, height int) string {
 		return menuStyle().Render(title + "\n" + mu.field.View(menuWidth))
 	}
 	var list []string
-	lead, cursor := mu.cursor, mu.cursor
+	lead, cursor := at, at
 	if mu.stage == statuses {
 		list, cursor = mu.status.View(menuWidth)
 		lead = cursor
@@ -691,7 +752,7 @@ func (mu *menu) view(env widget.Env, height int) string {
 		switch {
 		case mu.stage == choosing && !mu.enabled(i):
 			s = widget.Faint.Render(s)
-		case i == mu.cursor:
+		case i == at:
 			s = widget.Highlight(s, menuWidth)
 		}
 		list = append(list, s)
@@ -699,15 +760,16 @@ func (mu *menu) view(env widget.Env, height int) string {
 	if mu.stage == choosing && !slices.ContainsFunc(mu.items()[mu.cursor+1:], mu.can) {
 		// The cursor goes no further, so what can't be chosen after it shows
 		// with it.
-		cursor = min(len(list)-1, mu.cursor+room-menuHead-1)
+		cursor = min(len(list)-1, mu.cursor+room-len(head)-1)
 	}
-	first := mu.viewport.PlaceWith(lead, cursor, len(list), room-menuHead, menuHead)
+	first := mu.viewport.PlaceWith(lead, cursor, len(list), room-len(head), len(head))
 	switch mu.stage {
 	case choosing:
 		mu.viewport.SetStops(mu.stops())
 	case statuses:
 		mu.viewport.SetStops(mu.status.Stops())
 	}
-	lines := append([]string{title}, list[first:first+mu.viewport.Scroll().Shown]...)
+	head[0] = title
+	lines := append(head, list[first:first+mu.viewport.Scroll().Shown]...)
 	return menuStyle().Render(strings.Join(lines, "\n"))
 }

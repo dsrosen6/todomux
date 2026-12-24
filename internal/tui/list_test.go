@@ -54,7 +54,8 @@ var listPlaces = []listPlace{
 
 	{name: "palette", top: keymap.CommandPalette, open: func(h *harness) { h.press(":") }},
 	{name: "help", top: keymap.HelpPage, scrolls: true, open: func(h *harness) { h.press("?") }},
-	{name: "settings", top: keymap.SettingsMenu, open: func(h *harness) { h.press(",") }},
+	{name: "settings", top: keymap.SettingsMenu, open: func(h *harness) { h.press(",") },
+		search: &listSearch{text: "task size", finds: "› Task page size", hides: "Week starts on"}},
 	{name: "themes", top: keymap.ThemeList, open: func(h *harness) {
 		h.press(",")
 		h.press(slices.Repeat([]string{"down"}, 5)...)
@@ -111,13 +112,17 @@ var listPlaces = []listPlace{
 		h.toColumn("Size")
 		h.press("t", "home", "down", "down", "enter")
 	}},
-	{name: "options", top: keymap.OptionEditor, open: func(h *harness) { h.openOptions("Size") }, made: []madeThings{columnOptions}},
+	{name: "options", top: keymap.OptionEditor, open: func(h *harness) { h.openOptions("Size") }, made: []madeThings{columnOptions},
+		search: &listSearch{text: "ze 07", finds: "› Size 07", stays: "+ New option…", hides: "Size 01"}},
 	{name: "option colors", top: keymap.Choosing, open: func(h *harness) { h.openOptions("Size"); h.press("c") }},
-	{name: "statuses", top: keymap.OptionEditor, open: func(h *harness) { h.openOptions("Stage") }, made: []madeThings{columnStatuses}},
+	{name: "statuses", top: keymap.OptionEditor, open: func(h *harness) { h.openOptions("Stage") }, made: []madeThings{columnStatuses},
+		search: &listSearch{text: "age 07b", finds: "›   Stage 07b", stays: "+ New category…", hides: "Stage 07a"}},
 	{name: "status colors", top: keymap.Choosing, open: func(h *harness) { h.openOptions("Stage"); h.press("down", "c") }},
 	{name: "what becomes of a category's statuses", top: keymap.Choosing, open: func(h *harness) { h.openOptions("Stage"); h.press("d", "d") }},
-	{name: "a default's options", top: keymap.Picker, open: func(h *harness) { h.press("C", "end", "up", "up", "enter") }},
-	{name: "a default's statuses", top: keymap.Picker, open: func(h *harness) { h.press("C", "end", "up", "enter") }},
+	{name: "a default's options", top: keymap.Picker, open: func(h *harness) { h.press("C", "end", "up", "up", "enter") },
+		search: &listSearch{text: "ze 07", finds: "›   Size 07", hides: "Size 01"}},
+	{name: "a default's statuses", top: keymap.Picker, open: func(h *harness) { h.press("C", "end", "up", "enter") },
+		search: &listSearch{text: "age 07b", finds: "›     Stage 07b", hides: "Stage 07a"}},
 
 	{name: "browser", top: keymap.Browser, open: func(h *harness) { h.press("C", "down", "enter") }, made: []madeThings{tableTasks}},
 	{name: "browser's column menu", top: keymap.Choosing, short: true, open: func(h *harness) { h.press("C", "down", "enter", "m") }},
@@ -142,11 +147,13 @@ var listPlaces = []listPlace{
 		h.press(slices.Repeat([]string{"down"}, 20)...) // to the last that Title can have
 		h.press("enter")
 	}},
-	{name: "column menu's options", top: keymap.OptionEditor, open: func(h *harness) { h.press("right", "right", "m", "down", "down", "enter") }, made: []madeThings{columnOptions}},
+	{name: "column menu's options", top: keymap.OptionEditor, open: func(h *harness) { h.press("right", "right", "m", "down", "down", "enter") }, made: []madeThings{columnOptions},
+		search: &listSearch{text: "ze 07", finds: "Size 07", stays: "+ New option…", hides: "Size 01"}},
 	{name: "column menu's option colors", top: keymap.Choosing, open: func(h *harness) {
 		h.press("right", "right", "m", "down", "down", "enter", "c")
 	}},
-	{name: "column menu's statuses", top: keymap.OptionEditor, open: func(h *harness) { h.press("right", "right", "right", "m", "down", "down", "enter") }, made: []madeThings{columnStatuses}},
+	{name: "column menu's statuses", top: keymap.OptionEditor, open: func(h *harness) { h.press("right", "right", "right", "m", "down", "down", "enter") }, made: []madeThings{columnStatuses},
+		search: &listSearch{text: "age 07b", finds: "›   Stage 07b", stays: "+ New category…", hides: "Stage 07a"}},
 }
 
 // noList are the contexts without a list that has pages: text fields (a

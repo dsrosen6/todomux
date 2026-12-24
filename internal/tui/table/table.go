@@ -545,6 +545,8 @@ func (m *Model) Text(msg tea.KeyPressMsg) tea.Cmd {
 		m.menu.status.Text(msg)
 	case m.menu != nil && m.menu.naming():
 		m.menu.field.Key(msg)
+	case m.menu != nil && m.menu.stage == options:
+		m.menu.text(msg)
 	case m.picker != nil:
 		m.picker.viewport.Follow()
 		m.picker.Key(msg)
@@ -666,6 +668,8 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 			m.menu.status.Paste(msg.Content)
 		case m.menu != nil && m.menu.naming():
 			m.menu.field.Paste(msg.Content)
+		case m.menu != nil && m.menu.stage == options:
+			m.menu.paste(msg.Content)
 		case m.picker != nil:
 			m.picker.viewport.Follow()
 			m.picker.Paste(msg.Content)

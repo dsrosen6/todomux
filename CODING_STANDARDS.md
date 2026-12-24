@@ -535,16 +535,19 @@ here updates the rule in the same commit, or doesn't break it.
   reorder it has (`made`), and `TestListsOfThingsTheUserMade` presses each of their keys; what it
   leaves out, its doc comment gives the reason for.
 - **A list whose length follows the user's data can be searched with `item.filter`**, by the task rule,
-  with `keymap.Searching` while typing. Lists of fixed choices are exempt. Typing at once is only for
+  with `keymap.Searching` while typing. Lists of fixed choices are exempt, but for Settings, which grows with
+  each release. Typing at once is only for
   the palette and the option picker. It narrows in every keymap; only a widget's tasks are searched in
   place. A window always draws its search line, with the key from the keymap, the one hint allowed inside a
-  box; a widget draws it only while there is a search. All of it is `search.List`, which keeps the
+  box, and so does the column menu's box for options and statuses; a widget draws it only while there is a
+  search. A list open on a page that is searched, as a column's options in Collection settings, has its own
+  search on the page's line. All of it is `search.List`, which keeps the
   cursor on a row that shows: the list says what a search reads of each row (`search.Row`), nothing for
-  one that isn't data, such as `+ New view…`, which then stays. A list without a context of its own puts
+  one that isn't data, such as `+ New view…`, which then stays, and which row it is under, as a status is
+  under its category. A list without a context of its own puts
   `keymap.Searchable` on its stack, and one in place of a page is a `picker.Picker` with `Searched` set.
   Its line in `listPlaces` has a `search`, and `TestListsSearch` tries it. Not searched so far: the
-  editors of options and statuses, the list of what becomes of a deleted category's statuses, a default's
-  options, and View settings' own page.
+  list of what becomes of a deleted category's statuses, and View settings' own page.
 - **The same thing is worded and drawn the same way in every list and window.** An add row reads
   `+ New <thing>…`, in the text's own color, and hints `list.select`, worded for the row ("new column");
   `TestAddRowsNameTheThing` has them all. A search with no result reads `No <things> match`
@@ -1007,7 +1010,8 @@ Product rules the maintainer chose or approved. Change one only with their say-s
   the other lists that aren't of tasks still narrow, and have no `n` or `N`.
 - **`/` searches the lists of what the user made** too, by the same rule and in both keymaps: the manager,
   the canvas picker, the empty widget's collections and views, Collection settings, the Trash, and View
-  settings' lists of collections, of columns, of what can mark tasks done and of a condition's options.
+  settings' lists of collections, of columns, of what can mark tasks done and of a condition's options, the
+  editors of a column's options and statuses, wherever they open, and a default's options and statuses.
   It reads names, and types and kinds where the list shows them, never counts. Letters are the list's
   own keys until `/` is pressed. While typing, `up`/`down` move the cursor, `enter` keeps the search and `esc`
   clears it, as `esc` on the rows does, before it closes anything. Rows that aren't data (`+ New
@@ -1016,8 +1020,15 @@ Product rules the maintainer chose or approved. Change one only with their say-s
   to the first match. Adding something ends the search; what is renamed so that it no longer matches stays
   until the cursor leaves it. In a window the search line is always there, naming the key (`/ search`), so the
   rows never shift as a search opens; the empty widget has it in the blank line under its heading, only
-  while there is a search. Settings and other fixed choices (themes, colors, types, operators, Wrap) have
-  no search.
+  while there is a search. Settings is searched too, by the settings' names, not their values. Fixed choices
+  (themes, colors, types, operators, Wrap) have no search.
+- **A category that matches shows with all its statuses, and a status that matches under its category**, in
+  the editor of statuses. The cursor goes to what matches, not to a category that only shows for a status. A
+  default's statuses are found by their own names alone, as a category can't be chosen there. What is ticked
+  for a Multi-select's default stays ticked, and is saved, when a search hides it.
+- **Moving an option, a status or a category under a search takes it past the next one that shows.** A status
+  keeps to its category for that: past the last that shows there it goes into the neighboring category, shown
+  or not, and stays in sight until the cursor leaves it.
 - **`enter` on a blank name or title keeps the field open and says that it can't be empty**
   (`widget.EmptyCmd`). A blank value, and a Number view's blank title, clears it, and a new task's blank
   draft ends adding.

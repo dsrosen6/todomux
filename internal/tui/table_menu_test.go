@@ -93,7 +93,11 @@ func TestColumnMenuScrolls(t *testing.T) {
 			test(t, func(t *testing.T) {
 				svc := localtest.New(t)
 				arrangeMenus(t, svc)
-				h := start(t, svc, 80, 10) // a list of 2 lines
+				height, top := 10, 1 // a list of 2 lines
+				if name == "options" || name == "statuses" {
+					height, top = 11, 2 // under the search line
+				}
+				h := start(t, svc, 80, height)
 				h.press(tt.open...)
 				has := func(when, want string, at int) {
 					t.Helper()
@@ -109,13 +113,13 @@ func TestColumnMenuScrolls(t *testing.T) {
 					}
 				}
 				h.press("home")
-				has("at the top", tt.first, 1)
+				has("at the top", tt.first, top)
 				h.press("end")
 				has("at the bottom", tt.last, -1)
 				for range 40 {
 					h.press("up")
 				}
-				has("back at the top", tt.first, 1)
+				has("back at the top", tt.first, top)
 				if !strings.Contains(screenLine(h.screen(), 3), " of ") && !strings.Contains(h.screen(), "┃") {
 					t.Errorf("no scrollbar:\n%s", h.screen())
 				}
@@ -129,14 +133,14 @@ func TestColumnMenuScrolls(t *testing.T) {
 				}
 				// A click goes to the entry drawn there, not to the one there
 				// before scrolling: a key up from it is the one above.
-				h.click(x, y+2)
+				h.click(x, y+top+1)
 				has("after a click", tt.last, -1)
 				h.press("up", "down")
 				has("on the clicked entry", tt.last, -1)
 				for range 40 {
 					h.wheel(x, y+1, tea.MouseWheelUp)
 				}
-				has("after the wheel up", tt.first, 1)
+				has("after the wheel up", tt.first, top)
 			})
 		})
 	}
@@ -160,13 +164,13 @@ func TestColumnMenuClick(t *testing.T) {
 	test(t, func(t *testing.T) {
 		svc := localtest.New(t)
 		arrangeMenus(t, svc)
-		h := start(t, svc, 80, 10)
+		h := start(t, svc, 80, 11)
 		h.press("right", "right", "right", "m", "down", "down", "enter")
 		_, x, y := h.menuBox()
 		for range 3 {
 			h.wheel(x, y+1, tea.MouseWheelDown)
 		}
-		h.click(x, y+1)
+		h.click(x, y+2) // under the search line
 		h.press("enter")
 		// The field is where the status was, the menu still whole.
 		h.typeText("!")

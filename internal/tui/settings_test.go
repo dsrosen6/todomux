@@ -397,12 +397,15 @@ func TestSettingsInANarrowTerminal(t *testing.T) {
 		f.list = append(f.list, tui.Setting{Key: "done_linger", Label: "Checked tasks linger (seconds)", Value: "3"})
 		h := start(t, svc, 36, 30, tui.WithSettings(f))
 		h.press(",")
+		screens := h.screen()
+		h.press("end")
+		screens += "\n" + h.screen()
 		for _, st := range f.list {
-			if st.Value != "" && !slices.ContainsFunc(strings.Split(h.screen(), "\n"), func(line string) bool {
+			if st.Value != "" && !slices.ContainsFunc(strings.Split(screens, "\n"), func(line string) bool {
 				label, _, _ := strings.Cut(st.Label, " ")
 				return strings.Contains(line, label) && strings.Contains(line, st.Value)
 			}) {
-				t.Errorf("no row shows %s with its value %q:\n%s", st.Label, st.Value, h.screen())
+				t.Errorf("no row shows %s with its value %q:\n%s", st.Label, st.Value, screens)
 				break
 			}
 		}

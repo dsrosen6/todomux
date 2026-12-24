@@ -1,9 +1,9 @@
 ╭─ Work ────────────────────────────────────────────────────────────── 1 task ─╮
 │  Title                ▏ Done ▏ Size ▏ Stage                                  │
 │ ▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁🭼▁▁▁▁▁▁🭼▁▁▁▁▁▁🭼▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁ │
-│  Report               ▏ [ ]  ▏      ▏ ╭────────── 19–34 of 34 ─╮             │
+│  Report               ▏ [ ]  ▏      ▏ ╭────────── 20–34 of 34 ─╮             │
 │                                       │ Statuses of "Stage"    │             │
-│                                       │     Stage 16           │             │
+│                                       │ / search               │             │
 │                                       │     Stage 17           │             │
 │                                       │     Stage 18           │             │
 │                                       │     Stage 19           │             │
@@ -12,7 +12,7 @@
 │                                       │     Stage 21           │             │
 │                                       │     Stage 22           │             │
 │                                       │     Stage 23           │             │
-│                                       │     Stage 24           ┃             │
+│                                       │     Stage 24           │             │
 │                                       │     Stage 25           ┃             │
 │                                       │     Stage 26           ┃             │
 │                                       │     Stage 27           ┃             │
@@ -21,4 +21,4 @@
 │                                       │ › + New category…      ┃             │
 │                                       ╰────────────────────────╯             │
 ╰──────────────────────────────────────────────────────────────────────────────╯
- ◆ Main                                  enter new category · esc done · ? help
+ ◆ Main                       enter new category · / search · esc done · ? help

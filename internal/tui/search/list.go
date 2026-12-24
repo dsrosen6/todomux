@@ -5,6 +5,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/dsrosen6/todomux/internal/todo"
 	"github.com/dsrosen6/todomux/internal/tui/keymap"
 	"github.com/dsrosen6/todomux/internal/tui/textfield"
 	"github.com/dsrosen6/todomux/internal/tui/widget"
@@ -35,9 +36,9 @@ type List struct {
 	// set while the cursor is off it only because nothing matches.
 	last any
 	lost bool
-	// held is the key of a row that shows whether or not it matches: see
+	// held are the keys of rows that show whether or not they match: see
 	// [List.Hold].
-	held any
+	held []any
 }
 
 // A Row is a row of a list, as its search sees it.
@@ -48,9 +49,22 @@ type Row struct {
 	// Texts are what a search reads of the row. It is nil for a row that
 	// isn't data, such as "+ New view…", which every search leaves.
 	Texts []string
+	// Under is the key of the row this one belongs to, such as a status's
+	// category, or nil. A row that matches shows with all those under it, and
+	// one under it that matches shows it too.
+	Under any
 }
 
 func (r Row) data() bool { return r.Texts != nil }
+
+// OptionRows are a column's options, or statuses, as a search reads them.
+func OptionRows(opts []todo.Option) []Row {
+	out := make([]Row, len(opts))
+	for i, o := range opts {
+		out[i] = Row{Key: o.ID, Texts: []string{o.Label}}
+	}
+	return out
+}
 
 // Typing reports whether the search is being typed into.
 func (l *List) Typing() bool { return l.typing }
@@ -121,27 +135,58 @@ func (l *List) changed() {
 	}
 }
 
-// Hold keeps the row with the given key in the list until the cursor leaves
-// it or the search changes: a row being edited doesn't go because what it
+// Hold keeps the rows with the given keys in the list until the cursor moves
+// or the search changes: a row being edited doesn't go because what it
 // becomes no longer matches.
-func (l *List) Hold(key any) { l.held = key }
+func (l *List) Hold(keys ...any) { l.held = keys }
 
 // Shown returns the indexes of the rows that the search leaves.
 func (l *List) Shown(rows []Row) []int {
+	found := l.found(rows)
+	over := map[any]bool{} // the rows that one of those under them shows
+	for i, r := range rows {
+		if r.Under != nil && found[i] {
+			over[r.Under] = true
+		}
+	}
 	shown := make([]int, 0, len(rows))
 	for i, r := range rows {
-		if !r.data() || l.query.Empty() || l.held != nil && r.Key == l.held || l.query.Matches(r.Texts) {
+		if found[i] || r.Key != nil && over[r.Key] {
 			shown = append(shown, i)
 		}
 	}
 	return shown
 }
 
+// found reports which rows show for their own sake: those that match, are
+// held, aren't data or are under one that matches, and not those that only one
+// under them shows.
+func (l *List) found(rows []Row) []bool {
+	found := make([]bool, len(rows))
+	matching := map[any]bool{}
+	for i, r := range rows {
+		if !r.data() || l.query.Empty() || l.query.Matches(r.Texts) {
+			found[i] = true
+			if r.Key != nil {
+				matching[r.Key] = true
+			}
+		}
+	}
+	for i, r := range rows {
+		found[i] = found[i] || r.Under != nil && matching[r.Under] || slices.Contains(l.held, r.Key)
+	}
+	return found
+}
+
 // Shows reports whether row i is one the search leaves.
 func (l *List) Shows(rows []Row, i int) bool { return slices.Contains(l.Shown(rows), i) }
 
+// Finds is Shows, but not for a row that shows only for one under it.
+func (l *List) Finds(rows []Row, i int) bool { return l.found(rows)[i] }
+
 // Settle returns the cursor on a row that shows. It stays on its row while
-// that does. As a search is typed it goes to the first match otherwise, or,
+// that does, but as a search is typed not on one that shows only for one under
+// it. As a search is typed it goes to the first match otherwise, or,
 // when nothing matches, to the first row left; and back from there once
 // something does. If its row has gone for another reason, it goes to the next
 // one. With no row left at all it stays, for when the search is cleared.
@@ -154,7 +199,7 @@ func (l *List) Settle(rows []Row, cursor int) int {
 		return cursor
 	}
 	astray := !rows[cursor].data() && (l.lost || fresh && !l.query.Empty())
-	if astray || !slices.Contains(shown, cursor) {
+	if astray || !slices.Contains(shown, cursor) || fresh && !l.found(rows)[cursor] {
 		cursor = l.goal(rows, shown, cursor, fresh)
 	}
 	if rows[cursor].data() {
@@ -166,7 +211,11 @@ func (l *List) Settle(rows []Row, cursor int) int {
 // goal is where the cursor goes from a row it can't stay on.
 func (l *List) goal(rows []Row, shown []int, cursor int, fresh bool) int {
 	first := -1
+	found := l.found(rows)
 	for _, i := range shown {
+		if fresh && !found[i] {
+			continue
+		}
 		if rows[i].data() && l.last != nil && rows[i].Key == l.last {
 			return i
 		}
@@ -201,6 +250,25 @@ func (l *List) Move(a keymap.Action, count int, rows []Row, cursor, page int) (i
 	return shown[i], true
 }
 
+// Shift moves the thing at the cursor past the next one that shows, up or down
+// as a says, in things, whose rows come first in rows. It returns the things as
+// they then are and where the cursor goes, or false when there is none to go
+// past.
+func Shift[T any](l *List, a keymap.Action, things []T, rows []Row, cursor int) (moved []T, to int, ok bool) {
+	step := 1
+	if a == keymap.MoveItemUp {
+		step = -1
+	}
+	shown := l.Shown(rows)
+	at := slices.Index(shown, cursor)
+	if at < 0 || cursor >= len(things) || at+step < 0 || at+step >= len(shown) || shown[at+step] >= len(things) {
+		return things, cursor, false
+	}
+	to = shown[at+step]
+	moved = slices.Delete(slices.Clone(things), cursor, cursor+1)
+	return slices.Insert(moved, to, things[cursor]), to, true
+}
+
 // Click is [widget.Viewport.Click] on the rows that show, of a list drawn
 // with v.
 func (l *List) Click(v *widget.Viewport, y int, rows []Row, cursor *int, enter keymap.Action) keymap.Action {
@@ -208,6 +276,9 @@ func (l *List) Click(v *widget.Viewport, y int, rows []Row, cursor *int, enter k
 	i := slices.Index(shown, *cursor)
 	a := v.Click(y, &i, enter)
 	if i >= 0 && i < len(shown) {
+		if shown[i] != *cursor {
+			l.held = nil
+		}
 		*cursor, l.lost = shown[i], false
 	}
 	return a

@@ -12,6 +12,7 @@ import (
 
 	"github.com/dsrosen6/todomux/internal/tui/keymap"
 	"github.com/dsrosen6/todomux/internal/tui/picker"
+	"github.com/dsrosen6/todomux/internal/tui/search"
 	"github.com/dsrosen6/todomux/internal/tui/taskpage"
 	"github.com/dsrosen6/todomux/internal/tui/widget"
 )
@@ -22,7 +23,7 @@ func (m *Model) openSettings() tea.Cmd {
 		m.status = "No settings to change"
 		return nil
 	}
-	return m.openOverlay(newSettingsMenu(m.opts.settings), 0)
+	return m.openOverlay(newSettingsMenu(m.env, m.opts.settings), 0)
 }
 
 // settingSavedMsg reports a Settings menu change, or the error that kept
@@ -202,12 +203,14 @@ func dim(s string, style widget.Look) string {
 // value. enter or space cycles the value under the cursor, or opens the list
 // of themes of one that is a theme, and ← and → step it back and forth,
 // saving it at once; a value forced from outside the config file is
-// read-only and says what sets it.
+// read-only and says what sets it. The settings are searched by name.
 type settingsMenu struct {
+	env      widget.Env
 	settings Settings
 	list     []Setting
 	cursor   int
 	viewport widget.Viewport
+	search   search.List
 	// themes is the open list of themes, for the setting under the cursor,
 	// shown in place of the settings.
 	themes *picker.Picker
@@ -216,9 +219,31 @@ type settingsMenu struct {
 	saving bool
 }
 
-func newSettingsMenu(s Settings) *settingsMenu {
-	return &settingsMenu{settings: s, list: s.List()}
+// Keymap stacks of the Settings menu, without Global: browsing it, and typing
+// a search.
+var (
+	settingsContexts          = []keymap.Context{keymap.SettingsMenu, keymap.List}
+	settingsSearchingContexts = []keymap.Context{keymap.Searching, keymap.SettingsMenu, keymap.List}
+)
+
+func newSettingsMenu(env widget.Env, s Settings) *settingsMenu {
+	return &settingsMenu{env: env, settings: s, list: s.List()}
 }
+
+// Reconfigure implements [widget.Reconfigurer].
+func (s *settingsMenu) Reconfigure(env widget.Env) { s.env = env }
+
+// rows are the settings as a search reads them.
+func (s *settingsMenu) rows() []search.Row {
+	out := make([]search.Row, len(s.list))
+	for i, st := range s.list {
+		out[i] = search.Row{Key: st.Key, Texts: []string{st.label()}}
+	}
+	return out
+}
+
+// settle puts the cursor on a setting that shows.
+func (s *settingsMenu) settle() { s.cursor = s.search.Settle(s.rows(), s.cursor) }
 
 func (s *settingsMenu) Init() tea.Cmd { return nil }
 
@@ -226,7 +251,10 @@ func (s *settingsMenu) Contexts() []keymap.Context {
 	if s.themes != nil {
 		return []keymap.Context{keymap.ThemeList, keymap.List}
 	}
-	return []keymap.Context{keymap.SettingsMenu, keymap.List}
+	if s.search.Typing() {
+		return settingsSearchingContexts
+	}
+	return settingsContexts
 }
 
 // Action handles an action, showing the cursor row again if the list was
@@ -263,13 +291,17 @@ func (s *settingsMenu) Click(_, y int) (tea.Cmd, keymap.Action) {
 	if s.themes != nil {
 		return nil, s.themes.Click(y)
 	}
-	return nil, s.viewport.Click(y, &s.cursor, keymap.CycleSetting)
+	return nil, s.search.Click(&s.viewport, y, s.rows(), &s.cursor, keymap.CycleSetting)
 }
 
 func (s *settingsMenu) action(a keymap.Action, count int) (tea.Cmd, bool) {
+	if s.search.Action(a) {
+		s.settle()
+		return nil, true
+	}
 	switch a {
 	case keymap.CycleSetting:
-		if s.cursor < len(s.list) && s.list[s.cursor].Themes != NoThemes {
+		if s.search.Shows(s.rows(), s.cursor) && s.list[s.cursor].Themes != NoThemes {
 			return s.openThemes(), true
 		}
 		return s.step(1), true
@@ -278,7 +310,7 @@ func (s *settingsMenu) action(a keymap.Action, count int) (tea.Cmd, bool) {
 	case keymap.PrevChoice:
 		return s.step(-1), true
 	}
-	i, ok := widget.MoveCursor(a, count, s.cursor, len(s.list), s.viewport.RowsShown())
+	i, ok := s.search.Move(a, count, s.rows(), s.cursor, s.viewport.RowsShown())
 	s.cursor = i
 	return nil, ok
 }
@@ -301,7 +333,7 @@ func (s *settingsMenu) step(by int) tea.Cmd {
 // changeable returns the setting under the cursor if it can be changed now,
 // and otherwise what says why not.
 func (s *settingsMenu) changeable() (Setting, tea.Cmd, bool) {
-	if s.saving || s.cursor >= len(s.list) {
+	if s.saving || !s.search.Shows(s.rows(), s.cursor) {
 		return Setting{}, nil, false
 	}
 	st := s.list[s.cursor]
@@ -323,7 +355,13 @@ func (s *settingsMenu) save(key, value string) tea.Cmd {
 	}
 }
 
-func (s *settingsMenu) Text(tea.KeyPressMsg) tea.Cmd { return nil }
+// Text types a key into the search.
+func (s *settingsMenu) Text(msg tea.KeyPressMsg) tea.Cmd {
+	s.search.Key(msg)
+	s.settle()
+	s.viewport.Follow()
+	return nil
+}
 
 func (s *settingsMenu) Update(msg tea.Msg) tea.Cmd {
 	switch msg := msg.(type) {
@@ -335,6 +373,12 @@ func (s *settingsMenu) Update(msg tea.Msg) tea.Cmd {
 		s.list = s.settings.List()
 	case settingsChangedMsg:
 		s.list = s.settings.List()
+	case tea.PasteMsg:
+		if s.themes == nil {
+			s.search.Paste(msg.Content)
+			s.settle()
+			s.viewport.Follow()
+		}
 	}
 	return nil
 }
@@ -345,20 +389,20 @@ func (s *settingsMenu) Hints() []keymap.Action {
 	if s.themes != nil {
 		return []keymap.Action{keymap.Select, keymap.Cancel}
 	}
-	return []keymap.Action{keymap.CycleSetting, keymap.Cancel}
+	return s.search.Hints([]keymap.Action{keymap.CycleSetting, keymap.Cancel})
 }
 
 // minSettingLabel is the least of a setting's label that is shown.
 const minSettingLabel = 8
 
-// View lists the settings, each name on the left and its value beside
+// View lists the settings under the search line, each name on the left and its value beside
 // it, with what sets a read-only value after it, which takes room from the
 // name's column where it needs it, scrolled to keep the cursor in view. The
 // cursor row also names the setting's config key, faint, in a column after
 // the widest value (after the note on a read-only row), when there is room.
 func (s *settingsMenu) View(width, maxHeight int) string {
 	if s.themes != nil {
-		return s.themes.View(widget.Env{}, width, maxHeight) // it isn't searched, so it names no key
+		return s.themes.View(s.env, width, maxHeight)
 	}
 	labelWidth, valueWidth := 0, 0
 	for _, st := range s.list {
@@ -372,9 +416,13 @@ func (s *settingsMenu) View(width, maxHeight int) string {
 	}
 	// Where the labels would leave the values no room, they are cut.
 	labelWidth = max(minSettingLabel, min(labelWidth, width-4-valueWidth))
-	top := s.viewport.Place(s.cursor, len(s.list), maxHeight, 0)
-	var lines []string
-	for i := top; i < top+s.viewport.Scroll().Shown; i++ {
+	shown := s.search.Shown(s.rows())
+	top := s.viewport.Place(max(0, slices.Index(shown, s.cursor)), len(shown), maxHeight-1, 1)
+	lines := []string{s.search.Line(s.env.KeyFor(keymap.FilterItems, settingsContexts), width)}
+	if len(shown) == 0 {
+		lines = append(lines, "  "+widget.Faint.Render(search.NoneMatch("settings")))
+	}
+	for _, i := range shown[top : top+s.viewport.Scroll().Shown] {
 		st := s.list[i]
 		note := ""
 		if st.SetBy != "" {

@@ -6,8 +6,10 @@ import (
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/dsrosen6/todomux/internal/local/localtest"
+	"github.com/dsrosen6/todomux/internal/todo"
 	"github.com/dsrosen6/todomux/internal/tui"
 	"github.com/dsrosen6/todomux/internal/tui/keymap"
 )
@@ -26,7 +28,8 @@ var ownSearch = []keymap.Context{
 }
 
 // Every list whose length follows the user's data is searched alike, in both
-// keymaps: / opens the search on a line that a window always has, the rows
+// keymaps: / opens the search on a line that a window, or the box of a column's
+// options or statuses, always has, the rows
 // narrow as it is typed, enter keeps it, and esc clears it before it closes
 // anything. No other list has a key for it.
 func TestListsSearch(t *testing.T) {
@@ -67,7 +70,7 @@ func TestListsSearch(t *testing.T) {
 						t.Errorf("the footer has no hint for it: %q", h.footer())
 					}
 					at := line("/ search")
-					if window := !slices.Contains(h.m.Stack(), keymap.Canvas); window != (at >= 0) {
+					if window := !slices.Contains(h.m.Stack(), keymap.Canvas) || p.top == keymap.OptionEditor; window != (at >= 0) {
 						t.Errorf("the search line shows = %v, want %v:\n%s", at >= 0, window, h.screen())
 					}
 
@@ -342,5 +345,404 @@ func TestClickInListSearch(t *testing.T) {
 		y := h.rowOf("Collection 12")
 		h.doubleClick(50, y)
 		h.wantScreen("Collection 12 · collection settings")
+	})
+}
+
+// optionEditors open the editor of the options of Size and that of the statuses
+// of Stage of arrangeLists, in both of their places.
+var optionEditors = map[string]struct{ options, statuses func(h *harness) }{
+	"collection settings": {
+		func(h *harness) { h.openOptions("Size") },
+		func(h *harness) { h.openOptions("Stage") },
+	},
+	"column menu": {
+		func(h *harness) { h.press("right", "right", "m", "down", "down", "enter") },
+		func(h *harness) { h.press("right", "right", "right", "m", "down", "down", "enter") },
+	},
+}
+
+// searchList types a search in the open list and keeps it.
+func (h *harness) searchList(text string) {
+	h.t.Helper()
+	h.press("/")
+	h.typeText(text)
+	h.press("enter")
+}
+
+// column is the column named name of Work, as stored.
+func (h *harness) column(name string) todo.Column {
+	h.t.Helper()
+	collections, err := h.svc.ListCollections(h.t.Context())
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	for _, c := range collections {
+		for _, col := range h.columns(c.ID) {
+			if c.Name == "Work" && col.Name == name {
+				return col
+			}
+		}
+	}
+	h.t.Fatalf("no column %q", name)
+	return todo.Column{}
+}
+
+// wantLabels fails the test unless the options or statuses in got have the
+// labels want.
+func (h *harness) wantLabels(what string, got []todo.Option, want ...string) {
+	h.t.Helper()
+	var labels []string
+	for _, o := range got {
+		labels = append(labels, o.Label)
+	}
+	if !slices.Equal(labels, want) {
+		h.t.Errorf("%s are %q, want %q", what, labels, want)
+	}
+}
+
+// Moving an option while searching takes it past the next one that shows, and
+// the cursor with it.
+func TestMovingOptionWhileSearching(t *testing.T) {
+	for name, open := range optionEditors {
+		t.Run(name, func(t *testing.T) {
+			test(t, func(t *testing.T) {
+				h := startSearch(t)
+				open.options(h)
+				h.searchList("ze 1")
+				h.press("home", "down") // Size 01, then Size 10
+				h.press("shift+up")
+				h.wantLabels("the first options", h.column("Size").Options[:4], "Size 00", "Size 10", "Size 01", "Size 02")
+				h.press("shift+up") // it is the first that shows
+				h.wantLabels("the first options", h.column("Size").Options[:4], "Size 00", "Size 10", "Size 01", "Size 02")
+				h.press("shift+down", "shift+down")
+				h.wantLabels("the options", h.column("Size").Options[9:13], "Size 09", "Size 11", "Size 10", "Size 12")
+				h.press("end", "up", "shift+down") // the last, above "+ New option…"
+				h.wantLabels("the last options", h.column("Size").Options[18:], "Size 18", "Size 19")
+				h.wantScreen("/ ze 1", "Size 10")
+				h.noScreen("Size 02")
+			})
+		})
+	}
+}
+
+// Moving a status while searching takes it past the next one that shows in its
+// category, and past the last of those into the category beside it, whether or
+// not that shows. A category goes past the next that shows.
+func TestMovingStatusWhileSearching(t *testing.T) {
+	for name, open := range optionEditors {
+		t.Run(name, func(t *testing.T) {
+			test(t, func(t *testing.T) {
+				svc := localtest.New(t)
+				c := mustCreateCollection(t, svc, "Work")
+				mustAddColumnWith(t, svc, todo.Column{CollectionID: c.ID, Name: "Size", Type: todo.TypeSelect})
+				mustAddColumnWith(t, svc, todo.Column{CollectionID: c.ID, Name: "Stage", Type: todo.TypeStatus, Categories: []todo.Category{
+					{Name: "Open", Statuses: options("Fix one", "Wait", "Fix two", "Later")},
+					{Name: "Between", Statuses: options("Review")},
+					{Name: "Closed", Statuses: options("Fixed", "Gone")},
+				}})
+				v := mustSaveView(t, svc, todo.View{Name: "Work", Type: todo.ViewTable, Collection: c.ID})
+				mustSaveCanvas(t, svc, todo.Canvas{Name: "Main", Root: todo.WidgetNode{ViewID: v.ID}})
+				h := start(t, svc, 100, 30)
+				category := func(i int) todo.Category { h.t.Helper(); return h.column("Stage").Categories[i] }
+
+				open.statuses(h)
+				h.searchList("fix")
+				h.noScreen("Wait", "Between", "Review", "Gone")
+				h.press("shift+down") // Fix one, the first match
+				h.wantLabels("Open's", category(0).Statuses, "Wait", "Fix two", "Fix one", "Later")
+				h.press("shift+down")
+				h.wantLabels("Open's", category(0).Statuses, "Wait", "Fix two", "Later")
+				h.wantLabels("Between's", category(1).Statuses, "Fix one", "Review")
+				h.wantScreen("Between", "Fix one")
+				h.press("shift+up")
+				h.wantLabels("Open's", category(0).Statuses, "Wait", "Fix two", "Later", "Fix one")
+				h.wantLabels("Between's", category(1).Statuses, "Review")
+				h.noScreen("Between")
+
+				h.press("home", "shift+down")
+				if a, b, c := category(0).Name, category(1).Name, category(2).Name; a != "Between" || b != "Closed" || c != "Open" {
+					t.Errorf("the categories are %s, %s, %s, want Open after Closed", a, b, c)
+				}
+				h.wantScreen("/ fix")
+			})
+		})
+	}
+}
+
+// A category that matches shows with all its statuses, and a status that
+// matches under its category, on which the cursor is.
+func TestStatusSearch(t *testing.T) {
+	for name, open := range optionEditors {
+		t.Run(name, func(t *testing.T) {
+			test(t, func(t *testing.T) {
+				h := startSearch(t)
+				open.statuses(h)
+				h.press("/")
+				h.typeText("group 07")
+				h.wantScreen("› Group 07", "Stage 07a", "Stage 07b", "+ New category…")
+				h.noScreen("Group 06", "Stage 06b", "Group 08")
+				h.press("ctrl+u")
+				h.typeText("07b")
+				h.wantScreen("Group 07", "›   Stage 07b")
+				h.noScreen("Stage 07a", "Group 06")
+
+				// Its category renamed, only what showed still does.
+				h.press("enter", "up", "r")
+				h.typeText("X")
+				h.press("enter")
+				h.wantScreen("› Group 07X", "Stage 07b")
+				h.noScreen("Stage 07a")
+				h.press("ctrl+u") // half a page up: nowhere to go
+				h.press("esc", "/")
+
+				// So does a category that no longer matches, until the cursor moves.
+				h.typeText("group 03")
+				h.press("enter", "r", "ctrl+u")
+				h.typeText("Zebra")
+				h.press("enter")
+				h.wantScreen("› Zebra", "Stage 03a", "Stage 03b")
+				h.press("end")
+				h.noScreen("Zebra", "Stage 03a")
+			})
+		})
+	}
+}
+
+// A default's statuses are found by their own names alone, under their
+// categories.
+func TestDefaultStatusSearch(t *testing.T) {
+	test(t, func(t *testing.T) {
+		h := startSearch(t, "C", "end", "up", "enter", "/")
+		h.typeText("07b")
+		h.wantScreen("Group 07", "›     Stage 07b")
+		h.noScreen("Group 06", "Stage 07a")
+		h.press("ctrl+u")
+		h.typeText("group")
+		h.wantScreen("No statuses match")
+		h.noScreen("Group 0")
+		want := dump(t, h.svc)
+		h.press("enter", "enter")
+		h.wantScreen("No statuses match")
+		if dump(t, h.svc) != want {
+			t.Error("enter chose something out of sight")
+		}
+		h.press("esc", "/")
+		h.typeText("07b")
+		h.press("enter", "enter")
+		h.wantScreen("Stage 07b")
+		h.noScreen("Stage 07a", "/ 07b")
+	})
+}
+
+// The options of a Multi-select's default that are ticked stay so, and are
+// saved, when a search hides them.
+func TestDefaultKeepsTickedOptionsHidden(t *testing.T) {
+	test(t, func(t *testing.T) {
+		svc := localtest.New(t)
+		c := mustCreateCollection(t, svc, "Work")
+		mustAddColumnWith(t, svc, todo.Column{CollectionID: c.ID, Name: "Tags", Type: todo.TypeMultiSelect, Options: options("home", "shop", "garden")})
+		v := mustSaveView(t, svc, todo.View{Name: "Work", Type: todo.ViewTable, Collection: c.ID})
+		mustSaveCanvas(t, svc, todo.Canvas{Name: "Main", Root: todo.WidgetNode{ViewID: v.ID}})
+		h := start(t, svc, 80, 24)
+		h.press("C", "end", "up", "enter", "space")
+		h.searchList("gard")
+		h.noScreen("✓ home")
+		h.press("space", "enter")
+		h.wantScreen("home, garden")
+	})
+}
+
+// A letter that does something in one of these lists is typed while the search
+// is open.
+func TestLettersAreTypedIntoSearch(t *testing.T) {
+	for _, name := range keymap.Presets() {
+		km, err := keymap.Preset(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, p := range listPlaces {
+			if !slices.Contains([]keymap.Context{keymap.SettingsMenu, keymap.OptionEditor}, p.top) {
+				continue
+			}
+			t.Run(name+"/"+p.name, func(t *testing.T) {
+				test(t, func(t *testing.T) {
+					h := openListIn(t, p, km)
+					want := dump(t, h.svc)
+					h.press("/")
+					for _, key := range strings.Split("rdcaohl/", "") {
+						h.press(key)
+					}
+					h.wantScreen("/ rdcaohl/")
+					if got := h.m.Stack()[0]; got != keymap.Searching {
+						t.Errorf("the letters lead to %s:\n%s", got, h.screen())
+					}
+					if dump(t, h.svc) != want {
+						t.Error("the letters changed something")
+					}
+				})
+			})
+		}
+	}
+}
+
+// Changing a setting that was searched for keeps the search and the cursor.
+func TestSettingsSearch(t *testing.T) {
+	test(t, func(t *testing.T) {
+		f := newFakeSettings()
+		h := start(t, localtest.New(t), 80, 24, tui.WithSettings(f))
+		h.press(",", "/")
+		h.typeText("table")
+		h.wantScreen("› Table dividers", "Table lines")
+		h.noScreen("Task page size")
+		h.press("enter", "down", "right")
+		h.wantScreen("/ table", "› Table lines", "plain")
+		if got := f.value("table_lines"); got != "plain" {
+			t.Errorf("table_lines = %s, want plain", got)
+		}
+		h.press("/", "ctrl+u")
+		h.typeText("fitted") // a value
+		h.press("enter")
+		h.wantScreen("No settings match")
+		h.press("enter", "right", "left")
+		if len(f.saved) != 1 {
+			t.Errorf("something out of sight was changed: %q", f.saved)
+		}
+		h.press("esc")
+		h.wantScreen("Table lines", "Task page size")
+	})
+}
+
+// Adding an option, a status or a category ends the search, which might hide it.
+func TestAddingToColumnEndsSearch(t *testing.T) {
+	for name, open := range optionEditors {
+		for what, tt := range map[string]struct {
+			open func(h *harness)
+			keys []string
+		}{
+			"option":   {open.options, []string{"a"}},
+			"last row": {open.options, []string{"end", "enter"}},
+			"status":   {open.statuses, []string{"a"}},
+			"category": {open.statuses, []string{"end", "enter"}},
+		} {
+			t.Run(name+"/"+what, func(t *testing.T) {
+				test(t, func(t *testing.T) {
+					h := startSearch(t)
+					tt.open(h)
+					h.searchList("07")
+					h.press(tt.keys...)
+					h.typeText("Zebra")
+					h.press("enter")
+					h.wantScreen("/ search", "Zebra")
+					h.noScreen("/ 07")
+				})
+			})
+		}
+	}
+}
+
+// What is renamed, colored or deleted is what the search found.
+func TestChangingSearchedOption(t *testing.T) {
+	for name, open := range optionEditors {
+		t.Run(name, func(t *testing.T) {
+			test(t, func(t *testing.T) {
+				h := startSearch(t)
+				open.options(h)
+				h.searchList("ze 07")
+				h.press("c", "down", "enter")
+				if o := h.column("Size").Options[7]; o.Label != "Size 07" || o.Color == "" {
+					t.Errorf("option 7 is %+v, want Size 07 with a color", o)
+				}
+				h.press("r", "ctrl+u")
+				h.typeText("Zebra")
+				h.press("enter")
+				h.wantScreen("Zebra", "/ ze 07")
+				h.press("d", "y")
+				h.noScreen("Zebra")
+				h.wantLabels("the options", h.column("Size").Options[6:8], "Size 06", "Size 08")
+			})
+		})
+	}
+}
+
+// After a status is deleted in a search the cursor is on another that shows, of
+// its own category while there is one, and never on a category that shows only
+// for its statuses: deleting again would be about all of that.
+func TestDeletingSearchedStatus(t *testing.T) {
+	for name, open := range optionEditors {
+		t.Run(name, func(t *testing.T) {
+			test(t, func(t *testing.T) {
+				svc := localtest.New(t)
+				c := mustCreateCollection(t, svc, "Work")
+				mustAddColumnWith(t, svc, todo.Column{CollectionID: c.ID, Name: "Size", Type: todo.TypeSelect})
+				mustAddColumnWith(t, svc, todo.Column{CollectionID: c.ID, Name: "Stage", Type: todo.TypeStatus, Categories: []todo.Category{
+					{Name: "Open", Statuses: options("Fix one", "Wait", "Fix two", "Later", "Fix three")},
+					{Name: "Closed", Statuses: options("Fixed", "Gone")},
+				}})
+				v := mustSaveView(t, svc, todo.View{Name: "Work", Type: todo.ViewTable, Collection: c.ID})
+				mustSaveCanvas(t, svc, todo.Canvas{Name: "Main", Root: todo.WidgetNode{ViewID: v.ID}})
+				h := start(t, svc, 100, 30)
+
+				open.statuses(h)
+				h.searchList("fix")
+				h.press("down", "d", "y") // Fix two: past Wait, which is hidden
+				h.wantScreen("›   Fix one")
+				h.press("d", "y") // the first that shows
+				h.wantScreen("›   Fix three")
+				h.press("d", "y") // the last that shows, with its category
+				h.noScreen("Open")
+				h.wantScreen("Closed", "›   Fixed")
+				h.press("d", "y")
+				h.wantLabels("Open's", h.column("Stage").Categories[0].Statuses, "Wait", "Later")
+				h.wantLabels("Closed's", h.column("Stage").Categories[1].Statuses, "Gone")
+			})
+		})
+	}
+}
+
+// An option renamed so that it no longer matches stays only until another row is
+// clicked.
+func TestClickLeavesRenamedOption(t *testing.T) {
+	for name, open := range optionEditors {
+		t.Run(name, func(t *testing.T) {
+			test(t, func(t *testing.T) {
+				h := startSearch(t)
+				open.options(h)
+				h.searchList("ze 1")
+				h.press("home", "r", "ctrl+u")
+				h.typeText("Zebra")
+				h.press("enter")
+				h.wantScreen("Zebra", "Size 12")
+				for y, line := range strings.Split(h.screen(), "\n") {
+					if x := strings.Index(line, "Size 12"); x >= 0 {
+						h.click(ansi.StringWidth(line[:x]), y)
+						break
+					}
+				}
+				h.noScreen("Zebra")
+				h.wantScreen("Size 12")
+			})
+		})
+	}
+}
+
+// The list of a default's options closes when the column has none left.
+func TestDefaultLosesItsOptions(t *testing.T) {
+	test(t, func(t *testing.T) {
+		svc := localtest.New(t)
+		c := mustCreateCollection(t, svc, "Work")
+		col := mustAddColumnWith(t, svc, todo.Column{CollectionID: c.ID, Name: "Size", Type: todo.TypeSelect, Options: options("Small")})
+		v := mustSaveView(t, svc, todo.View{Name: "Work", Type: todo.ViewTable, Collection: c.ID})
+		mustSaveCanvas(t, svc, todo.Canvas{Name: "Main", Root: todo.WidgetNode{ViewID: v.ID}})
+		h := start(t, svc, 80, 24)
+		h.press("C", "end", "up", "enter")
+		h.wantScreen("Small")
+		col.Options = nil
+		if _, err := svc.UpdateColumn(t.Context(), col); err != nil {
+			t.Fatal(err)
+		}
+		h.settle()
+		h.noScreen("No options match", "Small")
+		h.press("enter")
+		h.wantFooter("Size has no options yet: add some with o on its column")
 	})
 }

@@ -306,7 +306,7 @@ func TestChooseTheme(t *testing.T) {
 			frame := func() string { return cells(h.rawLine(0))[0].fg }
 			h.openSettings(f, "light_theme")
 			h.wantScreen("Light theme              todomux ▾", "light_theme")
-			h.wantFooter("enter choose · esc cancel · ? help")
+			h.wantFooter("enter choose · / search · esc cancel · ? help")
 			if got := frame(); got != sgr(defaultTheme.Faint) {
 				t.Errorf("behind the menu the canvas is in %s, want it dimmed", got)
 			}

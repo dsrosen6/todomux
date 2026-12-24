@@ -75,7 +75,7 @@ const (
 	// Searchable goes behind the context of a list to choose from, or stands
 	// alone for one without any, where the list is of things the user made,
 	// and so can be searched: the columns or collections View settings asks
-	// for, or an empty widget's lists.
+	// for, a default's options, or an empty widget's lists.
 	Searchable Context = "searchable"
 	// Picker is a list of options to choose for a value, in front of
 	// OptionFilter while nothing is typed there, or of a default's.

@@ -79,7 +79,7 @@ A View's list of conditions, each testing one column with an operator, joined by
 _Avoid_: Query, criteria, rule
 
 **Search**:
-A quick look through a Checklist's, a Table's or the collection browser's tasks, typed after `/`: only the tasks in which every typed word matches some shown column's text (checkboxes have none) stay, in the view's order, until `esc` clears it. In the vim Keymap every task stays instead, the matches are highlighted, and the cursor goes from one to the next. Each widget has its own, never saved, unlike a Filter, which decides what a view always shows. Lists of what the user made, such as the manager's, and the Trash are searched likewise, by name, and narrow in either Keymap.
+A quick look through a Checklist's, a Table's or the collection browser's tasks, typed after `/`: only the tasks in which every typed word matches some shown column's text (checkboxes have none) stay, in the view's order, until `esc` clears it. In the vim Keymap every task stays instead, the matches are highlighted, and the cursor goes from one to the next. Each widget has its own, never saved, unlike a Filter, which decides what a view always shows. Lists of what the user made, such as the manager's or a column's options, the Trash and the Settings menu are searched likewise, by name, and narrow in either Keymap.
 _Avoid_: Filter (for this), find, quick filter
 
 **Relative date**:

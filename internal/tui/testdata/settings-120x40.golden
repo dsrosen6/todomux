@@ -8,6 +8,7 @@
 │                                                                                                                      │
 │                                                                                                                      │
 │                           ╭─ Settings ───────────────────────────────────────────────────╮                           │
+│                           │ / search                                                     │                           │
 │                           │   Week starts on           monday  set by TODOMUX_WEEK_START │                           │
 │                           │ › Mouse                    true        mouse                 │                           │
 │                           │   Date format              iso                               │                           │
@@ -25,7 +26,6 @@
 │                           │   Table lines              fitted                            │                           │
 │                           │   Task page size           centered                          │                           │
 │                           │   Collection browser size  large                             │                           │
-│                           │                                                              │                           │
 │                           ╰──────────────────────────────────────────────────────────────╯                           │
 │                                                                                                                      │
 │                                                                                                                      │
@@ -37,4 +37,4 @@
 │                                                                                                                      │
 │                                                                                                                      │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
- ◆ Main                                                                        enter change value · esc cancel · ? help
+ ◆ Main                                                             enter change value · / search · esc cancel · ? help
