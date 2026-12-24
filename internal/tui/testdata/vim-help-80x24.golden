@@ -1,4 +1,4 @@
-╭─ Help ────────────────────────────────────────────────────────── 1–20 of 99 ─╮
+╭─ Help ───────────────────────────────────────────────────────── 1–20 of 100 ─╮
 │ / search                                                                     │
 │ Table                                      Text fields, normal mode          ┃
 │   o                 add task                 d, dd, D    delete              ┃
@@ -13,12 +13,12 @@
 │   yj, yk, ygg, yG   copy up to there         .           repeat change       │
 │   p                 put tasks below                                          │
 │   P                 put tasks above                                          │
+│   V                 select tasks                                             │
 │   left, h           left                                                     │
 │   right, l          right                                                    │
 │   0                 first column                                             │
 │   $                 last column                                              │
 │   e                 edit cell                                                │
 │   space             toggle checkbox                                          │
-│   m                 column menu                                              │
 ╰──────────────────────────────────────────────────────────────────────────────╯
  ◆ Main                                          / search · esc cancel · ? help

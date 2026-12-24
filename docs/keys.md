@@ -154,7 +154,7 @@ Places where you type: Command palette, Filtering options, Server connection, Se
 | `list.select` | select | Command palette, Filtering options, Server connection, Rows | `enter` |
 | `list.select` | select | Themes, Options and statuses, Choosing | `enter`, `space` |
 | `task.add` | add task | Checklist, Table | `a` |
-| `task.delete` | delete task | Task page, Checklist, Table | `d`, `delete` |
+| `task.delete` | delete task | Task page, Selected tasks, Checklist, Table | `d`, `delete` |
 | `task.delete-down` | delete down | Checklist, Table | no key |
 | `task.delete-up` | delete up | Checklist, Table | no key |
 | `task.delete-to-top` | delete to the top | Checklist, Table | no key |
@@ -166,13 +166,15 @@ Places where you type: Command palette, Filtering options, Server connection, Se
 | `edit.clear` | clear and edit | Checklist, Table, Task page | no key |
 | `task.open` | open task | Checklist, Table | `o` |
 | `clipboard.copy` | copy to clipboard | Connecting an assistant | `y`, `enter` |
-| `clipboard.copy` | copy to clipboard | Task page, Checklist, Table | `y` |
+| `clipboard.copy` | copy to clipboard | Task page, Selected tasks, Checklist, Table | `y` |
 | `task.copy-down` | copy tasks down | Checklist, Table | no key |
 | `task.copy-up` | copy tasks up | Checklist, Table | no key |
 | `task.copy-to-top` | copy tasks to the top | Checklist, Table | no key |
 | `task.copy-to-bottom` | copy tasks to the bottom | Checklist, Table | no key |
 | `task.put` | put tasks below | Checklist, Table | no key |
 | `task.put-above` | put tasks above | Checklist, Table | no key |
+| `task.select` | select tasks | Checklist, Table | `s` |
+| `selection.end` | end selection | Selected tasks | `esc`, `s` |
 | `field.edit` | edit field | Task page | `enter`, `e` |
 | `overlay.size` | change size | Task page, Collection browser | `z` |
 | `cell.left` | left | Table | `left`, `h` |

@@ -107,12 +107,13 @@ func (m *Model) body(width, height int, focused bool) string {
 		heights[i] = m.height(r, p)
 	}
 	first, shown := m.viewport.PlaceRows(cursor, heights, m.gapLines(), height-headerRows, headerRows)
+	from, to := m.selection.Rows(m.tasks, m.row)
 	for i := first; i < first+shown; i++ {
 		if i > first && m.gapLines() > 0 {
 			lines = append(lines, m.rule(p, false))
 			m.rowAt = append(m.rowAt, -1)
 		}
-		lit := i == cursor && focused
+		lit := (i == cursor || i >= from && i < to) && focused
 		rl := m.rowLines(rows[i], p, heights[i], i == cursor, focused)
 		for k, line := range rl[:min(len(rl), max(0, height-len(lines)))] {
 			switch {
@@ -402,6 +403,9 @@ func (m *Model) rowLines(r row, p placement, lines int, cursor, focused bool) []
 	out := make([]string, lines)
 	for k := range out {
 		lead := " "
+		if k == 0 && cursor && focused && m.selection.On() {
+			lead = widget.Accent.Render("›") // which of the selected rows it is
+		}
 		if under(p.leftmost()) {
 			lead = widget.CursorCell(lead, 1)
 		}

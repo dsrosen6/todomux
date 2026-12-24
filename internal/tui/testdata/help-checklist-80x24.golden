@@ -8,17 +8,17 @@
 │   o               open task             Canvas · ctrl+w, then                ┃
 │   y               copy to clipboard       |            split right           ┃
 │   shift+drag      select (iTerm2: opt)    -            split below           ┃
-│   /               search                  shift+left   resize left           ┃
-│                                           shift+right  resize right          ┃
-│ Rows                                      shift+up     resize up             ┃
-│   up, k           up                      shift+down   resize down           ┃
-│   down, j         down                    =            even out widgets      │
-│   home            top                     x            close widget          │
-│   end             bottom                  c            new canvas            │
-│   pgup            page up                 s            canvases              │
-│   pgdown          page down               r            rename canvas         │
-│                                           [            move canvas left      │
-│ Every view                                ]            move canvas right     │
-│   v               view settings           S            server connection     │
+│   s               select tasks            shift+left   resize left           ┃
+│   /               search                  shift+right  resize right          ┃
+│                                           shift+up     resize up             ┃
+│ Rows                                      shift+down   resize down           ┃
+│   up, k           up                      =            even out widgets      │
+│   down, j         down                    x            close widget          │
+│   home            top                     c            new canvas            │
+│   end             bottom                  s            canvases              │
+│   pgup            page up                 r            rename canvas         │
+│   pgdown          page down               [            move canvas left      │
+│                                           ]            move canvas right     │
+│ Every view                                S            server connection     │
 ╰──────────────────────────────────────────────────────────────────────────────╯
  ◆ Main                                          / search · esc cancel · ? help

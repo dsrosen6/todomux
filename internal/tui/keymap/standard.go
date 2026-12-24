@@ -147,6 +147,12 @@ var standardBindings = []entry{
 	{TaskPage, Copy, []string{"y"}},
 	{Browser, CycleSize, []string{"z"}},
 
+	// Tasks selected in a Checklist or Table. One key is enough here, in the vim
+	// keymap too, where d and y otherwise wait for how far they go.
+	{Selecting, DeleteTask, []string{"d", "delete"}},
+	{Selecting, Copy, []string{"y"}},
+	{Selecting, EndSelection, []string{"esc", "s"}},
+
 	// Checklist.
 	{Checklist, ToggleCheck, []string{"space"}},
 	{Checklist, EditTask, []string{"enter", "e"}},
@@ -155,6 +161,7 @@ var standardBindings = []entry{
 	{Checklist, OpenTask, []string{"o"}},
 	{Checklist, Copy, []string{"y"}},
 	{Checklist, FilterItems, []string{"/"}},
+	{Checklist, SelectTasks, []string{"s"}},
 
 	// Table.
 	{Table, CellLeft, []string{"left", "h"}},
@@ -166,6 +173,7 @@ var standardBindings = []entry{
 	{Table, OpenTask, []string{"o"}},
 	{Table, Copy, []string{"y"}},
 	{Table, FilterItems, []string{"/"}},
+	{Table, SelectTasks, []string{"s"}},
 	{Table, ColumnMenu, []string{"m"}},
 	{Table, ColumnNarrow, []string{"<"}},
 	{Table, ColumnWiden, []string{">"}},

@@ -129,6 +129,9 @@ it is locked. You can go on editing the tasks, but not the canvas's widgets or t
 nor rename or delete it, until you choose **Unlock canvas** or **Unlock view**. It is locked for every
 machine and assistant that uses the same tasks.
 
+To delete, copy or tick several tasks at once, press `s` on the first, move to the last, and press `d`,
+`y` or `space`. `esc` ends the selection. In the vim keymap `V` starts it.
+
 `u` undoes your last change to a task: a title, a value, a tick, its text, or adding it. Then it undoes
 the one before, wherever that task is now. It also undoes deletes, and puts of tasks
 ([`p` in the vim keymap](#vim-keys)). `ctrl+r` redoes what `u` undid. Both cover what you did in this
@@ -229,7 +232,7 @@ A color is a hex color or the number of a terminal color, from 0 to 255. The nam
 | `faint` | done tasks, and what is behind a menu |
 | `done` | the check mark of a done task |
 | `warning` | errors, and questions before something is deleted |
-| `selection` | the background of the row under the cursor |
+| `selection` | the background of the row under the cursor, and of selected tasks |
 | `stripe` | the background of every second row, with striped tables |
 | `gray`, `red`, `orange`, `yellow`, `green`, `blue`, `purple`, `pink` | the options and statuses of that color |
 
@@ -268,6 +271,7 @@ On tasks:
 | `enter` | open the task page |
 | `dd`, `yy` | delete the task, copy it |
 | `d` or `y`, then `j`, `k`, `G` or `gg` | delete or copy the tasks from this one to there |
+| `V` | select tasks: move to the last one, then `d`, `y` or `space` |
 | `p` / `P` | put what was last copied or deleted below / above the task |
 | `u` / `ctrl+r` | undo / redo, as in the standard keymap |
 

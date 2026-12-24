@@ -30,6 +30,7 @@ var (
 	_ widget.SideScroller  = (*browser)(nil)
 	_ widget.PopupScroller = (*browser)(nil)
 	_ widget.Reconfigurer  = (*browser)(nil)
+	_ widget.Selecter      = (*browser)(nil)
 )
 
 // newBrowser returns the browser of the collection with the given ID.
@@ -52,7 +53,7 @@ func (b *browser) Click(x, y int) (tea.Cmd, keymap.Action) { return b.table.Clic
 // in it, for the browser's size.
 func (b *browser) Contexts() []keymap.Context {
 	c := b.table.Contexts()
-	if c[0] == keymap.Table {
+	if c[0] == keymap.Table || c[0] == keymap.Selecting {
 		return append([]keymap.Context{keymap.Browser}, c...)
 	}
 	return c
@@ -78,6 +79,12 @@ func (b *browser) Action(a keymap.Action, count int) (tea.Cmd, bool) {
 	}
 	return nil, false
 }
+
+// Selected implements [widget.Selecter].
+func (b *browser) Selected() int { return b.table.Selected() }
+
+// EndSelection implements [widget.Selecter].
+func (b *browser) EndSelection() { b.table.EndSelection() }
 
 // OpenField implements [textfield.Owner].
 func (b *browser) OpenField() textfield.Editor {

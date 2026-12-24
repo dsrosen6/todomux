@@ -92,6 +92,9 @@ const (
 	Checklist Context = "checklist"
 	Table     Context = "table"
 	Number    Context = "number"
+	// Selecting goes in front of Checklist or Table while tasks are selected,
+	// for the keys that do something else then.
+	Selecting Context = "selecting"
 	// ColumnResizing is a Table's resize mode. It stands alone, above
 	// Canvas and Global: keys it doesn't bind do nothing on the Table.
 	ColumnResizing Context = "column-resize"
@@ -118,7 +121,7 @@ const (
 
 var contexts = []Context{
 	Editing, Prompt, EditingLines, CommandPalette, Searching, OptionFilter, ServerForm, AssistantSetup, ConfigProblems, Confirm, SettingsMenu, ThemeList, ManagerList, CanvasList, TrashList, ViewForm, OptionEditor, OptionColor, CollectionForm, Choosing, Searchable, Picker, TaskPage, Browser, HelpPage,
-	Checklist, Table, Number, ColumnResizing, List, Widget, Canvas, Base, Global,
+	Selecting, Checklist, Table, Number, ColumnResizing, List, Widget, Canvas, Base, Global,
 }
 
 // IsText reports whether keys c doesn't bind belong to a text field.

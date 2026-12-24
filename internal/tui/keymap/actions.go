@@ -1,5 +1,7 @@
 package keymap
 
+import "slices"
+
 // An Action is a named operation the user can trigger. Its string form is
 // stable: it appears in the user's `keys` config, so renaming one breaks
 // configs.
@@ -135,7 +137,21 @@ const (
 	// unbound.
 	Put      Action = "task.put"
 	PutAbove Action = "task.put-above"
+
+	// SelectTasks starts a selection at the task under the cursor: the run of
+	// rows from there to wherever the cursor goes, which DeleteTask, Copy,
+	// ToggleCheck and ToggleCell then act on. EndSelection ends it, as
+	// Cancel does.
+	SelectTasks  Action = "task.select"
+	EndSelection Action = "selection.end"
 )
+
+// forOneTask are the actions that are for the task under the cursor alone, or
+// for a new one.
+var forOneTask = []Action{AddTask, EditTask, EditCell, EditAtStart, EditAtEnd, ClearEdit, OpenTask, Put, PutAbove}
+
+// ForOneTask reports whether a does nothing while several tasks are selected.
+func (a Action) ForOneTask() bool { return slices.Contains(forOneTask, a) }
 
 // DeleteTask and Copy with a motion, as in Vim: the tasks from the one under
 // the cursor to where the motion goes. The standard keymap leaves them
@@ -352,6 +368,8 @@ var actions = []struct {
 	{CopyToBottom, "copy tasks to the bottom"},
 	{Put, "put tasks below"},
 	{PutAbove, "put tasks above"},
+	{SelectTasks, "select tasks"},
+	{EndSelection, "end selection"},
 	{EditField, "edit field"},
 	{CycleSize, "change size"},
 

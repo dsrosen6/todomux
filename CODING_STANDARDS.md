@@ -467,7 +467,8 @@ here updates the rule in the same commit, or doesn't break it.
   pressed again is for the next thing, and comes back if the delete fails. Tasks deleted by one key
   (`3dd`, `d3j`) go in one `widget.DeleteTasks`, which one `u` undoes.
 - **Every edit of a task and every task typed goes through `widget.Edit` and `widget.Add`** likewise
-  (`edit.go`), one message for each saved field or toggle, with the task as it was shown before. An undo
+  (`edit.go`), one message for each saved field or toggle, with the task as it was shown before; several
+  tasks toggled by one key go in one `widget.EditAll`, which one `u` undoes. An undo
   or redo writes the one value back with `TaskPatch.If`, so that the service checks in one step that
   nobody has changed it since. What can't be undone any more is forgotten and the footer says why
   (`cantError`); what only failed can be tried again.
@@ -688,7 +689,8 @@ here updates the rule in the same commit, or doesn't break it.
   rules above the table are written by hand: a change to what `keys` accepts updates them too.
 - **The vim keymap is the standard one with changes** (`vimChanges` in `keymap/vim.go`): an entry
   there replaces the action's standard keys in that context. So a new feature needs no work for it,
-  unless its key is taken or it deletes something: in vim a single `d` never deletes, anywhere. Tests
+  unless its key is taken or it deletes something: in vim a single `d` never deletes, anywhere but
+  on selected tasks. Tests
   of bindings run over every preset (`keymap.Presets`).
 - **A letter means one verb in every list context of a keymap.** A new binding is checked against the
   other list contexts, in both presets: `r` renames and nothing else, `d` deletes (`dd` in vim), and `a`
@@ -839,7 +841,8 @@ Product rules the maintainer chose or approved. Change one only with their say-s
   such as a Table's column menu or an option picker, they do what `esc` does there: stop an attempt,
   clear a search, go back a step or close. In a text field, on the canvas too, `ctrl+c` cancels
   (`TestCtrlCInTextFields`), dropping what was typed in a text of several lines, and `q` is text. A
-  Table's resize mode and an empty widget's lists are the canvas's own, so there they quit. The Server
+  Table's resize mode, a selection of tasks and an empty widget's lists are the canvas's own, so there
+  they quit. The Server
   connection dialog of a launch without a canvas has nothing under it, so from its menu they quit.
   Commands that say quit (**Quit** in the palette, `:qa`) do so from anywhere. The keys are bound to
   `app.quit` in the `keymap.Base` context, which only those places have, and to `app.cancel` in Global;
@@ -881,11 +884,13 @@ Product rules the maintainer chose or approved. Change one only with their say-s
 - **`u` goes back through what this window did, in the order it was done, since it opened**: edits of a
   task's title, body and values, toggles, added tasks, puts, and deletes of anything. It undoes nothing
   else: no change to a column, view, canvas, collection or setting but its delete, and nothing another
-  window, machine or assistant did. One saved field or toggle is one step; what failed or changed nothing
-  is none. It works wherever the task is, shown or not, leaves the cursor on its task, and the footer
+  window, machine or assistant did. One saved field or toggle is one step, as is toggling the
+  selected tasks; what failed or changed nothing is none. It works wherever the task is, shown or not,
+  leaves the cursor on its task, and the footer
   names the value and the task (`Undid Status of "Milk"`). Undoing an edit puts back that value alone. If
   it isn't what the edit left there any more, or can't be put back, as its option, column or task has
-  gone, nothing changes, the footer says why, and the next `u` goes to the change before. An added task
+  gone, nothing changes, the footer says why, and the next `u` goes to the change before. Of several tasks
+  toggled together those that can be are put back, and the footer says which weren't. An added task
   goes to the Trash, with what was edited in it since. Redo (`ctrl+r`, in both keymaps) does again what `u`
   last took back, with the same check, until anything else is changed in this window.
 - **`p` and `P` in the vim keymap put the tasks last copied or deleted below or above the cursor's**:
@@ -1177,7 +1182,21 @@ Product rules the maintainer chose or approved. Change one only with their say-s
   name), or "Due is empty: nothing copied". Help lists `shift+drag` beside it for selecting text
   while the app captures the mouse (option in iTerm2). Several cells at once aren't copied. In vim
   `yy` does this, and with a count or a motion copies the titles of the tasks covered, one a line
-  ("Copied 3 tasks").
+  ("Copied 3 tasks"), as `y` on selected tasks does in both keymaps.
+- **`s` (`V` in vim) selects tasks** in a Checklist, a Table and the collection browser
+  (`widget.Selection`): the rows from the one it was pressed on to the cursor's, whichever way the cursor
+  goes and with whatever key, count or click. It is what lies between the two, so a task that arrives
+  there from elsewhere is in it, and one that leaves the view is out; when the cursor's own task goes, the
+  selection shrinks to what is left of it. The mouse can't start one. In one, `d` (one `d` in vim too)
+  deletes the tasks and `y` copies their titles, whatever the column, and both end it; `space` ticks them
+  all, or unticks them when all are ticked, and keeps it: the Checkbox column under a Table's cursor, else
+  what the view's "Done when" says. `esc` or the key that started it ends it and does nothing else, before
+  `esc` clears a search or closes the browser. It ends too when the focus, the canvas, the widget's view or
+  that view's settings (a column's width is one) change, when a search starts, and when the task it started
+  on goes; help and the command palette leave it, and the palette's delete, copy and toggle act on it.
+  Adding, editing, opening and putting tasks (`Action.ForOneTask`) do nothing meanwhile, and the footer
+  says which key ends the selection. The selected rows all have the background of the cursor's row, which
+  has a `›` in the margin, and the footer's right end counts them ("3 selected").
 - **A locked canvas or view is refused, not asked about, before anything opens or a drag starts**, in the
   footer, which names it and says how to unlock it (`Env.Locked`, `Model.refuseLayout`). "Lock canvas"
   and "Lock view" in the command palette, "Unlock …" once locked, act on the open canvas and the focused
@@ -1265,7 +1284,8 @@ Product rules the maintainer chose or approved. Change one only with their say-s
   Checklist or Table view, the row stays, ticked and styled as done, for `done_linger` seconds
   (default 2; 0 drops it at once) or until the cursor leaves the row, then drops out with the
   cursor staying on its row. `space` while it lingers unticks it, and it stays. The title's count
-  leaves it out. A failed save ends the linger.
+  leaves it out. A failed save ends the linger. Selected tasks toggled together linger together:
+  wherever the cursor goes while they are selected, and afterwards until it leaves all of them.
 - **Collection defaults are applied by the service**, so every client (Checklist, Table,
   `todomux add`) gets them. Relative date defaults are date-only.
 - **A task added in a Checklist or Table view starts with what the view's filter plainly asks for**

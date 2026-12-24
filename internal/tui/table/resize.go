@@ -151,6 +151,7 @@ func (m *Model) withWidth(v todo.View, id todo.ColumnID, w int) todo.View {
 // saveWidths saves the view with the widths shown, unless a save is
 // already running: then it runs when that one is done.
 func (m *Model) saveWidths() tea.Cmd {
+	m.selection.End() // the view has changed
 	if m.resizing.saving {
 		m.resizing.unsaved = true
 		return nil

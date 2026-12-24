@@ -36,7 +36,7 @@ func (m *Model) lost(msg savedMsg) {
 // open. A field just moved to or opened, with nothing typed in it, gives
 // way.
 func (m *Model) reopen() {
-	if len(m.unsaved) == 0 || m.menu != nil || m.picker != nil || m.mode || m.search.Typing() || m.resizing.drag != nil {
+	if len(m.unsaved) == 0 || m.menu != nil || m.picker != nil || m.mode || m.search.Typing() || m.selection.On() || m.resizing.drag != nil {
 		return
 	}
 	if e := m.edit; e != nil && (e.dirty() || e.draft != nil && !e.draft.after) {
@@ -63,15 +63,17 @@ func (m *Model) reopen() {
 	m.scroll.free = false
 }
 
-// saved notes a task as the service saved it, so that going back to what
+// saved notes tasks as the service saved them, so that going back to what
 // was last read doesn't undo it.
-func (m *Model) saved(t todo.Task) {
-	switch i := slices.IndexFunc(m.last.Tasks, func(o todo.Task) bool { return o.ID == t.ID }); {
-	case t.ID == 0:
-	case i >= 0:
-		m.last.Tasks[i] = t
-	default:
-		m.last.Tasks = append(m.last.Tasks, t)
+func (m *Model) saved(tasks []todo.Task) {
+	for _, t := range tasks {
+		switch i := slices.IndexFunc(m.last.Tasks, func(o todo.Task) bool { return o.ID == t.ID }); {
+		case t.ID == 0:
+		case i >= 0:
+			m.last.Tasks[i] = t
+		default:
+			m.last.Tasks = append(m.last.Tasks, t)
+		}
 	}
 }
 

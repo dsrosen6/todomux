@@ -221,3 +221,20 @@ func Changes(t todo.Task, p todo.TaskPatch) bool {
 	}
 	return false
 }
+
+// Toggles are the edits that tick those of tasks that ticked says aren't, or
+// untick them all if all of them are. toggle is the change that flips one task;
+// one that it leaves as it is has no edit.
+func Toggles(tasks []todo.Task, ticked func(todo.Task) bool, toggle func(todo.Task) todo.TaskPatch) []widget.TaskEdit {
+	flip := slices.DeleteFunc(slices.Clone(tasks), ticked)
+	if len(flip) == 0 {
+		flip = tasks
+	}
+	var edits []widget.TaskEdit
+	for _, t := range flip {
+		if p := toggle(t); Changes(t, p) {
+			edits = append(edits, widget.TaskEdit{Task: t, Patch: p})
+		}
+	}
+	return edits
+}

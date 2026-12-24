@@ -108,7 +108,8 @@ func (m *Model) openPalette() tea.Cmd {
 		offered = append(slices.Clone(stack), keymap.Base)
 	}
 	for _, a := range m.env.Keymap.ActionsIn(offered) {
-		if paletteSkips[a] {
+		selecting := slices.Contains(stack, keymap.Selecting)
+		if paletteSkips[a] || selecting && (a.ForOneTask() || a == keymap.SelectTasks) || !selecting && a == keymap.EndSelection {
 			continue
 		}
 		e := paletteEntry{
@@ -254,6 +255,9 @@ func vimCommand(typed string) (paletteEntry, bool) {
 		e.run = func(m *Model, _ layout.LeafID) tea.Cmd {
 			if _, w := m.focused(); w != nil {
 				if _, ok := w.(search.Searcher); ok {
+					if s, ok := w.(widget.Selecter); ok {
+						s.EndSelection() // which Cancel would end instead
+					}
 					return m.action(keymap.Cancel, 0)
 				}
 			}

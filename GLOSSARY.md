@@ -61,7 +61,7 @@ Where deleted tasks, collections, views, canvases and custom columns are for 30 
 _Avoid_: Bin, archive, deleted items
 
 **Undo**:
-Taking back the last change made to tasks in this app window, then the one before, with `u`: an edit of one value (a title, a body or a column's value, ticking included), adding a task, a delete or a Put. Deletes of views, canvases, collections and columns are taken back too. Tasks deleted or put together are taken back together, and an added task goes to the Trash. It leaves a value that has been changed since as it is, and never takes back what another window, machine or assistant did: what that deleted is restored from the Trash.
+Taking back the last change made to tasks in this app window, then the one before, with `u`: an edit of one value (a title, a body or a column's value, ticking included), adding a task, a delete or a Put. Deletes of views, canvases, collections and columns are taken back too. Tasks deleted, put or ticked together are taken back together, and an added task goes to the Trash. It leaves a value that has been changed since as it is, and never takes back what another window, machine or assistant did: what that deleted is restored from the Trash.
 _Avoid_: Revert, rollback
 
 **Redo**:
@@ -70,6 +70,10 @@ Doing again what Undo last took back, then the one before that. Any other change
 **Put**:
 Placing the tasks last copied or deleted in this app window below or above the task under the cursor, as Vim's `p` and `P` do: copies of those copied, with all their values, or the deleted ones themselves, out of the Trash, which moves them. They go only into the collection they came from.
 _Avoid_: Paste (which puts the clipboard's text in a field)
+
+**Selection**:
+The neighboring tasks picked in a Checklist, a Table or the collection browser to delete, copy or toggle at once: from the one it was started on, with `s` (`V` in the vim Keymap), to the one under the cursor. It is not the Theme's selection color, which the row under the cursor always has, and every selected row with it.
+_Avoid_: Visual mode, marked tasks, multi-select
 
 **Relation**:
 A column whose values point at tasks in another collection.

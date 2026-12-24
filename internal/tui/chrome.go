@@ -98,8 +98,9 @@ type status struct {
 	// them have to show: a question's answers, or else the way to help.
 	hints []hint
 	must  int
-	// mode is the mode of the open text field, or "" when it has none. It
-	// stands at the right end, so that nothing else moves for it.
+	// mode is the mode of the open text field, or how many tasks are selected,
+	// or "" when there is neither. It stands at the right end, so that nothing
+	// else moves for it.
 	mode string
 	// solo is set by fitTabs when only the open canvas's tab is drawn, to
 	// the cells its name gets.
@@ -448,7 +449,8 @@ func (c roundedChrome) footer(width int, s status) string {
 	return left + strings.Repeat(" ", width-lw-rw) + right
 }
 
-// modeText is how the footer names a text field's mode.
+// modeText is how the footer names a text field's mode, or says how many tasks
+// are selected.
 func modeText(mode string) string {
 	if mode == "" {
 		return ""

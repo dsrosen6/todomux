@@ -6,19 +6,19 @@
 │   o               open task               [            previous canvas       ┃
 │   y               copy to clipboard       M            collections           ┃
 │   shift+drag      select (iTerm2: opt)    ,            settings              ┃
-│   left, h         left                    :            command palette       ┃
-│   right, l        right                                                      ┃
-│   enter, e        edit cell             Canvas · ctrl+w, then                ┃
-│   space           toggle checkbox         |            split right           ┃
-│   m               column menu             -            split below           ┃
-│   <               narrow column           shift+left   resize left           │
-│   >               widen column            shift+right  resize right          │
-│   =               automatic width         shift+up     resize up             │
-│   /               search                  shift+down   resize down           │
-│                                           =            even out widgets      │
-│ Rows                                      x            close widget          │
-│   up, k           up                      c            new canvas            │
-│   down, j         down                    s            canvases              │
-│   home            top                     r            rename canvas         │
+│   s               select tasks            :            command palette       ┃
+│   left, h         left                                                       ┃
+│   right, l        right                 Canvas · ctrl+w, then                ┃
+│   enter, e        edit cell               |            split right           ┃
+│   space           toggle checkbox         -            split below           ┃
+│   m               column menu             shift+left   resize left           │
+│   <               narrow column           shift+right  resize right          │
+│   >               widen column            shift+up     resize up             │
+│   =               automatic width         shift+down   resize down           │
+│   /               search                  =            even out widgets      │
+│                                           x            close widget          │
+│ Rows                                      c            new canvas            │
+│   up, k           up                      s            canvases              │
+│   down, j         down                    r            rename canvas         │
 ╰──────────────────────────────────────────────────────────────────────────────╯
  ◆ Main                                          / search · esc cancel · ? help

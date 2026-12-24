@@ -56,6 +56,8 @@ var themedScreens = []struct {
 	{"last canvas", false, func(h *harness) { h.press("[") }},
 	{"empty widget", false, func(h *harness) { h.press("ctrl+w", "|") }},
 	{"zoomed", false, func(h *harness) { h.press("z", "space", "down") }},
+	{"selected", false, func(h *harness) { h.press("s", "down", "down", "space") }},
+	{"selected in a table", false, func(h *harness) { h.press("tab", "s", "down", "down", "right") }},
 	{"search", true, func(h *harness) { h.press("/"); h.typeText("e") }},
 	{"kept search", false, func(h *harness) { h.press("/"); h.typeText("e"); h.press("enter", "tab") }},
 	{"task page", false, func(h *harness) { h.press("o") }},

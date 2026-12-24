@@ -165,8 +165,9 @@ func TestVimKeepsTheRest(t *testing.T) {
 		"view-settings item.add a", "view-settings item.delete d", "option-editor item.add a", "option-editor item.delete d",
 		"collection-settings column.options o", "collection-settings item.add a", "collection-settings item.delete d",
 		"task-page task.delete d", "task-page clipboard.copy y",
-		"checklist task.edit enter", "checklist task.add a", "checklist task.delete d", "checklist task.open o", "checklist clipboard.copy y",
-		"table cell.edit enter", "table task.add a", "table task.delete d", "table task.open o", "table clipboard.copy y",
+		"selecting selection.end s",
+		"checklist task.edit enter", "checklist task.add a", "checklist task.delete d", "checklist task.open o", "checklist clipboard.copy y", "checklist task.select s",
+		"table cell.edit enter", "table task.add a", "table task.delete d", "table task.open o", "table clipboard.copy y", "table task.select s",
 		"canvas canvas.split-below ctrl+w -", "canvas canvas.new ctrl+w c", "canvas canvas.picker ctrl+w s",
 	}
 	if !reflect.DeepEqual(gone, want) {
@@ -285,10 +286,11 @@ func TestPendingMotion(t *testing.T) {
 	}
 }
 
-// TestVimDeletesWithTwoKeys pins that a single d never deletes anything.
+// TestVimDeletesWithTwoKeys pins that a single d never deletes anything but the
+// tasks selected.
 func TestVimDeletesWithTwoKeys(t *testing.T) {
 	for _, b := range Vim().Bindings() {
-		if b.Sequence() == "d" {
+		if b.Sequence() == "d" && b.Context != Selecting {
 			t.Errorf("%s: d does %s", b.Context, b.Action)
 		}
 	}

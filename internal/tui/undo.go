@@ -23,14 +23,14 @@ import (
 // deleted is restored from the Trash overlay (trash.go).
 
 // A change is what one key did here that Undo takes back: a delete of one
-// thing or of several tasks, a put of tasks, an edit of a task's value, or a
-// task added.
+// thing or of several tasks, a put of tasks, an edit of one value of a task or of
+// several, or a task added.
 type change struct {
 	// things are what was deleted, put, edited or added.
 	things []widget.Thing
-	// edit is what an edit changed, nil for anything else, and added is set
-	// for a task added. collection is the task's, for both.
-	edit       *edit
+	// edits are what an edit changed, one for each of things, none for anything
+	// else, and added is set for a task added. collection is the tasks', for both.
+	edits      []*edit
 	added      bool
 	collection todo.CollectionID
 	// unsure is set for a task added when undoing or redoing that may have been
@@ -50,7 +50,7 @@ type change struct {
 }
 
 // isDelete reports whether d is a delete.
-func (d *change) isDelete() bool { return d.put == nil && d.edit == nil && !d.added }
+func (d *change) isDelete() bool { return d.put == nil && len(d.edits) == 0 && !d.added }
 
 // what names what was changed: "Milk" in quotes, or "3 tasks".
 func (d *change) what() string { return nameAll(d.things) }
@@ -92,8 +92,9 @@ func (m *Model) delete(msg widget.DeleteMsg, wrap func(tea.Cmd) tea.Cmd) tea.Cmd
 	if msg.Collection != 0 {
 		m.register = register{things: msg.Things, collection: msg.Collection, deleted: d}
 	}
-	env := m.env
+	env, before := m.env, m.several
 	return func() tea.Msg {
+		waitFor(env.Ctx, before) // else it would edit what is in the Trash
 		things, err := deleteThings(env, msg.Things)
 		return tea.BatchMsg{
 			func() tea.Msg { return deletedMsg{change: d, things: things, err: err} },
@@ -269,7 +270,7 @@ func (m *Model) undo() tea.Cmd {
 	m.undoing = true
 	env := m.quietly()
 	switch {
-	case d.edit != nil || d.added:
+	case len(d.edits) > 0 || d.added:
 		return func() tea.Msg { return revert(env, d, false) }
 	case d.put != nil:
 		return func() tea.Msg { return takeAway(env, d) }
@@ -316,7 +317,7 @@ func (m *Model) redo() tea.Cmd {
 	d.running = true
 	m.remembers(d)
 	all := d.things
-	if d.edit != nil || d.added {
+	if len(d.edits) > 0 || d.added {
 		return func() tea.Msg { return revert(env, d, true) }
 	}
 	if d.put != nil {

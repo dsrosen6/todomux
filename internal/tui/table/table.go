@@ -29,11 +29,12 @@ import (
 )
 
 // Keymap stacks above Canvas and Global: browsing, editing a cell, and
-// typing a search.
+// typing a search, and with tasks selected.
 var (
 	contexts          = []keymap.Context{keymap.Table, keymap.List, keymap.Widget}
 	editingContexts   = []keymap.Context{keymap.Editing, keymap.Table, keymap.List, keymap.Widget}
 	searchingContexts = []keymap.Context{keymap.Searching, keymap.Table, keymap.List, keymap.Widget}
+	selectingContexts = []keymap.Context{keymap.Selecting, keymap.Table, keymap.List, keymap.Widget}
 )
 
 // Model is a Table widget. It implements [widget.Widget].
@@ -96,9 +97,14 @@ type Model struct {
 	picker *picker
 
 	resizing resizing
-	// linger keeps a task just toggled on screen a while after the
-	// view's filter drops it.
+	// linger keeps tasks just toggled on screen a while after the
+	// view's filter drops them.
 	linger widget.Linger
+	// selection is the tasks selected, if any.
+	selection widget.Selection
+	// saving is how many edits of several tasks are being saved. What the
+	// service has meanwhile is some of them, so results wait until it is 0.
+	saving int
 	// clicks tells a double click on a title, which opens its task.
 	clicks widget.Clicks
 
@@ -115,6 +121,7 @@ var (
 	_ widget.Scroller      = (*Model)(nil)
 	_ widget.SideScroller  = (*Model)(nil)
 	_ widget.PopupScroller = (*Model)(nil)
+	_ widget.Selecter      = (*Model)(nil)
 	_ search.Searcher      = (*Model)(nil)
 	_ widget.Reconfigurer  = (*Model)(nil)
 	_ widget.LostText      = savedMsg{}
@@ -185,13 +192,15 @@ func (m *Model) query() tea.Cmd {
 }
 
 // savedMsg reports the end of a change to the service. focus, when set, is
-// the task the cursor should land on once the view reloads. task is the
-// task as saved, and edit the cell that was saved, if one was typed.
+// the task the cursor should land on once the view reloads. tasks are the
+// tasks as saved, and edit the cell that was saved, if one was typed.
 type savedMsg struct {
 	focus todo.TaskID
-	task  todo.Task
+	tasks []todo.Task
 	edit  *editor
-	err   error
+	// several is set for an edit of several tasks at once.
+	several bool
+	err     error
 }
 
 // LostText implements [widget.LostText].
@@ -233,6 +242,8 @@ func (m *Model) Contexts() []keymap.Context {
 		return []keymap.Context{keymap.ColumnResizing}
 	case m.search.Typing():
 		return searchingContexts
+	case m.selection.On():
+		return selectingContexts
 	}
 	return contexts
 }
@@ -253,23 +264,57 @@ func (m *Model) Action(a keymap.Action, count int) (tea.Cmd, bool) {
 	return cmd, ok
 }
 
-// leaveLinger ends the linger once the cursor is off the lingering task,
-// and likewise drops a task the search only kept for the cursor.
+// leaveLinger ends the linger once the cursor is off the lingering tasks,
+// and likewise drops those the search only kept for the cursor. While tasks
+// are selected the cursor moves among them, and they all stay.
 func (m *Model) leaveLinger() {
+	if m.selection.On() {
+		return
+	}
 	m.tasks, m.row = m.search.Leave(m.tasks, m.row)
-	if id := m.linger.ID(); id != 0 {
-		if t, ok := m.current(); !ok || t.ID != id {
+	if m.linger.On() {
+		if t, ok := m.current(); !ok || !m.linger.Has(t.ID) {
 			m.dropLinger()
 		}
 	}
 }
 
-// dropLinger ends the linger, dropping the lingering task's row if only
-// the linger kept it; the cursor stays on its task.
+// dropLinger ends the linger, dropping the rows that only the linger kept; the
+// cursor stays on its task.
 func (m *Model) dropLinger() {
-	if id := m.linger.Stop(); id != 0 {
+	before, at := m.tasks, m.row
+	for _, id := range m.linger.Stop() {
 		m.tasks, m.row = m.search.Remove(id, m.tasks, m.row)
 	}
+	m.row = m.selection.Follow(before, at, m.tasks, m.row)
+}
+
+// Selected implements [widget.Selecter].
+func (m *Model) Selected() int {
+	from, to := m.selection.Rows(m.tasks, m.row)
+	return to - from
+}
+
+// EndSelection implements [widget.Selecter].
+func (m *Model) EndSelection() { m.selection.End() }
+
+// selectingAction handles the actions that do something else while tasks are
+// selected. The others, such as moving the cursor, are as ever.
+func (m *Model) selectingAction(a keymap.Action) (tea.Cmd, bool) {
+	switch {
+	case a == keymap.EndSelection, a == keymap.SelectTasks, a == keymap.Cancel:
+		m.selection.End()
+	case a == keymap.FilterItems:
+		m.selection.End()
+		return nil, false // and the search starts
+	case a == keymap.ToggleCell:
+		return m.toggleSelected(), true
+	case a.ForOneTask():
+		return m.env.NotWhileSelecting(widget.Stack(m)), true
+	default:
+		return nil, false
+	}
+	return nil, true
 }
 
 // narrow shows the rows the search leaves after a change to it, with the
@@ -378,6 +423,13 @@ func (m *Model) action(a keymap.Action, count int) (tea.Cmd, bool) {
 		return m.pickerAction(a, count)
 	case m.edit != nil:
 		return m.editAction(a)
+	}
+	if m.selection.On() && !m.mode {
+		if cmd, ok := m.selectingAction(a); ok {
+			return cmd, true
+		}
+	}
+	switch {
 	case !m.mode && m.search.Action(a):
 		m.narrow()
 		return nil, true
@@ -419,6 +471,10 @@ func (m *Model) action(a keymap.Action, count int) (tea.Cmd, bool) {
 		return m.editCell(widget.EditAtOf(a)), true
 	case keymap.ToggleCell:
 		return m.toggle(), true
+	case keymap.SelectTasks:
+		if t, ok := m.current(); ok {
+			m.selection.Start(t, m.view)
+		}
 	case keymap.OpenTask:
 		if t, ok := m.current(); ok {
 			return widget.OpenTask(t.ID), true
@@ -447,11 +503,17 @@ func (m *Model) action(a keymap.Action, count int) (tea.Cmd, bool) {
 		m.mode = true
 	default:
 		if op, from, to, ok := widget.Covered(a, count, m.row, len(m.tasks)); ok {
+			one := a == keymap.Copy && count <= 1
+			if m.selection.On() {
+				from, to = m.selection.Rows(m.tasks, m.row)
+				one = false
+				m.selection.End()
+			}
 			tasks := widget.Saved(m.tasks[from:to])
 			if op == keymap.DeleteTask {
 				return m.delete(tasks), true
 			}
-			return m.copy(tasks, a == keymap.Copy && count <= 1), true
+			return m.copy(tasks, one), true
 		}
 		i, ok := widget.MoveCursor(a, count, m.row, len(m.tasks), m.viewport.RowsShown())
 		m.row = i
@@ -510,7 +572,7 @@ func (m *Model) flip(c column, t todo.Task) tea.Cmd {
 func (m *Model) toggled(t todo.Task, c todo.Column, p todo.TaskPatch) tea.Cmd {
 	cmd := m.patch(t, c, p, nil)
 	if i := m.index(t.ID); i >= 0 {
-		cmd = tea.Batch(m.linger.Start(m.env.Waits, m.tasks[i], m.env.DoneLinger), cmd)
+		cmd = tea.Batch(m.linger.Start(m.env.Waits, m.env.DoneLinger, m.tasks[i]), cmd)
 	}
 	return cmd
 }
@@ -522,8 +584,50 @@ func (m *Model) patch(t todo.Task, c todo.Column, p todo.TaskPatch, e *editor) t
 		m.tasks, m.row = m.search.Replace(m.tasks[i].Apply(p), m.tasks, m.row)
 	}
 	return widget.Edit(t, c, p, func(saved todo.Task, err error) tea.Msg {
-		return savedMsg{task: saved, edit: e, err: err}
+		return savedMsg{tasks: []todo.Task{saved}, edit: e, err: err}
 	})
+}
+
+// toggleSelected is [Model.toggle] for the tasks selected: it ticks the
+// Checkbox column under the cursor, or else the view's check, in all of them, or
+// unticks it if all are ticked.
+func (m *Model) toggleSelected() tea.Cmd {
+	from, to := m.selection.Rows(m.tasks, m.row)
+	tasks := m.tasks[from:to]
+	if c := m.columns[m.col]; c.toggled() {
+		ticked := func(t todo.Task) bool { return t.Values[c.custom.ID] != nil }
+		return m.flipAll(tasks, c.custom.Column, ticked, func(t todo.Task) todo.TaskPatch {
+			return todo.CheckPatch(c.custom.ID, !ticked(t))
+		})
+	}
+	checks := m.checks()
+	c, ok := checks.CheckColumn()
+	if !ok {
+		return nil
+	}
+	return m.flipAll(tasks, c.Column, checks.Checked, func(t todo.Task) todo.TaskPatch {
+		p, _ := checks.ToggleCheck(t)
+		return p
+	})
+}
+
+// flipAll flips column c of tasks, some of the rows, as one: it ticks those
+// that ticked says aren't, or unticks them all if all are. toggle is the change
+// that flips one. They all linger if the view's filter drops them.
+func (m *Model) flipAll(tasks []todo.Task, c todo.Column, ticked func(todo.Task) bool, toggle func(todo.Task) todo.TaskPatch) tea.Cmd {
+	edits := values.Toggles(widget.Saved(tasks), ticked, toggle)
+	if len(edits) == 0 {
+		return nil
+	}
+	flipped := make([]todo.Task, len(edits))
+	for i, e := range edits {
+		flipped[i] = e.Task.Apply(e.Patch)
+	}
+	m.tasks, m.row = m.search.ReplaceAll(flipped, m.tasks, m.row)
+	m.saving++
+	return tea.Batch(m.linger.Start(m.env.Waits, m.env.DoneLinger, flipped...), widget.EditAll(edits, c, func(saved []todo.Task, err error) tea.Msg {
+		return savedMsg{tasks: saved, several: true, err: err}
+	}))
 }
 
 // copy copies tasks, some of the rows: the cell under the cursor when it is
@@ -547,9 +651,7 @@ func (m *Model) delete(tasks []todo.Task) tea.Cmd {
 		return nil
 	}
 	for _, t := range tasks {
-		if m.linger.ID() == t.ID {
-			m.linger.Stop()
-		}
+		m.linger.Forget(t.ID)
 		m.tasks, m.row = m.search.Remove(t.ID, m.tasks, m.row)
 	}
 	return widget.DeleteTasks(tasks, func(err error) tea.Msg { return savedMsg{err: err} })
@@ -598,7 +700,8 @@ func (m *Model) OpenField() textfield.Editor {
 // both. While the column menu or a picker is open a click moves its cursor to the entry clicked, and a
 // double click chooses that; clicks outside it are ignored. So are clicks
 // while a cell is being edited, and on the search line; they work on the rows
-// while a search is typed.
+// while a search is typed. While tasks are selected a click on a cell only moves
+// the cursor, which extends the selection.
 func (m *Model) Click(x, y int) (tea.Cmd, keymap.Action) {
 	y -= m.search.Top()
 	if m.menu != nil {
@@ -627,6 +730,10 @@ func (m *Model) Click(x, y int) (tea.Cmd, keymap.Action) {
 	}
 	m.row, m.col = i, col
 	m.scroll.free = true
+	if m.selection.On() {
+		m.clicks = widget.Clicks{}
+		return nil, ""
+	}
 	m.leaveLinger()
 	t := m.tasks[m.row]
 	switch c := m.columns[col]; {
@@ -655,6 +762,9 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 		if msg.Result.View.ID == m.view.ID {
 			before := m.last.Tasks
 			m.last = msg.Result
+			if m.saving > 0 {
+				return nil // it is read again once they are saved
+			}
 			m.load(msg.Result)
 			m.reopen()
 			return m.added(before)
@@ -664,10 +774,14 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 			m.dropLinger()
 		}
 	case todo.Event:
-		if msg.Affects(m.view) {
+		if msg.Affects(m.view) && m.saving == 0 {
 			return m.query()
 		}
 	case savedMsg:
+		if msg.several {
+			m.saving = max(0, m.saving-1) // the widget may be newer than the edit
+		}
+		m.saved(msg.tasks)
 		// Reload whatever happened: on failure, this undoes the change
 		// already shown, and nothing lingers.
 		if connection.Lost(msg.err) {
@@ -678,10 +792,9 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 			m.linger.Stop()
 			return tea.Batch(widget.ErrorCmd(msg.err), m.query())
 		}
-		m.saved(msg.task)
 		m.follow = msg.focus
 		if msg.focus != 0 {
-			return tea.Batch(m.query(), m.env.SayIfLeftOut(m.view, msg.task))
+			return tea.Batch(m.query(), m.env.SayIfLeftOut(m.view, msg.tasks[0]))
 		}
 		return m.query()
 	case columnSavedMsg:
@@ -736,18 +849,15 @@ func (m *Model) load(r todo.ViewResult) {
 		editCol = m.columns[m.edit.col].key()
 	}
 
+	m.selection.EndIfChanged(r.View)
 	if r.View.Locked {
 		m.mode, m.resizing.drag = false, nil // locked elsewhere meanwhile
 	}
 	if m.resizing.busy() {
 		r.View = m.keepWidths(r)
 	}
-	at := -1
-	if id := m.linger.ID(); id != 0 {
-		at = m.search.Index(id)
-	}
 	// Edits shown before they are saved change the rows, not the result.
-	tasks := m.linger.Keep(slices.Clone(r.Tasks), at)
+	tasks := m.linger.Keep(slices.Clone(r.Tasks), m.search.Index)
 	if m.env.Remote {
 		for _, e := range append(slices.Clone(m.unsaved), m.edit) {
 			if e != nil && e.draft == nil && e.dirty() {
@@ -764,7 +874,12 @@ func (m *Model) load(r todo.ViewResult) {
 	case m.picker != nil:
 		open = m.picker.task
 	}
+	if m.selection.On() {
+		m.follow = 0 // it would select what lies between
+	}
+	before, at := m.tasks, m.row
 	m.tasks, m.row = m.search.Load(tasks, m.tasks, m.row, m.follow, open)
+	m.row = m.selection.Follow(before, at, m.tasks, m.row)
 	m.follow = 0
 	m.col = max(0, min(m.col, len(m.columns)-1))
 	if i := m.columnIndex(wantCol); i >= 0 {
@@ -806,11 +921,7 @@ func (m *Model) columnIndex(k key) int {
 func (m *Model) Title() widget.Title {
 	t := widget.Title{Name: m.view.Name, Locked: m.view.Locked}
 	if m.loaded {
-		var kept todo.TaskID
-		if m.linger.Kept() {
-			kept = m.linger.ID()
-		}
-		t.Detail = m.search.Count(kept)
+		t.Detail = m.search.Count(m.linger.Kept())
 	}
 	if m.mode && m.col < len(m.columns) {
 		t.Mode = "resizing " + m.columns[m.col].name()
@@ -826,6 +937,14 @@ func (m *Model) Title() widget.Title {
 func (m *Model) HintLabel(a keymap.Action) string {
 	if m.menu == nil && m.picker != nil {
 		return m.picker.HintLabel(a)
+	}
+	if m.selection.On() && m.menu == nil && !m.mode {
+		if a == keymap.ToggleCell {
+			return "toggle " + m.toggles()
+		}
+		if l := widget.SelectingHint(a); l != "" {
+			return l
+		}
 	}
 	if l := m.search.HintLabel(a); l != "" && m.menu == nil && m.edit == nil && !m.mode {
 		return l
@@ -856,6 +975,15 @@ func (m *Model) HintLabel(a keymap.Action) string {
 	return widget.AddingHint(a, adding)
 }
 
+// toggles names what space toggles with the cursor where it is, "" when that is
+// nothing.
+func (m *Model) toggles() string {
+	if c := m.columns[m.col]; c.toggled() {
+		return c.name()
+	}
+	return m.checks().CheckLabel()
+}
+
 // Hints implements [widget.Widget].
 func (m *Model) Hints() []keymap.Action {
 	switch {
@@ -872,6 +1000,10 @@ func (m *Model) Hints() []keymap.Action {
 		return []keymap.Action{keymap.ColumnNarrow, keymap.ColumnWiden, keymap.CellRight, keymap.ColumnAutoWidth, keymap.ColumnResizeDone}
 	case m.search.Typing():
 		return m.search.TypingHints()
+	case m.selection.On() && m.toggles() != "":
+		return []keymap.Action{keymap.ToggleCell, keymap.DeleteTask, keymap.EndSelection, keymap.Copy}
+	case m.selection.On():
+		return []keymap.Action{keymap.DeleteTask, keymap.EndSelection, keymap.Copy}
 	case m.fixed && len(m.tasks) > 0:
 		return m.search.Hints([]keymap.Action{keymap.EditCell, keymap.AddTask, keymap.OpenTask, keymap.DeleteTask, keymap.ColumnMenu})
 	case m.fixed:
@@ -1103,6 +1235,6 @@ func (m *Model) create(e *editor) tea.Cmd {
 		}
 	}
 	return widget.Add(t, func(created todo.Task, err error) tea.Msg {
-		return savedMsg{focus: created.ID, task: created, edit: e, err: err}
+		return savedMsg{focus: created.ID, tasks: []todo.Task{created}, edit: e, err: err}
 	})
 }

@@ -238,25 +238,44 @@ func Confirm(prompt string, yes tea.Cmd) tea.Cmd {
 	return func() tea.Msg { return ConfirmMsg{Prompt: prompt, Yes: yes} }
 }
 
-// EditMsg asks the canvas to give a task a new value in one column: every edit
-// of a task in the app goes through it, a toggle included, so that Undo can
-// take it back. It is carried out even if what asked has closed.
+// EditMsg asks the canvas to give a task, or several at once, a new value in
+// one column: every edit of a task in the app goes through it, a toggle
+// included, so that one Undo can take all of it back. It is carried out even
+// if what asked has closed.
 type EditMsg struct {
-	// Task is the task as it was shown before the edit.
-	Task todo.Task
-	// Column is the column edited, which may be Title or the body, and
-	// Patch the change to it.
+	// Edits are the tasks to change, all of one collection.
+	Edits []TaskEdit
+	// Column is the column edited, which may be Title or the body.
 	Column todo.Column
-	Patch  todo.TaskPatch
 	// Done makes the message that tells what asked how it went, with the
-	// task as saved. The canvas doesn't report a failure otherwise.
-	Done func(todo.Task, error) tea.Msg
+	// tasks saved, even if then one couldn't be. Of several, one that has been
+	// deleted meanwhile is left out. The canvas doesn't report a failure
+	// otherwise.
+	Done func([]todo.Task, error) tea.Msg
+}
+
+// A TaskEdit is a change to one task.
+type TaskEdit struct {
+	// Task is the task as it was shown before the edit.
+	Task  todo.Task
+	Patch todo.TaskPatch
 }
 
 // Edit returns a command asking the canvas to change column c of t with p.
 // See [EditMsg].
 func Edit(t todo.Task, c todo.Column, p todo.TaskPatch, done func(todo.Task, error) tea.Msg) tea.Cmd {
-	return func() tea.Msg { return EditMsg{Task: t, Column: c, Patch: p, Done: done} }
+	return EditAll([]TaskEdit{{Task: t, Patch: p}}, c, func(saved []todo.Task, err error) tea.Msg {
+		if len(saved) == 0 {
+			return done(todo.Task{}, err)
+		}
+		return done(saved[0], err)
+	})
+}
+
+// EditAll returns a command asking the canvas to make edits, all to column c,
+// as one. See [EditMsg].
+func EditAll(edits []TaskEdit, c todo.Column, done func([]todo.Task, error) tea.Msg) tea.Cmd {
+	return func() tea.Msg { return EditMsg{Edits: edits, Column: c, Done: done} }
 }
 
 // AddMsg asks the canvas to add Task, as [EditMsg] does for an edit: every
@@ -738,7 +757,7 @@ func Stack(w Widget) []keymap.Context {
 // browsing are the first contexts of a widget with no menu and no text field
 // open. A new view type's goes here.
 var browsing = []keymap.Context{
-	keymap.Checklist, keymap.Table, keymap.Number, keymap.ColumnResizing, keymap.Searchable, keymap.List,
+	keymap.Selecting, keymap.Checklist, keymap.Table, keymap.Number, keymap.ColumnResizing, keymap.Searchable, keymap.List,
 }
 
 // TypeTag is a view type in lower case, as a list of views shows it

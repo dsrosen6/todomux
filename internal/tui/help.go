@@ -210,6 +210,7 @@ var contextTitles = map[keymap.Context]string{
 	keymap.TaskPage:       "Task page",
 	keymap.Browser:        "Collection browser",
 	keymap.HelpPage:       "Help",
+	keymap.Selecting:      "Selected tasks",
 	keymap.Checklist:      "Checklist",
 	keymap.Table:          "Table",
 	keymap.Number:         "Number",
@@ -226,9 +227,13 @@ var contextTitles = map[keymap.Context]string{
 var canvasOnly = []keymap.Action{keymap.FocusNext, keymap.FocusPrev, keymap.CloseWidget}
 
 // helpBindings are the bindings help lists for stack: those reachable from it,
-// less [canvasOnly] in a window over the canvas.
+// less [canvasOnly] in a window over the canvas, and what does nothing while
+// tasks are selected.
 func helpBindings(k keymap.Keymap, stack []keymap.Context) []keymap.Binding {
 	all := k.Effective(stack)
+	if slices.Contains(stack, keymap.Selecting) {
+		all = slices.DeleteFunc(all, func(b keymap.Binding) bool { return b.Action.ForOneTask() })
+	}
 	if slices.Contains(stack, keymap.Canvas) {
 		return all
 	}

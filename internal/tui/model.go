@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"fmt"
 	"image/color"
 	"slices"
 	"strings"
@@ -106,6 +107,9 @@ type Model struct {
 	at           int64
 	undoing      bool
 	queue        []func() tea.Cmd
+	// several is closed once the last edit of several tasks has been saved, nil
+	// when there has been none.
+	several <-chan struct{}
 	// quiet is the service whose changes aren't counted.
 	quiet todo.Service
 	// register is what Put puts.
@@ -252,6 +256,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if again := m.followSettings(); again != nil {
 		cmd = tea.Batch(cmd, again)
 	}
+	m.endSelections()
 	m.setModes()
 	m.sayNews()
 	if ask := m.askBackground(); ask != nil {
@@ -375,6 +380,8 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.editDone(msg)
 	case revertedMsg:
 		return m, m.reverted(msg)
+	case editsRevertedMsg:
+		return m, m.editsReverted(msg)
 	case putDoneMsg:
 		return m, m.putDone(msg)
 	case putUndoneMsg:
@@ -493,6 +500,33 @@ func tag(cmd tea.Cmd, wrap func(tea.Msg) tea.Msg) tea.Cmd {
 		}
 		return wrap(msg)
 	}
+}
+
+// endSelections ends the selections of widgets that don't have the focus.
+func (m *Model) endSelections() {
+	if m.canvas == nil {
+		return
+	}
+	for id, l := range m.canvas.leaves {
+		if s, ok := l.widget.(widget.Selecter); ok && id != m.canvas.focus {
+			s.EndSelection()
+		}
+	}
+}
+
+// selected is how many tasks are selected in the open overlay, if tasks can be
+// there, or else in the focused widget.
+func (m *Model) selected() int {
+	if m.overlay != nil {
+		if s, ok := m.overlay.overlay.(widget.Selecter); ok {
+			return s.Selected()
+		}
+	}
+	_, w := m.focused()
+	if s, ok := w.(widget.Selecter); ok {
+		return s.Selected()
+	}
+	return 0
 }
 
 // focused returns the focused widget, or nil when there is none.
@@ -825,6 +859,9 @@ func (m *Model) statusLine() status {
 	s.hints, s.must = m.hints(), 1
 	if m.confirm != nil {
 		s.must = len(s.hints)
+	}
+	if n := m.selected(); n > 0 {
+		s.mode = fmt.Sprintf("%d selected", n)
 	}
 	if f := m.field(); f != nil && m.vimModes() {
 		s.mode = f.Mode().String()

@@ -41,7 +41,7 @@ var vimChanges = []entry{
 	{CollectionForm, MoveItemDown, []string{"shift+down", "J"}},
 	{CollectionForm, MoveItemUp, []string{"shift+up", "K"}},
 
-	// A single d never deletes anything.
+	// A single d never deletes anything, unless tasks are selected.
 	{ConfigProblems, RemoveLines, []string{"d d", "delete"}},
 	{ManagerList, DeleteItem, []string{"d d", "delete"}},
 	{CanvasList, DeleteItem, []string{"d d", "delete"}},
@@ -55,6 +55,8 @@ var vimChanges = []entry{
 	{TaskPage, ClearEdit, []string{"c c"}},
 	{TaskPage, DeleteTask, []string{"d d", "delete"}},
 	{TaskPage, Copy, []string{"y y"}},
+
+	{Selecting, EndSelection, []string{"esc", "V"}},
 
 	{Checklist, EditTask, []string{"e"}},
 	{Checklist, EditAtStart, []string{"i"}},
@@ -76,6 +78,7 @@ var vimChanges = []entry{
 	{Checklist, CopyToBottom, []string{"y G"}},
 	{Checklist, Put, []string{"p"}},
 	{Checklist, PutAbove, []string{"P"}},
+	{Checklist, SelectTasks, []string{"V"}},
 
 	{Table, FirstColumn, []string{"0"}},
 	{Table, LastColumn, []string{"$"}},
@@ -99,6 +102,7 @@ var vimChanges = []entry{
 	{Table, CopyToBottom, []string{"y G"}},
 	{Table, Put, []string{"p"}},
 	{Table, PutAbove, []string{"P"}},
+	{Table, SelectTasks, []string{"V"}},
 
 	{List, CursorTop, []string{"g g", "home"}},
 	{List, CursorBottom, []string{"G", "end"}},

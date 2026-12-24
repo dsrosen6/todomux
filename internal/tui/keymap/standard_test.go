@@ -97,6 +97,8 @@ var verbs = map[string][]Action{
 	// h and l are left and right wherever they are bound.
 	"left":  {CellLeft, PrevChoice},
 	"right": {CellRight, NextChoice},
+	// The key that starts a selection ends it.
+	"select": {SelectTasks, EndSelection},
 }
 
 // sharedKeys are the keys that may have two verbs, and why.

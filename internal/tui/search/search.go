@@ -64,9 +64,9 @@ type Search struct {
 	all []todo.Task
 	// matched is how many of all match, as last narrowed.
 	matched int
-	// held is a task shown although it doesn't match: one edited under
-	// the cursor, until the cursor leaves it. 0 for none.
-	held todo.TaskID
+	// held are tasks shown although they don't match: one edited under
+	// the cursor, or several edited at once, until the cursor leaves them.
+	held []todo.TaskID
 	// last is the task the cursor was last on, to go back to when a
 	// search that matched nothing is cleared.
 	last todo.TaskID
@@ -112,7 +112,7 @@ func (s *Search) Follow(keys keymap.Keymap) bool {
 		return false
 	}
 	s.inPlace = !s.inPlace
-	s.held, s.moving = 0, Stayed
+	s.held, s.moving = nil, Stayed
 	return true
 }
 
@@ -222,7 +222,7 @@ func (s *Search) Action(a keymap.Action) bool {
 }
 
 // Clear ends the search. The widget then calls [Search.Narrow].
-func (s *Search) Clear() { s.Restore(State{}); s.held = 0 }
+func (s *Search) Clear() { s.Restore(State{}); s.held = nil }
 
 // Key types a key into the search. The widget then calls
 // [Search.Narrow].
@@ -243,7 +243,7 @@ func (s *Search) Paste(text string) {
 func (s *Search) typed() {
 	q := NewQuery(s.field.Value())
 	if !q.same(s.query) {
-		s.query, s.held = q, 0
+		s.query, s.held = q, nil
 		if s.inPlace {
 			s.moving = ToMatch
 		}
@@ -267,7 +267,7 @@ func (s *Search) rows() []todo.Task {
 		if ok {
 			s.matched++
 		}
-		if ok || s.inPlace || (s.held != 0 && t.ID == s.held) {
+		if ok || s.inPlace || slices.Contains(s.held, t.ID) {
 			rows = append(rows, t)
 		}
 	}
@@ -402,14 +402,16 @@ func (s *Search) Keep(id todo.TaskID, tasks []todo.Task) []todo.Task {
 	return slices.Insert(tasks, min(i, len(tasks)), s.all[i])
 }
 
-// hold holds t, the task under the cursor as it is now, if it no longer
+// hold holds t, a task as it is now, if it no longer
 // matches and edited says that it was an edit that did it.
 func (s *Search) hold(t todo.Task, edited bool) {
 	switch {
-	case !s.Narrows() || s.matches(t):
-		s.held = 0
-	case edited:
-		s.held = t.ID
+	case !s.Narrows():
+		s.held = nil
+	case s.matches(t):
+		s.held = slices.DeleteFunc(s.held, func(id todo.TaskID) bool { return id == t.ID })
+	case edited && !slices.Contains(s.held, t.ID):
+		s.held = append(s.held, t.ID)
 	}
 }
 
@@ -424,6 +426,19 @@ func (s *Search) Replace(t todo.Task, shown []todo.Task, cursor int) ([]todo.Tas
 		s.hold(t, true)
 	}
 	s.all[i] = t
+	return s.Narrow(shown, cursor)
+}
+
+// ReplaceAll is [Search.Replace] for tasks edited at once, all of which stay
+// even if they no longer match.
+func (s *Search) ReplaceAll(tasks, shown []todo.Task, cursor int) ([]todo.Task, int) {
+	s.on(shown, cursor)
+	for _, t := range tasks {
+		if i := s.Index(t.ID); i >= 0 {
+			s.hold(t, true)
+			s.all[i] = t
+		}
+	}
 	return s.Narrow(shown, cursor)
 }
 
@@ -449,29 +464,31 @@ func (s *Search) Remove(id todo.TaskID, shown []todo.Task, cursor int) ([]todo.T
 	return rows, max(0, min(cursor, len(rows)-1))
 }
 
-// Leave drops the task held for its edit once the cursor is off it.
+// Leave drops the tasks held for their edit once the cursor is off them.
 func (s *Search) Leave(shown []todo.Task, cursor int) ([]todo.Task, int) {
-	if s.held == 0 {
+	if len(s.held) == 0 {
 		return shown, cursor
 	}
-	if t, ok := s.on(shown, cursor); ok && t.ID == s.held {
+	if t, ok := s.on(shown, cursor); ok && slices.Contains(s.held, t.ID) {
 		return shown, cursor
 	}
-	s.held = 0
+	s.held = nil
 	return s.Narrow(shown, cursor)
 }
 
 // Count is the task count in the widget's border: "14 tasks", or "2 of 14
 // tasks" while the search narrows them, or "2 matches in 14 tasks" in place.
-// Like kept, a task only lingering
-// after its toggle (0 for none), a task held for its edit isn't counted as
+// Like kept, the tasks only lingering
+// after their toggle, a task held for its edit isn't counted as
 // matching.
-func (s *Search) Count(kept todo.TaskID) string {
+func (s *Search) Count(kept []todo.TaskID) string {
 	n, total := s.matched, len(s.all)
-	if i := s.Index(kept); kept != 0 && i >= 0 {
-		total-- // the view no longer has it
-		if s.matches(s.all[i]) {
-			n--
+	for _, id := range kept {
+		if i := s.Index(id); i >= 0 {
+			total-- // the view no longer has it
+			if s.matches(s.all[i]) {
+				n--
+			}
 		}
 	}
 	noun := "tasks"

@@ -228,10 +228,10 @@ func TestQuitKeysGoBack(t *testing.T) {
 }
 
 // TestQuitPlacesAreAll shows that quitPlaces has every context that isn't the
-// canvas's own (resizing columns is a mode of a Table, not a window), so that a new window is tried too.
+// canvas's own (resizing columns and selecting tasks are modes of a widget, not windows), so that a new window is tried too.
 func TestQuitPlacesAreAll(t *testing.T) {
 	canvas := []keymap.Context{
-		keymap.Checklist, keymap.Table, keymap.Number, keymap.ColumnResizing, keymap.Searchable, keymap.List, keymap.Widget, keymap.Canvas, keymap.Base, keymap.Global,
+		keymap.Selecting, keymap.Checklist, keymap.Table, keymap.Number, keymap.ColumnResizing, keymap.Searchable, keymap.List, keymap.Widget, keymap.Canvas, keymap.Base, keymap.Global,
 		keymap.OptionColor, // never in front
 	}
 	for c := range tui.ContextTitles {

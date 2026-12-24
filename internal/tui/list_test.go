@@ -165,6 +165,7 @@ var noList = []keymap.Context{
 	keymap.Editing, keymap.Prompt, keymap.EditingLines, keymap.Searching, keymap.ServerForm, keymap.Confirm,
 	keymap.Number, keymap.ColumnResizing, keymap.Widget, keymap.Canvas, keymap.Base, keymap.Global,
 	keymap.OptionColor,
+	keymap.Selecting, // the rows of a Checklist or Table, which are listed
 }
 
 // arrangeLists saves enough of everything for every list to be long, and a
