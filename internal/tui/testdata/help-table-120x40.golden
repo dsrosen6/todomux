@@ -25,7 +25,7 @@
 │ Rows                                  Canvas · ctrl+w, then                      ?           help                    │
 │   up, k       up                        |               split right              tab         focus next widget       │
 │   down, j     down                      -               split below              shift+tab   focus previous widget   │
-│   home        top                       shift+left      resize left              u           undo delete             │
+│   home        top                       shift+left      resize left              u           undo delete or put      │
 │   end         bottom                    shift+right     resize right                                                 │
 │   pgup        page up                   shift+up        resize up                                                    │
 │   pgdown      page down                                                                                              │

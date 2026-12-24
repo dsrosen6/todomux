@@ -39,7 +39,7 @@ type View struct {
 	// to that collection's columns (and to Title).
 	Collection CollectionID `json:"collection"`
 	// Sorts order the view's tasks, first key first. With none, tasks
-	// keep creation order.
+	// have their collection's order (see [Service.MoveTasks]).
 	Sorts []Sort `json:"sorts,omitzero"`
 	// Columns place the view's columns in a table: their order and which
 	// are hidden. Columns not listed come after the listed ones, shown.
@@ -182,7 +182,7 @@ type QueryOptions struct {
 
 // A TaskQuery is a one-off question about a collection's tasks, as
 // [Service.FindTasks] answers it. The zero TaskQuery asks for all of them
-// in creation order.
+// in the collection's order.
 type TaskQuery struct {
 	// Filter and Sorts are as a [View]'s.
 	Filter Filter `json:"filter,omitempty"`
@@ -210,7 +210,7 @@ type ViewResult struct {
 	// named as Collection's TitleName says.
 	Columns []ViewColumn `json:"columns,omitzero"`
 	// Tasks are the view's tasks after filtering and sorting. With no
-	// sorts they are in creation order.
+	// sorts they are in the collection's order.
 	Tasks []Task `json:"tasks,omitzero"`
 	// Hidden is how many of the collection's tasks the filter hid, so
 	// that a client can tell an empty view from an over-strict filter.

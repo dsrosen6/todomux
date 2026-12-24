@@ -63,7 +63,7 @@ func testSorts(t *testing.T, newService func(t *testing.T) todo.Service) {
 		c := with("c", map[todo.ColumnID]todo.Value{est.ID: todo.Number(5)})
 		d := with("d", map[todo.ColumnID]todo.Value{est.ID: todo.Number(5)})
 
-		// Descending by Est, empties last, ties in creation order.
+		// Descending by Est, empties last, ties in the tasks' own order.
 		v := mustSaveView(t, svc, todo.View{Name: "Home", Type: todo.ViewTable, Collection: home.ID,
 			Sorts: []todo.Sort{{Column: est.ID, Desc: true}}})
 		var got []string

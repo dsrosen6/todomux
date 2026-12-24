@@ -247,7 +247,7 @@ func (m *Model) open(msg canvasLoadedMsg) tea.Cmd {
 		cmds = append(cmds, m.toLeaf(id, c.leaves[id].widget.Init()))
 	}
 	c.saved = c.state()
-	return tea.Batch(append(cmds, m.undoWaiting())...)
+	return tea.Batch(append(cmds, m.doWaiting())...)
 }
 
 // fromTodo builds the layout tree for a saved one, creating a widget for

@@ -1,24 +1,24 @@
-╭─ Help ────────────────────────────────────────────────────────── 1–20 of 42 ─╮
+╭─ Help ────────────────────────────────────────────────────────── 1–20 of 61 ─╮
 │ / search                                                                     │
-│ Table                                   Canvas                               ┃
-│   o               add task                z            zoom widget           ┃
-│   dd, delete      delete task             ], gt        next canvas           ┃
-│   i               edit at the start       [, gT        previous canvas       ┃
-│   cc              clear and edit          M            collections           ┃
-│   enter           open task               ,            settings              ┃
-│   yy              copy to clipboard       :            command palette       ┃
-│   shift+drag      select (iTerm2: opt)                                       ┃
-│   left, h         left                  Canvas · ctrl+w, then                ┃
-│   right, l        right                   v, |         split right           │
-│   0               first column            s            split below           │
-│   $               last column             h            focus left            │
-│   a, e            edit cell               l            focus right           │
-│   space           toggle checkbox         k            focus up              │
-│   m               column menu             j            focus down            │
-│   <               narrow column           shift+left   resize left           │
-│   >               widen column            shift+right  resize right          │
-│   =               automatic width         shift+up     resize up             │
-│   /               search                  shift+down   resize down           │
-│   n               next match              <            narrower              │
+│ Table                                    Canvas · ctrl+w, then               ┃
+│   o                add task                shift+up    resize up             ┃
+│   dd, delete       delete task             shift+down  resize down           ┃
+│   dj, dk, dgg, dG  delete up to there      <           narrower              ┃
+│   i                edit at the start       >           wider                 ┃
+│   cc               clear and edit          -           shorter               ┃
+│   enter            open task               +           taller                │
+│   yy               copy to clipboard       =           even out widgets      │
+│   shift+drag       select (iTerm2: opt)    c, q, x     close widget          │
+│   yj, yk, ygg, yG  copy up to there        o           zoom widget           │
+│   p                put tasks below         T           new canvas            │
+│   P                put tasks above         t           canvases              │
+│   left, h          left                    r           rename canvas         │
+│   right, l         right                   [           move canvas left      │
+│   0                first column            ]           move canvas right     │
+│   $                last column             S           server connection     │
+│   a, e             edit cell                                                 │
+│   space            toggle checkbox       Main screen                         │
+│   m                column menu             q, ctrl+c   quit                  │
+│   <                narrow column                                             │
 ╰──────────────────────────────────────────────────────────────────────────────╯
  ◆ Main                                          / search · esc cancel · ? help

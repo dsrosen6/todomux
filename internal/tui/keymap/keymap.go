@@ -146,7 +146,7 @@ func (k Keymap) Name() string { return k.name }
 // LikeVim reports whether what isn't a key behaves as in Vim too: a search
 // of tasks highlights what matches and leaves every task in place, the
 // command palette knows Vim's commands, and a count goes with top and bottom
-// (to that row), deleting tasks and resizing widgets. Everything of the kind
+// (to that row), deleting and copying tasks and resizing widgets. Everything of the kind
 // follows from this, and nothing from a keymap's name.
 func (k Keymap) LikeVim() bool { return k.likeVim }
 
@@ -266,6 +266,15 @@ func (k *Keymap) addAll(bindings []Binding) error {
 		}
 	}
 	return nil
+}
+
+// takesMotion reports whether key, alone, starts an action with a motion
+// ([Action.Operated]) in the context c.
+func (k Keymap) takesMotion(c Context, key string) bool {
+	return slices.ContainsFunc(k.bindings, func(b Binding) bool {
+		_, _, ok := b.Action.Operated()
+		return ok && b.Context == c && len(b.Keys) > 1 && b.Keys[0] == key
+	})
 }
 
 // match is the outcome of looking a sequence up through a context stack.

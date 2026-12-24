@@ -10,9 +10,32 @@ import (
 	"database/sql"
 )
 
+const copyTask = `-- name: CopyTask :one
+INSERT INTO tasks (collection_id, title, body, data, created_at, updated_at, position)
+SELECT t.collection_id, t.title, t.body, t.data, ?1, ?1,
+    (SELECT coalesce(max(o.position), 0) + 1 FROM tasks o WHERE o.collection_id = t.collection_id)
+FROM tasks t WHERE t.id = ?2
+RETURNING id
+`
+
+type CopyTaskParams struct {
+	CreatedAt string
+	ID        int64
+}
+
+// CopyTask copies a task's row as it is stored, with its values in columns
+// that are in the Trash.
+func (q *Queries) CopyTask(ctx context.Context, arg CopyTaskParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, copyTask, arg.CreatedAt, arg.ID)
+	var id int64
+	err := row.Scan(&id)
+	return id, err
+}
+
 const createTask = `-- name: CreateTask :one
-INSERT INTO tasks (collection_id, title, body, data, created_at, updated_at)
-VALUES (?1, ?2, ?3, ?4, ?5, ?5)
+INSERT INTO tasks (collection_id, title, body, data, created_at, updated_at, position)
+VALUES (?1, ?2, ?3, ?4, ?5, ?5,
+    (SELECT coalesce(max(position), 0) + 1 FROM tasks WHERE collection_id = ?1))
 RETURNING id
 `
 
@@ -50,7 +73,7 @@ func (q *Queries) DeleteTask(ctx context.Context, id int64) (int64, error) {
 }
 
 const getTask = `-- name: GetTask :one
-SELECT id, collection_id, title, data, created_at, updated_at, body, deleted_at FROM tasks
+SELECT id, collection_id, title, data, created_at, updated_at, body, deleted_at, position FROM tasks
 WHERE tasks.id = ?1 AND tasks.deleted_at IS NULL
   AND tasks.collection_id IN (SELECT c.id FROM collections c WHERE c.deleted_at IS NULL)
 `
@@ -67,6 +90,7 @@ func (q *Queries) GetTask(ctx context.Context, id int64) (Task, error) {
 		&i.UpdatedAt,
 		&i.Body,
 		&i.DeletedAt,
+		&i.Position,
 	)
 	return i, err
 }
@@ -85,6 +109,28 @@ func (q *Queries) GetTaskData(ctx context.Context, id int64) (GetTaskDataRow, er
 	var i GetTaskDataRow
 	err := row.Scan(&i.CollectionID, &i.Data)
 	return i, err
+}
+
+const getTaskPosition = `-- name: GetTaskPosition :one
+SELECT position FROM tasks WHERE id = ?1
+`
+
+func (q *Queries) GetTaskPosition(ctx context.Context, id int64) (int64, error) {
+	row := q.db.QueryRowContext(ctx, getTaskPosition, id)
+	var position int64
+	err := row.Scan(&position)
+	return position, err
+}
+
+const lastTaskPosition = `-- name: LastTaskPosition :one
+SELECT CAST(coalesce(max(position), 0) AS INTEGER) FROM tasks WHERE collection_id = ?1
+`
+
+func (q *Queries) LastTaskPosition(ctx context.Context, collectionID int64) (int64, error) {
+	row := q.db.QueryRowContext(ctx, lastTaskPosition, collectionID)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
 }
 
 const listTaskTrash = `-- name: ListTaskTrash :many
@@ -127,9 +173,9 @@ func (q *Queries) ListTaskTrash(ctx context.Context) ([]ListTaskTrashRow, error)
 }
 
 const listTasks = `-- name: ListTasks :many
-SELECT id, collection_id, title, data, created_at, updated_at, body, deleted_at FROM tasks
+SELECT id, collection_id, title, data, created_at, updated_at, body, deleted_at, position FROM tasks
 WHERE collection_id = ?1 AND deleted_at IS NULL
-ORDER BY id
+ORDER BY position, id
 `
 
 func (q *Queries) ListTasks(ctx context.Context, collectionID int64) ([]Task, error) {
@@ -150,6 +196,7 @@ func (q *Queries) ListTasks(ctx context.Context, collectionID int64) ([]Task, er
 			&i.UpdatedAt,
 			&i.Body,
 			&i.DeletedAt,
+			&i.Position,
 		); err != nil {
 			return nil, err
 		}
@@ -165,9 +212,9 @@ func (q *Queries) ListTasks(ctx context.Context, collectionID int64) ([]Task, er
 }
 
 const listTrashedTasks = `-- name: ListTrashedTasks :many
-SELECT id, collection_id, title, data, created_at, updated_at, body, deleted_at FROM tasks
+SELECT id, collection_id, title, data, created_at, updated_at, body, deleted_at, position FROM tasks
 WHERE collection_id = ?1 AND deleted_at IS NOT NULL
-ORDER BY id
+ORDER BY position, id
 `
 
 func (q *Queries) ListTrashedTasks(ctx context.Context, collectionID int64) ([]Task, error) {
@@ -188,6 +235,7 @@ func (q *Queries) ListTrashedTasks(ctx context.Context, collectionID int64) ([]T
 			&i.UpdatedAt,
 			&i.Body,
 			&i.DeletedAt,
+			&i.Position,
 		); err != nil {
 			return nil, err
 		}
@@ -231,6 +279,64 @@ func (q *Queries) SetTaskData(ctx context.Context, arg SetTaskDataParams) (int64
 		return 0, err
 	}
 	return result.RowsAffected()
+}
+
+const setTaskPosition = `-- name: SetTaskPosition :exec
+UPDATE tasks SET position = ?1 WHERE id = ?2
+`
+
+type SetTaskPositionParams struct {
+	Position int64
+	ID       int64
+}
+
+func (q *Queries) SetTaskPosition(ctx context.Context, arg SetTaskPositionParams) error {
+	_, err := q.db.ExecContext(ctx, setTaskPosition, arg.Position, arg.ID)
+	return err
+}
+
+const shiftTasks = `-- name: ShiftTasks :exec
+UPDATE tasks SET position = position + ?1 WHERE collection_id = ?2 AND position >= ?3
+`
+
+type ShiftTasksParams struct {
+	By           int64
+	CollectionID int64
+	From         int64
+}
+
+// ShiftTasks makes room for by tasks at the position from.
+func (q *Queries) ShiftTasks(ctx context.Context, arg ShiftTasksParams) error {
+	_, err := q.db.ExecContext(ctx, shiftTasks, arg.By, arg.CollectionID, arg.From)
+	return err
+}
+
+const taskOrder = `-- name: TaskOrder :many
+SELECT id FROM tasks WHERE collection_id = ?1 ORDER BY position, id
+`
+
+// TaskOrder lists a collection's tasks, those in the Trash too.
+func (q *Queries) TaskOrder(ctx context.Context, collectionID int64) ([]int64, error) {
+	rows, err := q.db.QueryContext(ctx, taskOrder, collectionID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []int64
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const trashTask = `-- name: TrashTask :execrows

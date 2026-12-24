@@ -423,18 +423,16 @@ func (m *Model) action(a keymap.Action, count int) (tea.Cmd, bool) {
 		if t, ok := m.current(); ok {
 			return widget.OpenTask(t.ID), true
 		}
-	case keymap.Copy:
-		if t, ok := m.current(); ok {
-			c := m.columns[m.col]
-			return widget.Copy(c.full(t), c.name()), true
-		}
 	case keymap.AddTask:
 		if m.search.Reveal() {
 			m.narrow()
 		}
 		m.add()
-	case keymap.DeleteTask:
-		return m.delete(steps), true
+	case keymap.Put, keymap.PutAbove:
+		if m.search.Reveal() {
+			m.narrow()
+		}
+		return widget.Put(m.view, m.tasks, m.row, a == keymap.PutAbove, m.query()), true
 	case keymap.ColumnMenu:
 		m.menu = newMenu(m.columns[m.col])
 		m.menu.fixed = m.fixed
@@ -448,6 +446,13 @@ func (m *Model) action(a keymap.Action, count int) (tea.Cmd, bool) {
 	case keymap.ColumnResize:
 		m.mode = true
 	default:
+		if op, from, to, ok := widget.Covered(a, count, m.row, len(m.tasks)); ok {
+			tasks := widget.Saved(m.tasks[from:to])
+			if op == keymap.DeleteTask {
+				return m.delete(tasks), true
+			}
+			return m.copy(tasks, a == keymap.Copy && count <= 1), true
+		}
 		i, ok := widget.MoveCursor(a, count, m.row, len(m.tasks), m.viewport.RowsShown())
 		m.row = i
 		return nil, ok
@@ -521,13 +526,26 @@ func (m *Model) patch(id todo.TaskID, p todo.TaskPatch, e *editor) tea.Cmd {
 	}
 }
 
-// delete moves n tasks from the cursor down to the Trash, as one. Their
-// rows go at once, and come back if the delete fails.
-func (m *Model) delete(n int) tea.Cmd {
-	if _, ok := m.current(); !ok {
+// copy copies tasks, some of the rows: the cell under the cursor when it is
+// one, or their titles.
+func (m *Model) copy(tasks []todo.Task, one bool) tea.Cmd {
+	switch {
+	case len(tasks) == 0:
+		return nil
+	case !one:
+		return widget.CopyTasks(tasks)
+	}
+	c := m.columns[m.col]
+	msg := widget.CopyMsg{Text: c.full(tasks[0]), What: c.name(), Tasks: tasks}
+	return func() tea.Msg { return msg }
+}
+
+// delete moves tasks, some of the rows, to the Trash, as one. Their rows go
+// at once, and come back if the delete fails.
+func (m *Model) delete(tasks []todo.Task) tea.Cmd {
+	if len(tasks) == 0 {
 		return nil
 	}
-	tasks := slices.Clone(m.tasks[m.row:min(m.row+n, len(m.tasks))])
 	for _, t := range tasks {
 		if m.linger.ID() == t.ID {
 			m.linger.Stop()
@@ -661,6 +679,13 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 		return m.optionAdded(msg)
 	case optionsSavedMsg:
 		return m.optionsSaved(msg)
+	case widget.PutShownMsg:
+		r, ok := msg.Result.(widget.ResultMsg)
+		if !ok {
+			return func() tea.Msg { return msg.Result }
+		}
+		m.follow = msg.First(r.Result.Tasks)
+		return tea.Batch(m.Update(r), msg.SayIfLeftOut(r.Result))
 	case tea.PasteMsg:
 		switch {
 		case m.menu != nil && m.menu.stage == statuses:

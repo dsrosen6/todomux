@@ -202,6 +202,14 @@ func (r *remote) DeleteTask(ctx context.Context, id todo.TaskID) error {
 	return err
 }
 
+func (r *remote) MoveTasks(ctx context.Context, ids []todo.TaskID, before todo.TaskID) ([]todo.TaskRun, error) {
+	return r.call(true, func() ([]todo.TaskRun, error) { return r.Service.MoveTasks(ctx, ids, before) })
+}
+
+func (r *remote) CopyTasks(ctx context.Context, ids []todo.TaskID, before todo.TaskID, opts todo.QueryOptions) ([]todo.Task, error) {
+	return r.call(true, func() ([]todo.Task, error) { return r.Service.CopyTasks(ctx, ids, before, opts) })
+}
+
 func (r *remote) SaveView(ctx context.Context, v todo.View) (todo.View, error) {
 	return r.call(true, func() (todo.View, error) { return r.Service.SaveView(ctx, v) })
 }

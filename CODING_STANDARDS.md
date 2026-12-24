@@ -377,11 +377,13 @@ here updates the rule in the same commit, or doesn't break it.
   edited: a change to the schema is a new migration, with a `TestMigrate…` test that puts data in at the
   version before it. Databases from before `00001` was the whole schema are refused, not upgraded.
 - **An order of the user's own is a `position` column, changed only by a move**
-  (`Service.MoveCanvas`, `MoveCollection`, `MoveView`: just before another, or to the end). Saving a thing
+  (`Service.MoveCanvas`, `MoveCollection`, `MoveView`, `MoveTasks`: just before another, or to the end). Saving a thing
   whole never writes it, as a client may save an old copy; only a view saved with another collection goes
   last there. Views' positions are counted over all collections, but only their order within one means
   anything. What is in the Trash keeps its position, so a move orders
-  all of them, through `local`'s `Service.move`. An assistant moves one with `before`, in the tool that edits it.
+  all of them, through `local`'s `Service.move`. Tasks are positioned within their collection, and
+  `Store.PlaceTasks` moves several at once by shifting those after them. `MoveTasks` returns where they
+  were, counting tasks in the Trash, so that undoing a put has them back exactly there. An assistant moves one with `before`, in the tool that edits it.
 - **`sqlite.Open` is the data-safety gate** (`OpenExisting`, which makes no database, goes through it
   too): before writing anything it refuses a database that
   records a migration the binary doesn't have (made by a newer todomux, or by a pre-release one
@@ -435,7 +437,13 @@ here updates the rule in the same commit, or doesn't break it.
 - **Everything the app deletes goes through `widget.Delete`**, never straight to the service, so that
   the root can say so and undo it (`undo.go`). What is deleted leaves its list at once, so that a key
   pressed again is for the next thing, and comes back if the delete fails. Tasks deleted by one key
-  (`3dd`) go in one `widget.DeleteTasks`, which one `u` undoes.
+  (`3dd`, `d3j`) go in one `widget.DeleteTasks`, which one `u` undoes.
+- **What was last copied or deleted is put by the root** (`put.go`), which alone remembers it
+  (`Model.register`): a list of tasks asks with `widget.Put`, and shows what came of it on a
+  `widget.PutShownMsg`. Which rows `d` and `y` cover is `widget.Covered`'s to say.
+- **Undoing and redoing use `Model.quietly`'s service, and everything else `Env.Service`**, whose guard
+  counts the changes, from when each starts: when there are more, there is nothing left to redo. A delete or put in
+  progress makes the next undo, redo or put wait (`Model.occupied`).
 - **A command that blocks must return when its ctx is cancelled**, or the synctest bubble in TUI
   tests deadlocks.
 - **A widget with something to drag implements `widget.Dragger`**: after a left click in its body
@@ -650,10 +658,15 @@ here updates the rule in the same commit, or doesn't break it.
   (`Model.counted`). It is read when it is needed, or followed in `Reconfigure`, as the setting changes
   while the app runs, even in the middle of a search.
 - **A digit goes on with a count before it is a key**, so `0` can be bound and `10j` still works.
+- **In vim `d` and `y` take a motion on tasks** (`j`, `k`, `G`, `gg`). Each pair is an action of its own,
+  such as `task.delete-down`, which `Action.Operated` takes apart: a new motion is an action, its line in
+  `operated` and its bindings. A count goes before the operator, the motion or both, which multiplies
+  them. A key that starts such a pair waits for the rest however long it takes, and Help lists the pairs
+  of an operator as one entry.
 - **What is done all the time takes one key; rare layout changes go behind `ctrl+w`.** Focus moves
   (`shift`+arrows, `H`/`J`/`K`/`L`), zoom (`z`), canvas switching (`[`/`]`), the manager (`M`),
   Settings (`,`) and the command palette (`:`) are single keys in the Canvas context, so they reach
-  every widget and stop at a text field, as undoing a delete (`u`, Global, so overlays have it too)
+  every widget and stop at a text field, as undoing (`u`, Global, so overlays have it too)
   does; split, resize, even out (`=`), close widget, new, rename and move canvas, the canvas picker
   and the server connection (`S`) stay prefixed. Each action has one default. Never `alt`+arrows or
   `ctrl`+`h`/`j`/`k`/`l`: the maintainer's multiplexer owns them. A mode or overlay that binds one of these
@@ -662,7 +675,7 @@ here updates the rule in the same commit, or doesn't break it.
 - **The command palette offers every action of the focused widget's stack** (`Keymap.ActionsIn`,
   minus `paletteSkips` in `internal/tui/palette.go`), so a new action shows there with no work;
   one that means nothing once the palette has closed (list movement, cancelling), or is another
-  way of doing what is listed already (the vim keymap's ways into a field and of sizing a widget),
+  way of doing what is listed already (the vim keymap's ways into a field, of sizing a widget and of deleting or copying several tasks),
   joins `paletteSkips`. An entry runs on the root after the palette closes, exactly as its key would
   (`Model.action`); a new kind of entry is a loop in `palette.entries` with a run function. Its
   search field is the `CommandPalette` text context, which binds its own list keys, so typed
@@ -671,7 +684,7 @@ here updates the rule in the same commit, or doesn't break it.
   mode), as `j`/`k` do up and down; `H`/`L` stay focus moves, and a text field types them.
 - **No binding may be a prefix of another in the same context** (`g` and `gg`), so nothing
   resolves on a timeout. Keys on screen are written as they are pressed, through `keymap.Label`: `dd`
-  for letters, `ctrl+w v` with a named key. The `ctrl+w` prefix waits indefinitely; other sequences time out after
+  for letters, `ctrl+w v` with a named key. The `ctrl+w` prefix waits indefinitely, as does a key that takes a motion; other sequences time out after
   1s. Printable keys are never actions in a text context.
 
 ## Tests and goldens
@@ -823,9 +836,18 @@ Product rules the maintainer chose or approved. Change one only with their say-s
 - **Deleting a task, view, canvas, collection or column moves it to the Trash for 30 days**, and
   the footer offers `u to undo`. Tasks, views and canvases go without a question. Collections and
   columns ask, with counts of what goes with them, in words that don't suggest the loss is final.
-  `u` goes back through what this window deleted, however long ago, and undoes nothing else: no
-  edits, and nothing another window, machine or assistant deleted. Undoing the delete of the open
-  canvas opens it again.
+  `u` goes back through what this window deleted or put, however long ago, and undoes nothing else: no
+  edits, and nothing another window, machine or assistant did. Undoing the delete of the open
+  canvas opens it again. Redo (`ctrl+r` in vim, no key in the standard keymap) does again what `u` last
+  took back, until anything else is changed in this window.
+- **`p` and `P` in the vim keymap put the tasks last copied or deleted below or above the cursor's**:
+  copies, with all their values as they are then, or the deleted tasks themselves, out of the Trash. The
+  cursor goes to the first of them. In a view without a sort they go there in the collection's order of
+  tasks; a view that sorts places them, and the collection's order is left alone. They go only into their
+  own collection. With nothing to put, in another collection, or when all of them have been deleted or
+  have left the Trash since, the footer says so and nothing changes; when only some have, the rest are
+  put. Undoing a put moves copies to the Trash, and moved tasks back there, to be restored where they
+  were first.
 - **The Trash is one overlay**, opened from the palette and the manager's last row: everything
   deleted, newest first, with its kind, its collection and the days left. `enter` restores, `d`
   (`dd` in vim) deletes for good and `E` empties it; both of those ask, with counts. What was deleted from a
@@ -976,8 +998,8 @@ Product rules the maintainer chose or approved. Change one only with their say-s
   large overlay: the canvas less 2 cells each side and a line above and below (large), or the
   whole canvas (full), toggled by `z` for the session and started from `browser_size` (default
   large), titled
-  `<collection> · all tasks` with the task count at the right, as a Table with no filter, in
-  creation order, every custom column shown (hidden ones too), then Created and Updated, and no
+  `<collection> · all tasks` with the task count at the right, as a Table with no filter, in the
+  collection's own order of tasks, every custom column shown (hidden ones too), then Created and Updated, and no
   body column (the faint ` ≡` marks one). It opens from the "Browse tasks" row under the name in
   Collection settings, over it (`esc` goes back), or from the palette ("Browse tasks: Inbox"),
   when `esc` closes it to the canvas; it has no key of its own. Its layout is fixed: `<`, `>`, `=`,
@@ -1098,8 +1120,9 @@ Product rules the maintainer chose or approved. Change one only with their say-s
   the focused Table cell, or the task page field under the cursor (the whole body on the body),
   as text the way it is typed, line breaks included. The footer says "Copied Title" (the column's
   name), or "Due is empty: nothing copied". Help lists `shift+drag` beside it for selecting text
-  while the app captures the mouse (option in iTerm2). A row or several cells at once aren't
-  copied.
+  while the app captures the mouse (option in iTerm2). Several cells at once aren't copied. In vim
+  `yy` does this, and with a count or a motion copies the titles of the tasks covered, one a line
+  ("Copied 3 tasks").
 - **A locked canvas or view is refused, not asked about, before anything opens or a drag starts**, in the
   footer, which names it and says how to unlock it (`Env.Locked`, `Model.refuseLayout`). "Lock canvas"
   and "Lock view" in the command palette, "Unlock …" once locked, act on the open canvas and the focused
@@ -1121,7 +1144,7 @@ Product rules the maintainer chose or approved. Change one only with their say-s
   "has none of") match empty values; a relative range such as "past 7 days" includes today, and
   ranges work only with "is within". Storage and compute support nested groups; the UI builds flat
   AND/OR filters.
-- **Sorts**: empty values go last in both directions, the final tie-break is creation order, and a
+- **Sorts**: empty values go last in both directions, the final tie-break is the collection's own order of tasks, and a
   Checkbox sorts unchecked first. Sorting from the Table's `m` menu makes that column the first key
   and keeps the rest as tie-breakers.
 - **Changing a column's type never converts values**: it clears them and drops filters and sorts

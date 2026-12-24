@@ -12,8 +12,11 @@ const (
 	Help      Action = "help.open"
 	FocusNext Action = "widget.focus-next"
 	FocusPrev Action = "widget.focus-prev"
-	// Undo restores the last thing deleted in this app window.
+	// Undo takes back the last delete or put ([Put]) of this app window, and
+	// Redo does again what Undo last took back. The standard keymap leaves
+	// Redo unbound.
 	Undo Action = "app.undo"
+	Redo Action = "app.redo"
 )
 
 // Canvas actions. The standard keymap gives focus moves, zoom, canvas
@@ -121,9 +124,45 @@ const (
 	OpenTask Action = "task.open"
 	// Copy puts what the cursor is on on the system clipboard: a
 	// Checklist task's title, a Table cell, a task page field or an
-	// assistant's settings.
+	// assistant's settings. Of a task it is remembered for Put too.
 	Copy Action = "clipboard.copy"
+
+	// Put puts the tasks last copied or deleted below the task under the
+	// cursor, and PutAbove above it: copies of those copied, and those
+	// deleted themselves, out of the Trash. The standard keymap leaves them
+	// unbound.
+	Put      Action = "task.put"
+	PutAbove Action = "task.put-above"
 )
+
+// DeleteTask and Copy with a motion, as in Vim: the tasks from the one under
+// the cursor to where the motion goes. The standard keymap leaves them
+// unbound. [Action.Operated] tells the two apart.
+const (
+	DeleteDown     Action = "task.delete-down"
+	DeleteUp       Action = "task.delete-up"
+	DeleteToTop    Action = "task.delete-to-top"
+	DeleteToBottom Action = "task.delete-to-bottom"
+	CopyDown       Action = "task.copy-down"
+	CopyUp         Action = "task.copy-up"
+	CopyToTop      Action = "task.copy-to-top"
+	CopyToBottom   Action = "task.copy-to-bottom"
+)
+
+// operated has each action that is another one with a motion.
+var operated = map[Action]struct{ op, motion Action }{
+	DeleteDown: {DeleteTask, CursorDown}, DeleteUp: {DeleteTask, CursorUp},
+	DeleteToTop: {DeleteTask, CursorTop}, DeleteToBottom: {DeleteTask, CursorBottom},
+	CopyDown: {Copy, CursorDown}, CopyUp: {Copy, CursorUp},
+	CopyToTop: {Copy, CursorTop}, CopyToBottom: {Copy, CursorBottom},
+}
+
+// Operated returns what a does, op, to the tasks that motion goes over, when
+// it is an action with a motion, such as [DeleteDown].
+func (a Action) Operated() (op, motion Action, ok bool) {
+	o, ok := operated[a]
+	return o.op, o.motion, ok
+}
 
 // Task page actions.
 const (
@@ -240,7 +279,8 @@ var actions = []struct {
 	{Help, "help"},
 	{FocusNext, "focus next widget"},
 	{FocusPrev, "focus previous widget"},
-	{Undo, "undo delete"},
+	{Undo, "undo delete or put"},
+	{Redo, "redo"},
 
 	{SplitRight, "split right"},
 	{SplitBelow, "split below"},
@@ -293,12 +333,22 @@ var actions = []struct {
 
 	{AddTask, "add task"},
 	{DeleteTask, "delete task"},
+	{DeleteDown, "delete down"},
+	{DeleteUp, "delete up"},
+	{DeleteToTop, "delete to the top"},
+	{DeleteToBottom, "delete to the bottom"},
 	{ToggleCheck, "toggle done"},
 	{EditTask, "edit title"},
 	{EditAtStart, "edit at the start"},
 	{ClearEdit, "clear and edit"},
 	{OpenTask, "open task"},
 	{Copy, "copy to clipboard"},
+	{CopyDown, "copy tasks down"},
+	{CopyUp, "copy tasks up"},
+	{CopyToTop, "copy tasks to the top"},
+	{CopyToBottom, "copy tasks to the bottom"},
+	{Put, "put tasks below"},
+	{PutAbove, "put tasks above"},
 	{EditField, "edit field"},
 	{CycleSize, "change size"},
 
@@ -359,6 +409,10 @@ var unboundByDefault = map[Action][]Context{
 	EditAtStart: {Checklist, Table, TaskPage}, ClearEdit: {Checklist, Table, TaskPage},
 	FirstColumn: {Table}, LastColumn: {Table},
 	NextMatch: {Checklist, Table}, PrevMatch: {Checklist, Table},
+	Redo:       {Global},
+	DeleteDown: {Checklist, Table}, DeleteUp: {Checklist, Table}, DeleteToTop: {Checklist, Table}, DeleteToBottom: {Checklist, Table},
+	CopyDown: {Checklist, Table}, CopyUp: {Checklist, Table}, CopyToTop: {Checklist, Table}, CopyToBottom: {Checklist, Table},
+	Put: {Checklist, Table}, PutAbove: {Checklist, Table},
 	LeaveEdit:    {Editing},
 	NarrowWidget: {Canvas}, WidenWidget: {Canvas}, ShortenWidget: {Canvas}, HeightenWidget: {Canvas},
 }

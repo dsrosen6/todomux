@@ -354,7 +354,7 @@ type findTasksArgs struct {
 	Collection string    `json:"collection" jsonschema:"the collection's name, as list_collections gives it"`
 	Filter     filterArg `json:"filter,omitzero" jsonschema:"which tasks to give"`
 	Search     string    `json:"search,omitzero" jsonschema:"words that must all be somewhere in the task: its title, body or any column, case ignored, parts of words included"`
-	Sort       []sortArg `json:"sort,omitzero" jsonschema:"the order, first key first; tasks come in the order they were created without it"`
+	Sort       []sortArg `json:"sort,omitzero" jsonschema:"the order, first key first; without it tasks come in the collection's own order, which edit_tasks changes with before"`
 	pageArgs
 }
 

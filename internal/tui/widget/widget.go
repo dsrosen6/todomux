@@ -16,6 +16,7 @@
 package widget
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -243,6 +244,9 @@ func Confirm(prompt string, yes tea.Cmd) tea.Cmd {
 // closed.
 type DeleteMsg struct {
 	Things []Thing
+	// Collection is the one that Things are tasks of, 0 when they are
+	// anything else. Such tasks are remembered for [PutMsg].
+	Collection todo.CollectionID
 	// Done makes the message that tells what asked how it went. The canvas
 	// reports neither a success nor a failure to it otherwise.
 	Done func(error) tea.Msg
@@ -261,13 +265,23 @@ func Delete(ref todo.TrashRef, name string, done func(error) tea.Msg) tea.Cmd {
 	return DeleteAll([]Thing{{Ref: ref, Name: name}}, done)
 }
 
-// DeleteTasks returns a command deleting tasks as one. See [DeleteMsg].
+// DeleteTasks returns a command deleting tasks, which are of one collection,
+// as one. See [DeleteMsg].
 func DeleteTasks(tasks []todo.Task, done func(error) tea.Msg) tea.Cmd {
+	msg := DeleteMsg{Things: ThingsOf(tasks), Done: done}
+	if len(tasks) > 0 {
+		msg.Collection = tasks[0].CollectionID
+	}
+	return func() tea.Msg { return msg }
+}
+
+// ThingsOf returns tasks as things.
+func ThingsOf(tasks []todo.Task) []Thing {
 	things := make([]Thing, len(tasks))
 	for i, t := range tasks {
 		things[i] = Thing{Ref: todo.InTrash(t.ID), Name: t.Title}
 	}
-	return DeleteAll(things, done)
+	return things
 }
 
 // DeleteAll returns a command asking the canvas to delete all of things as
@@ -407,12 +421,127 @@ func MoveCursor(a keymap.Action, count, cursor, n, shown int) (int, bool) {
 type CopyMsg struct {
 	Text string
 	What string
+	// Tasks are the tasks it was copied from, all of one collection, which
+	// are remembered for [PutMsg]; none for anything else.
+	Tasks []todo.Task
 }
 
 // Copy returns a command asking the canvas to copy text, the value of
 // what, to the clipboard. See [CopyMsg].
 func Copy(text, what string) tea.Cmd {
 	return func() tea.Msg { return CopyMsg{Text: text, What: what} }
+}
+
+// CopyTasks returns a command asking the canvas to copy the titles of tasks,
+// one a line, and to remember the tasks for [PutMsg].
+func CopyTasks(tasks []todo.Task) tea.Cmd {
+	titles := make([]string, len(tasks))
+	for i, t := range tasks {
+		titles[i] = t.Title
+	}
+	msg := CopyMsg{Text: strings.Join(titles, "\n"), What: Tasks(len(tasks)), Tasks: tasks}
+	return func() tea.Msg { return msg }
+}
+
+// Covered returns the rows that a goes over in a list of n with the cursor on
+// row cursor, from from up to but not including to, and what it does to them,
+// [keymap.DeleteTask] or [keymap.Copy]. ok is false for any other action.
+// Without a motion a count is how many rows; with one ([keymap.Action.Operated])
+// they are those from the cursor's to where the motion goes, and none when
+// up or down has nowhere to go, as in Vim.
+func Covered(a keymap.Action, count, cursor, n int) (op keymap.Action, from, to int, ok bool) {
+	op, motion, ok := a.Operated()
+	switch {
+	case !ok && a != keymap.DeleteTask && a != keymap.Copy:
+		return "", 0, 0, false
+	case n == 0:
+		return cmp.Or(op, a), 0, 0, true
+	case !ok:
+		return a, cursor, min(cursor+max(1, count), n), true
+	}
+	if count > 0 && (motion == keymap.CursorTop || motion == keymap.CursorBottom) {
+		motion = keymap.CursorRow
+	}
+	end, _ := MoveCursor(motion, count, cursor, n, 0)
+	if end == cursor && (motion == keymap.CursorUp || motion == keymap.CursorDown) {
+		return op, cursor, cursor, true
+	}
+	return op, min(cursor, end), max(cursor, end) + 1, true
+}
+
+// Saved returns those of tasks that aren't still being created.
+func Saved(tasks []todo.Task) []todo.Task {
+	return slices.DeleteFunc(slices.Clone(tasks), func(t todo.Task) bool { return t.ID == 0 })
+}
+
+// PutMsg asks the canvas to put the tasks last copied or deleted in
+// Collection: copies of those copied, or those deleted themselves, out of the
+// Trash. The canvas reports how it went.
+type PutMsg struct {
+	Collection todo.CollectionID
+	// Placed is set when they go right before the task Before, or last if
+	// that is 0, in the collection's own order. Otherwise they go wherever
+	// what asked sorts them.
+	Placed bool
+	Before todo.TaskID
+	// Done makes the message that tells what asked which tasks were put. A
+	// failure has none.
+	Done func(put []Thing) tea.Msg
+}
+
+// Put returns a command asking for the tasks last copied or deleted below row
+// cursor of rows, what view shows, or above it. Once they are there, query
+// reads the view again, and its result comes as a [PutShownMsg].
+func Put(view todo.View, rows []todo.Task, cursor int, above bool, query tea.Cmd) tea.Cmd {
+	msg := PutMsg{Collection: view.Collection, Placed: len(view.Sorts) == 0}
+	msg.Done = func(put []Thing) tea.Msg { return PutShownMsg{Put: put, Result: query()} }
+	if !above {
+		cursor++
+	}
+	if cursor < len(rows) {
+		if below := Saved(rows[cursor:]); len(below) > 0 {
+			msg.Before = below[0].ID
+		}
+	}
+	return func() tea.Msg { return msg }
+}
+
+// PutShownMsg is what reading a view after tasks were put in it gave.
+type PutShownMsg struct {
+	Put    []Thing
+	Result tea.Msg
+}
+
+// First returns the first of the tasks put among tasks, or 0.
+func (m PutShownMsg) First(tasks []todo.Task) todo.TaskID {
+	for _, t := range tasks {
+		if slices.ContainsFunc(m.Put, func(p Thing) bool { return p.Ref == todo.InTrash(t.ID) }) {
+			return t.ID
+		}
+	}
+	return 0
+}
+
+// SayIfLeftOut returns a command for when the filter of the view r is of
+// leaves out some of the tasks put: the footer says so, as they would look
+// lost.
+func (m PutShownMsg) SayIfLeftOut(r todo.ViewResult) tea.Cmd {
+	if r.View.Filter.IsZero() {
+		return nil
+	}
+	out := slices.DeleteFunc(slices.Clone(m.Put), func(p Thing) bool {
+		return slices.ContainsFunc(r.Tasks, func(t todo.Task) bool { return p.Ref == todo.InTrash(t.ID) })
+	})
+	switch {
+	case len(out) == 0:
+		return nil
+	case len(m.Put) == 1:
+		title := ansi.Truncate(out[0].Name, 20, "…") // it all fits in 80 cells
+		return ErrorCmd(fmt.Errorf(`Put "%s" · not shown: this view's filter leaves it out`, title))
+	case len(out) == 1:
+		return ErrorCmd(fmt.Errorf("Put %s · 1 not shown: this view's filter leaves it out", Tasks(len(m.Put))))
+	}
+	return ErrorCmd(fmt.Errorf("Put %s · %d not shown: this view's filter leaves them out", Tasks(len(m.Put)), len(out)))
 }
 
 // DoubleClick is how soon a second click must follow the first to make a

@@ -79,6 +79,16 @@ func (h *Handler) methods() {
 	handle(h, wire.DeleteTask, func(ctx context.Context, r wire.DeleteTaskRequest) (wire.Empty, error) {
 		return wire.Empty{}, svc.DeleteTask(ctx, r.ID)
 	})
+	handle(h, wire.MoveTasks, func(ctx context.Context, r wire.MoveTasksRequest) ([]todo.TaskRun, error) {
+		return svc.MoveTasks(ctx, r.IDs, r.Before)
+	})
+	handle(h, wire.CopyTasks, func(ctx context.Context, r wire.CopyTasksRequest) ([]todo.Task, error) {
+		opts, err := r.Options.QueryOptions()
+		if err != nil {
+			return nil, err
+		}
+		return svc.CopyTasks(ctx, r.IDs, r.Before, opts)
+	})
 
 	handle(h, wire.SaveView, func(ctx context.Context, r wire.SaveViewRequest) (todo.View, error) {
 		return svc.SaveView(ctx, r.View)

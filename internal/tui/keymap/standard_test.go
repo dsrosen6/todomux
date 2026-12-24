@@ -106,6 +106,7 @@ var sharedKeys = []struct {
 	why         string
 }{
 	{"standard", "o", []Action{OpenTask, EditOptions}, "both open what the row leads to: a task's page, a column's options"},
+	{"vim", "p", []Action{Put, ColumnPin}, "p puts tasks, as in Vim, and View settings lists columns, which can't be put"},
 }
 
 // TestKeysMeanOneVerbInLists pins that what a key does in one list it does in

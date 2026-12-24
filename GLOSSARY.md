@@ -9,7 +9,7 @@ A user-created set of tasks sharing one schema of columns. Collections have an o
 _Avoid_: Database, list, board, table
 
 **Task**:
-One row in a collection. Every task has a Title, a body and the times it was created and last updated, plus a value for each of its collection's custom columns. Whether it is done is whatever its view's Done when says; assistants, when they name no view, go by its collection's.
+One row in a collection. Every task has a Title, a body and the times it was created and last updated, plus a value for each of its collection's custom columns. Whether it is done is whatever its view's Done when says; assistants, when they name no view, go by its collection's. A collection's tasks have an order, the user's own, the same in every view that doesn't sort: a new one goes last, and one restored from the Trash back to its place.
 _Avoid_: Item, row, record, entry
 
 **Column**:
@@ -61,8 +61,15 @@ Where deleted tasks, collections, views, canvases and custom columns are for 30 
 _Avoid_: Bin, archive, deleted items
 
 **Undo**:
-Restoring the last thing deleted in this app window, then the one before, with `u`. Tasks deleted together come back together. It undoes deletions only, never edits, and never what another window, machine or assistant deleted: that is restored from the Trash.
+Taking back the last delete or Put in this app window, then the one before, with `u`. Tasks deleted or put together are taken back together. It never undoes edits, nor what another window, machine or assistant did: what that deleted is restored from the Trash.
 _Avoid_: Revert, rollback
+
+**Redo**:
+Doing again what Undo last took back, then the one before that. Any other change made in this app window empties what can be redone.
+
+**Put**:
+Placing the tasks last copied or deleted in this app window below or above the task under the cursor, as Vim's `p` and `P` do: copies of those copied, with all their values, or the deleted ones themselves, out of the Trash, which moves them. They go only into the collection they came from.
+_Avoid_: Paste (which puts the clipboard's text in a field)
 
 **Relation**:
 A column whose values point at tasks in another collection.
@@ -125,7 +132,7 @@ The overlay listing every collection, with its task and view counts, titled "Col
 _Avoid_: Library, view list, collection browser (that is the next entry)
 
 **Collection browser**:
-Every task of one collection in a large (or full-screen) overlay, as a Table with a fixed layout: no filter, creation order, every custom column (even ones every view hides), then Created and Updated. A task no view shows is never lost: the browser finds it. Tasks and the collection's columns are edited there as in a Table, but its layout can't change. Opened from "Browse tasks" in Collection settings or from the command palette.
+Every task of one collection in a large (or full-screen) overlay, as a Table with a fixed layout: no filter, the collection's own order of tasks, every custom column (even ones every view hides), then Created and Updated. A task no view shows is never lost: the browser finds it. Tasks and the collection's columns are edited there as in a Table, but its layout can't change. Opened from "Browse tasks" in Collection settings or from the command palette.
 _Avoid_: All tasks view, raw table, collection view, database view
 
 **Canvas picker**:

@@ -34,6 +34,21 @@ func testEvents(t *testing.T, newService func(t *testing.T) todo.Service) {
 		}
 		wantEvent(t, events, todo.Event{Kind: todo.TaskUpdated, CollectionID: c.ID, TaskIDs: []todo.TaskID{milk.ID}})
 
+		// One event for all that are copied or moved together, and none for a
+		// move to where they are.
+		copies, err := svc.CopyTasks(ctx, []todo.TaskID{milk.ID, milk.ID}, 0, todo.QueryOptions{})
+		if err != nil {
+			t.Fatalf("CopyTasks: %v", err)
+		}
+		ids := []todo.TaskID{copies[0].ID, copies[1].ID}
+		wantEvent(t, events, todo.Event{Kind: todo.TaskCreated, CollectionID: c.ID, TaskIDs: ids})
+		for range 2 {
+			if _, err := svc.MoveTasks(ctx, ids, milk.ID); err != nil {
+				t.Fatalf("MoveTasks: %v", err)
+			}
+		}
+		wantEvent(t, events, todo.Event{Kind: todo.TaskUpdated, CollectionID: c.ID, TaskIDs: ids})
+
 		v := mustSaveView(t, svc, todo.View{Name: "Groceries", Type: todo.ViewChecklist, Collection: c.ID})
 		wantEvent(t, events, todo.Event{Kind: todo.ViewCreated, ViewID: v.ID})
 		v.Name = "Shopping"
@@ -175,6 +190,11 @@ func testEvents(t *testing.T, newService func(t *testing.T) todo.Service) {
 				return err
 			},
 			func() error { return svc.DeleteTask(ctx, 999) },
+			func() error { return second(svc.MoveTasks(ctx, []todo.TaskID{999}, 0)) },
+			func() error {
+				_, err := svc.CopyTasks(ctx, []todo.TaskID{999}, 0, todo.QueryOptions{})
+				return err
+			},
 			func() error { return svc.DeleteCanvas(ctx, 999) },
 			func() error { return svc.MoveCanvas(ctx, 999, 0) },
 			func() error { return svc.MoveCollection(ctx, 999, 0) },

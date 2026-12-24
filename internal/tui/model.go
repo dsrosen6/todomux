@@ -7,6 +7,7 @@ import (
 	"image/color"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -93,12 +94,21 @@ type Model struct {
 	pageSize    TaskPageSize
 	browserSize BrowserSize
 
-	// deletions are what was deleted here, for Undo, the last one last.
-	// undoing is set while one is being restored, and undos counts the
-	// Undos pressed meanwhile (see undo.go).
-	deletions []*deletion
-	undoing   bool
-	undos     int
+	// done are the deletes and puts made here, for Undo, the last one last,
+	// and undone those it took back, for Redo, the last one last too, as
+	// long as nothing else has been changed: changes counts what has been,
+	// and is what it was at then. undoing is set while one is being taken
+	// back, and queue has the undos, redos and puts asked for meanwhile
+	// (see undo.go).
+	done, undone []*change
+	changes      *atomic.Int64
+	at           int64
+	undoing      bool
+	queue        []func() tea.Cmd
+	// quiet is the service whose changes aren't counted.
+	quiet todo.Service
+	// register is what Put puts.
+	register register
 
 	// source says whether the server can be reached; nil with a local
 	// service, and then nothing below is ever set (see offline.go).
@@ -190,8 +200,10 @@ func newModel(ctx context.Context, svc todo.Service, o options) *Model {
 		canvasOpened: o.canvasOpened,
 	}
 	if src, ok := svc.(connection.Source); ok {
-		m.source = src
-		m.env.Service, m.env.Remote = m.guard(ctx, svc), true
+		m.source, m.env.Remote = src, true
+	}
+	if svc != nil {
+		m.guard(ctx, svc)
 	}
 	return m
 }
@@ -348,6 +360,10 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.deleteDone(msg)
 	case restoredMsg:
 		return m, m.restored(msg)
+	case putDoneMsg:
+		return m, m.putDone(msg)
+	case putUndoneMsg:
+		return m, m.putUndone(msg)
 	default:
 		return m, m.broadcast(msg)
 	}
@@ -359,6 +375,9 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 func (m *Model) leafMsg(msg leafMsg) tea.Cmd {
 	if del, ok := msg.msg.(widget.DeleteMsg); ok {
 		return m.delete(del, func(cmd tea.Cmd) tea.Cmd { return m.toLeaf(msg.leaf, cmd) })
+	}
+	if put, ok := msg.msg.(widget.PutMsg); ok {
+		return m.put(put, func(cmd tea.Cmd) tea.Cmd { return m.toLeaf(msg.leaf, cmd) })
 	}
 	var l *leaf
 	if m.canvas != nil {
@@ -391,10 +410,16 @@ func (m *Model) leafMsg(msg leafMsg) tea.Cmd {
 
 // copy puts msg's text on the system clipboard with OSC 52, which the
 // terminal (and tmux or Rex, when they pass it through) carries out, and
-// says so in the footer.
+// says so in the footer. The tasks it is of are remembered for Put.
 func (m *Model) copy(msg widget.CopyMsg) tea.Cmd {
+	if len(msg.Tasks) > 0 {
+		m.register = register{things: widget.ThingsOf(msg.Tasks), collection: msg.Tasks[0].CollectionID}
+	}
 	if msg.Text == "" {
 		m.status = msg.What + " is empty: nothing copied"
+		if key := m.env.KeyFor(keymap.Put, m.stack()); key != "" && len(msg.Tasks) > 0 {
+			m.status = msg.What + " is empty: only the task was copied, for " + key
+		}
 		return nil
 	}
 	m.status = "Copied " + msg.What
@@ -540,6 +565,8 @@ func (m *Model) action(a keymap.Action, count int) tea.Cmd {
 		return nil
 	case keymap.Undo:
 		return m.undo()
+	case keymap.Redo:
+		return m.redo()
 	case keymap.Cancel:
 		// esc never quits. The status message is already cleared by
 		// the key.
@@ -609,7 +636,7 @@ func (m *Model) action(a keymap.Action, count int) tea.Cmd {
 
 // counted is an action and its count as the keymap has counts work: where
 // it is [keymap.Keymap.LikeVim], top and bottom with a count go to that row,
-// and elsewhere deleting a task and resizing a widget take none.
+// and elsewhere deleting or copying a task and resizing a widget take none.
 func (m *Model) counted(a keymap.Action, count int) (keymap.Action, int) {
 	vim := m.env.Keymap.LikeVim()
 	switch a {
@@ -617,7 +644,7 @@ func (m *Model) counted(a keymap.Action, count int) (keymap.Action, int) {
 		if vim && count > 0 {
 			return keymap.CursorRow, count
 		}
-	case keymap.DeleteTask, keymap.ResizeLeft, keymap.ResizeRight, keymap.ResizeUp, keymap.ResizeDown:
+	case keymap.DeleteTask, keymap.Copy, keymap.ResizeLeft, keymap.ResizeRight, keymap.ResizeUp, keymap.ResizeDown:
 		if !vim {
 			return a, 0
 		}

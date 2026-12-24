@@ -1,6 +1,7 @@
 package connection_test
 
 import (
+	"context"
 	"errors"
 	"reflect"
 	"slices"
@@ -26,7 +27,7 @@ var reads = []string{
 func TestEveryChangeIsRefusedWhileDisconnected(t *testing.T) {
 	for _, down := range []error{todo.ErrUnreachable, todo.ErrRefused} {
 		var failed []error
-		svc := connection.Guard(localtest.New(t), source{down}, func(err error) { failed = append(failed, err) })
+		svc := connection.Guard(localtest.New(t), source{down}, func(err error) { failed = append(failed, err) }, nil)
 		changes := 0
 		for m, v := range reflect.ValueOf(svc).Methods() {
 			if _, ok := reflect.TypeFor[todo.Service]().MethodByName(m.Name); !ok || slices.Contains(reads, m.Name) {
@@ -47,5 +48,47 @@ func TestEveryChangeIsRefusedWhileDisconnected(t *testing.T) {
 		if changes == 0 || len(failed) != changes {
 			t.Errorf("%d changes, %d reported", changes, len(failed))
 		}
+	}
+}
+
+// Changes made are counted, with a server or without, and those that fail or
+// change nothing aren't. Without one, a failure is what the service gave.
+func TestChangesAreTold(t *testing.T) {
+	for _, src := range []connection.Source{nil, source{}} {
+		var changes int64
+		svc := connection.Guard(localtest.New(t), src, func(err error) { t.Error(err) }, func(delta int64) { changes += delta })
+		if _, err := svc.CreateCollection(t.Context(), "Home"); err != nil || changes != 1 {
+			t.Errorf("creating: %v, %d changes told, want 1", err, changes)
+		}
+		if err := svc.DeleteTask(t.Context(), 99); !errors.Is(err, todo.ErrNotFound) {
+			t.Errorf("deleting what isn't there: %v", err)
+		}
+		if _, err := svc.ListCollections(t.Context()); err != nil || changes != 1 {
+			t.Errorf("listing: %v, %d changes told, want still 1", err, changes)
+		}
+	}
+}
+
+// started is a service that says how many changes were counted by the time it
+// was asked for one.
+type started struct {
+	todo.Service
+	count func()
+}
+
+func (s started) DeleteTask(ctx context.Context, id todo.TaskID) error {
+	s.count()
+	return s.Service.DeleteTask(ctx, id)
+}
+
+// A change counts while it is being made, and no longer once it has failed.
+func TestChangesAreToldAsTheyStart(t *testing.T) {
+	var changes, during int64
+	svc := connection.Guard(started{localtest.New(t), func() { during = changes }}, nil, nil, func(delta int64) { changes += delta })
+	if err := svc.DeleteTask(t.Context(), 99); !errors.Is(err, todo.ErrNotFound) {
+		t.Errorf("deleting what isn't there: %v", err)
+	}
+	if during != 1 || changes != 0 {
+		t.Errorf("%d changes told while deleting and %d after it failed, want 1 and 0", during, changes)
 	}
 }

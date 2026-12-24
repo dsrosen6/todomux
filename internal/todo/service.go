@@ -208,6 +208,10 @@ type Service interface {
 	// [Default], resolved at the time of creation; a column t.Values
 	// gives an empty value (nil included) starts empty instead.
 	//
+	// The task goes last in its collection's order, which is that of the
+	// tasks in a view without sorts. Nothing changes its place there but
+	// [Service.MoveTasks].
+	//
 	// The body is stored as a Text is. An empty body
 	// starts as the collection's [Collection.BodyDefault]. A value for a
 	// built-in column in t.Values is [ErrInvalid]: Title and the body
@@ -238,6 +242,31 @@ type Service interface {
 	// DeleteTask moves the task with the given ID to the Trash. A missing
 	// task is [ErrNotFound].
 	DeleteTask(ctx context.Context, id TaskID) error
+
+	// MoveTasks moves the tasks with the given IDs, all of one collection, to
+	// just before another one of it, or to the end if before is 0, in the
+	// order they are given. The others keep their order. Moving one before
+	// itself changes nothing, but several can't go before one of themselves
+	// ([ErrInvalid]). If any of them is missing it is [ErrNotFound], if they
+	// are of several collections [ErrInvalid], and then none is moved. It
+	// changes no task's Updated.
+	//
+	// A task in the Trash keeps its place among the others, to which it goes
+	// back when it is restored. So before may be one that is there, though
+	// ids can't.
+	//
+	// It returns where the tasks were, nothing if they were there already.
+	// Moving each [TaskRun] back to before its Next undoes the move.
+	MoveTasks(ctx context.Context, ids []TaskID, before TaskID) ([]TaskRun, error)
+	// CopyTasks makes a copy of each of the tasks with the given IDs, all of
+	// one collection, and returns the copies in the same order. They go just
+	// before the task with the ID before, or to the end if it is 0. A copy
+	// has the title, the body and every value of its original, those in
+	// columns in the Trash included, and none of the collection's defaults;
+	// its Created and Updated are the time of copying, reading in opts.Zone.
+	// If any of the tasks is missing it is [ErrNotFound], if they are of
+	// several collections [ErrInvalid], and then nothing is copied.
+	CopyTasks(ctx context.Context, ids []TaskID, before TaskID, opts QueryOptions) ([]Task, error)
 
 	// SaveView stores v as a whole: a new view when v.ID is 0, otherwise
 	// it replaces the view with that ID. The name is trimmed, must not be
@@ -316,7 +345,7 @@ type Service interface {
 	QueryView(ctx context.Context, id ViewID, opts QueryOptions) (ViewResult, error)
 	// QueryCollection computes every task of the collection with the
 	// given ID as a fixed Table view that is never saved: no filter, no
-	// sorts (creation order), every custom column shown in creation order,
+	// sorts (the tasks' own order), every custom column shown in creation order,
 	// even those every view hides, then Created and Updated shown and the
 	// body hidden. The result's View has ID 0, the collection's name, type
 	// [ViewTable], no pin, widths or wraps, and no check. The tasks'
@@ -416,4 +445,12 @@ type Service interface {
 	// service elsewhere works the midnight out itself, and doesn't pass
 	// on the service's.
 	Subscribe(ctx context.Context) <-chan Event
+}
+
+// A TaskRun is some tasks that follow each other in their collection's order.
+type TaskRun struct {
+	IDs []TaskID `json:"ids"`
+	// Next is the task right after them, which may be in the Trash, or 0 if
+	// they are last.
+	Next TaskID `json:"next,omitzero"`
 }

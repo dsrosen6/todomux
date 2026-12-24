@@ -101,7 +101,7 @@ func (m *Model) canvasRequest(msg tea.Msg) tea.Cmd {
 		m.closeOverlay()
 		return m.switchTo(msg.id)
 	case deleteCanvasMsg:
-		return m.deleteCanvas(msg.id)
+		return m.deleteCanvas(m.env, msg.id)
 	case createCanvasMsg:
 		return m.createCanvas(msg.name)
 	case renameCanvasMsg:
@@ -123,8 +123,8 @@ type canvasDeletedMsg struct {
 	// ref is the canvas as it was in the list, and index where it was.
 	ref   canvasRef
 	index int
-	// deletion is the delete, for Undo; nil if it was deleted elsewhere.
-	deletion *deletion
+	// change is the delete, for Undo; nil if it was deleted elsewhere.
+	change *change
 	// fresh is the Main created because it was the last, 0 for none.
 	fresh todo.CanvasID
 	// list is every canvas left, including a fresh Main when the last
@@ -458,8 +458,8 @@ func (m *Model) renamed(msg canvasRenamedMsg) {
 
 // deleteCanvas moves a canvas to the Trash, keeping its views, once pending
 // saves have finished. Deleting the last canvas leaves a fresh empty Main.
-// The canvas leaves the list at once.
-func (m *Model) deleteCanvas(id todo.CanvasID) tea.Cmd {
+// The canvas leaves the list at once. env is m's, or [Model.quietly]'s.
+func (m *Model) deleteCanvas(env widget.Env, id todo.CanvasID) tea.Cmd {
 	index := slices.IndexFunc(m.canvases, func(c canvasRef) bool { return c.id == id })
 	if index < 0 {
 		return nil // it is being deleted already
@@ -468,7 +468,7 @@ func (m *Model) deleteCanvas(id todo.CanvasID) tea.Cmd {
 		return nil
 	}
 	ref := m.canvases[index]
-	d := &deletion{things: []widget.Thing{{Ref: todo.InTrash(id), Name: ref.name}}, running: true}
+	d := &change{things: []widget.Thing{{Ref: todo.InTrash(id), Name: ref.name}}, running: true}
 	m.remembers(d)
 	m.setCanvases(slices.Delete(slices.Clone(m.canvases), index, index+1))
 	var was *canvas
@@ -481,9 +481,9 @@ func (m *Model) deleteCanvas(id todo.CanvasID) tea.Cmd {
 		m.canvas = nil
 		m.drag = nil
 	}
-	env, moves := m.env, m.moves
+	moves := m.moves
 	return m.whenSaved(func() tea.Msg {
-		msg := canvasDeletedMsg{id: id, ref: ref, index: index, deletion: d, moves: moves, was: was}
+		msg := canvasDeletedMsg{id: id, ref: ref, index: index, change: d, moves: moves, was: was}
 		msg.err = env.Service.DeleteCanvas(env.Ctx, id)
 		list, fresh, err := canvasesLeft(env)
 		msg.fresh = fresh
@@ -517,9 +517,9 @@ func canvasesLeft(env widget.Env) (list []canvasRef, fresh todo.CanvasID, err er
 // be deleted for want of the server, it is back as it was.
 func (m *Model) deleted(msg canvasDeletedMsg) tea.Cmd {
 	var undo tea.Cmd
-	if msg.deletion != nil {
-		msg.deletion.fresh = msg.fresh
-		undo = m.deleteDone(deletedMsg{deletion: msg.deletion, things: msg.deletion.things, err: msg.err})
+	if msg.change != nil {
+		msg.change.fresh = msg.fresh
+		undo = m.deleteDone(deletedMsg{change: msg.change, things: msg.change.things, err: msg.err})
 	}
 	if connection.Lost(msg.err) {
 		m.report(msg.err)

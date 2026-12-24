@@ -19,8 +19,8 @@ type sortKey struct {
 }
 
 // sortTasks orders tasks by the view's sorts, in place. Each key breaks
-// ties for the one before; tasks that tie on every key fall back to
-// creation order (ID). A sort by a column the view doesn't have, or by a
+// ties for the one before; tasks that tie on every key keep the order they
+// are given in. A sort by a column the view doesn't have, or by a
 // Multi-select column, ties every task.
 func sortTasks(sorts []todo.Sort, columns []todo.ViewColumn, tasks []todo.Task) {
 	type keyed struct {
@@ -46,14 +46,14 @@ func sortTasks(sorts []todo.Sort, columns []todo.ViewColumn, tasks []todo.Task) 
 		}
 		values[t.ID] = ks
 	}
-	slices.SortFunc(tasks, func(a, b todo.Task) int {
+	slices.SortStableFunc(tasks, func(a, b todo.Task) int {
 		ka, kb := values[a.ID], values[b.ID]
 		for i, k := range keys {
 			if c := compareKeys(ka[i], kb[i], k.desc); c != 0 {
 				return c
 			}
 		}
-		return cmp.Compare(a.ID, b.ID)
+		return 0
 	})
 }
 

@@ -280,9 +280,15 @@ func helpSections(k keymap.Keymap, stack []keymap.Context) []helpSection {
 }
 
 // add lists keys for action, beside its other keys if it is already listed
-// last.
+// last. What deletes or copies up to where a motion goes is one entry.
 func (s *helpSection) add(keys string, action keymap.Action) {
 	desc := action.Description()
+	switch op, _, _ := action.Operated(); op {
+	case keymap.DeleteTask:
+		desc = "delete up to there"
+	case keymap.Copy:
+		desc = "copy up to there"
+	}
 	if n := len(s.entries); n > 0 && s.entries[n-1].desc == desc {
 		s.entries[n-1].keys += ", " + keys
 		return
@@ -306,12 +312,13 @@ func (s *helpSection) noteSelecting() {
 }
 
 // commonPrefix returns the first key that starts the most key sequences
-// among bindings, if at least two do; otherwise "".
+// among bindings, if at least two do; otherwise "". What takes a motion
+// doesn't count, being one entry.
 func commonPrefix(bindings []keymap.Binding) string {
 	counts := map[string]int{}
 	best := ""
 	for _, b := range bindings {
-		if len(b.Keys) < 2 {
+		if _, _, motion := b.Action.Operated(); motion || len(b.Keys) < 2 {
 			continue
 		}
 		first := b.Keys[0]

@@ -218,8 +218,10 @@ func TestVimEditsCells(t *testing.T) {
 func TestVimOpensAndCopies(t *testing.T) {
 	test(t, func(t *testing.T) {
 		h, v := vimChecklist(t, "Milk", "Eggs")
-		h.keys("2yy")
+		h.keys("yy")
 		h.wantCopied("Milk", "Copied Title")
+		h.keys("2yy")
+		h.wantCopied("Milk\nEggs", "Copied 2 tasks")
 		h.press("enter")
 		h.wantScreen("· task ─")
 		h.keys("iOat ")
@@ -238,8 +240,8 @@ func TestVimDeletesSeveralAsOne(t *testing.T) {
 	test(t, func(t *testing.T) {
 		h, v := vimChecklist(t, "Milk", "Eggs", "Bread", "Jam")
 		h.press("d")
-		h.wantFooter("d delete task")
-		h.press("j") // a single d never deletes, nor does the key after it
+		h.wantScreen("d …  d delete task · j delete down")
+		h.press("l") // a single d never deletes, nor does a key that is no motion
 		h.wantTasks(v, "Milk", "Eggs", "Bread", "Jam")
 		h.wantCursor("Milk")
 
@@ -829,6 +831,10 @@ func TestVimHelp(t *testing.T) {
 		h.wantHelpEntry("gg, home", "top")
 		h.wantHelpEntry("G, end", "bottom")
 		h.wantHelpEntry("dd, delete", "delete task")
+		h.wantHelpEntry("dj, dk, dgg, dG", "delete up to there")
+		h.wantHelpEntry("yj, yk, ygg, yG", "copy up to there")
+		h.wantHelpEntry("p", "put tasks below")
+		h.wantHelpEntry("ctrl+r", "redo")
 		h.wantHelpEntry("cc", "clear and edit")
 		h.wantHelpEntry("], gt", "next canvas")
 		h.wantHelpEntry("v, |", "split right")

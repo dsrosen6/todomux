@@ -249,13 +249,19 @@ func (m *Model) action(a keymap.Action, count int) (tea.Cmd, bool) {
 		if t, ok := m.current(); ok && t.ID != 0 {
 			return widget.OpenTask(t.ID), true
 		}
-	case keymap.Copy:
-		if t, ok := m.current(); ok && t.ID != 0 {
-			return widget.Copy(t.Title, m.collection.Title().Name), true
+	case keymap.Put, keymap.PutAbove:
+		if m.search.Reveal() {
+			m.narrow()
 		}
-	case keymap.DeleteTask:
-		return m.delete(steps), true
+		return widget.Put(m.view, m.tasks, m.cursor, a == keymap.PutAbove, m.env.Query(m.view.ID)), true
 	default:
+		if op, from, to, ok := widget.Covered(a, count, m.cursor, len(m.tasks)); ok {
+			tasks := widget.Saved(m.tasks[from:to])
+			if op == keymap.DeleteTask {
+				return m.delete(tasks), true
+			}
+			return m.copy(tasks, a == keymap.Copy && count <= 1), true
+		}
 		i, ok := widget.MoveCursor(a, count, m.cursor, len(m.tasks), m.viewport.RowsShown())
 		m.cursor = i
 		return nil, ok
@@ -391,16 +397,21 @@ func (m *Model) toggle() tea.Cmd {
 	})
 }
 
-// delete moves n tasks from the cursor down to the Trash, as one. Their
-// rows go at once, and come back if the delete fails. A task still being
-// created stays.
-func (m *Model) delete(n int) tea.Cmd {
-	var tasks []todo.Task
-	for i := m.cursor; i >= 0 && i < min(m.cursor+n, len(m.tasks)); i++ {
-		if t := m.tasks[i]; t.ID != 0 {
-			tasks = append(tasks, t)
-		}
+// copy copies tasks, some of the rows: the title of one, or their titles.
+func (m *Model) copy(tasks []todo.Task, one bool) tea.Cmd {
+	switch {
+	case len(tasks) == 0:
+		return nil
+	case !one:
+		return widget.CopyTasks(tasks)
 	}
+	msg := widget.CopyMsg{Text: tasks[0].Title, What: m.collection.Title().Name, Tasks: tasks}
+	return func() tea.Msg { return msg }
+}
+
+// delete moves tasks, some of the rows, to the Trash, as one. Their rows go
+// at once, and come back if the delete fails.
+func (m *Model) delete(tasks []todo.Task) tea.Cmd {
 	if len(tasks) == 0 {
 		return nil
 	}
@@ -556,6 +567,13 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 			return tea.Batch(m.env.Query(m.view.ID), m.env.SayIfLeftOut(m.view, msg.task))
 		}
 		return m.env.Query(m.view.ID)
+	case widget.PutShownMsg:
+		r, ok := msg.Result.(widget.ResultMsg)
+		if !ok {
+			return func() tea.Msg { return msg.Result }
+		}
+		m.follow = msg.First(r.Result.Tasks)
+		return tea.Batch(m.Update(r), msg.SayIfLeftOut(r.Result))
 	case tea.PasteMsg:
 		switch {
 		case m.edit != nil:

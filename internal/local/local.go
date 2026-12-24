@@ -6,6 +6,7 @@ package local
 import (
 	"context"
 	"maps"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -55,8 +56,8 @@ type Store interface {
 	// ClearValues removes c's value from every task in its collection.
 	ClearValues(ctx context.Context, c todo.Column) error
 
-	// CreateTask stores t, created and updated at now, and returns it
-	// with its ID and times.
+	// CreateTask stores t, created and updated at now, as the last of its
+	// collection, and returns it with its ID and times.
 	CreateTask(ctx context.Context, t todo.Task, now time.Time) (todo.Task, error)
 	GetTask(ctx context.Context, id todo.TaskID) (todo.Task, error)
 	// UpdateTask writes t's title, body and values over the task with
@@ -66,8 +67,19 @@ type Store interface {
 	// changing its updated time: for a column change's cascade.
 	SetValues(ctx context.Context, t todo.Task) error
 	DeleteTask(ctx context.Context, id todo.TaskID) error
-	// ListTasks returns every task in the given collection, in creation
-	// order.
+	// CopyTask adds a copy of a task, created and updated at now, as the last
+	// of its collection, and returns its ID. Values in columns in the Trash
+	// are copied too.
+	CopyTask(ctx context.Context, id todo.TaskID, now time.Time) (todo.TaskID, error)
+	// PlaceTasks puts tasks of a collection just before another of its tasks,
+	// or last if before is 0, in the order they are given. No other changes
+	// places with those in the Trash.
+	PlaceTasks(ctx context.Context, collection todo.CollectionID, ids []todo.TaskID, before todo.TaskID) error
+	// TaskOrder returns every task in the given collection, those in the
+	// Trash too, in the order of PlaceTasks.
+	TaskOrder(ctx context.Context, collection todo.CollectionID) ([]todo.TaskID, error)
+	// ListTasks returns every task in the given collection, in the order of
+	// PlaceTasks.
 	ListTasks(ctx context.Context, collection todo.CollectionID) ([]todo.Task, error)
 
 	// CreateView adds v as the last of all views.
@@ -358,6 +370,134 @@ func (s *Service) DeleteTask(ctx context.Context, id todo.TaskID) error {
 	}
 	s.events.publish(taskEvent(todo.TaskDeleted, t))
 	return nil
+}
+
+// MoveTasks implements [todo.Service].
+func (s *Service) MoveTasks(ctx context.Context, ids []todo.TaskID, before todo.TaskID) ([]todo.TaskRun, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	coll, err := s.together(ctx, ids, 0)
+	if err != nil || len(ids) == 0 {
+		return nil, err
+	}
+	if before != 0 {
+		// Unlike ids it may be in the Trash.
+		if c, err := s.store.TaskCollection(ctx, before); err != nil || c != coll {
+			_, err := s.together(ctx, ids, before) // which says what is wrong
+			return nil, err
+		}
+	}
+	if slices.Contains(ids, before) {
+		if len(ids) > 1 {
+			return nil, todo.Invalidf("tasks can't go before one of themselves")
+		}
+		return nil, nil
+	}
+	var were []todo.TaskRun
+	err = s.store.InTx(ctx, func(tx Store) error {
+		tasks, err := tx.ListTasks(ctx, coll)
+		if err != nil || placed(tasks, ids, before) {
+			return err
+		}
+		order, err := tx.TaskOrder(ctx, coll)
+		if err != nil {
+			return err
+		}
+		were = runs(order, ids)
+		return tx.PlaceTasks(ctx, coll, ids, before)
+	})
+	if err != nil || len(were) == 0 {
+		return nil, err
+	}
+	s.events.publish(todo.Event{Kind: todo.TaskUpdated, CollectionID: coll, TaskIDs: slices.Clone(ids)})
+	return were, nil
+}
+
+// runs returns where the tasks with the given IDs are in order.
+func runs(order, ids []todo.TaskID) []todo.TaskRun {
+	var out []todo.TaskRun
+	var run todo.TaskRun
+	for _, id := range order {
+		switch {
+		case slices.Contains(ids, id):
+			run.IDs = append(run.IDs, id)
+		case len(run.IDs) > 0:
+			run.Next = id
+			out, run = append(out, run), todo.TaskRun{}
+		}
+	}
+	if len(run.IDs) > 0 {
+		out = append(out, run)
+	}
+	return out
+}
+
+// placed reports whether the tasks with the given IDs are already just before
+// the task before, or last if that is 0, in that order. tasks has none of
+// those in the Trash, before which nothing is placed.
+func placed(tasks []todo.Task, ids []todo.TaskID, before todo.TaskID) bool {
+	end := len(tasks)
+	if before != 0 {
+		end = slices.IndexFunc(tasks, func(t todo.Task) bool { return t.ID == before })
+	}
+	return end >= len(ids) && slices.EqualFunc(tasks[end-len(ids):end], ids, func(t todo.Task, id todo.TaskID) bool { return t.ID == id })
+}
+
+// CopyTasks implements [todo.Service].
+func (s *Service) CopyTasks(ctx context.Context, ids []todo.TaskID, before todo.TaskID, opts todo.QueryOptions) ([]todo.Task, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	coll, err := s.together(ctx, ids, before)
+	if err != nil || len(ids) == 0 {
+		return nil, err
+	}
+	now := s.nowFor(opts)
+	e := todo.Event{Kind: todo.TaskCreated, CollectionID: coll}
+	var copies []todo.Task
+	err = s.store.InTx(ctx, func(tx Store) error {
+		for _, id := range ids {
+			copied, err := tx.CopyTask(ctx, id, now)
+			if err != nil {
+				return err
+			}
+			t, err := tx.GetTask(ctx, copied)
+			if err != nil {
+				return err
+			}
+			copies = append(copies, inLocation(t, now.Location()))
+			e.TaskIDs = append(e.TaskIDs, copied)
+		}
+		if before == 0 {
+			return nil // they are last already
+		}
+		return tx.PlaceTasks(ctx, coll, e.TaskIDs, before)
+	})
+	if err != nil {
+		return nil, err
+	}
+	s.events.publish(e)
+	return copies, nil
+}
+
+// together returns the one collection that the tasks with the given IDs are
+// in, with the task before unless that is 0.
+func (s *Service) together(ctx context.Context, ids []todo.TaskID, before todo.TaskID) (todo.CollectionID, error) {
+	all := slices.Clone(ids)
+	if before != 0 {
+		all = append(all, before)
+	}
+	var coll todo.CollectionID
+	for i, id := range all {
+		t, err := s.task(ctx, id)
+		if err != nil {
+			return 0, err
+		}
+		if i > 0 && t.CollectionID != coll {
+			return 0, todo.Invalidf("task %d is in another collection than task %d", id, all[0])
+		}
+		coll = t.CollectionID
+	}
+	return coll, nil
 }
 
 // taskEvent returns an event of the given kind about t.

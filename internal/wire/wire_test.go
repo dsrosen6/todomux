@@ -113,6 +113,7 @@ func TestEveryField(t *testing.T) {
 	wantSame(t, filled[todo.Column](t))
 	wantSame(t, filled[todo.Task](t))
 	wantSame(t, filled[todo.TaskPatch](t))
+	wantSame(t, filled[todo.TaskRun](t))
 	wantSame(t, filled[todo.Default](t))
 	wantSame(t, filled[todo.View](t))
 	wantSame(t, filled[todo.ViewResult](t))

@@ -273,7 +273,7 @@ func TestTools(t *testing.T) {
 	effects := map[string][2]bool{ // read-only, destructive
 		"list_collections": {true, false}, "list_views": {true, false}, "list_canvases": {true, false}, "list_trash": {true, false},
 		"read_view": {true, false}, "find_tasks": {true, false}, "read_task": {true, false},
-		"add_tasks": {false, false}, "restore_from_trash": {false, false},
+		"add_tasks": {false, false}, "copy_tasks": {false, false}, "restore_from_trash": {false, false},
 		"edit_tasks": {false, true}, "complete_tasks": {false, true}, "delete_tasks": {false, true},
 		"delete_for_good": {false, true}, "empty_trash": {false, true},
 		"create_collection": {false, false}, "add_columns": {false, false},

@@ -23,9 +23,15 @@ func (s *server) addTaskTools() {
 	addTool(s, tool{
 		name: "edit_tasks", title: "Edit tasks", effect: replaces,
 		description: `Changes one or more tasks, of any collection. Only what is named changes. Example: {"tasks":[{"id":12,"values":{"Due":"2026-12-20","Client":null}}]} sets one column and empties another. ` +
-			`A new body replaces the whole old one: to add to it, read it with read_task first and send all of it. To mark tasks done, use complete_tasks. ` + severalNote,
+			`A new body replaces the whole old one: to add to it, read it with read_task first and send all of it. To mark tasks done, use complete_tasks. ` +
+			`before puts a task elsewhere in its collection's own order, which views without a sort show; to set the whole order, name every task in it with before null. ` + severalNote,
 		refine: refineTasks,
 	}, s.editTasks)
+	addTool(s, tool{
+		name: "copy_tasks", title: "Copy tasks", effect: adds,
+		description: "Adds a copy of each task to its collection, with its title, body and all its values, and gives the copies with their new IDs. " + severalNote,
+		refine:      func(sc *jsonschema.Schema) { several(sc.Properties["ids"]) },
+	}, s.copyTasks)
 	addTool(s, tool{
 		name: "complete_tasks", title: "Mark tasks done", effect: replaces,
 		description: `Marks tasks done, or not done with done: false, as ticking them in the app does. Without view or done_when, the collection's own done_when decides, which list_collections gives and edit_collection sets. ` +
@@ -173,10 +179,11 @@ func (s *server) addTasks(ctx context.Context, in addTasksArgs) (any, error) {
 }
 
 type taskEdit struct {
-	ID     todo.TaskID `json:"id" jsonschema:"the task's ID"`
-	Title  *string     `json:"title,omitzero" jsonschema:"a new title"`
-	Body   *string     `json:"body,omitzero" jsonschema:"a new body, in place of all of the old one; an empty string empties it"`
-	Values values      `json:"values,omitzero" jsonschema:"new values by column name, as add_tasks takes them; null empties a column, and columns left out stay as they are"`
+	ID     todo.TaskID       `json:"id" jsonschema:"the task's ID"`
+	Title  *string           `json:"title,omitzero" jsonschema:"a new title"`
+	Body   *string           `json:"body,omitzero" jsonschema:"a new body, in place of all of the old one; an empty string empties it"`
+	Values values            `json:"values,omitzero" jsonschema:"new values by column name, as add_tasks takes them; null empties a column, and columns left out stay as they are"`
+	Before part[todo.TaskID] `json:"before,omitzero" jsonschema:"the ID of another task of its collection to put it right before, in the collection's own order; null puts it last"`
 }
 
 type editTasksArgs struct {
@@ -206,10 +213,56 @@ func (s *server) editTasks(ctx context.Context, in editTasksArgs) (any, error) {
 				p.Set[id] = v
 			}
 		}
-		if p.Title == nil && p.Body == nil && len(given.custom) == 0 {
-			return nil, errors.New("nothing to change was given: name a title, body or values")
+		edits := p.Title != nil || p.Body != nil || len(given.custom) > 0
+		if !edits && !e.Before.set {
+			return nil, errors.New("nothing to change was given: name a title, body, values or before")
 		}
-		if task, err = s.svc.UpdateTask(ctx, e.ID, p, s.query()); err != nil {
+		if edits {
+			if task, err = s.svc.UpdateTask(ctx, e.ID, p, s.query()); err != nil {
+				return nil, err
+			}
+		}
+		if e.Before.set {
+			if err := s.moveTask(ctx, e.ID, e.Before.value); err != nil {
+				if edits {
+					err = fmt.Errorf("the rest was changed, but the task wasn't moved: %w", err)
+				}
+				return nil, err
+			}
+		}
+		r := t.brief(task)
+		r.Done = t.done(t.Check, task)
+		return r, nil
+	})
+}
+
+// moveTask puts a task right before another, or last if before is 0. The
+// service would put it before one in the Trash too, whose place nobody sees.
+func (s *server) moveTask(ctx context.Context, id, before todo.TaskID) error {
+	if before != 0 {
+		if _, err := s.svc.GetTask(ctx, before, s.query()); err != nil {
+			return err
+		}
+	}
+	_, err := s.svc.MoveTasks(ctx, []todo.TaskID{id}, before)
+	return err
+}
+
+type copyTasksArgs struct {
+	IDs    []todo.TaskID `json:"ids" jsonschema:"the tasks' IDs"`
+	Before todo.TaskID   `json:"before,omitzero" jsonschema:"the ID of a task of the same collection to put the copies right before, in the collection's own order; last if left out"`
+}
+
+func (s *server) copyTasks(ctx context.Context, in copyTasksArgs) (any, error) {
+	ts := s.tables()
+	return each(ctx, "copied", in.IDs, func(id todo.TaskID) any { return id }, func(id todo.TaskID) (any, error) {
+		copies, err := s.svc.CopyTasks(ctx, []todo.TaskID{id}, in.Before, s.query())
+		if err != nil {
+			return nil, err
+		}
+		task := copies[0]
+		t, err := ts.of(ctx, task.CollectionID)
+		if err != nil {
 			return nil, err
 		}
 		r := t.brief(task)

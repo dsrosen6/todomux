@@ -34,6 +34,27 @@ func TestVimMatchesSpec(t *testing.T) {
 		{checklistStack, ToggleCheck, []string{"space"}},
 		{checklistStack, NextMatch, []string{"n"}},
 		{checklistStack, PrevMatch, []string{"N"}},
+		{checklistStack, DeleteDown, []string{"dj"}},
+		{checklistStack, DeleteUp, []string{"dk"}},
+		{checklistStack, DeleteToTop, []string{"dgg"}},
+		{checklistStack, DeleteToBottom, []string{"dG"}},
+		{checklistStack, CopyDown, []string{"yj"}},
+		{checklistStack, CopyUp, []string{"yk"}},
+		{checklistStack, CopyToTop, []string{"ygg"}},
+		{checklistStack, CopyToBottom, []string{"yG"}},
+		{checklistStack, Put, []string{"p"}},
+		{checklistStack, PutAbove, []string{"P"}},
+		{checklistStack, Redo, []string{"ctrl+r"}},
+		{tableStack, DeleteDown, []string{"dj"}},
+		{tableStack, DeleteUp, []string{"dk"}},
+		{tableStack, DeleteToTop, []string{"dgg"}},
+		{tableStack, DeleteToBottom, []string{"dG"}},
+		{tableStack, CopyDown, []string{"yj"}},
+		{tableStack, CopyUp, []string{"yk"}},
+		{tableStack, CopyToTop, []string{"ygg"}},
+		{tableStack, CopyToBottom, []string{"yG"}},
+		{tableStack, Put, []string{"p"}},
+		{tableStack, PutAbove, []string{"P"}},
 		{checklistStack, FirstColumn, nil},
 		{tableStack, FirstColumn, []string{"0"}},
 		{tableStack, LastColumn, []string{"$"}},
@@ -186,7 +207,38 @@ func TestVimResolves(t *testing.T) {
 		}},
 		{"0 is text in a field", tableEditStack, []step{{key: "0", want: unbound()}}},
 		{"a single d does nothing", checklistStack, []step{
-			{key: "d", want: pending()}, {key: "j", want: discarded()}, {key: "j", want: resolved(CursorDown)},
+			{key: "d", want: pending()}, {key: "l", want: discarded()}, {key: "j", want: resolved(CursorDown)},
+		}},
+		{"d waits for its motion", checklistStack, []step{
+			{key: "d", want: pending()}, {key: "j", at: time.Hour, want: resolved(DeleteDown)},
+		}},
+		{"esc drops a d", checklistStack, []step{
+			{key: "d", want: pending()}, {key: "esc", want: discarded()}, {key: "j", want: resolved(CursorDown)},
+		}},
+		{"d3j", checklistStack, []step{
+			{key: "d", want: pending()}, {key: "3", want: pending()}, {key: "j", want: counted(DeleteDown, 3)}, {key: "j", want: resolved(CursorDown)},
+		}},
+		{"3dj", tableStack, []step{
+			{key: "3", want: pending()}, {key: "d", want: pending()}, {key: "j", want: counted(DeleteDown, 3)},
+		}},
+		{"2y10k", tableStack, []step{
+			{key: "2", want: pending()}, {key: "y", want: pending()}, {key: "1", want: pending()}, {key: "0", want: pending()},
+			{key: "k", want: counted(CopyUp, 20)},
+		}},
+		{"d3d", checklistStack, []step{
+			{key: "d", want: pending()}, {key: "3", want: pending()}, {key: "d", want: counted(DeleteTask, 3)},
+		}},
+		{"d3gg", checklistStack, []step{
+			{key: "d", want: pending()}, {key: "3", want: pending()}, {key: "g", want: pending()}, {key: "g", want: counted(DeleteToTop, 3)},
+		}},
+		{"no count goes inside a motion", checklistStack, []step{
+			{key: "d", want: pending()}, {key: "g", want: pending()}, {key: "3", want: discarded()},
+		}},
+		{"esc drops a motion's count", checklistStack, []step{
+			{key: "d", want: pending()}, {key: "3", want: pending()}, {key: "esc", want: discarded()}, {key: "j", want: resolved(CursorDown)},
+		}},
+		{"no motions on what isn't a task", managerStack, []step{
+			{key: "d", want: pending()}, {key: "3", want: discarded()}, {key: "d", want: pending()}, {key: "j", want: discarded()},
 		}},
 		{"a d left alone is forgotten", managerStack, []step{
 			{key: "d", want: pending()}, {key: "d", at: time.Second, want: pending()}, {key: "d", at: time.Second, want: resolved(DeleteItem)},
@@ -213,6 +265,20 @@ func TestVimResolves(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// TestPendingMotion pins what the footer shows of a motion being typed.
+func TestPendingMotion(t *testing.T) {
+	r := NewResolver(Vim())
+	for i, want := range []string{"2", "2 d", "2 d 3", "2 d 3 g", ""} {
+		r.Feed([]string{"2", "d", "3", "g", "g"}[i], checklistStack, time.Time{})
+		if got := r.Pending(); got != want {
+			t.Errorf("Pending() = %q, want %q", got, want)
+		}
+	}
+	if _, ok := r.Deadline(); ok {
+		t.Error("a deadline with nothing pending")
 	}
 }
 

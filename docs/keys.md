@@ -38,8 +38,10 @@ menu or by an environment variable.
 - `ctrl`, `alt`, `shift`, `meta`, `hyper` and `super` go in front with a `+`: `ctrl+n`, `shift+left`,
   `ctrl+shift+up`.
 - Keys pressed one after the other have a space between them: `ctrl+w v`, `g g`. The app shows letters
-  pressed that way together, as `gg`. The next key has to follow within a second, except after a
-  key that starts only Canvas actions, such as `ctrl+w`, which waits for as long as you like.
+  pressed that way together, as `gg`. The next key has to follow within a second. It can
+  take as long as you like after a key that starts only Canvas actions, such as `ctrl+w`, and after one
+  that starts deleting or copying tasks up to another (`task.delete-down`, `task.copy-to-top` and the
+  like), such as `d` and `y` in the vim keymap.
 
 Not every terminal passes on every key, and tmux and other multiplexers keep some for themselves. If a
 key does nothing, try another.
@@ -96,7 +98,8 @@ Places where you type: Command palette, Filtering options, Server connection, Se
 | `help.open` | help | Everywhere | `?` |
 | `widget.focus-next` | focus next widget | Everywhere | `tab` |
 | `widget.focus-prev` | focus previous widget | Everywhere | `shift+tab` |
-| `app.undo` | undo delete | Everywhere | `u` |
+| `app.undo` | undo delete or put | Everywhere | `u` |
+| `app.redo` | redo | Everywhere | no key |
 | `canvas.split-right` | split right | Canvas | `ctrl+w \|` |
 | `canvas.split-below` | split below | Canvas | `ctrl+w -` |
 | `widget.focus-left` | focus left | Canvas | `shift+left`, `H` |
@@ -152,6 +155,10 @@ Places where you type: Command palette, Filtering options, Server connection, Se
 | `list.select` | select | Themes, Options and statuses, Choosing | `enter`, `space` |
 | `task.add` | add task | Checklist, Table | `a` |
 | `task.delete` | delete task | Task page, Checklist, Table | `d`, `delete` |
+| `task.delete-down` | delete down | Checklist, Table | no key |
+| `task.delete-up` | delete up | Checklist, Table | no key |
+| `task.delete-to-top` | delete to the top | Checklist, Table | no key |
+| `task.delete-to-bottom` | delete to the bottom | Checklist, Table | no key |
 | `task.toggle-check` | toggle done | Checklist | `space` |
 | `task.edit` | edit title | Checklist | `enter`, `e` |
 | `edit.start` | edit at the start | Checklist, Table, Task page | no key |
@@ -159,6 +166,12 @@ Places where you type: Command palette, Filtering options, Server connection, Se
 | `task.open` | open task | Checklist, Table | `o` |
 | `clipboard.copy` | copy to clipboard | Connecting an assistant | `y`, `enter` |
 | `clipboard.copy` | copy to clipboard | Task page, Checklist, Table | `y` |
+| `task.copy-down` | copy tasks down | Checklist, Table | no key |
+| `task.copy-up` | copy tasks up | Checklist, Table | no key |
+| `task.copy-to-top` | copy tasks to the top | Checklist, Table | no key |
+| `task.copy-to-bottom` | copy tasks to the bottom | Checklist, Table | no key |
+| `task.put` | put tasks below | Checklist, Table | no key |
+| `task.put-above` | put tasks above | Checklist, Table | no key |
 | `field.edit` | edit field | Task page | `enter`, `e` |
 | `overlay.size` | change size | Task page, Collection browser | `z` |
 | `cell.left` | left | Table | `left`, `h` |

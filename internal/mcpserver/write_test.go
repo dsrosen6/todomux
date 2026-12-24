@@ -99,6 +99,58 @@ func TestEditTasks(t *testing.T) {
 	})
 }
 
+// order returns the titles of the tasks of a collection in its own order.
+func order(a *assistant, collection string) string {
+	var titles []string
+	for _, task := range list(a.ask("find_tasks", object{"collection": collection}), "tasks") {
+		titles = append(titles, task["title"].(string))
+	}
+	return strings.Join(titles, ", ")
+}
+
+func TestMoveTasks(t *testing.T) {
+	everywhere(t, func(t *testing.T, a *assistant) {
+		w := newWork(t, a.svc)
+		milk := must(a.svc.CreateTask(t.Context(), todo.Task{CollectionID: must(a.svc.CreateCollection(t.Context(), "Home"))(t).ID, Title: "Milk"}, todo.QueryOptions{}))(t)
+		a.ask("edit_tasks", object{"tasks": []object{{"id": w.call.ID, "before": w.proposal.ID}}})
+		if got, want := order(a, "Work"), "Call back, Write proposal, Invoice"; got != want {
+			t.Errorf("order = %s, want %s", got, want)
+		}
+		a.ask("edit_tasks", object{"tasks": []object{{"id": w.call.ID, "title": "Call", "before": nil}}})
+		if got, want := order(a, "Work"), "Write proposal, Invoice, Call"; got != want {
+			t.Errorf("order = %s, want %s", got, want)
+		}
+		a.fails("edit_tasks", object{"tasks": []object{{"id": w.call.ID, "before": milk.ID}}}, "another collection")
+		a.fails("edit_tasks", object{"tasks": []object{{"id": w.call.ID, "title": "Ring", "before": 999}}}, "the rest was changed, but the task wasn't moved")
+		if err := a.svc.DeleteTask(t.Context(), w.invoice.ID); err != nil {
+			t.Fatal(err)
+		}
+		a.fails("edit_tasks", object{"tasks": []object{{"id": w.call.ID, "before": w.invoice.ID}}}, "in the Trash")
+	})
+}
+
+func TestCopyTasks(t *testing.T) {
+	everywhere(t, func(t *testing.T, a *assistant) {
+		w := newWork(t, a.svc)
+		r := a.ask("copy_tasks", object{"ids": []any{w.proposal.ID, 999, w.invoice.ID}, "before": w.invoice.ID})
+		copied, failed := list(r, "copied"), list(r, "failed")
+		if len(copied) != 2 || len(failed) != 1 || failed[0]["item"] != 999.0 {
+			t.Fatalf("copy_tasks = %v, want 2 copied and 999 failed", r)
+		}
+		wantJSON(t, "copy", copied[0]["values"], proposalValues)
+		if copied[1]["done"] != true {
+			t.Errorf("the copy of a finished task = %v, want it done", copied[1])
+		}
+		if got := get(t, a.svc, todo.TaskID(copied[0]["id"].(float64))); got.ID == w.proposal.ID || got.Body != w.proposal.Body {
+			t.Errorf("copy = %+v, want a new task with the proposal's body", got)
+		}
+		a.ask("copy_tasks", object{"ids": []any{w.proposal.ID}})
+		if got, want := order(a, "Work"), "Write proposal, Write proposal, Invoice, Invoice, Call back, Write proposal"; got != want {
+			t.Errorf("order = %s, want %s", got, want)
+		}
+	})
+}
+
 func TestCompleteTasks(t *testing.T) {
 	everywhere(t, func(t *testing.T, a *assistant) {
 		ctx := t.Context()

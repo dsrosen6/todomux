@@ -11,7 +11,7 @@ const TitleColumnID ColumnID = -2
 
 // A Sort is one key of a view's ordering. A view's sorts apply in order,
 // each breaking ties for the one before; tasks that tie on every key keep
-// creation order. Empty values come last in both directions.
+// their collection's order. Empty values come last in both directions.
 type Sort struct {
 	// Column is the column sorted by: a built-in column's reserved ID
 	// ([TitleColumnID], [CreatedColumnID], [UpdatedColumnID]) or a custom

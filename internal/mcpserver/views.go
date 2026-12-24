@@ -131,7 +131,7 @@ type (
 // viewSettings are a view's settings, in the form [viewResult] gives them.
 type viewSettings struct {
 	Filter   part[filterArg] `json:"filter,omitzero" jsonschema:"which tasks it shows; null for all"`
-	Sort     part[[]sortArg] `json:"sort,omitzero" jsonschema:"the order, first key first; null for the order tasks were created in"`
+	Sort     part[[]sortArg] `json:"sort,omitzero" jsonschema:"the order, first key first; null for the collection's own order of tasks, which edit_tasks changes with before"`
 	DoneWhen part[doneArg]   `json:"done_when,omitzero" jsonschema:"for a checklist or table: what marks a task done and its box ticks; null for nothing. A new view starts with the collection's own, if it has one"`
 
 	Columns columnNames  `json:"columns,omitzero" jsonschema:"for a table: exactly the columns to show after the title, in order; all others are hidden. Left out of a new table, it shows all but the body, Created and Updated"`

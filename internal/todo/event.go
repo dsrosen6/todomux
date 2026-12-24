@@ -24,7 +24,8 @@ const (
 	ColumnUpdated EventKind = "column.updated"
 	ColumnDeleted EventKind = "column.deleted"
 
-	// TaskCreated, TaskUpdated and TaskDeleted: tasks changed.
+	// TaskCreated, TaskUpdated and TaskDeleted: tasks changed, or moved
+	// among the others (TaskUpdated).
 	// CollectionID is the collection they are in, and TaskIDs lists them.
 	TaskCreated EventKind = "task.created"
 	TaskUpdated EventKind = "task.updated"

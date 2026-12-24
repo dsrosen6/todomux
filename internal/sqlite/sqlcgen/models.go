@@ -50,6 +50,7 @@ type Task struct {
 	UpdatedAt    string
 	Body         string
 	DeletedAt    sql.NullString
+	Position     int64
 }
 
 type View struct {

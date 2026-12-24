@@ -239,6 +239,11 @@ func (m *Model) overlayMsg(msg overlayMsg) tea.Cmd {
 			return tag(cmd, func(inner tea.Msg) tea.Msg { return overlayMsg{gen: msg.gen, msg: inner, from: msg.from} })
 		})
 	}
+	if put, ok := msg.msg.(widget.PutMsg); ok {
+		return m.put(put, func(cmd tea.Cmd) tea.Cmd {
+			return tag(cmd, func(inner tea.Msg) tea.Msg { return overlayMsg{gen: msg.gen, msg: inner, from: msg.from} })
+		})
+	}
 	if moved, ok := msg.msg.(reorder.SavedMsg); ok {
 		// An overlay saves the moves that wait for it even if it is covered or
 		// has closed.
@@ -324,6 +329,8 @@ func (m *Model) overlayAction(a keymap.Action, count int) tea.Cmd {
 		return tea.Quit
 	case keymap.Undo:
 		return m.undo()
+	case keymap.Redo:
+		return m.redo()
 	case keymap.Cancel:
 		return m.backOverlay()
 	case keymap.Help:

@@ -2,7 +2,7 @@
 // go away: [Guard] refuses changes while there is no connection, and words
 // what became of one the connection was lost under. It is the one gate
 // every change goes through, whichever widget makes it. A local service
-// has no connection and no guard.
+// has no connection: its guard only counts the changes.
 package connection
 
 import (
@@ -58,17 +58,22 @@ func (e *SaveError) Unwrap() error { return e.err }
 // connection. The error of a change that fails for want of the server is a
 // [*SaveError], which failed is given too, so that the app can report it
 // even when nothing is left on screen waiting for it. Nothing is ever
-// tried again.
-func Guard(svc todo.Service, src Source, failed func(error)) todo.Service {
-	return &guard{Service: svc, src: src, failed: failed}
+// tried again. With no src, of a local service, nothing is refused.
+//
+// changed, unless it is nil, counts the changes, from whichever goroutine
+// makes them: it is given 1 as each starts, and -1 if it then turns out not to
+// have been made.
+func Guard(svc todo.Service, src Source, failed func(error), changed func(delta int64)) todo.Service {
+	return &guard{Service: svc, src: src, failed: failed, changed: changed}
 }
 
 // guard passes reads through: they are the embedded service's. A test
 // fails for a change missing below.
 type guard struct {
 	todo.Service
-	src    Source
-	failed func(error)
+	src     Source
+	failed  func(error)
+	changed func(delta int64)
 }
 
 // What a failure says when the change may have been made: one that can
@@ -81,11 +86,21 @@ const (
 // change makes a change, unless there is no connection.
 func (g *guard) change[T any](unknown string, fn func() (T, error)) (T, error) {
 	var none T
-	if _, err := g.src.Connection(); err != nil {
-		return none, g.fail(&SaveError{msg: "can't save" + Suffix(err), err: err, Unsent: true})
+	if g.src != nil {
+		if _, err := g.src.Connection(); err != nil {
+			return none, g.fail(&SaveError{msg: "can't save" + Suffix(err), err: err, Unsent: true})
+		}
+	}
+	if g.changed != nil {
+		g.changed(1)
 	}
 	v, err := fn()
+	if g.changed != nil && err != nil && !MaybeSaved(err) && !errors.Is(err, context.Canceled) {
+		g.changed(-1)
+	}
 	switch {
+	case g.src == nil:
+		return v, err
 	case errors.Is(err, context.Canceled):
 		// The app gave up waiting, as it does when it leaves this server.
 		return none, g.fail(&SaveError{msg: "may not have been saved", err: err})
@@ -169,6 +184,14 @@ func (g *guard) UpdateTask(ctx context.Context, id todo.TaskID, p todo.TaskPatch
 
 func (g *guard) DeleteTask(ctx context.Context, id todo.TaskID) error {
 	return g.remove(func() error { return g.Service.DeleteTask(ctx, id) })
+}
+
+func (g *guard) MoveTasks(ctx context.Context, ids []todo.TaskID, before todo.TaskID) ([]todo.TaskRun, error) {
+	return g.change(maybe, func() ([]todo.TaskRun, error) { return g.Service.MoveTasks(ctx, ids, before) })
+}
+
+func (g *guard) CopyTasks(ctx context.Context, ids []todo.TaskID, before todo.TaskID, opts todo.QueryOptions) ([]todo.Task, error) {
+	return g.change(maybeTwice, func() ([]todo.Task, error) { return g.Service.CopyTasks(ctx, ids, before, opts) })
 }
 
 func (g *guard) SaveView(ctx context.Context, v todo.View) (todo.View, error) {

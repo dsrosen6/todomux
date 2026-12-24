@@ -564,6 +564,8 @@ func testTrash(t *testing.T, newService func(t *testing.T) todo.Service) {
 			wantSays(t, "UpdateTask", second(svc.UpdateTask(ctx, id, todo.TaskPatch{Title: &title}, opts)), want)
 			wantSays(t, "DeleteTask", svc.DeleteTask(ctx, id), want)
 			wantSays(t, "MatchingViews", second(svc.MatchingViews(ctx, id, opts)), want)
+			wantSays(t, "MoveTasks", second(svc.MoveTasks(ctx, []todo.TaskID{id}, 0)), want)
+			wantSays(t, "CopyTasks", second(svc.CopyTasks(ctx, []todo.TaskID{id}, 0, opts)), want)
 		}
 		view := func(v todo.View, want string) {
 			t.Helper()

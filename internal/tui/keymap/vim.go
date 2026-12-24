@@ -64,6 +64,16 @@ var vimChanges = []entry{
 	{Checklist, Copy, []string{"y y"}},
 	{Checklist, NextMatch, []string{"n"}},
 	{Checklist, PrevMatch, []string{"N"}},
+	{Checklist, DeleteDown, []string{"d j"}},
+	{Checklist, DeleteUp, []string{"d k"}},
+	{Checklist, DeleteToTop, []string{"d g g"}},
+	{Checklist, DeleteToBottom, []string{"d G"}},
+	{Checklist, CopyDown, []string{"y j"}},
+	{Checklist, CopyUp, []string{"y k"}},
+	{Checklist, CopyToTop, []string{"y g g"}},
+	{Checklist, CopyToBottom, []string{"y G"}},
+	{Checklist, Put, []string{"p"}},
+	{Checklist, PutAbove, []string{"P"}},
 
 	{Table, FirstColumn, []string{"0"}},
 	{Table, LastColumn, []string{"$"}},
@@ -76,6 +86,16 @@ var vimChanges = []entry{
 	{Table, Copy, []string{"y y"}},
 	{Table, NextMatch, []string{"n"}},
 	{Table, PrevMatch, []string{"N"}},
+	{Table, DeleteDown, []string{"d j"}},
+	{Table, DeleteUp, []string{"d k"}},
+	{Table, DeleteToTop, []string{"d g g"}},
+	{Table, DeleteToBottom, []string{"d G"}},
+	{Table, CopyDown, []string{"y j"}},
+	{Table, CopyUp, []string{"y k"}},
+	{Table, CopyToTop, []string{"y g g"}},
+	{Table, CopyToBottom, []string{"y G"}},
+	{Table, Put, []string{"p"}},
+	{Table, PutAbove, []string{"P"}},
 
 	{List, CursorTop, []string{"g g", "home"}},
 	{List, CursorBottom, []string{"G", "end"}},
@@ -100,6 +120,8 @@ var vimChanges = []entry{
 	{Canvas, HeightenWidget, []string{Prefix + " +"}},
 	{Canvas, CanvasPicker, []string{Prefix + " t"}},
 	{Canvas, NewCanvas, []string{Prefix + " T"}},
+
+	{Global, Redo, []string{"ctrl+r"}},
 
 	// In a window these do nothing, but for the one that asks about closing a
 	// widget. Without them the q alone would count there, and close it.

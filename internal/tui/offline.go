@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"sync/atomic"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -24,7 +25,8 @@ import (
 // takes back what it showed and gives back what was typed. Reconnecting
 // brings a Resync, as any service may send, which re-reads everything.
 //
-// With a local service there is no source, and none of this happens.
+// With a local service there is no source, and none of this happens but that
+// the guard counts the changes, for Redo.
 
 // connectionMsg says whether the server can be reached: lost is why not.
 // changed is closed when that changes.
@@ -88,16 +90,21 @@ func (m *Model) nextFailure() tea.Cmd {
 	}
 }
 
-// guard returns the service the app uses in place of svc, a server's.
-func (m *Model) guard(ctx context.Context, svc todo.Service) todo.Service {
+// guard sets the services the app uses in place of svc: the one that every
+// change goes through, and quiet, for undoing and redoing.
+func (m *Model) guard(ctx context.Context, svc todo.Service) {
 	failures := make(chan error, 16)
 	m.failures = failures
-	return connection.Guard(svc, m.source, func(err error) {
+	failed := func(err error) {
 		select {
 		case failures <- err:
 		case <-ctx.Done():
 		}
-	})
+	}
+	changes := new(atomic.Int64)
+	m.changes = changes
+	m.env.Service = connection.Guard(svc, m.source, failed, func(delta int64) { changes.Add(delta) })
+	m.quiet = connection.Guard(svc, m.source, failed, nil)
 }
 
 // report shows err in the footer. A read that failed for want of the
@@ -158,6 +165,7 @@ func (m *Model) refuseAction(a keymap.Action, stack []keymap.Context) bool {
 
 // changing are the actions that always make or begin a change.
 var changing = []keymap.Action{
+	keymap.DeleteDown, keymap.DeleteUp, keymap.DeleteToTop, keymap.DeleteToBottom, keymap.Put, keymap.PutAbove,
 	keymap.AddTask, keymap.DeleteTask, keymap.ToggleCheck, keymap.EditTask, keymap.EditField,
 	keymap.EditAtStart, keymap.ClearEdit,
 	keymap.EditCell, keymap.ToggleCell, keymap.ColumnMenu,
@@ -171,7 +179,7 @@ var changing = []keymap.Action{
 	keymap.EvenOut,
 	keymap.LockCanvas, keymap.LockView,
 	keymap.NewCanvas, keymap.RenameCanvas, keymap.MoveCanvasLeft, keymap.MoveCanvasRight,
-	keymap.Undo, keymap.RestoreItem, keymap.EmptyTrash,
+	keymap.Undo, keymap.Redo, keymap.RestoreItem, keymap.EmptyTrash,
 }
 
 // forms are the contexts of lists in which choosing a row changes
@@ -281,7 +289,7 @@ type canvasLoadFailedMsg struct {
 // the server is back. A server that refuses todomux before it has shown
 // anything ends the app too.
 func (m *Model) canvasLoadFailed(msg canvasLoadFailedMsg) tea.Cmd {
-	m.undos = 0
+	m.queue = nil
 	waits := connection.Lost(msg.err) && (len(m.canvases) > 0 || !errors.Is(msg.err, todo.ErrRefused))
 	switch {
 	case !waits:

@@ -618,13 +618,61 @@ func (s *Store) CreateTask(ctx context.Context, t todo.Task, now time.Time) (tod
 	return t, nil
 }
 
+// CopyTask adds a copy of the task with the given ID, created at now, as the
+// last of its collection, and returns its ID. A missing task gives an error
+// wrapping [todo.ErrNotFound].
+func (s *Store) CopyTask(ctx context.Context, id todo.TaskID, now time.Time) (todo.TaskID, error) {
+	copied, err := s.q.CopyTask(ctx, sqlcgen.CopyTaskParams{ID: int64(id), CreatedAt: formatTime(now)})
+	if err != nil {
+		return 0, rowErr("task", id, err)
+	}
+	return todo.TaskID(copied), nil
+}
+
+// PlaceTasks puts tasks of the given collection just before another of its
+// tasks, or last if before is 0, in the order they are given.
+func (s *Store) PlaceTasks(ctx context.Context, collection todo.CollectionID, ids []todo.TaskID, before todo.TaskID) error {
+	at, err := s.q.LastTaskPosition(ctx, int64(collection))
+	at++
+	if before != 0 && err == nil {
+		if at, err = s.q.GetTaskPosition(ctx, int64(before)); err != nil {
+			return rowErr("task", before, err)
+		}
+		err = s.q.ShiftTasks(ctx, sqlcgen.ShiftTasksParams{CollectionID: int64(collection), From: at, By: int64(len(ids))})
+	}
+	for i, id := range ids {
+		if err != nil {
+			break
+		}
+		err = s.q.SetTaskPosition(ctx, sqlcgen.SetTaskPositionParams{ID: int64(id), Position: at + int64(i)})
+	}
+	if err != nil {
+		return fmt.Errorf("moving tasks: %w", err)
+	}
+	return nil
+}
+
+// TaskOrder returns every task in the given collection, those in the Trash
+// too, in their order.
+func (s *Store) TaskOrder(ctx context.Context, collection todo.CollectionID) ([]todo.TaskID, error) {
+	rows, err := s.q.TaskOrder(ctx, int64(collection))
+	if err != nil {
+		return nil, fmt.Errorf("reading the order of tasks: %w", err)
+	}
+	ids := make([]todo.TaskID, len(rows))
+	for i, id := range rows {
+		ids[i] = todo.TaskID(id)
+	}
+	return ids, nil
+}
+
 // formatTime returns t as stored: RFC 3339 in UTC, to the nanosecond.
 func formatTime(t time.Time) string {
 	return t.UTC().Format(time.RFC3339Nano)
 }
 
-// ListTasks returns every task in the given collection, in creation
-// order. Times are in UTC.
+// ListTasks returns every task in the given collection, in their order.
+// Times are in UTC.
 func (s *Store) ListTasks(ctx context.Context, collection todo.CollectionID) ([]todo.Task, error) {
 	rows, err := s.q.ListTasks(ctx, int64(collection))
 	if err != nil {

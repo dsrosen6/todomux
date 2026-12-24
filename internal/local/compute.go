@@ -9,7 +9,7 @@ import (
 )
 
 // computeView works out what v shows from its collection's columns
-// (custom, then Created and Updated) and tasks (in creation order), at
+// (custom, then Created and Updated) and tasks (in their own order), at
 // now with weeks starting on weekStart: relative dates in the filter
 // count from now's wall-clock date. It is pure, so view logic is tested without a database.
 func computeView(v todo.View, columns []todo.Column, tasks []todo.Task, now time.Time, weekStart time.Weekday) todo.ViewResult {

@@ -220,6 +220,18 @@ func TestTasksViewsAndCanvases(t *testing.T) {
 		t.Errorf("GetTask = %+v, want %+v", again, got)
 	}
 
+	copies := must(t, s, wire.CopyTasks, wire.CopyTasksRequest{IDs: []todo.TaskID{task.ID}, Options: monday})
+	if len(copies) != 1 || copies[0].ID == task.ID || copies[0].Title != "Report" || !reflect.DeepEqual(copies[0].Values, got.Values) {
+		t.Errorf("CopyTasks = %+v, want a copy of %+v", copies, got)
+	}
+	must(t, s, wire.MoveTasks, wire.MoveTasksRequest{IDs: []todo.TaskID{copies[0].ID}, Before: task.ID})
+	all := must(t, s, wire.QueryCollection, wire.QueryCollectionRequest{ID: c.ID, Options: monday}).Tasks
+	if i := slices.IndexFunc(all, func(t todo.Task) bool { return t.ID == copies[0].ID }); i < 0 || i+1 >= len(all) || all[i+1].ID != task.ID {
+		t.Errorf("after moving the copy before its original, the tasks are %+v", all)
+	}
+	must(t, s, wire.DeleteTask, wire.DeleteTaskRequest{ID: copies[0].ID})
+	must(t, s, wire.DeleteForGood, wire.TrashRequest{Ref: todo.InTrash(copies[0].ID)})
+
 	v := must(t, s, wire.SaveView, wire.SaveViewRequest{View: todo.View{Name: "Today", Type: todo.ViewTable, Collection: c.ID,
 		Filter: todo.Filter{Conditions: []todo.Condition{{Column: day.ID, Op: todo.OpIs, Date: todo.DateOperand{Relative: todo.RelDay}}}}}})
 	if got := must(t, s, wire.GetView, wire.ViewRequest{ID: v.ID}); !reflect.DeepEqual(got, v) {

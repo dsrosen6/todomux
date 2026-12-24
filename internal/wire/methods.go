@@ -33,6 +33,8 @@ var (
 	UpdateTask = Method[UpdateTaskRequest, todo.Task]{"update-task"}
 	GetTask    = Method[TaskQueryRequest, todo.Task]{"get-task"}
 	DeleteTask = Method[DeleteTaskRequest, Empty]{"delete-task"}
+	MoveTasks  = Method[MoveTasksRequest, []todo.TaskRun]{"move-tasks"}
+	CopyTasks  = Method[CopyTasksRequest, []todo.Task]{"copy-tasks"}
 
 	SaveView        = Method[SaveViewRequest, todo.View]{"save-view"}
 	GetView         = Method[ViewRequest, todo.View]{"get-view"}
@@ -138,6 +140,21 @@ type TaskQueryRequest struct {
 // DeleteTaskRequest is [todo.Service]'s DeleteTask.
 type DeleteTaskRequest struct {
 	ID todo.TaskID `json:"id"`
+}
+
+// MoveTasksRequest is [todo.Service]'s MoveTasks. Moving tasks to the end
+// leaves out Before.
+type MoveTasksRequest struct {
+	IDs    []todo.TaskID `json:"ids"`
+	Before todo.TaskID   `json:"before,omitzero"`
+}
+
+// CopyTasksRequest is [todo.Service]'s CopyTasks. Copies that go to the end
+// leave out Before.
+type CopyTasksRequest struct {
+	IDs     []todo.TaskID `json:"ids"`
+	Before  todo.TaskID   `json:"before,omitzero"`
+	Options Options       `json:"options"`
 }
 
 // SaveViewRequest holds a whole view: a new one when its ID is left out.

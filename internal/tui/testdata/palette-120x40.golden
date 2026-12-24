@@ -7,15 +7,17 @@
 │                                                          ││                                                          │
 │                                                          ││                                                          │
 │                                                          ││                                                          │
-│                           ╭─ Command palette ─────────────────────────────── 1–16 of 51 ─╮                           │
+│                           ╭─ Command palette ─────────────────────────────── 1–16 of 54 ─╮                           │
 │                           │ :                                                            │                           │
 │                           │ ──────────────────────────────────────────────────────────── │                           │
 │                           │ › Add task                                                 a ┃                           │
 │                           │   Delete task                                              d ┃                           │
 │                           │   Toggle done                                          space ┃                           │
 │                           │   Edit title                                           enter ┃                           │
-│                           │   Open task                                                o ┃                           │
+│                           │   Open task                                                o │                           │
 │                           │   Copy to clipboard                                        y │                           │
+│                           │   Put tasks below                                            │                           │
+│                           │   Put tasks above                                            │                           │
 │                           │   Search                                                   / │                           │
 │                           │   View settings                                            v │                           │
 │                           │   Collection settings                                      C │                           │
@@ -24,8 +26,6 @@
 │                           │   Split below                                       ctrl+w - │                           │
 │                           │   Focus left                                      shift+left │                           │
 │                           │   Focus right                                    shift+right │                           │
-│                           │   Focus up                                          shift+up │                           │
-│                           │   Focus down                                      shift+down │                           │
 │                           ╰──────────────────────────────────────────────────────────────╯                           │
 │                                                          ││                                                          │
 │                                                          ││                                                          │

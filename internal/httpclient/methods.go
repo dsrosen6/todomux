@@ -134,6 +134,18 @@ func (c *Client) DeleteTask(ctx context.Context, id todo.TaskID) error {
 	return err
 }
 
+// MoveTasks implements [todo.Service].
+func (c *Client) MoveTasks(ctx context.Context, ids []todo.TaskID, before todo.TaskID) ([]todo.TaskRun, error) {
+	return c.write(ctx, wire.MoveTasks, wire.MoveTasksRequest{IDs: ids, Before: before})
+}
+
+// CopyTasks implements [todo.Service].
+func (c *Client) CopyTasks(ctx context.Context, ids []todo.TaskID, before todo.TaskID, opts todo.QueryOptions) ([]todo.Task, error) {
+	copies, err := c.write(ctx, wire.CopyTasks, wire.CopyTasksRequest{IDs: ids, Before: before, Options: c.options(opts)})
+	inZone(opts, copies...)
+	return copies, err
+}
+
 // SaveView implements [todo.Service].
 func (c *Client) SaveView(ctx context.Context, v todo.View) (todo.View, error) {
 	return c.write(ctx, wire.SaveView, wire.SaveViewRequest{View: v})

@@ -48,12 +48,12 @@ func TestComputeSorts(t *testing.T) {
 		{
 			"TitleIgnoresCase", []todo.Sort{asc(todo.TitleColumnID)},
 			[]todo.Task{task(1, home, "banana", false, nil), task(2, home, "Apple", false, nil), task(3, home, "cherry", false, nil), task(4, home, "apple", false, nil)},
-			[]todo.TaskID{2, 4, 1, 3}, // Apple and apple tie: creation order
+			[]todo.TaskID{2, 4, 1, 3}, // Apple and apple tie: the order given
 		},
 		{
 			"TitleDesc", []todo.Sort{desc(todo.TitleColumnID)},
 			[]todo.Task{task(1, home, "banana", false, nil), task(2, home, "Apple", false, nil), task(3, home, "cherry", false, nil), task(4, home, "apple", false, nil)},
-			[]todo.TaskID{3, 1, 2, 4}, // ties stay in creation order when descending too
+			[]todo.TaskID{3, 1, 2, 4}, // ties keep the order given when descending too
 		},
 		{
 			"DoneUncheckedFirst", []todo.Sort{asc(done.ID)},
@@ -155,13 +155,13 @@ func TestComputeSorts(t *testing.T) {
 			[]todo.TaskID{3, 4, 1, 5, 2},
 		},
 		{
-			"AllTieCreationOrder", []todo.Sort{asc(est.ID)},
+			"AllTieKeepTheirOrder", []todo.Sort{asc(est.ID)},
 			[]todo.Task{
 				task(3, home, "", false, vals{est.ID: todo.Number(1)}),
 				task(1, home, "", false, vals{est.ID: todo.Number(1)}),
 				task(2, home, "", false, vals{est.ID: todo.Number(1)}),
 			},
-			[]todo.TaskID{1, 2, 3},
+			[]todo.TaskID{3, 1, 2},
 		},
 		{
 			"MultiSelectAndUnknownColumnsSortNothing", []todo.Sort{asc(tags.ID), asc(99)},

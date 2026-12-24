@@ -98,8 +98,9 @@ it is locked. You can go on editing the tasks, but not the canvas's widgets or t
 nor rename or delete it, until you choose **Unlock canvas** or **Unlock view**. It is locked for every
 machine and assistant that uses the same tasks.
 
-What you delete goes to the Trash for 30 days. `u` undoes the last delete, and `:` then **Trash**
-lists everything there, to restore it or delete it for good.
+What you delete goes to the Trash for 30 days. `u` undoes the last delete, or the last put of tasks
+([`p` in the vim keymap](#vim-keys)), then the one before, and `:` then **Trash** lists everything
+there, to restore it or delete it for good.
 
 `todomux config path` prints where the config file and the database are, and `todomux config show`
 every setting, its value and where it comes from. The config file is JSON:
@@ -228,11 +229,22 @@ On tasks:
 | `cc` | clear and edit |
 | `o` | add a task |
 | `enter` | open the task page |
-| `dd`, `yy`, `u` | delete, copy, undo a delete |
+| `dd`, `yy` | delete the task, copy it |
+| `d` or `y`, then `j`, `k`, `G` or `gg` | delete or copy the tasks from this one to there |
+| `p` / `P` | put what was last copied or deleted below / above the task |
+| `u` / `ctrl+r` | undo / redo a delete or a put |
 
-Counts work: `5j` goes down five, and `3dd` deletes three tasks, which one `u` brings back. Lists in
-menus and dialogs have the same movement keys, `o` to add a row, `dd` to delete one and, where their order is
-yours, `J` / `K` to move one down / up. In Collection settings `go` opens the options of a column.
+Counts work: `5j` goes down five, and `3dd` deletes three tasks and `d3j` four, which one `u` brings
+back.
+
+After `yy`, `p` makes a copy of the task with all its values. After `dd` it puts the task itself back
+there, which moves it. In a view that sorts, the sort decides where it lands. Tasks can only be put in
+the collection they came from. `yy` also copies the text under the cursor to the clipboard, and with a
+count or `j`, `k`, `G` or `gg` the titles of the tasks.
+
+Lists in menus and dialogs have the same movement keys, `o` to add a row, `dd` to delete one and, where
+their order is yours, `J` / `K` to move one down / up. In Collection settings `go` opens the options of
+a column.
 
 On widgets and canvases:
 
@@ -360,7 +372,8 @@ An assistant can:
 
 - see your collections, views and canvases, read a view as you see it, and find tasks by any column
   or by words in them
-- add, edit, complete and delete tasks, several at a time
+- add, edit, copy, complete and delete tasks, several at a time, and put them in order, which views
+  that don't sort show
 - make a collection from a description, such as "a reading list with a status and a rating"
 - rename and delete collections and columns, put collections in order, add columns, change their types,
   options and statuses with their colors, and set what new tasks start with
