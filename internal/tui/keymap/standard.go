@@ -213,6 +213,7 @@ var standardBindings = []entry{
 	{Canvas, ResizeRight, []string{Prefix + " shift+right"}},
 	{Canvas, ResizeUp, []string{Prefix + " shift+up"}},
 	{Canvas, ResizeDown, []string{Prefix + " shift+down"}},
+	{Canvas, EvenOut, []string{Prefix + " ="}},
 	{Canvas, CloseWidget, []string{Prefix + " x"}},
 	{Canvas, NewCanvas, []string{Prefix + " c"}},
 	{Canvas, CanvasPicker, []string{Prefix + " s"}},

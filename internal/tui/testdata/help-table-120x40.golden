@@ -8,24 +8,24 @@
 │ / search                                                                                                             │
 │ Table                                 Every view                               Canvas · ctrl+w, then                 │
 │   a           add task                  v               view settings            shift+down  resize down             │
-│   d, delete   delete task               C               collection settings      x           close widget            │
-│   o           open task                                                          c           new canvas              │
-│   y           copy to clipboard       Canvas                                     s           canvases                │
-│   shift+drag  select (iTerm2: opt)      shift+left, H   focus left               r           rename canvas           │
-│   left, h     left                      shift+right, L  focus right              [           move canvas left        │
-│   right, l    right                     shift+up, K     focus up                 ]           move canvas right       │
-│   enter, e    edit cell                 shift+down, J   focus down               S           server connection       │
-│   space       toggle checkbox           z               zoom widget                                                  │
-│   m           column menu               ]               next canvas            Main screen                           │
-│   <           narrow column             [               previous canvas          q, ctrl+c   quit                    │
-│   >           widen column              M               collections                                                  │
-│   =           automatic width           ,               settings               Everywhere                            │
-│   /           search                    :               command palette          esc         cancel                  │
-│                                                                                  ?           help                    │
-│ Rows                                  Canvas · ctrl+w, then                      tab         focus next widget       │
-│   up, k       up                        |               split right              shift+tab   focus previous widget   │
-│   down, j     down                      -               split below              u           undo delete             │
-│   home        top                       shift+left      resize left                                                  │
+│   d, delete   delete task               C               collection settings      =           even out widgets        │
+│   o           open task                                                          x           close widget            │
+│   y           copy to clipboard       Canvas                                     c           new canvas              │
+│   shift+drag  select (iTerm2: opt)      shift+left, H   focus left               s           canvases                │
+│   left, h     left                      shift+right, L  focus right              r           rename canvas           │
+│   right, l    right                     shift+up, K     focus up                 [           move canvas left        │
+│   enter, e    edit cell                 shift+down, J   focus down               ]           move canvas right       │
+│   space       toggle checkbox           z               zoom widget              S           server connection       │
+│   m           column menu               ]               next canvas                                                  │
+│   <           narrow column             [               previous canvas        Main screen                           │
+│   >           widen column              M               collections              q, ctrl+c   quit                    │
+│   =           automatic width           ,               settings                                                     │
+│   /           search                    :               command palette        Everywhere                            │
+│                                                                                  esc         cancel                  │
+│ Rows                                  Canvas · ctrl+w, then                      ?           help                    │
+│   up, k       up                        |               split right              tab         focus next widget       │
+│   down, j     down                      -               split below              shift+tab   focus previous widget   │
+│   home        top                       shift+left      resize left              u           undo delete             │
 │   end         bottom                    shift+right     resize right                                                 │
 │   pgup        page up                   shift+up        resize up                                                    │
 │   pgdown      page down                                                                                              │

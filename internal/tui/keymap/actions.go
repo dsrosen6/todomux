@@ -38,13 +38,15 @@ const (
 	WidenWidget    Action = "widget.wider"
 	ShortenWidget  Action = "widget.shorter"
 	HeightenWidget Action = "widget.taller"
-	CloseWidget    Action = "widget.close"
-	Zoom           Action = "widget.zoom"
-	NewCanvas      Action = "canvas.new"
-	NextCanvas     Action = "canvas.next"
-	PrevCanvas     Action = "canvas.prev"
-	CanvasPicker   Action = "canvas.picker"
-	RenameCanvas   Action = "canvas.rename"
+	// EvenOut divides every split of the canvas evenly between its sides.
+	EvenOut      Action = "canvas.even-out"
+	CloseWidget  Action = "widget.close"
+	Zoom         Action = "widget.zoom"
+	NewCanvas    Action = "canvas.new"
+	NextCanvas   Action = "canvas.next"
+	PrevCanvas   Action = "canvas.prev"
+	CanvasPicker Action = "canvas.picker"
+	RenameCanvas Action = "canvas.rename"
 	// MoveCanvasLeft and MoveCanvasRight move the open canvas one place among
 	// the tabs. In the canvas picker MoveItemUp and MoveItemDown move any.
 	MoveCanvasLeft  Action = "canvas.move-left"
@@ -254,6 +256,7 @@ var actions = []struct {
 	{WidenWidget, "wider"},
 	{ShortenWidget, "shorter"},
 	{HeightenWidget, "taller"},
+	{EvenOut, "even out widgets"},
 	{CloseWidget, "close widget"},
 	{Zoom, "zoom widget"},
 	{NewCanvas, "new canvas"},

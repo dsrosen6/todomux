@@ -1,18 +1,18 @@
 ╭─ Help ────────────────────────────────────────────────────────── 1–20 of 30 ─╮
 │ / search                                                                     │
 │ Checklist                               Canvas                               ┃
-│   a               add task                [            previous canvas       ┃
-│   d, delete       delete task             M            collections           ┃
-│   space           toggle done             ,            settings              ┃
-│   enter, e        edit title              :            command palette       ┃
-│   o               open task                                                  ┃
-│   y               copy to clipboard     Canvas · ctrl+w, then                ┃
-│   shift+drag      select (iTerm2: opt)    |            split right           ┃
-│   /               search                  -            split below           ┃
-│                                           shift+left   resize left           ┃
-│ Rows                                      shift+right  resize right          ┃
-│   up, k           up                      shift+up     resize up             ┃
-│   down, j         down                    shift+down   resize down           ┃
+│   a               add task                M            collections           ┃
+│   d, delete       delete task             ,            settings              ┃
+│   space           toggle done             :            command palette       ┃
+│   enter, e        edit title                                                 ┃
+│   o               open task             Canvas · ctrl+w, then                ┃
+│   y               copy to clipboard       |            split right           ┃
+│   shift+drag      select (iTerm2: opt)    -            split below           ┃
+│   /               search                  shift+left   resize left           ┃
+│                                           shift+right  resize right          ┃
+│ Rows                                      shift+up     resize up             ┃
+│   up, k           up                      shift+down   resize down           ┃
+│   down, j         down                    =            even out widgets      ┃
 │   home            top                     x            close widget          │
 │   end             bottom                  c            new canvas            │
 │   pgup            page up                 s            canvases              │

@@ -654,8 +654,8 @@ here updates the rule in the same commit, or doesn't break it.
   (`shift`+arrows, `H`/`J`/`K`/`L`), zoom (`z`), canvas switching (`[`/`]`), the manager (`M`),
   Settings (`,`) and the command palette (`:`) are single keys in the Canvas context, so they reach
   every widget and stop at a text field, as undoing a delete (`u`, Global, so overlays have it too)
-  does; split, resize, close widget, new, rename and move canvas, the canvas picker and the server
-  connection (`S`) stay prefixed. Each action has one default. Never `alt`+arrows or
+  does; split, resize, even out (`=`), close widget, new, rename and move canvas, the canvas picker
+  and the server connection (`S`) stay prefixed. Each action has one default. Never `alt`+arrows or
   `ctrl`+`h`/`j`/`k`/`l`: the maintainer's multiplexer owns them. A mode or overlay that binds one of these
   keys keeps it (resize mode's `shift+left`/`right`, View settings' `shift+up`/`down`, the task
   page's and the browser's `z` for their size).
@@ -901,7 +901,9 @@ Product rules the maintainer chose or approved. Change one only with their say-s
   unchanged. Help keeps the height it has unsearched; confirms and the canvas name prompt stay
   as small as their content.
 - **Zoom is never saved**; focus moves, splits and closes end it, and resize does nothing while
-  zoomed.
+  zoomed. `ctrl+w =` keeps it, and evens the sizes underneath.
+- **`ctrl+w =` divides every split of the canvas in half** (`layout.EvenOut`), whatever is on either
+  side: of three widgets side by side, the one split first gets half and the others a quarter each.
 - **A click on a row of any list moves the cursor there, and a double click does what `enter` does on
   it**, in a widget and in a window alike, but for tasks, whose title opens the task page. It does
   nothing on a heading, while a name or value is typed, or outside an open window or picker, which

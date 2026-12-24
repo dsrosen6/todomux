@@ -134,10 +134,11 @@ func TestLockedCanvasRefuses(t *testing.T) {
 		for _, keys := range [][]string{
 			{"ctrl+w", "|"}, {"ctrl+w", "-"}, {"ctrl+w", "x"}, {"ctrl+w", "r"},
 			{"ctrl+w", "shift+left"}, {"ctrl+w", "shift+right"}, {"ctrl+w", "shift+up"}, {"ctrl+w", "shift+down"},
+			{"ctrl+w", "="},
 		} {
 			refused(strings.Join(keys, " "), func() { h.press(keys...) })
 		}
-		for _, entry := range []string{"split right", "close widget", "rename canvas", "show view: B"} {
+		for _, entry := range []string{"split right", "even out widgets", "close widget", "rename canvas", "show view: B"} {
 			refused(entry, func() { h.palette(entry) })
 		}
 		refused("dragging the border of two widgets", func() {

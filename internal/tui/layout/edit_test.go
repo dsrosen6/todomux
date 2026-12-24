@@ -183,3 +183,33 @@ func TestGrow(t *testing.T) {
 		})
 	}
 }
+
+func TestEvenOut(t *testing.T) {
+	// 1 beside (2 above (3 beside 4)), each split divided by one of ratios.
+	tree := func(outer, middle, inner float64) layout.Node {
+		return layout.Split{Dir: todo.LeftRight, Ratio: outer, A: layout.Leaf{ID: 1},
+			B: layout.Split{Dir: todo.TopBottom, Ratio: middle, A: layout.Leaf{ID: 2},
+				B: layout.Split{Dir: todo.LeftRight, Ratio: inner, A: layout.Leaf{ID: 3}, B: layout.Leaf{ID: 4}}}}
+	}
+	even := tree(0.5, 0.5, 0.5)
+	tests := []struct {
+		name       string
+		root, want layout.Node
+		ok         bool
+	}{
+		{"every split", tree(0.7, 0.2, 0.95), even, true},
+		{"only the deepest is uneven", tree(0.5, 0.5, 0.3), even, true},
+		{"only the outermost is uneven", tree(0.3, 0.5, 0.5), even, true},
+		{"even already", even, even, false},
+		{"one widget", layout.Leaf{ID: 1}, layout.Leaf{ID: 1}, false},
+		{"no widgets", nil, nil, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, ok := layout.EvenOut(tt.root)
+			if ok != tt.ok || !reflect.DeepEqual(got, tt.want) {
+				t.Errorf("EvenOut = %+v, %v; want %+v, %v", got, ok, tt.want, tt.ok)
+			}
+		})
+	}
+}

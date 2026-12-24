@@ -14,6 +14,9 @@ const (
 	MaxRatio = 0.95
 )
 
+// evenRatio divides a split evenly.
+const evenRatio = 0.5
+
 // ClampRatio keeps r within [MinRatio, MaxRatio].
 func ClampRatio(r float64) float64 {
 	return min(max(r, MinRatio), MaxRatio)
@@ -54,7 +57,7 @@ func SplitLeaf(root Node, target LeafID, dir todo.Dir, added LeafID) (Node, bool
 	if !ok {
 		return root, false
 	}
-	return replace(root, p, Split{Dir: dir, Ratio: 0.5, A: Leaf{ID: target}, B: Leaf{ID: added}}), true
+	return replace(root, p, Split{Dir: dir, Ratio: evenRatio, A: Leaf{ID: target}, B: Leaf{ID: added}}), true
 }
 
 // Remove takes the leaf id out of the tree: its sibling takes its parent
@@ -134,6 +137,20 @@ func SetRatio(root Node, p Path, ratio float64) (Node, bool) {
 	}
 	s.Ratio = ClampRatio(ratio)
 	return replace(root, p, s), true
+}
+
+// EvenOut divides every split of the tree evenly between its halves.
+func EvenOut(root Node) (Node, bool) {
+	s, ok := root.(Split)
+	if !ok {
+		return root, false
+	}
+	a, changedA := EvenOut(s.A)
+	b, changedB := EvenOut(s.B)
+	if s.Ratio == evenRatio && !changedA && !changedB {
+		return root, false
+	}
+	return Split{Dir: s.Dir, Ratio: evenRatio, A: a, B: b}, true
 }
 
 // RatioAt returns the ratio that puts d's divider at the cell (x, y), such

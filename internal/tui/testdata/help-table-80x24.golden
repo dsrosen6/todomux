@@ -15,10 +15,10 @@
 │   >               widen column            shift+right  resize right          │
 │   =               automatic width         shift+up     resize up             │
 │   /               search                  shift+down   resize down           │
-│                                           x            close widget          │
-│ Rows                                      c            new canvas            │
-│   up, k           up                      s            canvases              │
-│   down, j         down                    r            rename canvas         │
-│   home            top                     [            move canvas left      │
+│                                           =            even out widgets      │
+│ Rows                                      x            close widget          │
+│   up, k           up                      c            new canvas            │
+│   down, j         down                    s            canvases              │
+│   home            top                     r            rename canvas         │
 ╰──────────────────────────────────────────────────────────────────────────────╯
  ◆ Main                                          / search · esc cancel · ? help

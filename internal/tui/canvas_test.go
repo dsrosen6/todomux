@@ -10,6 +10,7 @@ import (
 	"github.com/dsrosen6/todomux/internal/local/localtest"
 	"github.com/dsrosen6/todomux/internal/todo"
 	"github.com/dsrosen6/todomux/internal/tui"
+	"github.com/dsrosen6/todomux/internal/tui/keymap"
 )
 
 // threeViews are three single-task Checklist views, A, B and C, each over
@@ -226,6 +227,71 @@ func TestResizeKeys(t *testing.T) {
 		// Resizing doesn't change what the widgets show.
 		if got := h.root().(todo.Split).A; !reflect.DeepEqual(got, todo.WidgetNode{ViewID: v.a.ID}) {
 			t.Errorf("after resizing, A is %+v", got)
+		}
+	})
+}
+
+// ctrl+w = divides every split evenly, in both keymaps and from the palette.
+// A zoomed widget stays zoomed meanwhile.
+func TestEvenOut(t *testing.T) {
+	for _, name := range keymap.Presets() {
+		for how, evenOut := range map[string]func(h *harness){
+			"key":     func(h *harness) { h.press("ctrl+w", "=") },
+			"palette": func(h *harness) { h.palette("even out widgets") },
+			"zoomed": func(h *harness) {
+				h.press("z", "ctrl+w", "=")
+				h.wantScreen("╭─ A ", "zoomed")
+				h.noScreen("╭─ B ", "╭─ C ")
+				h.press("z")
+			},
+		} {
+			t.Run(name+" "+how, func(t *testing.T) {
+				test(t, func(t *testing.T) {
+					k, err := keymap.Preset(name)
+					if err != nil {
+						t.Fatal(err)
+					}
+					svc := localtest.New(t)
+					v := arrangeThreeViews(t, svc)
+					even := v.threeWidgets()
+					uneven := even.(todo.Split)
+					right := uneven.B.(todo.Split)
+					uneven.Ratio, right.Ratio = 0.8, 0.25
+					uneven.B = right
+					mustSaveCanvas(t, svc, todo.Canvas{Name: "Main", Root: uneven})
+					h := start(t, svc, 80, 24, tui.WithKeymap(k))
+
+					evenOut(h)
+					if got := h.root(); !reflect.DeepEqual(got, even) {
+						t.Errorf("root = %+v, want %+v", got, even)
+					}
+					if line := []rune(screenLine(h.screen(), 5)); len(line) <= 40 || string(line[39:41]) != "││" {
+						t.Errorf("the borders don't meet at column 40:\n%s", h.screen())
+					}
+				})
+			})
+		}
+	}
+}
+
+// A canvas with one widget, or none, has nothing to even out.
+func TestEvenOutWithoutSplits(t *testing.T) {
+	test(t, func(t *testing.T) {
+		svc := localtest.New(t)
+		v := arrangeThreeViews(t, svc)
+		one := todo.Node(todo.WidgetNode{ViewID: v.a.ID})
+		mustSaveCanvas(t, svc, todo.Canvas{Name: "Main", Root: one})
+		h := start(t, svc, 80, 24)
+		for _, want := range []todo.Node{one, nil} {
+			before := h.screen()
+			h.press("ctrl+w", "=")
+			if got := h.root(); !reflect.DeepEqual(got, want) {
+				t.Errorf("root = %+v, want %+v", got, want)
+			}
+			if got := h.screen(); got != before {
+				t.Errorf("the screen changed:\n%s", got)
+			}
+			h.press("ctrl+w", "x", "y")
 		}
 	})
 }

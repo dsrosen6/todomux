@@ -207,7 +207,7 @@ A key, or sequence of keys, assigned to an action in a given context.
 _Avoid_: Shortcut, hotkey, mapping
 
 **Prefix**:
-The key that starts a sequence for a rarer layout change, `ctrl+w` in both keymaps: split, resize, close a widget, make, rename or move a canvas, the canvas picker. It waits for its next key indefinitely. What is done all the time (moving the focus, zoom, switching canvases, the manager, Settings, the command palette) takes a single key instead.
+The key that starts a sequence for a rarer layout change, `ctrl+w` in both keymaps: split, resize, even out, close a widget, make, rename or move a canvas, the canvas picker. It waits for its next key indefinitely. What is done all the time (moving the focus, zoom, switching canvases, the manager, Settings, the command palette) takes a single key instead.
 _Avoid_: Leader, chord
 
 **Command palette**:

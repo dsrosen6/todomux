@@ -13,25 +13,25 @@
 │   yy            copy to clipboard       v               view settings          >            wider                    │
 │   shift+drag    select (iTerm2: opt)    C               collection settings    -            shorter                  │
 │   left, h       left                                                           +            taller                   │
-│   right, l      right                 Canvas                                   c, q, x      close widget             │
-│   0             first column            shift+left, H   focus left             o            zoom widget              │
-│   $             last column             shift+right, L  focus right            T            new canvas               │
-│   a, e          edit cell               shift+up, K     focus up               t            canvases                 │
-│   space         toggle checkbox         shift+down, J   focus down             r            rename canvas            │
-│   m             column menu             z               zoom widget            [            move canvas left         │
-│   <             narrow column           ], gt           next canvas            ]            move canvas right        │
-│   >             widen column            [, gT           previous canvas        S            server connection        │
-│   =             automatic width         M               collections                                                  │
-│   /             search                  ,               settings             Main screen                             │
-│   n             next match              :               command palette        q, ctrl+c    quit                     │
-│   N             previous match                                                                                       │
-│                                       Canvas · ctrl+w, then                  Everywhere                              │
-│ Rows                                    v, |            split right            esc          cancel                   │
-│   up, k         up                      s               split below            ?            help                     │
-│   down, j       down                    h               focus left             tab          focus next widget        │
-│   gg, home      top                     l               focus right            shift+tab    focus previous widget    │
-│   G, end        bottom                  k               focus up               u            undo delete              │
-│   ctrl+b, pgup  page up                 j               focus down                                                   │
+│   right, l      right                 Canvas                                   =            even out widgets         │
+│   0             first column            shift+left, H   focus left             c, q, x      close widget             │
+│   $             last column             shift+right, L  focus right            o            zoom widget              │
+│   a, e          edit cell               shift+up, K     focus up               T            new canvas               │
+│   space         toggle checkbox         shift+down, J   focus down             t            canvases                 │
+│   m             column menu             z               zoom widget            r            rename canvas            │
+│   <             narrow column           ], gt           next canvas            [            move canvas left         │
+│   >             widen column            [, gT           previous canvas        ]            move canvas right        │
+│   =             automatic width         M               collections            S            server connection        │
+│   /             search                  ,               settings                                                     │
+│   n             next match              :               command palette      Main screen                             │
+│   N             previous match                                                 q, ctrl+c    quit                     │
+│                                       Canvas · ctrl+w, then                                                          │
+│ Rows                                    v, |            split right          Everywhere                              │
+│   up, k         up                      s               split below            esc          cancel                   │
+│   down, j       down                    h               focus left             ?            help                     │
+│   gg, home      top                     l               focus right            tab          focus next widget        │
+│   G, end        bottom                  k               focus up               shift+tab    focus previous widget    │
+│   ctrl+b, pgup  page up                 j               focus down             u            undo delete              │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 │                                                                                                                      │
 │                                                                                                                      │

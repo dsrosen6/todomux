@@ -84,6 +84,9 @@ In the app, `?` lists every key, `:` finds any command, view or collection by na
 the settings. **About todomux** in the `:` palette shows the version, where the config file is, and
 where your tasks are: the database file, or the server with its address and version.
 
+`ctrl+w` and then `=` evens out the sizes of a canvas's widgets: every split gives half its space to each
+of its two sides.
+
 Canvases are the tabs at the bottom. `ctrl+w` `[` and `ctrl+w` `]` move the one you are on left and
 right, and in the list of canvases `shift+up` and `shift+down` move any of them. The same keys move a
 collection in the list of collections (`M`), and a view in its collection's settings (`C`). Every other
@@ -240,6 +243,7 @@ On widgets and canvases:
 | `ctrl+w` `c` or `q` | close the widget |
 | `ctrl+w` `o`, or `z` | zoom |
 | `ctrl+w` `<` / `>`, `-` / `+` | narrower / wider, shorter / taller, by more with a count: `5` `ctrl+w` `>` |
+| `ctrl+w` `=` | even out the widgets, as in the standard keymap |
 | `gt` / `gT`, or `]` / `[` | next / previous canvas; `2gt` opens the second, `2gT` goes two back |
 | `ctrl+w` `[` / `]` | move the canvas left / right |
 | `ctrl+w` `t` / `T` | canvases / new canvas |

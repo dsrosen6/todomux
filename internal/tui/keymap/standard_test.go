@@ -229,6 +229,8 @@ func TestStandardMatchesSpec(t *testing.T) {
 		{checklistStack, ResizeRight, []string{"ctrl+w shift+right"}},
 		{checklistStack, ResizeUp, []string{"ctrl+w shift+up"}},
 		{checklistStack, ResizeDown, []string{"ctrl+w shift+down"}},
+		{checklistStack, EvenOut, []string{"ctrl+w ="}},
+		{tableStack, EvenOut, []string{"ctrl+w ="}},
 		{checklistStack, CloseWidget, []string{"ctrl+w x"}},
 		{checklistStack, Zoom, []string{"z"}},
 		{checklistStack, NewCanvas, []string{"ctrl+w c"}},

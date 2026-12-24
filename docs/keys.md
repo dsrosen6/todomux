@@ -111,6 +111,7 @@ Places where you type: Command palette, Filtering options, Server connection, Se
 | `widget.wider` | wider | Canvas | no key |
 | `widget.shorter` | shorter | Canvas | no key |
 | `widget.taller` | taller | Canvas | no key |
+| `canvas.even-out` | even out widgets | Canvas | `ctrl+w =` |
 | `widget.close` | close widget | Canvas | `ctrl+w x` |
 | `widget.zoom` | zoom widget | Canvas | `z` |
 | `canvas.new` | new canvas | Canvas | `ctrl+w c` |

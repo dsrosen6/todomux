@@ -143,6 +143,7 @@ var layoutActions = []keymap.Action{
 	keymap.SplitRight, keymap.SplitBelow, keymap.CloseWidget,
 	keymap.ResizeLeft, keymap.ResizeRight, keymap.ResizeUp, keymap.ResizeDown,
 	keymap.NarrowWidget, keymap.WidenWidget, keymap.ShortenWidget, keymap.HeightenWidget,
+	keymap.EvenOut,
 }
 
 // layoutLocked goes back to the open canvas as last saved, after saving it was

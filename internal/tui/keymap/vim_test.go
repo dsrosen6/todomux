@@ -92,6 +92,7 @@ func TestVimMatchesSpec(t *testing.T) {
 		{checklistStack, ShortenWidget, []string{"ctrl+w -"}},
 		{checklistStack, HeightenWidget, []string{"ctrl+w +"}},
 		{checklistStack, ResizeLeft, []string{"ctrl+w shift+left"}},
+		{checklistStack, EvenOut, []string{"ctrl+w ="}},
 		{checklistStack, NextCanvas, []string{"]", "gt"}},
 		{checklistStack, PrevCanvas, []string{"[", "gT"}},
 		{numberStack, NextCanvas, []string{"]", "gt"}},

@@ -18,12 +18,12 @@
      │   shift+down, J   focus down           shift+right  resize right        Main screen                        │
      │   z               zoom widget          shift+up     resize up             q, ctrl+c  quit                  │
      │   ]               next canvas          shift+down   resize down                                            │
-     │   [               previous canvas      x            close widget        Everywhere                         │
-     │   M               collections          c            new canvas            esc        cancel                │
-     │   ,               settings             s            canvases              ?          help                  │
-     │   :               command palette      r            rename canvas         tab        focus next widget     │
-     │                                        [            move canvas left      shift+tab  focus previous widget │
-     │                                                                           u          undo delete           │
+     │   [               previous canvas      =            even out widgets    Everywhere                         │
+     │   M               collections          x            close widget          esc        cancel                │
+     │   ,               settings             c            new canvas            ?          help                  │
+     │   :               command palette      s            canvases              tab        focus next widget     │
+     │                                        r            rename canvas         shift+tab  focus previous widget │
+     │                                        [            move canvas left      u          undo delete           │
      ╰────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 
 

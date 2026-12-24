@@ -60,6 +60,7 @@ func TestLayoutChangesFollowOtherWindows(t *testing.T) {
 			{"split", []string{"ctrl+w", "|"}},
 			{"view change", []string{"down", "down", "enter", "enter"}}, // the new widget shows C
 			{"resize", []string{"ctrl+w", "shift+left"}},
+			{"even out", []string{"ctrl+w", "="}},
 			{"close", []string{"ctrl+w", "x", "y"}},
 		}
 		for _, s := range steps {

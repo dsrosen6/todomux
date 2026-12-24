@@ -60,6 +60,8 @@ func (m *Model) canvasAction(a keymap.Action, count int) tea.Cmd {
 		return m.grow(todo.TopBottom, -1, count)
 	case keymap.HeightenWidget:
 		return m.grow(todo.TopBottom, 1, count)
+	case keymap.EvenOut:
+		return m.evenOut()
 	case keymap.Zoom:
 		if m.canvas.focus != 0 {
 			m.canvas.zoomed = !m.canvas.zoomed
@@ -206,6 +208,18 @@ func (m *Model) resize(side layout.Side, count int) tea.Cmd {
 func (m *Model) grow(dir todo.Dir, by, count int) tea.Cmd {
 	c := m.canvas
 	return m.resized(layout.Grow(c.root, c.focus, dir, resizeStep*float64(by*max(1, count))))
+}
+
+// evenOut divides every split of the canvas evenly and saves it. A zoomed
+// widget stays zoomed, with the sizes underneath evened.
+func (m *Model) evenOut() tea.Cmd {
+	c := m.canvas
+	root, ok := layout.EvenOut(c.root)
+	if !ok {
+		return nil
+	}
+	c.root = root
+	return m.saveCanvas()
 }
 
 // resized takes root as the layout, if ok, and saves the canvas. It does
