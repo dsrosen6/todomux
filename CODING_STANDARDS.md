@@ -166,10 +166,11 @@ here updates the rule in the same commit, or doesn't break it.
   far), and the CLI uses it through its own `serviceManager` interface, which another system's
   goes behind too.
 - **Everything asked of the machine goes through `daemon.Host`**: systemctl, loginctl, journalctl,
-  go, ps, the address list, the terminal and the running binary. Only `main.go` makes the real one,
+  ps, the address list, the terminal and the running binary. Only `main.go` makes the real one,
   the service commands and `todomux update` refuse to work without one, and the real one runs
-  nothing in a test binary (`testing.Testing`), so no test can reach the real service manager or
-  `go install`.
+  nothing in a test binary (`testing.Testing`), so no test can reach the real service manager. Only
+  `main.go` gives the address of the real releases either (`cli.Releases`), without which there is no
+  updating, so no test can reach GitHub.
 - **The service must use the config and database that todomux run the same way uses**, though its
   environment isn't the shell's: what came from a flag or a variable goes into the unit as an
   argument, a `db` in the file stays the file's to change, and `service.plan` reads the result back
@@ -180,20 +181,22 @@ here updates the rule in the same commit, or doesn't break it.
   for ever, every 5 seconds, since an address it is to listen on can come up long after boot.
 - **"Older than the installed binary" compares the files**, `/proc/<pid>/exe` with the unit's
   binary, because two builds can share a version: every untagged build is `dev`.
-- **`todomux update` restarts the service only when its unit's binary is the file just replaced**:
-  where `go install` writes (`go env GOBIN`, else the first `GOPATH`'s `bin`), the two compared as
-  resolved paths, not files, as the new file isn't the old one. A service running another path, and
-  a `todomux serve` started by hand (found with `ps`), are named and left alone. It installs the
-  tag that `go list -m …@latest` named, not `@latest` again, so it installs what it said. The todomux
-  that checks the restarted server is still the old one, so a server that says it is the version just
-  installed counts as started, whatever API version it speaks (`service.start`).
+- **`todomux update` restarts the service only when its unit's binary is the file just replaced**,
+  the two compared as resolved paths, not files, as the new file isn't the old one. A service running
+  another path, and a `todomux serve` started by hand (found with `ps`), are named and left alone. It
+  downloads the version that `/releases/latest` named, not the latest again, so it installs what it
+  said. The todomux that checks the restarted server is still the old one, so a server that says it is
+  the version just installed counts as started, whatever API version it speaks (`service.start`).
 - **A client asks before updating past its server**, which it learns from the version handshake
   (`httpclient.Client.ServerVersion`), not a request of its own: the app from the connection it
   has, `todomux update` by connecting to the configured server. A server that doesn't answer, or
   says `dev` (no version to compare), isn't asked about; nor does `--db` look for one.
-- **`todomux update` works only from the file it replaces**: the running executable
-  (`Host.Executable`) must be that path, resolved, or it refuses before asking Go anything else.
-  Otherwise `./todomux` under `make try` would replace the real install and restart its service.
+- **`todomux update` replaces the file it runs from** (`Host.Executable`, resolved), wherever that is,
+  and no other, so `./todomux` under `make try` never replaces the real install. It never runs `go`.
+  The new file is made beside the old one and renamed over it, never written into it, once its archive
+  has the SHA-256 that `checksums.txt` gives; whatever fails before that leaves the old one as it was.
+  A file or directory that can't be written is refused before anything is downloaded, as it belongs to
+  whatever installed it.
 - **Nothing looks for a release unasked but the app, with `updates` at `notify`**, as it opens and once
   a calendar day at most on each machine (`Updater.Newer`). The day is written to the state file before
   the check, so one that fails or is quit during counts. A development build never looks, why it

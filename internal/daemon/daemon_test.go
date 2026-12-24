@@ -127,10 +127,10 @@ func TestReady(t *testing.T) {
 }
 
 // TestRealMachineRefusesTests shows that a test can't reach the real
-// service manager or Go, even through the real Host.
+// service manager, even through the real Host.
 func TestRealMachineRefusesTests(t *testing.T) {
 	h := ThisMachine()
-	for _, name := range []string{"systemctl", "go", "true"} {
+	for _, name := range []string{"systemctl", "ps", "true"} {
 		if _, err := h.Run(t.Context(), Command{Name: name, Args: []string{"--version"}}); err == nil || !strings.Contains(err.Error(), "a test ran "+name+" on the real machine") {
 			t.Errorf("running %s: %v", name, err)
 		}

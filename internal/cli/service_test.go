@@ -51,8 +51,8 @@ type machine struct {
 	stop    func()
 	running string // the file the service runs
 
-	// goes is the machine's Go: nil when there is none on the PATH.
-	goes *fakeGo
+	// published are the releases of todomux that the machine finds.
+	published *fakeReleases
 	// processes are what ps lists besides the service, as it prints them.
 	processes []string
 	// restarted, if set, runs once systemd has restarted the service.
@@ -62,7 +62,7 @@ type machine struct {
 func newMachine(t *testing.T) *machine {
 	m := &machine{harness: newHarness(t), t: t, linger: true, log: "a line of its log\n"}
 	m.harness.host = &daemon.Host{
-		OS: "linux", UID: 1000, User: "me", Name: "nas",
+		OS: "linux", Arch: "amd64", UID: 1000, User: "me", Name: "nas",
 		Invoked:    m.binary(),
 		Executable: m.binary(),
 		TempDirs:   []string{filepath.Join(m.home, "tmp")},
@@ -149,16 +149,6 @@ func (m *machine) command(_ context.Context, c daemon.Command) ([]byte, error) {
 			out = fmt.Sprintf("%d 1000 %s serve --listen x\n%s", m.pid, m.binary(), out)
 		}
 		return []byte(out), nil
-	case c.Name == "go" && m.goes == nil:
-		return nil, &exec.Error{Name: "go", Err: exec.ErrNotFound}
-	case line == "go env GOBIN GOPATH":
-		return fmt.Appendf(nil, "%s\n%s\n", m.goes.bin, m.home), nil
-	case line == "go list -m -json github.com/dsrosen6/todomux@latest":
-		m.goes.asked++
-		if m.goes.listErr != nil {
-			return nil, m.goes.listErr
-		}
-		return fmt.Appendf(nil, "{\n\t\"Path\": \"github.com/dsrosen6/todomux\",\n\t\"Version\": %q,\n\t\"Time\": \"2026-12-20T00:00:00Z\"\n}\n", m.goes.latest), nil
 	}
 
 	m.calls = append(m.calls, line)
@@ -175,8 +165,6 @@ func (m *machine) command(_ context.Context, c daemon.Command) ([]byte, error) {
 	case "loginctl enable-linger", "loginctl --no-ask-password enable-linger":
 		m.linger = m.lingerErr == nil
 		return nil, m.lingerErr
-	case "go install github.com/dsrosen6/todomux@" + m.goesLatest():
-		return nil, m.goes.install(m)
 	case "systemctl --user restart todomux.service":
 		m.halt()
 		if m.startErr != nil {
@@ -1000,7 +988,7 @@ func TestServiceStatusAndRestart(t *testing.T) {
 	status("Installed:  yes, "+m.unit(), fmt.Sprintf("Running:    yes, process %d\n", m.pid), "Address:    127.0.0.1:"+port,
 		"Answering:  yes\n", "Version:    same as the installed "+m.binary())
 
-	// A new binary takes the old one's place, as go install does it.
+	// A new binary takes the old one's place, as an update does it.
 	if err := os.Remove(m.binary()); err != nil {
 		t.Fatal(err)
 	}

@@ -10,10 +10,23 @@ of them can [serve](#using-it-from-several-machines) its tasks to the rest.
 
 ## Install
 
-You need [Go](https://go.dev/dl/) 1.27.5 or later. The app also needs your terminal to use a
-[Nerd Font](https://www.nerdfonts.com), which has the padlock it draws after the name of what is
-locked. With another font you may see an empty box there. The commands, such as `todomux show`,
-don't need one.
+On Linux and macOS, on amd64 or arm64:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/dsrosen6/todomux/main/install.sh | sh
+```
+
+This downloads the latest release, checks it against the release's checksums and puts `todomux` in
+`~/.local/bin`, which must be on your `PATH`: it says so if it isn't. It never uses `sudo`. For
+another directory, or a release other than the latest, give `sh` a variable:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/dsrosen6/todomux/main/install.sh | TODOMUX_INSTALL_DIR=~/bin sh
+curl -fsSL https://raw.githubusercontent.com/dsrosen6/todomux/main/install.sh | TODOMUX_VERSION=v0.3.0 sh
+```
+
+The first release it can install is v0.3.0. If you have [Go](https://go.dev/dl/) 1.27.5 or later, you
+can build todomux from source instead:
 
 ```sh
 go install github.com/dsrosen6/todomux@latest
@@ -22,23 +35,30 @@ go install github.com/dsrosen6/todomux@latest
 This puts `todomux` in `$(go env GOPATH)/bin`, which must be on your `PATH`. From a clone of this
 repository, `go install .` does the same.
 
+The app needs your terminal to use a [Nerd Font](https://www.nerdfonts.com), which has the padlock it
+draws after the name of what is locked. With another font you may see an empty box there. The
+commands, such as `todomux show`, don't need one.
+
 ### Updating
 
 ```sh
 todomux update
 ```
 
-This asks Go for the latest release and installs it with `go install`, where `go install` put the
-one before, so it needs Go. It says `already up to date (v0.1.1)` when there is nothing newer, and
-`v0.1.0 → v0.1.1` when it installs.
+This downloads the latest release from GitHub, checks it against the release's checksums and puts it
+in place of the todomux you ran, wherever that is. It says `already up to date (v0.1.1)` when there
+is nothing newer, and `v0.1.0 → v0.1.1` when it installs. If anything goes wrong before the file is
+replaced, the old one stays as it was.
+
+It can't replace a file you aren't allowed to write, such as one a package manager installed: update
+that with whatever installed it. It replaces a todomux that `go install` built too, with the release's
+binary; if you want a build from source, run `go install` again instead of `todomux update`.
 
 On the server, if the [service](#on-the-server) runs the file it just replaced, it restarts the
 service on the new version. A service that runs todomux from somewhere else, and a `todomux serve`
 you started yourself, it leaves running and says so: restart those yourself.
 
-It works only from the todomux it would replace: run from anywhere else, such as `./todomux` in a
-clone, it says which file to run instead and changes nothing. A development build there, such as
-one installed from a clone, is replaced only once you say so (`--yes` in a script).
+A development build, such as one from a clone, is replaced only once you say so (`--yes` in a script).
 
 In the app, **Update todomux** in the `:` palette does the same in the background, then says to
 quit and reopen todomux to use the new version. On a client, both update only that machine, never
@@ -52,7 +72,7 @@ todomux doesn't look for releases by itself unless you ask it to: set **Updates*
 menu (`,`), or `updates` in the config file, to `notify` (the default is `manual`). The app then
 looks when you open it, in the background and once a day at most on each machine, and its bottom line
 says when a newer release is out. It installs nothing, and says nothing when it can't look, such as
-without Go or a network. A development build never looks, and nor does any command.
+without a network, or when it couldn't replace the file it runs from. A development build never looks, and nor does any command.
 
 ## Use
 
@@ -534,7 +554,7 @@ environment variable takes a code too, over the config file's.
 
 Keep todomux at the same version everywhere, with `todomux update` on each machine. When a client
 and the server are too far apart to work together, the client says which of the two to update. A
-service updated some other way, such as with `go install`, goes on running the old version until
+service updated some other way, such as with `install.sh` or `go install`, goes on running the old version until
 you run `todomux serve restart`.
 
 #### From before the connection code

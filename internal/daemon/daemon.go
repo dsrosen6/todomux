@@ -81,8 +81,8 @@ var ErrUnsupported = errors.New("todomux can't run as a service here")
 
 // A Host is the machine, as far as services are concerned.
 type Host struct {
-	// OS is its [runtime.GOOS].
-	OS string
+	// OS and Arch are its [runtime.GOOS] and [runtime.GOARCH].
+	OS, Arch string
 	// UID and User are who is running todomux.
 	UID  int
 	User string
@@ -95,7 +95,7 @@ type Host struct {
 	TempDirs []string
 	// Terminal says that there is someone to answer questions.
 	Terminal bool
-	// Run runs a command, such as systemctl or go, and returns its
+	// Run runs a command, such as systemctl, and returns its
 	// standard output. The real one refuses to run in a test. An error holds
 	// what the command said on standard error, and wraps
 	// [exec.ErrNotFound] when there is no such command.
@@ -125,6 +125,7 @@ type Addr struct {
 func ThisMachine() *Host {
 	h := &Host{
 		OS:       runtime.GOOS,
+		Arch:     runtime.GOARCH,
 		UID:      os.Getuid(),
 		Invoked:  os.Args[0],
 		TempDirs: []string{os.TempDir(), "/tmp", "/var/tmp", "/dev/shm", "/run"},
@@ -145,7 +146,7 @@ func ThisMachine() *Host {
 
 func run(ctx context.Context, c Command) ([]byte, error) {
 	if testing.Testing() {
-		// go install and systemctl restart would change the real install.
+		// systemctl restart and the like would change the real install.
 		return nil, fmt.Errorf("a test ran %s on the real machine: give it a Host of its own", c.Name)
 	}
 	cmd := exec.CommandContext(ctx, c.Name, c.Args...)

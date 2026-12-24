@@ -42,6 +42,8 @@ type harness struct {
 	// that need them.
 	stdin io.Reader
 	host  *daemon.Host
+	// releases is the address of the releases, or empty for none.
+	releases string
 	// terminal is the one stdout is, or nil for a pipe.
 	terminal *cli.Terminal
 }
@@ -64,6 +66,8 @@ func (h *harness) run(args ...string) result {
 		Stdout: &stdout,
 		Stderr: &stderr,
 		Host:   h.host,
+
+		Releases: h.releases,
 
 		Terminal: func() *cli.Terminal { return h.terminal },
 	}

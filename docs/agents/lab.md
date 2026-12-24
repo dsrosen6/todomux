@@ -58,7 +58,7 @@ client has no database of its own.
 
 On this machine Docker is installed too, and its firewall drops traffic forwarded between other
 interfaces, `lxdbr0`'s included: the containers reach each other and the host, but not the internet,
-so `apt` and `go install` in them fail. Nothing above needs the internet. When something does, LXD's
+so `apt`, `go install`, `todomux update` and `install.sh` in them fail. Nothing above needs the internet. When something does, LXD's
 documented fix lets the bridge's traffic through Docker's chain (root, so the maintainer runs it):
 
 ```sh

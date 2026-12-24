@@ -26,6 +26,7 @@ func main() {
 		Stderr:    os.Stderr,
 		Terminal:  func() *cli.Terminal { return cli.TerminalOf(os.Stdout, os.Environ()) },
 		Host:      daemon.ThisMachine(),
+		Releases:  cli.Releases,
 	}
 	code := cli.Execute(ctx, env, runTUI)
 	stop()

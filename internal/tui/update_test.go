@@ -133,10 +133,10 @@ func TestUpdateDevelopmentBuild(t *testing.T) {
 func TestUpdateFails(t *testing.T) {
 	test(t, func(t *testing.T) {
 		u := newUpdater("v0.1.0", "v0.1.1")
-		u.checkErr = errors.New("todomux updates itself with Go, and there is no go on the PATH")
+		u.checkErr = errors.New("asking GitHub for the latest todomux: no such host")
 		h := start(t, localtest.New(t), 120, 24, tui.WithUpdater(u))
 		h.update()
-		h.wantScreen("todomux updates itself with Go, and there is no go on the PATH")
+		h.wantScreen("asking GitHub for the latest todomux: no such host")
 
 		u.checkErr = nil
 		u.err = errors.New("v0.1.1 is installed, but restarting the service failed")

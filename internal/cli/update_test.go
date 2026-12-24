@@ -1,11 +1,16 @@
 package cli_test
 
 import (
+	"archive/tar"
+	"bytes"
+	"compress/gzip"
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path"
 	"path/filepath"
 	"reflect"
 	"slices"
@@ -18,63 +23,101 @@ import (
 	"github.com/dsrosen6/todomux/internal/wire"
 )
 
-// fakeGo is a pretend Go: it knows the latest tag of todomux and installs
-// it, as another build, where the real one would.
-type fakeGo struct {
+// fakeReleases stands in for GitHub: it publishes one release of todomux,
+// the latest, laid out as the real ones are, with archives for Linux and
+// macOS on amd64.
+type fakeReleases struct {
 	latest string
-	// bin is GOBIN, empty for GOPATH's bin.
-	bin               string
-	listErr, buildErr error
-	// asked counts the times it was asked for the latest tag.
-	asked int
+	// checksums, if set, is served as checksums.txt, and archive as every
+	// archive, in place of the right ones.
+	checksums, archive []byte
+	// asked counts the times it was asked for the latest release, and
+	// downloads are the archives it was asked for.
+	asked     int
+	downloads []string
 }
 
-func (m *machine) goesLatest() string {
-	if m.goes == nil {
-		return ""
+func (f *fakeReleases) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	files := map[string][]byte{}
+	var sums bytes.Buffer
+	for _, name := range []string{"todomux_linux_amd64.tar.gz", "todomux_darwin_amd64.tar.gz"} {
+		files[name] = archiveOf("todomux", "build of "+f.latest)
+		fmt.Fprintf(&sums, "%x  %s\n", sha256.Sum256(files[name]), name)
+		if f.archive != nil {
+			files[name] = f.archive
+		}
 	}
-	return m.goes.latest
+	files["checksums.txt"] = sums.Bytes()
+	if f.checksums != nil {
+		files["checksums.txt"] = f.checksums
+	}
+
+	dir, name := path.Split(r.URL.Path)
+	switch {
+	case r.URL.Path == "/releases/latest":
+		f.asked++
+		http.Redirect(w, r, "/releases/tag/"+f.latest, http.StatusFound)
+	case r.URL.Path == "/releases/tag/"+f.latest:
+	case dir == "/releases/download/"+f.latest+"/" && files[name] != nil:
+		if name != "checksums.txt" {
+			f.downloads = append(f.downloads, name)
+		}
+		w.Write(files[name])
+	default:
+		http.NotFound(w, r)
+	}
 }
 
-// target is where go install puts todomux.
-func (g *fakeGo) target(m *machine) string {
-	if g.bin != "" {
-		return filepath.Join(g.bin, "todomux")
+// archiveOf is a release's archive, with content as the file name.
+func archiveOf(name, content string) []byte {
+	var b bytes.Buffer
+	z := gzip.NewWriter(&b)
+	t := tar.NewWriter(z)
+	for _, f := range [][2]string{{"README.md", "read me"}, {name, content}} {
+		t.WriteHeader(&tar.Header{Name: f[0], Mode: 0o755, Size: int64(len(f[1]))})
+		t.Write([]byte(f[1]))
 	}
-	return filepath.Join(m.home, "bin", "todomux")
+	t.Close()
+	z.Close()
+	return b.Bytes()
 }
 
-// install puts a new file in the target's place, as go install does,
-// leaving the old one to whatever runs it.
-func (g *fakeGo) install(m *machine) error {
-	if g.buildErr != nil {
-		return g.buildErr
-	}
-	path := g.target(m)
-	if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
-		return err
-	}
-	m.writeConfig(path, "build of "+g.latest)
-	return os.Chmod(path, 0o755)
-}
-
-// newUpdatable is a machine with Go, on which todomux is at version and
-// the latest tag is latest.
+// newUpdatable is a machine on which todomux is at version, and the latest
+// release is latest. It has no Go: running it fails the test.
 func newUpdatable(t *testing.T, version, latest string) *machine {
 	cli.SetVersion(t, version)
 	m := newMachine(t)
-	m.goes = &fakeGo{latest: latest}
+	m.published = &fakeReleases{latest: latest}
+	s := httptest.NewServer(m.published)
+	t.Cleanup(s.Close)
+	m.releases = s.URL + "/releases"
 	return m
 }
 
-func (m *machine) installs() []string {
-	var out []string
-	for _, c := range m.calls {
-		if strings.HasPrefix(c, "go install") {
-			out = append(out, c)
-		}
+// wantBinary fails the test unless the file at path holds content, can be
+// run, and has nothing left beside it.
+func (m *machine) wantBinary(path, content string) {
+	m.t.Helper()
+	if got := readFile(m.t, path); got != content {
+		m.t.Errorf("%s holds %q, want %q", path, got, content)
 	}
-	return out
+	if info, err := os.Stat(path); err != nil || info.Mode().Perm()&0o100 == 0 {
+		m.t.Errorf("%s can't be run: %v, %v", path, info.Mode(), err)
+	}
+	files, err := os.ReadDir(filepath.Dir(path))
+	if err != nil || len(files) != 1 {
+		m.t.Errorf("beside %s: %v, %v", path, files, err)
+	}
+}
+
+// wantNotUpdated is wantUntouched, for the binary too.
+func (m *machine) wantNotUpdated() {
+	m.t.Helper()
+	m.wantUntouched()
+	m.wantBinary(m.binary(), "build 1")
+	if len(m.published.downloads) > 0 {
+		m.t.Errorf("downloaded %v", m.published.downloads)
+	}
 }
 
 func TestUpdateUpToDate(t *testing.T) {
@@ -84,13 +127,13 @@ func TestUpdateUpToDate(t *testing.T) {
 	if r.stdout != "already up to date (v0.1.1)\n" {
 		t.Errorf("stdout = %q", r.stdout)
 	}
-	m.wantUntouched()
+	m.wantNotUpdated()
 
 	m = newUpdatable(t, "v0.2.0", "v0.1.1")
 	r = m.run("update")
 	wantSuccess(t, r)
 	wantIn(t, r.stdout, "this todomux, v0.2.0, is newer than the latest release, v0.1.1")
-	m.wantUntouched()
+	m.wantNotUpdated()
 }
 
 func TestUpdateRestartsTheService(t *testing.T) {
@@ -105,9 +148,10 @@ func TestUpdateRestartsTheService(t *testing.T) {
 	if r.stdout != want {
 		t.Errorf("stdout =\n%s\nwant\n%s", r.stdout, want)
 	}
-	if got := m.installs(); !slices.Equal(got, []string{"go install github.com/dsrosen6/todomux@v0.1.1"}) {
-		t.Errorf("installed with %v", got)
+	if got := m.published.downloads; !slices.Equal(got, []string{"todomux_linux_amd64.tar.gz"}) {
+		t.Errorf("downloaded %v", got)
 	}
+	m.wantBinary(m.binary(), "build of v0.1.1")
 	if m.pid == pid {
 		t.Error("the service wasn't restarted")
 	}
@@ -118,7 +162,7 @@ func TestUpdateRestartsTheService(t *testing.T) {
 }
 
 // TestUpdateThroughALink restarts a service whose unit names a link to the
-// file go install replaces.
+// file the update replaces.
 func TestUpdateThroughALink(t *testing.T) {
 	m, port := newUpdatable(t, "v0.1.0", "v0.1.1"), freePort(t)
 	link := filepath.Join(m.home, "links", "todomux")
@@ -144,20 +188,28 @@ func TestUpdateLeavesAnotherService(t *testing.T) {
 	m, port := newUpdatable(t, "v0.1.0", "v0.1.1"), freePort(t)
 	wantSuccess(t, m.run("serve", "install", "--listen", "127.0.0.1:"+port))
 	pid := m.pid
-	// This todomux is another, where go install puts it.
-	m.goes.bin = filepath.Join(m.home, "gobin")
-	m.harness.host.Executable = m.goes.target(m)
+	// This todomux is another, elsewhere.
+	other := filepath.Join(m.home, "src", "todomux")
+	m.writeConfig(other, "build 2")
+	if err := os.Chmod(other, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	m.harness.host.Executable = other
 
 	r := m.run("update")
 	wantSuccess(t, r)
-	wantIn(t, r.stdout, "Installed "+filepath.Join(m.goes.bin, "todomux")+".\n",
-		"The service runs "+m.binary()+", but the update went to "+filepath.Join(m.goes.bin, "todomux")+", so the service is still on the old version: run '"+filepath.Join(m.goes.bin, "todomux")+" serve install' to switch it.\n")
+	wantIn(t, r.stdout, "Installed "+other+".\n",
+		"The service runs "+m.binary()+", but the update went to "+other+", so the service is still on the old version: run '"+other+" serve install' to switch it.\n")
+	m.wantBinary(other, "build of v0.1.1")
+	if info, err := os.Stat(other); err != nil || info.Mode().Perm() != 0o700 {
+		t.Errorf("its permissions are %v, %v; want them kept", info.Mode(), err)
+	}
+	m.wantBinary(m.binary(), "build 1")
 	if m.pid != pid {
 		t.Error("the service was restarted")
 	}
 
 	// One that isn't running is left so.
-	m.goes.bin = ""
 	m.harness.host.Executable = m.binary()
 	m.halt()
 	r = m.run("update")
@@ -188,52 +240,67 @@ func TestUpdateWithAServerByHand(t *testing.T) {
 	}
 }
 
-// TestUpdateFromAnotherTodomux refuses to replace the installed todomux,
-// and restart its service, from another one, such as ./todomux in a
-// checkout.
-func TestUpdateFromAnotherTodomux(t *testing.T) {
-	for _, version := range []string{"v0.1.0", "dev"} {
-		t.Run(version, func(t *testing.T) {
-			m, port := newUpdatable(t, version, "v0.1.1"), freePort(t)
-			wantSuccess(t, m.run("serve", "install", "--listen", "127.0.0.1:"+port))
-			pid := m.pid
-			m.calls = nil
-			checkout := filepath.Join(m.home, "src", "todomux", "todomux")
-			m.harness.host.Executable = checkout
-			want := "this todomux runs from " + checkout + "; `todomux update` replaces " + m.binary() + ", so run that one to update it"
-			printed := "this todomux runs from " + checkout + "; 'todomux update' replaces " + m.binary() + ", so run that one to update it"
-
-			m.types("y")
-			wantFailure(t, m.run("update", "--yes"), printed)
-			if len(m.calls) > 0 {
-				t.Errorf("commands were run: %v", m.calls)
+// TestUpdateWhatCantBeReplaced changes nothing when the file todomux runs
+// from can't be written, nor its directory, as a package manager leaves
+// them, or can't be told.
+func TestUpdateWhatCantBeReplaced(t *testing.T) {
+	if os.Getuid() == 0 {
+		t.Skip("root can write everything")
+	}
+	for _, tt := range []struct {
+		name  string
+		setup func(t *testing.T, m *machine)
+		want  func(m *machine) string
+	}{
+		{"the file", func(t *testing.T, m *machine) {
+			if err := os.Chmod(m.binary(), 0o555); err != nil {
+				t.Fatal(err)
 			}
-			if m.pid != pid {
-				t.Error("the service was restarted")
+		}, func(m *machine) string {
+			return "todomux can't replace " + m.binary() + ", the file it runs from (permission denied): update it with whatever installed it"
+		}},
+		{"its directory", func(t *testing.T, m *machine) {
+			dir := filepath.Dir(m.binary())
+			if err := os.Chmod(dir, 0o555); err != nil {
+				t.Fatal(err)
 			}
+			t.Cleanup(func() { os.Chmod(dir, 0o755) })
+		}, func(m *machine) string {
+			return "todomux can't replace " + m.binary() + ", the file it runs from (permission denied): update it with whatever installed it"
+		}},
+		{"unknown", func(_ *testing.T, m *machine) { m.harness.host.Executable = "" }, func(*machine) string {
+			return "which file this todomux runs from can't be told, so it can't be replaced"
+		}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			m := newUpdatable(t, "v0.1.0", "v0.1.1")
+			tt.setup(t, m)
+			want := tt.want(m)
+			wantFailure(t, m.run("update"), want)
+			m.wantNotUpdated()
 
-			// The app's Update todomux refuses as well, at its check.
-			wantSuccess(t, m.run())
-			u := m.tuiOpts.Update
-			if _, err := u.Check(t.Context()); err == nil || err.Error() != want {
+			// The app's Update todomux refuses as well, at its check, and it
+			// doesn't tell of a release it can't install.
+			if _, err := m.checkInApp(); err == nil || err.Error() != want {
 				t.Errorf("Check: %v, want %q", err, want)
 			}
-			if _, err := u.Install(t.Context(), "v0.1.1"); err == nil || err.Error() != want {
+			if _, err := m.tuiOpts.Update.Install(t.Context(), "v0.1.1"); err == nil || err.Error() != want {
 				t.Errorf("Install: %v, want %q", err, want)
 			}
-			if len(m.calls) > 0 {
-				t.Errorf("commands were run: %v", m.calls)
+			if got, err := m.newerInApp(); err == nil || got != "" {
+				t.Errorf("Newer = %q, %v, want an error", got, err)
 			}
+			m.wantNotUpdated()
 
-			// Nor can it tell without knowing what runs.
-			m.harness.host.Executable = ""
-			wantFailure(t, m.run("update", "--yes"), "which file this todomux runs from can't be told; 'todomux update' replaces "+m.binary())
+			// With nothing newer it makes no difference.
+			m.published.latest = "v0.1.0"
+			wantSuccess(t, m.run("update"))
 		})
 	}
 }
 
-// TestUpdateFromALinkToTheTarget updates from a link to the file go
-// install replaces, as that is the todomux running.
+// TestUpdateFromALinkToTheTarget replaces the file a link leads to, not the
+// link.
 func TestUpdateFromALinkToTheTarget(t *testing.T) {
 	m := newUpdatable(t, "v0.1.0", "v0.1.1")
 	link := filepath.Join(m.home, "links", "todomux")
@@ -247,6 +314,10 @@ func TestUpdateFromALinkToTheTarget(t *testing.T) {
 	r := m.run("update")
 	wantSuccess(t, r)
 	wantIn(t, r.stdout, "Installed "+m.binary()+".\n")
+	m.wantBinary(m.binary(), "build of v0.1.1")
+	if to, err := os.Readlink(link); err != nil || to != m.binary() {
+		t.Errorf("the link leads to %q, %v", to, err)
+	}
 }
 
 // TestUpdateServiceStateLost doesn't take the restarted service for a
@@ -272,6 +343,9 @@ func TestUpdateOnMacOS(t *testing.T) {
 	if r.stdout != "v0.1.0 → v0.1.1\nInstalling v0.1.1, which may take a minute.\nInstalled "+m.binary()+".\n" {
 		t.Errorf("stdout = %q", r.stdout)
 	}
+	if got := m.published.downloads; !slices.Equal(got, []string{"todomux_darwin_amd64.tar.gz"}) {
+		t.Errorf("downloaded %v", got)
+	}
 	if slices.ContainsFunc(m.calls, func(c string) bool { return strings.HasPrefix(c, "systemctl") }) {
 		t.Errorf("systemd was asked: %v", m.calls)
 	}
@@ -280,7 +354,7 @@ func TestUpdateOnMacOS(t *testing.T) {
 func TestUpdateDevelopmentBuild(t *testing.T) {
 	m := newUpdatable(t, "dev", "v0.1.1")
 	wantFailure(t, m.run("update"), "this todomux is a development build: to replace it with v0.1.1, the latest release, run 'todomux update --yes'")
-	m.wantUntouched()
+	m.wantNotUpdated()
 
 	m.types("n")
 	r := m.run("update")
@@ -288,15 +362,13 @@ func TestUpdateDevelopmentBuild(t *testing.T) {
 	if r.stdout != "This replaces a development build of todomux with v0.1.1, the latest release. Go on? [y/N] " {
 		t.Errorf("stdout = %q", r.stdout)
 	}
-	m.wantUntouched()
+	m.wantNotUpdated()
 
 	m.types("y")
 	r = m.run("update")
 	wantSuccess(t, r)
 	wantIn(t, r.stdout, "Go on? [y/N] Installing v0.1.1, which may take a minute.\nInstalled "+m.binary()+".\n")
-	if len(m.installs()) != 1 {
-		t.Errorf("installed with %v", m.installs())
-	}
+	m.wantBinary(m.binary(), "build of v0.1.1")
 
 	m.harness.host.Terminal = false
 	r = m.run("update", "--yes")
@@ -312,12 +384,20 @@ func TestUpdateFailures(t *testing.T) {
 		setup func(m *machine)
 		want  string
 	}{
-		{"no Go", func(m *machine) { m.goes = nil }, "todomux updates itself with Go, and there is no go on the PATH: install Go from https://go.dev/dl/"},
-		{"can't fetch", func(m *machine) {
-			m.goes.listErr = errors.New("go: module github.com/dsrosen6/todomux: git ls-remote -q origin: exit status 128")
-		}, "asking Go for the latest todomux: go: module github.com/dsrosen6/todomux: git ls-remote -q origin: exit status 128\n"},
-		{"can't build", func(m *machine) { m.goes.buildErr = errors.New("go: downloading failed") }, "'go install github.com/dsrosen6/todomux@v0.1.1': go: downloading failed\n"},
-		{"no version", func(m *machine) { m.goes.latest = "" }, "Go gave no version for github.com/dsrosen6/todomux@latest"},
+		{"unreachable", func(m *machine) { m.releases = "http://127.0.0.1:1/releases" }, "asking GitHub for the latest todomux: dial tcp 127.0.0.1:1: "},
+		{"no releases", func(m *machine) { m.releases += "/none" }, "asking GitHub for the latest todomux: it answered 404 Not Found\n"},
+		{"no version", func(m *machine) { m.published.latest = "" }, "asking GitHub for the latest todomux: it named no release\n"},
+		{"wrong checksum", func(m *machine) { m.published.archive = archiveOf("todomux", "another") }, "the downloaded todomux_linux_amd64.tar.gz doesn't match the checksum of todomux v0.1.1, so it wasn't installed\n"},
+		{"no build", func(m *machine) { m.harness.host.Arch = "riscv64" }, "todomux v0.1.1 has no build for this machine (linux/riscv64)\n"},
+		{"no archive", func(m *machine) {
+			m.harness.host.Arch = "arm64"
+			m.published.checksums = []byte("00  todomux_linux_arm64.tar.gz\n")
+		}, "the release of todomux v0.1.1 has no todomux_linux_arm64.tar.gz\n"},
+		{"no todomux in the archive", func(m *machine) {
+			m.published.archive = archiveOf("other", "x")
+			m.published.checksums = fmt.Appendf(nil, "%x  todomux_linux_amd64.tar.gz\n", sha256.Sum256(m.published.archive))
+		}, "putting todomux v0.1.1 in place of "},
+		{"no release source", func(m *machine) { m.releases = "" }, "todomux can't update itself here"},
 		{"no host", func(m *machine) { m.harness.host = nil }, "todomux can't update itself here"},
 		{"an argument", func(*machine) {}, "unknown command"},
 	}
@@ -334,12 +414,12 @@ func TestUpdateFailures(t *testing.T) {
 				t.Errorf("exit %d, stderr %q; want %q", r.code, r.stderr, tt.want)
 			}
 			// It is said before there is anything to show for it.
-			if said := strings.Contains(r.stdout, "Installing v0.1.1, which may take a minute.\n"); said != (tt.name == "can't build") {
+			installing := slices.Contains([]string{"wrong checksum", "no build", "no archive", "no todomux in the archive"}, tt.name)
+			if said := strings.Contains(r.stdout, "Installing v0.1.1, which may take a minute.\n"); said != installing {
 				t.Errorf("stdout = %q", r.stdout)
 			}
-			if _, err := os.Stat(m.unit()); err == nil {
-				t.Error("a unit was written")
-			}
+			m.wantUntouched()
+			m.wantBinary(m.binary(), "build 1")
 		})
 	}
 }
@@ -468,7 +548,7 @@ func TestUpdateAheadOfTheServer(t *testing.T) {
 	m := newUpdatable(t, "v0.1.0", "v0.1.1")
 	m.onServer("v0.1.0")
 	wantFailure(t, m.run("update"), "the server runs v0.1.0, and this installs v0.1.1: update the server first, or this machine may not be able to reach it until you do; to update this machine anyway, run 'todomux update --yes'")
-	m.wantUntouched()
+	m.wantNotUpdated()
 
 	m.types("n")
 	r := m.run("update")
@@ -476,15 +556,13 @@ func TestUpdateAheadOfTheServer(t *testing.T) {
 	if r.stdout != question+" [y/N] " {
 		t.Errorf("stdout = %q", r.stdout)
 	}
-	m.wantUntouched()
+	m.wantNotUpdated()
 
 	m.types("y")
 	r = m.run("update")
 	wantSuccess(t, r)
 	wantIn(t, r.stdout, "Update anyway? [y/N] Installing v0.1.1, which may take a minute.\nInstalled "+m.binary()+".\n")
-	if len(m.installs()) != 1 {
-		t.Errorf("installed with %v", m.installs())
-	}
+	m.wantBinary(m.binary(), "build of v0.1.1")
 
 	m.harness.host.Terminal = false
 	r = m.run("update", "--yes")
@@ -502,7 +580,7 @@ func TestUpdateAheadOfTheServer(t *testing.T) {
 	if want := "This replaces a development build of todomux with v0.1.1, the latest release, and the server runs v0.1.0. Update the server first, or this machine may not be able to reach it until you do. Update anyway? [y/N] "; r.stdout != want {
 		t.Errorf("stdout = %q, want %q", r.stdout, want)
 	}
-	m.wantUntouched()
+	m.wantNotUpdated()
 
 	// The app asks it too.
 	if c, err := m.checkInApp(); err != nil || c != (cli.UpdateCheck{Current: "dev", Latest: "v0.1.1", Dev: true, Due: true, ServerBehind: "v0.1.0"}) {
@@ -578,10 +656,10 @@ func TestNewerRelease(t *testing.T) {
 			if err != nil || got != tt.want {
 				t.Errorf("Newer = %q, %v, want %q", got, err, tt.want)
 			}
-			if m.goes.asked != tt.asked {
-				t.Errorf("asked Go %d times, want %d", m.goes.asked, tt.asked)
+			if m.published.asked != tt.asked {
+				t.Errorf("looked %d times, want %d", m.published.asked, tt.asked)
 			}
-			m.wantUntouched()
+			m.wantNotUpdated()
 		})
 	}
 }
@@ -589,16 +667,19 @@ func TestNewerRelease(t *testing.T) {
 // TestNewerReleaseOnceADay looks once a day, however often the app opens
 // and whatever came of it, and remembers the last canvas beside that.
 func TestNewerReleaseOnceADay(t *testing.T) {
+	// Its server stays outside the bubble, whose time stands still while
+	// anything in there waits for the network.
+	m := newUpdatable(t, "v0.1.0", "v0.2.0")
 	synctest.Test(t, func(t *testing.T) {
-		m := newUpdatable(t, "v0.1.0", "v0.2.0")
+		m.t, m.harness.t = t, t
 		want := func(when, version string, asked int) {
 			t.Helper()
 			got, err := m.newerInApp()
 			if err != nil || got != version {
 				t.Errorf("%s: Newer = %q, %v, want %q", when, got, err, version)
 			}
-			if m.goes.asked != asked {
-				t.Errorf("%s: asked Go %d times in all, want %d", when, m.goes.asked, asked)
+			if m.published.asked != asked {
+				t.Errorf("%s: looked %d times in all, want %d", when, m.published.asked, asked)
 			}
 		}
 		want("at first", "v0.2.0", 1)
@@ -614,14 +695,15 @@ func TestNewerReleaseOnceADay(t *testing.T) {
 		}
 
 		time.Sleep(24 * time.Hour)
-		m.goes.listErr = errors.New("no network")
+		there := m.releases
+		m.releases = "http://127.0.0.1:1/releases"
 		if got, err := m.newerInApp(); err == nil || got != "" {
 			t.Errorf("Newer without a network = %q, %v, want an error", got, err)
 		}
-		m.goes.listErr = nil
-		want("the day it failed", "", 3)
+		m.releases = there
+		want("the day it failed", "", 2)
 		time.Sleep(24 * time.Hour)
-		want("the day after", "v0.2.0", 4)
+		want("the day after", "v0.2.0", 3)
 	})
 }
 
@@ -631,8 +713,8 @@ func TestNewerReleaseUnrecorded(t *testing.T) {
 	m := newUpdatable(t, "v0.1.0", "v0.2.0")
 	m.env["XDG_STATE_HOME"] = filepath.Join(m.home, "state")
 	m.writeConfig(filepath.Join(m.home, "state"), "a file, not a directory")
-	if got, err := m.newerInApp(); err == nil || got != "" || m.goes.asked != 0 {
-		t.Errorf("Newer = %q, %v, having asked Go %d times; want an error, and Go not asked", got, err, m.goes.asked)
+	if got, err := m.newerInApp(); err == nil || got != "" || m.published.asked != 0 {
+		t.Errorf("Newer = %q, %v, having looked %d times; want an error, and Go not asked", got, err, m.published.asked)
 	}
 }
 
@@ -647,8 +729,8 @@ func TestOnlyTheAppLooksForReleases(t *testing.T) {
 			t.Errorf("%v printed %q, %q", args, r.stdout, r.stderr)
 		}
 	}
-	if m.goes.asked != 0 {
-		t.Errorf("asked Go %d times, want never", m.goes.asked)
+	if m.published.asked != 0 {
+		t.Errorf("looked %d times, want never", m.published.asked)
 	}
 	wantSuccess(t, m.run())
 	if m.tuiOpts.Config.Updates != "notify" {

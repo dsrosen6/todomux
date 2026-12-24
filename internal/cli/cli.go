@@ -70,6 +70,10 @@ type Environment struct {
 	// refuse to work without one, so that no test reaches the real one
 	// by forgetting it.
 	Host *daemon.Host
+	// Releases is the address todomux's releases are at, laid out as
+	// [Releases] is. Without it todomux can't update itself, so that no
+	// test reaches GitHub by forgetting it.
+	Releases string
 }
 
 // A TUIRunner runs the interactive app over svc until the user quits.

@@ -3,14 +3,15 @@ package cli
 import (
 	"bufio"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
-	"os/exec"
+	"io/fs"
+	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -20,22 +21,19 @@ import (
 	"github.com/dsrosen6/todomux/internal/todo"
 )
 
-// modulePath is todomux's module, whose latest tag `todomux update`
-// installs.
-const modulePath = "github.com/dsrosen6/todomux"
-
-var errNoGo = errors.New("todomux updates itself with Go, and there is no go on the PATH: install Go from https://go.dev/dl/, or put it on the PATH")
-
 func newUpdateCmd(env Environment) *cobra.Command {
 	var yes bool
 	cmd := &cobra.Command{
 		Use:   "update",
 		Short: "Install the latest release of todomux, and restart the service on it",
-		Long: `Install the latest release of todomux with 'go install', and restart the
-service that 'todomux serve install' set up, if it runs the file just replaced.
+		Long: `Download the latest release of todomux from GitHub, put it in place of the
+file this todomux runs from, and restart the service that 'todomux serve
+install' set up, if it runs that file.
 
-It works only from the todomux it replaces, the file 'go install' writes: run
-another, such as ./todomux in a checkout, it says which to run instead.
+The download is checked against the release's checksums first, and if anything
+goes wrong before the file is replaced, it stays as it was. A todomux that a
+package manager installed is best updated by that; one built from source, by
+building it again.
 
 It says where it installed todomux, and what became of the servers on this
 machine: a service that runs another todomux, and a 'todomux serve' started by
@@ -78,9 +76,10 @@ type Updater struct {
 
 // NewUpdater returns the Updater of env's machine. What restarting the
 // service prints goes to out and errOut. Without a [daemon.Host] there is
-// none, so that no test reaches the real Go or service manager.
+// none, so that no test reaches the real service manager, nor without
+// [Environment.Releases], so that none reaches GitHub.
 func NewUpdater(env Environment, out, errOut io.Writer) (*Updater, error) {
-	if env.Host == nil || env.Host.Run == nil {
+	if env.Host == nil || env.Host.Run == nil || env.Releases == "" {
 		return nil, errors.New("todomux can't update itself here")
 	}
 	return &Updater{env: env, host: env.Host, current: appVersion(), out: out, errOut: errOut}, nil
@@ -102,8 +101,8 @@ type UpdateCheck struct {
 	ServerBehind string
 }
 
-// Check asks Go for the latest release, once it knows that go install
-// would replace this todomux: see [Updater.replaced].
+// Check asks for the latest release. When that is due, it also makes sure
+// that this todomux can be replaced: see [Updater.replaced].
 func (u *Updater) Check(ctx context.Context) (UpdateCheck, error) {
 	c, err := u.compare(ctx)
 	if err == nil && c.Due && u.server != nil {
@@ -145,22 +144,20 @@ func sameDay(a, b time.Time) bool {
 
 // compare is [Updater.Check] without a word about the server.
 func (u *Updater) compare(ctx context.Context) (UpdateCheck, error) {
-	if _, err := u.replaced(ctx); err != nil {
-		return UpdateCheck{}, err
-	}
-	out, err := u.goCmd(ctx, "list", "-m", "-json", modulePath+"@latest")
+	latest, err := releases(u.env.Releases).latest(ctx)
 	if err != nil {
-		if errors.Is(err, errNoGo) || ctx.Err() != nil {
+		if ctx.Err() != nil {
 			return UpdateCheck{}, err
 		}
-		return UpdateCheck{}, fmt.Errorf("asking Go for the latest todomux: %w", err)
+		return UpdateCheck{}, fmt.Errorf("asking GitHub for the latest todomux: %w", err)
 	}
-	var mod struct{ Version string }
-	if err := json.Unmarshal(out, &mod); err != nil || mod.Version == "" {
-		return UpdateCheck{}, fmt.Errorf("Go gave no version for %s@latest: %s", modulePath, oneLine(string(out)))
-	}
-	c := UpdateCheck{Current: u.current, Latest: mod.Version, Dev: u.current == "dev"}
+	c := UpdateCheck{Current: u.current, Latest: latest, Dev: u.current == "dev"}
 	c.Due = c.Dev || compareVersions(c.Latest, c.Current) > 0
+	if c.Due {
+		if _, err := u.replaced(); err != nil {
+			return UpdateCheck{}, err
+		}
+	}
 	return c, nil
 }
 
@@ -209,78 +206,102 @@ type UpdateResult struct {
 	Notes []string
 }
 
-// Install installs version with go install, and restarts the service if it
-// runs the file that replaced. An error after the install says that it is
-// installed.
+// Install downloads version, puts it in place of the file this todomux runs
+// from, and restarts the service if it runs that file. An error after that
+// says that it is installed; after any other the file is as it was.
 func (u *Updater) Install(ctx context.Context, version string) (UpdateResult, error) {
 	r := UpdateResult{Version: version}
-	target, err := u.replaced(ctx)
+	target, err := u.replaced()
 	if err != nil {
 		return r, err
 	}
-	pkg := modulePath + "@" + version
-	if _, err := u.goCmd(ctx, "install", pkg); err != nil {
-		if errors.Is(err, errNoGo) || ctx.Err() != nil {
-			return r, err
-		}
-		return r, fmt.Errorf("`go install %s`: %w", pkg, err)
+	archive, err := releases(u.env.Releases).archive(ctx, version, u.host.OS, u.host.Arch)
+	if err != nil {
+		return r, err
+	}
+	if err := replace(target, archive); err != nil {
+		return r, fmt.Errorf("putting todomux %s in place of %s: %w", version, target, err)
 	}
 	r.Path = target
 	r.Notes, err = u.servers(ctx, target, version)
 	return r, err
 }
 
-// goCmd runs go with args, returning what it prints.
-func (u *Updater) goCmd(ctx context.Context, args ...string) ([]byte, error) {
-	out, err := u.host.Run(ctx, daemon.Command{Name: "go", Args: args})
-	if errors.Is(err, exec.ErrNotFound) {
-		return nil, errNoGo
-	}
-	return out, err
-}
-
-// replaced is the file go install writes todomux to, which must be the one
-// running: another todomux, such as ./todomux in a checkout, would replace
-// the installed one and restart its service, which it has no business
-// touching.
-func (u *Updater) replaced(ctx context.Context) (string, error) {
-	target, err := u.target(ctx)
-	if err != nil {
-		return "", err
-	}
+// replaced is the file an update replaces: the one this todomux runs from,
+// with symlinks followed, wherever that is. It is an error if it can't be
+// replaced. A file that can't be written counts as such even in a directory
+// that can, as package managers leave theirs so.
+func (u *Updater) replaced() (string, error) {
 	if u.host.Executable == "" {
-		return "", fmt.Errorf("which file this todomux runs from can't be told; `todomux update` replaces %s, so run that one to update it", target)
+		return "", errors.New("which file this todomux runs from can't be told, so it can't be replaced")
 	}
-	if !samePath(u.host.Executable, target) {
-		return "", fmt.Errorf("this todomux runs from %s; `todomux update` replaces %s, so run that one to update it", u.host.Executable, target)
+	target, err := filepath.EvalSymlinks(u.host.Executable)
+	if err == nil {
+		target, err = filepath.Abs(target)
+	}
+	if err != nil {
+		return "", fmt.Errorf("the file this todomux runs from can't be found: %w", err)
+	}
+	// Opening it changes nothing. That it is running is no obstacle, as it
+	// is never written into.
+	f, err := os.OpenFile(target, os.O_WRONLY, 0)
+	if err == nil {
+		f.Close()
+	} else if errors.Is(err, syscall.ETXTBSY) {
+		err = nil
+	}
+	if err == nil {
+		if f, err = beside(target); err == nil {
+			f.Close()
+			os.Remove(f.Name())
+		}
+	}
+	if err != nil {
+		if e, ok := errors.AsType[*fs.PathError](err); ok {
+			err = e.Err // without the path, which may be the new file's
+		}
+		return "", fmt.Errorf("todomux can't replace %s, the file it runs from (%w): update it with whatever installed it", target, err)
 	}
 	return target, nil
 }
 
-// target is the file go install writes todomux to: in GOBIN, or else the
-// bin of GOPATH's first directory.
-func (u *Updater) target(ctx context.Context) (string, error) {
-	out, err := u.goCmd(ctx, "env", "GOBIN", "GOPATH")
+// beside makes a file in target's directory, to take its place.
+func beside(target string) (*os.File, error) {
+	return os.CreateTemp(filepath.Dir(target), ".todomux-update-*")
+}
+
+// replace puts the todomux in archive in target's place, with the same
+// permissions. It never writes into target, which a running service has
+// open.
+func replace(target string, archive []byte) (err error) {
+	info, err := os.Stat(target)
 	if err != nil {
-		if errors.Is(err, errNoGo) {
-			return "", err
+		return err
+	}
+	f, err := beside(target)
+	if err != nil {
+		return err
+	}
+	defer func() {
+		if err != nil {
+			f.Close()
+			os.Remove(f.Name())
 		}
-		return "", fmt.Errorf("asking Go where it installs programs: %w", err)
+	}()
+	if err := unpack(archive, f); err != nil {
+		return err
 	}
-	lines := strings.Split(strings.TrimRight(string(out), "\n"), "\n")
-	name := "todomux"
-	if u.host.OS == "windows" {
-		name += ".exe"
+	if err := f.Chmod(info.Mode().Perm()); err != nil {
+		return err
 	}
-	if len(lines) > 0 && strings.TrimSpace(lines[0]) != "" {
-		return filepath.Join(strings.TrimSpace(lines[0]), name), nil
+	// On the disk before it takes the old one's place, should the power fail.
+	if err := f.Sync(); err != nil {
+		return err
 	}
-	if len(lines) > 1 {
-		if dirs := filepath.SplitList(strings.TrimSpace(lines[1])); len(dirs) > 0 && dirs[0] != "" {
-			return filepath.Join(dirs[0], "bin", name), nil
-		}
+	if err := f.Close(); err != nil {
+		return err
 	}
-	return "", fmt.Errorf("Go has neither GOBIN nor GOPATH, so where it installs todomux can't be told: %s", oneLine(string(out)))
+	return os.Rename(f.Name(), target)
 }
 
 // servers restarts the service if it runs target, and says what became of
@@ -345,8 +366,8 @@ func (u *Updater) restart(ctx context.Context, s *service, target, version strin
 	return fmt.Sprintf("Restarted the service on it: the server answers at %s.", localAddress(listen)), pid, nil
 }
 
-// samePath reports whether a and b lead to the same file, by name: go
-// install puts a new file in the old one's place.
+// samePath reports whether a and b lead to the same file, by name: an
+// update puts a new file in the old one's place.
 func samePath(a, b string) bool {
 	resolve := func(p string) string {
 		if r, err := filepath.EvalSymlinks(p); err == nil {
