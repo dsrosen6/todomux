@@ -167,7 +167,7 @@ func (m *Model) refuseAction(a keymap.Action, stack []keymap.Context) bool {
 var changing = []keymap.Action{
 	keymap.DeleteDown, keymap.DeleteUp, keymap.DeleteToTop, keymap.DeleteToBottom, keymap.Put, keymap.PutAbove,
 	keymap.AddTask, keymap.DeleteTask, keymap.ToggleCheck, keymap.EditTask, keymap.EditField,
-	keymap.EditAtStart, keymap.ClearEdit,
+	keymap.EditAtStart, keymap.EditAtEnd, keymap.ClearEdit,
 	keymap.EditCell, keymap.ToggleCell, keymap.ColumnMenu,
 	keymap.ColumnNarrow, keymap.ColumnWiden, keymap.ColumnNarrowMore, keymap.ColumnWidenMore,
 	keymap.ColumnAutoWidth, keymap.ColumnResize, keymap.ColumnPin, keymap.ColumnWrap,

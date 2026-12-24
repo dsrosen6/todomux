@@ -1,40 +1,40 @@
-╭─ Groceries ──────────────────────────────────────────────────────────────────────────────────────────────── 3 tasks ─╮
-│  Title                ▏ Done ▏ Store                 ▏ Qty ▏ Urgent                                                  │
-│ ▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁🭼▁▁▁▁▁▁🭼▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁🭼▁▁▁▁▁🭼▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁ │
-╭─ Help ───────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+╭─ Help ────────────────────────────────────────────────────────────────────────────────────────────────── 1–36 of 50 ─╮
 │ / search                                                                                                             │
-│ Table                                    Rows                                   Canvas · ctrl+w, then                │
-│   o                add task                G, end          bottom                 shift+left   resize left           │
-│   dd, delete       delete task             ctrl+b, pgup    page up                shift+right  resize right          │
-│   dj, dk, dgg, dG  delete up to there      ctrl+f, pgdown  page down              shift+up     resize up             │
-│   i                edit at the start       ctrl+u          half a page up         shift+down   resize down           │
-│   cc               clear and edit          ctrl+d          half a page down       <            narrower              │
-│   enter            open task                                                      >            wider                 │
-│   yy               copy to clipboard     Every view                               -            shorter               │
-│   shift+drag       select (iTerm2: opt)    v               view settings          +            taller                │
-│   yj, yk, ygg, yG  copy up to there        C               collection settings    =            even out widgets      │
-│   p                put tasks below                                                c, q, x      close widget          │
-│   P                put tasks above       Canvas                                   o            zoom widget           │
-│   left, h          left                    shift+left, H   focus left             T            new canvas            │
-│   right, l         right                   shift+right, L  focus right            t            canvases              │
-│   0                first column            shift+up, K     focus up               r            rename canvas         │
-│   $                last column             shift+down, J   focus down             [            move canvas left      │
-│   a, e             edit cell               z               zoom widget            ]            move canvas right     │
-│   space            toggle checkbox         ], gt           next canvas            S            server connection     │
-│   m                column menu             [, gT           previous canvas                                           │
-│   <                narrow column           M               collections          Main screen                          │
-│   >                widen column            ,               settings               q, ctrl+c    quit                  │
-│   =                automatic width         :               command palette                                           │
-│   /                search                                                       Everywhere                           │
-│   n                next match            Canvas · ctrl+w, then                    esc          cancel                │
-│   N                previous match          v, |            split right            ?            help                  │
-│                                            s               split below            tab          focus next widget     │
-│ Rows                                       h               focus left             shift+tab    focus previous widget │
-│   up, k            up                      l               focus right            u            undo delete or put    │
-│   down, j          down                    k               focus up               ctrl+r       redo                  │
-│   gg, home         top                     j               focus down                                                │
-╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
-│                                                                                                                      │
-│                                                                                                                      │
+│ Table                                    Canvas                                     Text fields, normal mode         ┃
+│   o                add task                ,                 settings                 d, dd, D    delete             ┃
+│   dd, delete       delete task             :                 command palette          c, cc, C    change             ┃
+│   dj, dk, dgg, dG  delete up to there                                                 y, yy       copy               ┃
+│   i                edit at the start     Canvas · ctrl+w, then                        iw, a(, i"  what d, c, y take  ┃
+│   a                edit at the end         v, |              split right              x, r, ~     cut, replace, case ┃
+│   cc               clear and edit          s                 split below              J           join lines         ┃
+│   enter            open task               h                 focus left               p, P        put after, before  ┃
+│   yy               copy to clipboard       l                 focus right              v, V        select text, lines ┃
+│   shift+drag       select (iTerm2: opt)    k                 focus up                 u, ctrl+r   undo, redo         ┃
+│   yj, yk, ygg, yG  copy up to there        j                 focus down               .           repeat change      ┃
+│   p                put tasks below         shift+left        resize left                                             ┃
+│   P                put tasks above         shift+right       resize right                                            ┃
+│   left, h          left                    shift+up          resize up                                               ┃
+│   right, l         right                   shift+down        resize down                                             ┃
+│   0                first column            <                 narrower                                                ┃
+│   $                last column             >                 wider                                                   ┃
+│   e                edit cell               -                 shorter                                                 ┃
+│   space            toggle checkbox         +                 taller                                                  ┃
+│   m                column menu             =                 even out widgets                                        ┃
+│   <                narrow column           c, q, x           close widget                                            ┃
+│   >                widen column            o                 zoom widget                                             ┃
+│   =                automatic width         T                 new canvas                                              ┃
+│   /                search                  t                 canvases                                                ┃
+│   n                next match              r                 rename canvas                                           ┃
+│   N                previous match          [                 move canvas left                                        │
+│                                            ]                 move canvas right                                       │
+│ Rows                                       S                 server connection                                       │
+│   up, k            up                                                                                                │
+│   down, j          down                  Main screen                                                                 │
+│   gg, home         top                     q, ctrl+c         quit                                                    │
+│   G, end           bottom                                                                                            │
+│   ctrl+b, pgup     page up               Everywhere                                                                  │
+│   ctrl+f, pgdown   page down               esc               cancel                                                  │
+│   ctrl+u           half a page up          ?                 help                                                    │
+│   ctrl+d           half a page down        tab               focus next widget                                       │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
  ◆ Main                                                                                  / search · esc cancel · ? help

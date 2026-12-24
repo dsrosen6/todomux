@@ -415,7 +415,7 @@ func (m *Model) action(a keymap.Action, count int) (tea.Cmd, bool) {
 		}
 		m.row = i
 		m.toMatch()
-	case keymap.EditCell, keymap.EditAtStart, keymap.ClearEdit:
+	case keymap.EditCell, keymap.EditAtStart, keymap.EditAtEnd, keymap.ClearEdit:
 		return m.editCell(widget.EditAtOf(a)), true
 	case keymap.ToggleCell:
 		return m.toggle(), true
@@ -573,6 +573,19 @@ func (m *Model) Text(msg tea.KeyPressMsg) tea.Cmd {
 	case m.search.Typing():
 		m.search.Key(msg)
 		m.narrow()
+	}
+	return nil
+}
+
+// OpenField implements [textfield.Owner].
+func (m *Model) OpenField() textfield.Editor {
+	switch {
+	case m.menu != nil && m.menu.stage == statuses:
+		return m.menu.status.OpenField()
+	case m.menu != nil && m.menu.naming():
+		return &m.menu.field
+	case m.menu == nil && m.picker == nil && m.edit != nil:
+		return &m.edit.field
 	}
 	return nil
 }

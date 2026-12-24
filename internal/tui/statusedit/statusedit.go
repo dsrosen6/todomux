@@ -400,6 +400,14 @@ func (e *Editor) Text(msg tea.KeyPressMsg) {
 	}
 }
 
+// OpenField implements [textfield.Owner].
+func (e *Editor) OpenField() textfield.Editor {
+	if e.name == nil {
+		return nil
+	}
+	return &e.name.field
+}
+
 // Paste pastes into the open text field, or the search.
 func (e *Editor) Paste(s string) {
 	switch {

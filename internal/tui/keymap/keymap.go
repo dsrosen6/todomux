@@ -145,7 +145,7 @@ func (k Keymap) Name() string { return k.name }
 
 // LikeVim reports whether what isn't a key behaves as in Vim too: a search
 // of tasks highlights what matches and leaves every task in place, the
-// command palette knows Vim's commands, and a count goes with top and bottom
+// command palette knows Vim's commands, text fields have modes, and a count goes with top and bottom
 // (to that row), deleting and copying tasks and resizing widgets. Everything of the kind
 // follows from this, and nothing from a keymap's name.
 func (k Keymap) LikeVim() bool { return k.likeVim }

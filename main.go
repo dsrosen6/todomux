@@ -70,6 +70,7 @@ func clientOptions(cfg cli.Config) []tui.Option {
 		tui.WithDateFormat(cfg.Dates()),
 		tui.WithNumberStyle(todo.NumberStyle(cfg.NumberStyle)),
 		tui.WithQueryOptions(cfg.QueryOptions()),
+		tui.WithVimModes(cfg.VimModes),
 		tui.WithMouse(cfg.Mouse),
 		tui.WithTheme(cfg.Theme()),
 		tui.WithDimUnfocused(cfg.DimUnfocused),

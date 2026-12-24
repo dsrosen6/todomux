@@ -234,5 +234,5 @@ A line of the config file, or an environment variable, that todomux can't use an
 _Avoid_: Config error, invalid line, warning (for the problem)
 
 **Keymap**:
-A complete, named set of bindings the user selects as a whole, with a Setting: **standard**, the default, or **vim**, which is the standard one with Vim's normal-mode keys, and Vim's ways of searching and of leaving a text field. The user's own bindings go on top of either.
+A complete, named set of bindings the user selects as a whole, with a Setting: **standard**, the default, or **vim**, which is the standard one with Vim's normal-mode keys, and Vim's ways of searching and of editing text: fields that hold a value have insert, normal and visual **modes**, unless a Setting turns those off. The user's own bindings go on top of either.
 _Avoid_: Key scheme, key profile, layout

@@ -61,9 +61,9 @@ func TestBlankNamesAreRefused(t *testing.T) {
 		{"canvas", name, func(h *harness) { h.runEntry("rename canvas") }},
 		{"new canvas", name, func(h *harness) { h.runEntry("new canvas") }},
 		{"view settings", name, func(h *harness) { h.press("v"); h.toRow("Name"); h.press("enter") }},
-		{"checklist", title, func(h *harness) { h.runEntry("show view: checks"); h.press("e") }},
-		{"table", title, func(h *harness) { h.press("e") }},
-		{"task page", title, func(h *harness) { h.press("enter", "enter") }},
+		{"checklist", title, func(h *harness) { h.runEntry("show view: checks"); h.press("a") }},
+		{"table", title, func(h *harness) { h.press("a") }},
+		{"task page", title, func(h *harness) { h.press("enter", "a") }},
 	} {
 		t.Run(tt.field, func(t *testing.T) {
 			t.Parallel()
@@ -75,9 +75,16 @@ func TestBlankNamesAreRefused(t *testing.T) {
 					t.Fatalf("no field is open:\n%s", h.screen())
 				}
 				h.press("ctrl+u", "space", "enter")
-				h.wantFooter(tt.want)
+				if want := tt.want; h.m.Stack()[0] == keymap.Editing {
+					h.wantFooter(want + "  INSERT")
+				} else {
+					h.wantFooter(want)
+				}
 				if !typing() {
 					t.Errorf("the field has closed:\n%s", h.screen())
+				}
+				if h.m.Stack()[0] == keymap.Editing {
+					h.press("esc") // to normal mode
 				}
 				h.press("esc")
 				h.noScreen("can't be empty")
@@ -95,7 +102,7 @@ func TestDeleteToStartOfLine(t *testing.T) {
 		field string
 		open  func(h *harness)
 	}{
-		{"title", func(h *harness) { h.press("e") }},
+		{"title", func(h *harness) { h.press("a") }},
 		{"new canvas", func(h *harness) { h.runEntry("new canvas") }},
 		{"body", func(h *harness) { h.press("enter", "end", "enter") }},
 		{"palette", func(h *harness) { h.press(":") }},

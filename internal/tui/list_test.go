@@ -58,7 +58,7 @@ var listPlaces = []listPlace{
 		search: &listSearch{text: "task size", finds: "› Task page size", hides: "Week starts on"}},
 	{name: "themes", top: keymap.ThemeList, open: func(h *harness) {
 		h.press(",")
-		h.press(slices.Repeat([]string{"down"}, 5)...)
+		h.press(slices.Repeat([]string{"down"}, 6)...)
 		h.press("enter")
 	}},
 	{name: "collections", top: keymap.ManagerList, open: func(h *harness) { h.press("M") }, made: []madeThings{madeCollections},

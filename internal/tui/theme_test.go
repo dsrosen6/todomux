@@ -305,7 +305,7 @@ func TestChooseTheme(t *testing.T) {
 			h := startTrips(t, f, f.Options()...)
 			frame := func() string { return cells(h.rawLine(0))[0].fg }
 			h.openSettings(f, "light_theme")
-			h.wantScreen("Light theme              todomux ▾", "light_theme")
+			h.wantScreen("Light theme               todomux ▾", "light_theme")
 			h.wantFooter("enter choose · / search · esc cancel · ? help")
 			if got := frame(); got != sgr(defaultTheme.Faint) {
 				t.Errorf("behind the menu the canvas is in %s, want it dimmed", got)
@@ -336,7 +336,7 @@ func TestChooseTheme(t *testing.T) {
 
 			// esc goes back to how it was.
 			h.press(down, "esc")
-			h.wantScreen("Light theme              todomux ▾")
+			h.wantScreen("Light theme               todomux ▾")
 			h.wantTheme("after esc", defaultTheme)
 			if len(f.saved) > 0 {
 				t.Errorf("saved %q by looking", f.saved)
@@ -345,7 +345,7 @@ func TestChooseTheme(t *testing.T) {
 			if !slices.Equal(f.saved, []string{"light_theme=catppuccin-latte"}) {
 				t.Errorf("saved %q", f.saved)
 			}
-			h.wantScreen("Light theme              catppuccin-latte ▾")
+			h.wantScreen("Light theme               catppuccin-latte ▾")
 			h.wantTheme("dark, as the terminal", defaultTheme)
 
 			// It opens on the current one, and the arrows step without it.

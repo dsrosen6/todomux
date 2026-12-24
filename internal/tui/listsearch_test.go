@@ -593,7 +593,7 @@ func TestSettingsSearch(t *testing.T) {
 		h.press(",", "/")
 		h.typeText("table")
 		h.wantScreen("› Table dividers", "Table lines")
-		h.noScreen("Task page size")
+		h.noScreen("Number style")
 		h.press("enter", "down", "right")
 		h.wantScreen("/ table", "› Table lines", "plain")
 		if got := f.value("table_lines"); got != "plain" {
@@ -608,7 +608,7 @@ func TestSettingsSearch(t *testing.T) {
 			t.Errorf("something out of sight was changed: %q", f.saved)
 		}
 		h.press("esc")
-		h.wantScreen("Table lines", "Task page size")
+		h.wantScreen("Table lines", "Number style")
 	})
 }
 

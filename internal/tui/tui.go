@@ -35,6 +35,7 @@ type options struct {
 	numberStyle  todo.NumberStyle
 	mouse        bool
 	dimUnfocused bool
+	vimModes     bool
 	scrollbar    ScrollbarSize
 	indicator    ScrollIndicator
 	markers      bool
@@ -101,6 +102,13 @@ func WithMouse(on bool) Option {
 // The default is off.
 func WithDimUnfocused(on bool) Option {
 	return func(o *options) { o.dimUnfocused = on }
+}
+
+// WithVimModes gives text fields that hold a value Vim's insert, normal and
+// visual modes, in a keymap that is like Vim ([keymap.Keymap.LikeVim]). The
+// default is on.
+func WithVimModes(on bool) Option {
+	return func(o *options) { o.vimModes = on }
 }
 
 // WithScrollbarSize sets how thick every scrollbar's thumb is. The
@@ -396,6 +404,7 @@ func defaultOptions() options {
 		query:       todo.QueryOptions{WeekStart: time.Monday},
 		numberStyle: todo.NumberSolid,
 		mouse:       true,
+		vimModes:    true,
 		scrollbar:   ScrollbarThin,
 		indicator:   ScrollBoth,
 		markers:     true,

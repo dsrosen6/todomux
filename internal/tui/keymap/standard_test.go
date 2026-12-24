@@ -93,7 +93,7 @@ var verbs = map[string][]Action{
 	// DeleteItem also clears a default in Collection settings, which its
 	// footer calls "clear": that is deleting too, of what the row holds.
 	"delete": {DeleteItem, DeleteTask, RemoveLines},
-	"edit":   {EditTask, EditCell, EditField},
+	"edit":   {EditTask, EditCell, EditField, EditAtEnd},
 	// h and l are left and right wherever they are bound.
 	"left":  {CellLeft, PrevChoice},
 	"right": {CellRight, NextChoice},

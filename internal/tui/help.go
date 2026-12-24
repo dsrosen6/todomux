@@ -59,7 +59,7 @@ func (h *help) stack() []keymap.Context {
 // openHelp opens help for the context stack focused now.
 func (m *Model) openHelp() {
 	stack := m.stack()
-	m.help = &help{sections: helpSections(m.env.Keymap, stack), of: stack, searchKey: m.env.KeyFor(keymap.FilterItems, helpStack)}
+	m.help = &help{sections: m.helpSections(stack), of: stack, searchKey: m.env.KeyFor(keymap.FilterItems, helpStack)}
 }
 
 // helpAction handles an action while help is open: `/` opens the search,
@@ -233,6 +233,15 @@ func helpBindings(k keymap.Keymap, stack []keymap.Context) []keymap.Binding {
 		return all
 	}
 	return slices.DeleteFunc(all, func(b keymap.Binding) bool { return slices.Contains(canvasOnly, b.Action) })
+}
+
+// helpSections are help's sections for stack.
+func (m *Model) helpSections(stack []keymap.Context) []helpSection {
+	sections := helpSections(m.env.Keymap, stack)
+	if m.vimModes() {
+		sections = append(sections, modesHelp(helpBindings(m.env.Keymap, stack))...)
+	}
+	return sections
 }
 
 // helpSections groups the bindings for stack ([helpBindings]) by context, most

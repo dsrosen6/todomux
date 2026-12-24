@@ -13,8 +13,9 @@ import (
 // Never bind ctrl+h/j/k/l or alt with an arrow by themselves: terminal
 // multiplexers own them.
 var vimChanges = []entry{
-	// esc saves what a field holds, as leaving insert mode does, and only
-	// ctrl+c drops what was typed. A prompt still cancels on both.
+	// esc saves what a field holds, and only ctrl+c drops what was typed. A
+	// prompt still cancels on both. While a field has modes, esc comes here
+	// from normal mode only: the field takes it in the others.
 	{Editing, LeaveEdit, []string{"esc"}},
 	{Editing, CancelEdit, []string{"ctrl+c"}},
 
@@ -49,14 +50,15 @@ var vimChanges = []entry{
 	{OptionEditor, DeleteItem, []string{"d d", "delete"}},
 	{CollectionForm, DeleteItem, []string{"d d", "delete"}},
 
-	{TaskPage, EditField, []string{"enter", "a", "e"}},
 	{TaskPage, EditAtStart, []string{"i"}},
+	{TaskPage, EditAtEnd, []string{"a"}},
 	{TaskPage, ClearEdit, []string{"c c"}},
 	{TaskPage, DeleteTask, []string{"d d", "delete"}},
 	{TaskPage, Copy, []string{"y y"}},
 
-	{Checklist, EditTask, []string{"a", "e"}},
+	{Checklist, EditTask, []string{"e"}},
 	{Checklist, EditAtStart, []string{"i"}},
+	{Checklist, EditAtEnd, []string{"a"}},
 	{Checklist, ClearEdit, []string{"c c"}},
 	{Checklist, AddTask, []string{"o"}},
 	{Checklist, DeleteTask, []string{"d d", "delete"}},
@@ -77,8 +79,9 @@ var vimChanges = []entry{
 
 	{Table, FirstColumn, []string{"0"}},
 	{Table, LastColumn, []string{"$"}},
-	{Table, EditCell, []string{"a", "e"}},
+	{Table, EditCell, []string{"e"}},
 	{Table, EditAtStart, []string{"i"}},
+	{Table, EditAtEnd, []string{"a"}},
 	{Table, ClearEdit, []string{"c c"}},
 	{Table, AddTask, []string{"o"}},
 	{Table, DeleteTask, []string{"d d", "delete"}},

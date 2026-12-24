@@ -170,10 +170,10 @@ func (m *Model) reconfigure() bool {
 	if rebound {
 		m.env.Keymap = m.opts.keymap
 		m.resolver = keymap.NewResolver(m.opts.keymap)
-		if m.help != nil {
-			m.help.sections = helpSections(m.env.Keymap, m.help.of)
-			m.help.searchKey = m.env.KeyFor(keymap.FilterItems, helpStack)
-		}
+	}
+	if m.help != nil && (rebound || m.opts.vimModes != was.vimModes) {
+		m.help.sections = m.helpSections(m.help.of)
+		m.help.searchKey = m.env.KeyFor(keymap.FilterItems, helpStack)
 	}
 	m.env.QueryOptions = m.opts.query
 	m.env.Dates = m.opts.dates

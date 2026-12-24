@@ -89,7 +89,7 @@ var paletteSkips = map[keymap.Action]bool{
 	// resizing.
 	keymap.DeleteDown: true, keymap.DeleteUp: true, keymap.DeleteToTop: true, keymap.DeleteToBottom: true,
 	keymap.CopyDown: true, keymap.CopyUp: true, keymap.CopyToTop: true, keymap.CopyToBottom: true,
-	keymap.EditAtStart: true, keymap.ClearEdit: true,
+	keymap.EditAtStart: true, keymap.EditAtEnd: true, keymap.ClearEdit: true,
 	keymap.NarrowWidget: true, keymap.WidenWidget: true, keymap.ShortenWidget: true, keymap.HeightenWidget: true,
 }
 

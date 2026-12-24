@@ -519,6 +519,13 @@ here updates the rule in the same commit, or doesn't break it.
   stable. `Field` is one line; `Area` is several, for a Text value on the task page, and wraps
   as `textfield.Wrap` does, so text keeps its shape when it opens. Status columns are edited
   through the shared `statusedit.Editor`.
+- **Vim's modes live in `textfield`** (`vim.go`, `command.go`), for `Field` and `Area` alike, and know
+  nothing of the screen or the keymap: `vimCommands` in `vim_test.go` has a line for every command. The root
+  turns them on for the open field (`internal/tui/modes.go`) and offers it each key before the keymap
+  (`Editor.Takes`), so what a field takes needs no binding. Every widget and overlay with a field in the
+  `Editing` or `EditingLines` context implements `textfield.Owner`, and a new one gets a line in
+  `TestVimModesInEveryField`. The bar cursor of insert mode is the terminal's own: the field marks its cell with
+  `widget.BarCursor`, and the root takes the mark out (`widget.TakeBar`).
 - **A value is shown and typed through `internal/tui/values`** (`Show`, `Parse`, `Patch`), so a
   Table cell and the task page read and write it the same way. A Text value may hold line
   breaks: anything that draws a value on one line draws `textfield.FirstLine`, never the raw
@@ -654,8 +661,8 @@ here updates the rule in the same commit, or doesn't break it.
   adds (`o` in vim, where `a` edits). `TestKeysMeanOneVerbInLists` checks it, and holds the few exceptions
   with their reasons (`sharedKeys`).
 - **What differs between keymaps beyond keys follows `Keymap.LikeVim`**, never a comparison of the
-  keymap's name: how search works, the palette's Vim commands, and which actions take a count
-  (`Model.counted`). It is read when it is needed, or followed in `Reconfigure`, as the setting changes
+  keymap's name: how search works, the palette's Vim commands, the modes of text fields, and which
+  actions take a count (`Model.counted`). It is read when it is needed, or followed in `Reconfigure`, as the setting changes
   while the app runs, even in the middle of a search.
 - **A digit goes on with a count before it is a key**, so `0` can be bound and `10j` still works.
 - **In vim `d` and `y` take a motion on tasks** (`j`, `k`, `G`, `gg`). Each pair is an action of its own,
@@ -982,7 +989,8 @@ Product rules the maintainer chose or approved. Change one only with their say-s
   height docked to its right third, at least 40 wide) and full (the whole canvas). `z` on the
   page cycles them in that order; the size holds for the session, and `task_page_size` (default
   centered) is where each launch starts and changes it at once from Settings. A Text field edits in a text
-  area: `enter` breaks the line, `ctrl+s` or `esc` saves (it never discards what was typed), and
+  area: `enter` breaks the line, `ctrl+s` or `esc` (from normal mode, where there are modes) saves (it
+  never discards what was typed), and
   line breaks left at the end are dropped. A Table cell shows a Text value's first line with ` …`
   after it when more follow, unless its column wraps; editing such a cell, or any cell of the
   body, opens the task page on it, and moving to the next cell skips it. A faint ` ≡` follows a
@@ -1057,12 +1065,18 @@ Product rules the maintainer chose or approved. Change one only with their say-s
 - **`enter` on a blank name or title keeps the field open and says that it can't be empty**
   (`widget.EmptyCmd`). A blank value, and a Number view's blank title, clears it, and a new task's blank
   draft ends adding.
-- **In the vim keymap `esc` saves a one-line field that holds a value, and `ctrl+c` drops what was
-  typed**: a title, a cell, a name, a filter's value. A blank name or title leaves the one there was,
-  an empty new task isn't added, and text that isn't valid keeps the field open with its error. Fields
-  that ask for something new (`keymap.Prompt`) cancel on both. In the standard
-  keymap either key drops what was typed. In a text of several lines `esc` saves and `ctrl+c` leaves
-  the text as it was, in both keymaps.
+- **In the vim keymap text that holds a value opens in insert mode: `esc` goes to normal mode, `esc` there
+  saves and closes, and `ctrl+c` drops what was typed from any mode**: a title, a cell, a name, a filter's
+  value, a body. Editing what a task has with `e`, or `enter` on its page, opens it in normal mode at its
+  start instead, unless it is blank: `i`, `a` and `cc` are there for typing at once, so there is no setting
+  for it. `enter` saves one line from either mode. `j` and `k` (and the arrow keys) in normal mode of one
+  line save as `esc` does and go on to the row below or above, with a count that many, so that a list and
+  its fields read as one; a name asked for with no list around it stays. Search, prompts, the palette and
+  the pickers' filters have no modes. The footer's right end names the mode, so nothing moves when it
+  changes. With `vim_modes` off the first `esc` saves and closes. A blank name or title leaves the one there
+  was, an empty new task isn't added, and text that isn't valid keeps the field open with its error. Fields
+  that ask for something new (`keymap.Prompt`) cancel on both. In the standard keymap either key drops what
+  was typed, but in a text of several lines `esc` saves there, and `ctrl+c` leaves the text as it was.
 - **Vim commands typed in full in the palette come first there** (`vimCommand` in `palette.go`), in
   the vim keymap only: `q`, `wq`, `x`, `qa`, `wqa`, `xa`, `w`, `sp`, `vs`, a row's number, `noh` and
   `h`. Anything else searches. As in Vim, `q`, `wq` and `x` close the focused widget and quit only

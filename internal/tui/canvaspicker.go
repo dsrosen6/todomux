@@ -240,6 +240,14 @@ func (p *canvasPicker) Text(msg tea.KeyPressMsg) tea.Cmd {
 	return nil
 }
 
+// OpenField implements [textfield.Owner].
+func (p *canvasPicker) OpenField() textfield.Editor {
+	if p.edit == nil {
+		return nil
+	}
+	return &p.edit.field
+}
+
 func (p *canvasPicker) Update(msg tea.Msg) tea.Cmd {
 	if paste, ok := msg.(tea.PasteMsg); ok {
 		if p.edit != nil {
@@ -358,6 +366,11 @@ func (p *namePrompt) Action(a keymap.Action, _ int) (tea.Cmd, bool) {
 func (p *namePrompt) Text(msg tea.KeyPressMsg) tea.Cmd {
 	p.field.Key(msg)
 	return nil
+}
+
+// OpenField implements [textfield.Owner].
+func (p *namePrompt) OpenField() textfield.Editor {
+	return &p.field
 }
 
 func (p *namePrompt) Update(msg tea.Msg) tea.Cmd {

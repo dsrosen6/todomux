@@ -98,6 +98,9 @@ type status struct {
 	// them have to show: a question's answers, or else the way to help.
 	hints []hint
 	must  int
+	// mode is the mode of the open text field, or "" when it has none. It
+	// stands at the right end, so that nothing else moves for it.
+	mode string
 	// solo is set by fitTabs when only the open canvas's tab is drawn, to
 	// the cells its name gets.
 	solo int
@@ -317,7 +320,7 @@ func tabText(s status, i int) string {
 const tabGap = "  "
 
 func (c roundedChrome) tabAt(width int, s status, x int) (int, bool) {
-	if s = c.fitTabs(width, s); s.solo > 0 {
+	if s = c.fitTabs(width-ansi.StringWidth(modeText(s.mode)), s); s.solo > 0 {
 		return 0, false // only the open one, which a click wouldn't change
 	}
 	start := 1
@@ -374,6 +377,10 @@ func (c roundedChrome) footer(width int, s status) string {
 	if width <= 0 {
 		return ""
 	}
+	if mode := modeText(s.mode); mode != "" {
+		s.mode = ""
+		return widget.Fit(c.footer(width-ansi.StringWidth(mode), s)+mode, width)
+	}
 	mark := ""
 	switch {
 	case s.refusal != "" && s.message == "" && s.pending == "":
@@ -421,7 +428,10 @@ func (c roundedChrome) footer(width int, s status) string {
 	case s.message != "":
 		right = widget.Message(widget.Warning, s.message)
 	case s.pending != "":
-		right = widget.Accent.Render(s.pending+" …") + "  " + hintText(s.hints)
+		right = widget.Accent.Render(s.pending + " …")
+		if len(s.hints) > 0 {
+			right += "  " + hintText(s.hints)
+		}
 	default:
 		right = hintText(fitHints(s.hints, width-ansi.StringWidth(left)-2))
 	}
@@ -436,6 +446,14 @@ func (c roundedChrome) footer(width int, s status) string {
 		rw = ansi.StringWidth(right)
 	}
 	return left + strings.Repeat(" ", width-lw-rw) + right
+}
+
+// modeText is how the footer names a text field's mode.
+func modeText(mode string) string {
+	if mode == "" {
+		return ""
+	}
+	return " " + widget.Accent.Bold().Render(mode) + " "
 }
 
 // fitHints drops hints from the end, keeping the last ("? help"), until

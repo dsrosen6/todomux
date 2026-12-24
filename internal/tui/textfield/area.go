@@ -8,25 +8,21 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 
-	"github.com/dsrosen6/todomux/internal/tui/keymap"
 	"github.com/dsrosen6/todomux/internal/tui/widget"
 )
 
 // An Area is text of several lines with a cursor, wrapped to its width:
 // a Text value on the task page. Enter, which the owner's keymap context
-// leaves to it, breaks the line. Its zero value is empty.
+// leaves to it, breaks the line. Make one with [NewArea].
 type Area struct {
-	text []rune
-	pos  int // cursor, 0..len(text)
-	// width is the width last drawn, which up and down move through.
-	width int
+	buffer
 }
 
 // NewArea returns an area holding s with the cursor at the end. Line
 // breaks are kept, "\r\n" and "\r" becoming "\n".
 func NewArea(s string) Area {
 	r := []rune(lineBreaks(s))
-	return Area{text: r, pos: len(r)}
+	return Area{buffer{text: r, pos: len(r), lines: true}}
 }
 
 // OpenArea returns an area on s, which opens as at says.
@@ -37,6 +33,8 @@ func OpenArea(s string, at widget.EditAt) Area {
 		a.pos = 0
 	case widget.Cleared:
 		a = NewArea("")
+	case widget.AtText:
+		a.vim.toText = true
 	}
 	return a
 }
@@ -46,122 +44,18 @@ func lineBreaks(s string) string {
 	return strings.NewReplacer("\r\n", "\n", "\r", "\n").Replace(s)
 }
 
-// Value returns the text.
-func (a Area) Value() string { return string(a.text) }
-
 // Key applies a key: typed text is inserted at the cursor and enter
 // breaks the line; backspace and delete edit; left and right move a
 // character, up and down a row of the wrapped text, and home and end
-// to the ends of the line. Other keys are ignored.
-func (a *Area) Key(msg tea.KeyPressMsg) {
-	k := msg.Key()
-	if k.Text != "" && k.Mod&^tea.ModShift == 0 {
-		a.insert(k.Text)
-		return
-	}
-	switch k.Code {
-	case tea.KeyEnter:
-		a.insert("\n")
-	case tea.KeyBackspace:
-		if a.pos > 0 {
-			a.text = slices.Delete(a.text, a.pos-1, a.pos)
-			a.pos--
-		}
-	case tea.KeyDelete:
-		if a.pos < len(a.text) {
-			a.text = slices.Delete(a.text, a.pos, a.pos+1)
-		}
-	case tea.KeyLeft:
-		a.pos = max(0, a.pos-1)
-	case tea.KeyRight:
-		a.pos = min(len(a.text), a.pos+1)
-	case tea.KeyHome:
-		for a.pos > 0 && a.text[a.pos-1] != '\n' {
-			a.pos--
-		}
-	case tea.KeyEnd:
-		for a.pos < len(a.text) && a.text[a.pos] != '\n' {
-			a.pos++
-		}
-	case tea.KeyUp:
-		a.vertical(-1)
-	case tea.KeyDown:
-		a.vertical(1)
-	}
-}
-
-// vertical moves the cursor dir rows of the wrapped text up or down,
-// keeping its column as near as the row allows.
-func (a *Area) vertical(dir int) {
-	rows := wrapRows(a.text, a.width)
-	r := cursorRow(rows, a.pos)
-	to := r + dir
-	if to < 0 || to >= len(rows) {
-		return
-	}
-	col := ansi.StringWidth(string(a.text[rows[r].start:a.pos]))
-	row := rows[to]
-	end := row.end
-	if !row.last && end > row.start {
-		end-- // the row's end is where the next row starts
-	}
-	a.pos = row.start
-	for a.pos < end && ansi.StringWidth(string(a.text[row.start:a.pos+1])) <= col {
-		a.pos++
-	}
-}
+// to the ends of the line. Other keys are ignored. With modes on it is a
+// command in normal and visual mode (see [Editor]).
+func (a *Area) Key(msg tea.KeyPressMsg) { a.key(msg) }
 
 // Paste inserts s at the cursor, keeping its line breaks.
-func (a *Area) Paste(s string) { a.insert(lineBreaks(s)) }
-
-func (a *Area) insert(s string) {
-	r := []rune(s)
-	a.text = slices.Insert(a.text, a.pos, r...)
-	a.pos += len(r)
-}
-
-// Delete is [Field.Delete].
-func (a *Area) Delete(action keymap.Action) {
-	switch action {
-	case keymap.DeleteWord:
-		a.DeleteWord()
-	case keymap.DeleteToStart:
-		a.DeleteToStart()
-	}
-}
-
-// DeleteToStart deletes from the cursor back to the start of its line, however
-// many rows that wraps onto. At the start of a line it does nothing.
-func (a *Area) DeleteToStart() {
-	i := a.pos
-	for i > 0 && a.text[i-1] != '\n' {
-		i--
-	}
-	a.text = slices.Delete(a.text, i, a.pos)
-	a.pos = i
-}
-
-// DeleteWord deletes the word before the cursor and any spaces after it,
-// as ctrl+w does in a shell; at the start of a line it joins the line to
-// the one before.
-func (a *Area) DeleteWord() {
-	i := a.pos
-	if i > 0 && a.text[i-1] == '\n' {
-		i--
-	} else {
-		for i > 0 && a.text[i-1] != '\n' && unicode.IsSpace(a.text[i-1]) {
-			i--
-		}
-		for i > 0 && !unicode.IsSpace(a.text[i-1]) {
-			i--
-		}
-	}
-	a.text = slices.Delete(a.text, i, a.pos)
-	a.pos = i
-}
+func (a *Area) Paste(s string) { a.paste(s) }
 
 // View renders the text wrapped to width cells, a line per row, as
-// [Wrap] wraps it, with the cursor in reverse video. A space that hangs
+// [Wrap] wraps it, with the cursor as [buffer.draw] draws it. A space that hangs
 // past the width is left out, unless the cursor is on it, so no line is
 // wider than width. It remembers width for moving up and down.
 func (a *Area) View(width int) []string {
@@ -170,24 +64,17 @@ func (a *Area) View(width int) []string {
 	r := cursorRow(rows, a.pos)
 	out := make([]string, 0, len(rows)+1)
 	for i, row := range rows {
-		s := string(a.text[row.start:row.end])
-		switch {
-		case i != r:
-			out = append(out, a.fit(s))
-		case a.past(row):
+		end := row.end
+		if a.fit(string(a.text[row.start:end])) != string(a.text[row.start:end]) && a.pos != end-1 {
+			end-- // the space that hangs
+		}
+		if i == r && a.past(row) {
 			// No room for the cursor at the row's end: it starts a line
 			// of its own.
-			out = append(out, string(a.text[row.start:a.pos]), widget.Cursor.Render(" ")+string(a.text[a.pos:row.end]))
-		default:
-			under, after := " ", ""
-			if a.pos < row.end {
-				under, after = string(a.text[a.pos]), string(a.text[a.pos+1:row.end])
-				if a.fit(s) != s && after != "" {
-					after = after[:len(after)-1] // the space that hangs
-				}
-			}
-			out = append(out, string(a.text[row.start:a.pos])+widget.Cursor.Render(under)+after)
+			out = append(out, a.draw(row.start, a.pos, false), a.draw(a.pos, end, true))
+			continue
 		}
+		out = append(out, a.draw(row.start, end, row.last))
 	}
 	return out
 }

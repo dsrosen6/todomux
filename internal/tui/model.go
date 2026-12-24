@@ -18,6 +18,7 @@ import (
 	"github.com/dsrosen6/todomux/internal/tui/keymap"
 	"github.com/dsrosen6/todomux/internal/tui/layout"
 	"github.com/dsrosen6/todomux/internal/tui/taskpage"
+	"github.com/dsrosen6/todomux/internal/tui/textfield"
 	"github.com/dsrosen6/todomux/internal/tui/widget"
 )
 
@@ -109,6 +110,8 @@ type Model struct {
 	quiet todo.Service
 	// register is what Put puts.
 	register register
+	// typed is what text fields with Vim's modes remember (see modes.go).
+	typed textfield.Memory
 
 	// source says whether the server can be reached; nil with a local
 	// service, and then nothing below is ever set (see offline.go).
@@ -247,6 +250,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if again := m.followSettings(); again != nil {
 		cmd = tea.Batch(cmd, again)
 	}
+	m.setModes()
 	m.sayRelease()
 	if ask := m.askBackground(); ask != nil {
 		cmd = tea.Batch(cmd, ask)
@@ -500,6 +504,10 @@ func (m *Model) key(msg tea.KeyPressMsg) tea.Cmd {
 	if m.leaving != nil && m.canvas == nil { // from a launch, with nothing to go back to
 		stack = canvasStack
 	}
+	if m.leaving == nil && m.fieldTakes(msg) {
+		m.status, m.failed = "", ""
+		return tea.Batch(m.text(msg), m.copyTyped(), m.leaveUpOrDown(stack))
+	}
 	res := m.resolver.Feed(msg.String(), stack, time.Now())
 	if m.leaving != nil { // which takes a moment, and starts nothing new
 		if res.Outcome == keymap.Resolved && res.Action == keymap.Quit {
@@ -517,18 +525,23 @@ func (m *Model) key(msg tea.KeyPressMsg) tea.Cmd {
 		}
 	case keymap.Unbound:
 		if slices.ContainsFunc(stack, keymap.Context.IsText) {
-			if m.help != nil {
-				m.help.text(msg)
-				return nil
-			}
-			if m.overlay != nil {
-				return m.toOverlay(m.overlay.Text(msg))
-			}
-			id, w := m.focused()
-			return m.toLeaf(id, w.Text(msg))
+			return tea.Batch(m.text(msg), m.leaveUpOrDown(stack))
 		}
 	}
 	return nil
+}
+
+// text gives a key to the open text field.
+func (m *Model) text(msg tea.KeyPressMsg) tea.Cmd {
+	if m.help != nil {
+		m.help.text(msg)
+		return nil
+	}
+	if m.overlay != nil {
+		return m.toOverlay(m.overlay.Text(msg))
+	}
+	id, w := m.focused()
+	return m.toLeaf(id, w.Text(msg))
 }
 
 // action carries out a resolved action: an open confirm or overlay takes
@@ -655,7 +668,9 @@ func (m *Model) counted(a keymap.Action, count int) (keymap.Action, int) {
 // View implements [tea.Model].
 func (m *Model) View() tea.View {
 	widget.SetTheme(m.theme())
-	v := tea.NewView(m.render())
+	screen, cursor := m.render()
+	v := tea.NewView(screen)
+	v.Cursor = cursor
 	v.AltScreen = true
 	if m.opts.mouse {
 		v.MouseMode = tea.MouseModeAllMotion
@@ -669,10 +684,12 @@ func (m *Model) View() tea.View {
 
 // render draws the screen: the canvas above, the footer on the last line.
 // While a modal (an overlay, help or a confirm) is open, the canvas behind
-// it is dimmed, unless a theme is being chosen, to show the theme on it.
-func (m *Model) render() string {
+// it is dimmed, unless a theme is being chosen, to show the theme on it. The
+// cursor is a bar in a text field, for the terminal to draw, or nil when there
+// is none: every other cursor is part of the screen.
+func (m *Model) render() (string, *tea.Cursor) {
 	if m.width <= 0 || m.height <= 0 {
-		return ""
+		return "", nil
 	}
 	blank := strings.Repeat(" ", m.width)
 	layers := []*lipgloss.Layer{
@@ -693,8 +710,13 @@ func (m *Model) render() string {
 	}
 	layers = append(layers, lipgloss.NewLayer(m.chrome.footer(m.width, m.statusLine())).Y(m.height-1))
 	screen := lipgloss.NewCanvas(m.width, m.height).Compose(lipgloss.NewCompositor(layers...))
+	var cursor *tea.Cursor
+	if x, y, ok := widget.TakeBar(screen); ok {
+		cursor = tea.NewCursor(x, y)
+		cursor.Shape, cursor.Blink, cursor.Color = tea.CursorBar, false, widget.TextColor()
+	}
 	widget.PaintText(screen)
-	return screen.Render()
+	return screen.Render(), cursor
 }
 
 // canvasArea is the screen area the canvas fills: all but the footer.
@@ -775,6 +797,12 @@ func (m *Model) statusLine() status {
 	if m.confirm != nil {
 		s.must = len(s.hints)
 	}
+	if f := m.field(); f != nil && m.vimModes() {
+		s.mode = f.Mode().String()
+		if keys := f.Pending(); keys != "" && s.pending == "" {
+			s.pending, s.hints = keys, nil
+		}
+	}
 	s.disconnected = m.lost != nil
 	if errors.Is(m.lost, todo.ErrRefused) {
 		s.refusal = m.lost.Error()
@@ -833,7 +861,7 @@ func (m *Model) hints() []hint {
 		}
 		hints = append(hints, hint{key, desc})
 	}
-	return hints
+	return m.modeHints(hints, stack)
 }
 
 // pendingFirst are the continuations of a pending sequence worth showing

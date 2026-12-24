@@ -1,6 +1,7 @@
 package textfield_test
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/dsrosen6/todomux/internal/tui/keymap"
@@ -43,7 +44,7 @@ func TestDeleteWord(t *testing.T) {
 	}
 	for _, tt := range tests {
 		f := textfield.New(tt.start)
-		f.DeleteWord()
+		f.Delete(keymap.DeleteWord)
 		if got := f.Value(); got != tt.want {
 			t.Errorf("DeleteWord on %q = %q, want %q", tt.start, got, tt.want)
 		}
@@ -93,5 +94,24 @@ func TestViewScrollsToCursor(t *testing.T) {
 	f.Key(tuitest.Key(t, "home"))
 	if got := tuitest.Plain(f.View(5)); got != "Groc…\n" {
 		t.Errorf("View(5) at home = %q, want the start", got)
+	}
+}
+
+// The cursor's character is always on screen, with some of what follows it.
+func TestViewShowsWhatFollowsTheCursor(t *testing.T) {
+	const text = "Call the dentist to move 木曜日's appointment to Friday"
+	runes := []rune(text)
+	for _, width := range []int{4, 10, 20} {
+		f := textfield.New(text)
+		for p := len(runes) - 1; p >= 0; p-- {
+			f.Key(tuitest.Key(t, "left"))
+			next := string(runes[p : p+1])
+			if width >= 10 {
+				next = string(runes[p:min(p+2, len(runes))])
+			}
+			if got := tuitest.Plain(f.View(width)); !strings.Contains(got, next) {
+				t.Errorf("View(%d) at %d = %q, which lacks %q", width, p, got, next)
+			}
+		}
 	}
 }

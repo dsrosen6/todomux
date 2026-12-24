@@ -7,25 +7,25 @@
 │                                                                                                                      │
 │                                                                                                                      │
 │                                                                                                                      │
-│                           ╭─ Settings ───────────────────────────────────────────────────╮                           │
+│                           ╭─ Settings ────────────────────────────────────── 1–17 of 18 ─╮                           │
 │                           │ / search                                                     │                           │
-│                           │   Week starts on           monday  set by TODOMUX_WEEK_START │                           │
-│                           │ › Mouse                    true        mouse                 │                           │
-│                           │   Date format              iso                               │                           │
-│                           │   Time format              24h                               │                           │
-│                           │   Theme                    auto                              │                           │
-│                           │   Dark theme               todomux ▾                         │                           │
-│                           │   Light theme              todomux ▾                         │                           │
-│                           │   Paint background         false                             │                           │
-│                           │   Dim unfocused widgets    false                             │                           │
-│                           │   Number style             solid                             │                           │
-│                           │   Scrollbar size           thin                              │                           │
-│                           │   Scroll indicator         both                              │                           │
-│                           │   Column markers           true                              │                           │
-│                           │   Table dividers           full                              │                           │
-│                           │   Table lines              fitted                            │                           │
-│                           │   Task page size           centered                          │                           │
-│                           │   Collection browser size  large                             │                           │
+│                           │   Week starts on           monday  set by TODOMUX_WEEK_START ┃                           │
+│                           │ › Vim modes in text fields  true        vim_modes            ┃                           │
+│                           │   Mouse                     true                             ┃                           │
+│                           │   Date format               iso                              ┃                           │
+│                           │   Time format               24h                              ┃                           │
+│                           │   Theme                     auto                             ┃                           │
+│                           │   Dark theme                todomux ▾                        ┃                           │
+│                           │   Light theme               todomux ▾                        ┃                           │
+│                           │   Paint background          false                            ┃                           │
+│                           │   Dim unfocused widgets     false                            ┃                           │
+│                           │   Number style              solid                            ┃                           │
+│                           │   Scrollbar size            thin                             ┃                           │
+│                           │   Scroll indicator          both                             ┃                           │
+│                           │   Column markers            true                             ┃                           │
+│                           │   Table dividers            full                             ┃                           │
+│                           │   Table lines               fitted                           ┃                           │
+│                           │   Task page size            centered                         │                           │
 │                           ╰──────────────────────────────────────────────────────────────╯                           │
 │                                                                                                                      │
 │                                                                                                                      │

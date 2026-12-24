@@ -105,6 +105,7 @@ func (h *harness) later() {
 func newFakeSettings() *fakeSettings {
 	return &fakeSettings{list: []tui.Setting{
 		{Key: "week_start", Label: "Week starts on", Value: "monday", Values: []string{"monday", "sunday"}},
+		{Key: "vim_modes", Label: "Vim modes in text fields", Value: "true", Values: []string{"true", "false"}},
 		{Key: "mouse", Label: "Mouse", Value: "true", Values: []string{"true", "false"}},
 		{Key: "date_format", Label: "Date format", Value: "iso", Values: []string{"iso", "us", "eu"}},
 		{Key: "time_format", Label: "Time format", Value: "24h", Values: []string{"24h", "12h"}},
@@ -161,6 +162,7 @@ func (f *fakeSettings) Options() []tui.Option {
 		tui.WithQueryOptions(todo.QueryOptions{WeekStart: week}),
 		tui.WithDateFormat(datefmt.Format{Order: datefmt.Order(f.value("date_format")), Clock: datefmt.Clock(f.value("time_format"))}),
 		tui.WithNumberStyle(todo.NumberStyle(f.value("number_style"))),
+		tui.WithVimModes(f.value("vim_modes") == "true"),
 		tui.WithMouse(f.value("mouse") == "true"),
 		tui.WithTheme(theme.Choice{Mode: theme.Mode(f.value("theme")), Dark: f.value("dark_theme"), Light: f.value("light_theme"), Colors: f.colors, Paint: f.value("paint_background") == "true"}),
 		tui.WithDimUnfocused(f.value("dim_unfocused") == "true"),
@@ -205,7 +207,7 @@ func TestSettingsCycleNumberStyleLive(t *testing.T) {
 		if !slices.Equal(f.saved, []string{"number_style=plain"}) {
 			t.Errorf("saved %q, want number_style=plain", f.saved)
 		}
-		h.wantScreen("Number style             plain")
+		h.wantScreen("Number style              plain")
 		h.press("esc")
 		h.wantScreen("7.5 h")
 
@@ -346,7 +348,7 @@ func TestSettingsSaveFailureKeepsValue(t *testing.T) {
 		h := start(t, svc, 80, 24, tui.WithSettings(f))
 		h.openSettings(f, "number_style")
 		h.press("enter")
-		h.wantScreen("permission denied", "Number style             solid")
+		h.wantScreen("permission denied", "Number style              solid")
 		h.press("esc")
 		h.noScreen("7.5 h") // still big digits
 	})
@@ -358,19 +360,19 @@ func TestSettingsArrowsStepValues(t *testing.T) {
 		h := start(t, localtest.New(t), 120, 40, tui.WithSettings(f))
 		h.openSettings(f, "table_dividers")
 		// The cursor row names the config key, faint at its right.
-		h.wantScreen("Table dividers           full")
+		h.wantScreen("Table dividers            full")
 		if got := h.modal("Settings"); !strings.Contains(got, "table_dividers") || strings.Contains(got, "date_format") {
 			t.Errorf("Settings reads %q, want only the cursor row's key", got)
 		}
 		h.press("right")
-		h.wantScreen("Table dividers           header")
+		h.wantScreen("Table dividers            header")
 		h.press("l", "l")
-		h.wantScreen("Table dividers           underline")
+		h.wantScreen("Table dividers            underline")
 		h.press("left", "h")
-		h.wantScreen("Table dividers           header")
+		h.wantScreen("Table dividers            header")
 		// Round from the first to the last.
 		h.press("left", "left")
-		h.wantScreen("Table dividers           stripes")
+		h.wantScreen("Table dividers            stripes")
 		want := []string{"table_dividers=header", "table_dividers=grid", "table_dividers=underline", "table_dividers=grid",
 			"table_dividers=header", "table_dividers=full", "table_dividers=stripes"}
 		if !slices.Equal(f.saved, want) {

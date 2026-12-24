@@ -376,6 +376,14 @@ func (m *Model) Text(msg tea.KeyPressMsg) tea.Cmd {
 	return nil
 }
 
+// OpenField implements [textfield.Owner].
+func (m *Model) OpenField() textfield.Editor {
+	if m.edit == nil {
+		return nil
+	}
+	return &m.edit.field
+}
+
 // Update handles the manager's own results and service events.
 func (m *Model) Update(msg tea.Msg) tea.Cmd {
 	switch msg := msg.(type) {

@@ -32,6 +32,7 @@ func TestConfigShow(t *testing.T) {
 					"week_start     monday  (default)\n" +
 					"keymap         standard  (default)\n" +
 					"keys           {}  (default)\n" +
+					"vim_modes      true  (default)\n" +
 					"mouse          true  (default)\n" +
 					"date_format    iso  (default)\n" +
 					"time_format    24h  (default)\n" +
@@ -76,6 +77,7 @@ func TestConfigShow(t *testing.T) {
 					"week_start        sunday              (file)\n" +
 					"keymap            standard            (default)\n" +
 					"keys              {\"task.add\":[\"n\"]}  (file)\n" +
+					"vim_modes         true                (default)\n" +
 					"mouse             false               (file)\n" +
 					"date_format       eu                  (env TODOMUX_DATE_FORMAT)\n" +
 					"time_format       24h                 (default)\n" +
@@ -109,6 +111,7 @@ func TestConfigShow(t *testing.T) {
 					"week_start        monday      (default)\n" +
 					"keymap            standard    (default)\n" +
 					"keys              {}          (default)\n" +
+					"vim_modes         true        (default)\n" +
 					"mouse             false       (env TODOMUX_MOUSE)\n" +
 					"date_format       iso         (default)\n" +
 					"time_format       24h         (default)\n" +
@@ -181,6 +184,7 @@ func TestSettingsList(t *testing.T) {
 	want := []cli.SettingInfo{
 		{Key: "week_start", Value: "sunday", Values: []string{"monday", "sunday"}, SetBy: "TODOMUX_WEEK_START"},
 		{Key: "keymap", Value: "standard", Values: []string{"standard", "vim"}},
+		{Key: "vim_modes", Value: "true", Values: []string{"true", "false"}},
 		{Key: "mouse", Value: "true", Values: []string{"true", "false"}},
 		{Key: "date_format", Value: "iso", Values: []string{"iso", "us", "eu"}},
 		{Key: "time_format", Value: "24h", Values: []string{"24h", "12h"}},

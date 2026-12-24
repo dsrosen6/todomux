@@ -114,11 +114,14 @@ const (
 	DeleteTask  Action = "task.delete"
 	ToggleCheck Action = "task.toggle-check"
 	EditTask    Action = "task.edit"
-	// EditAtStart edits as EditTask, EditCell and EditField do, with the
-	// text cursor at the start of the text rather than its end, and
-	// ClearEdit with the text cleared. What isn't typed, such as a checkbox,
-	// they toggle or pick likewise. The standard keymap leaves them unbound.
+	// EditAtStart and EditAtEnd edit as EditTask, EditCell and EditField do,
+	// typing at the start of the text or its end, and ClearEdit with the text
+	// cleared. Where text fields have Vim's modes the other three open what
+	// text there is in normal mode instead. What isn't typed, such as a
+	// checkbox, all of them toggle or pick likewise. The standard keymap
+	// leaves these unbound.
 	EditAtStart Action = "edit.start"
+	EditAtEnd   Action = "edit.end"
 	ClearEdit   Action = "edit.clear"
 	// OpenTask opens the task page of the task under the cursor.
 	OpenTask Action = "task.open"
@@ -340,6 +343,7 @@ var actions = []struct {
 	{ToggleCheck, "toggle done"},
 	{EditTask, "edit title"},
 	{EditAtStart, "edit at the start"},
+	{EditAtEnd, "edit at the end"},
 	{ClearEdit, "clear and edit"},
 	{OpenTask, "open task"},
 	{Copy, "copy to clipboard"},
@@ -406,7 +410,7 @@ var unboundByDefault = map[Action][]Context{
 	LockCanvas: {Canvas}, LockView: {Widget},
 
 	HalfPageUp: {List}, HalfPageDown: {List}, CursorRow: {List},
-	EditAtStart: {Checklist, Table, TaskPage}, ClearEdit: {Checklist, Table, TaskPage},
+	EditAtStart: {Checklist, Table, TaskPage}, EditAtEnd: {Checklist, Table, TaskPage}, ClearEdit: {Checklist, Table, TaskPage},
 	FirstColumn: {Table}, LastColumn: {Table},
 	NextMatch: {Checklist, Table}, PrevMatch: {Checklist, Table},
 	Redo:       {Global},

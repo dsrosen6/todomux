@@ -8,6 +8,7 @@ import (
 	"github.com/dsrosen6/todomux/internal/todo"
 	"github.com/dsrosen6/todomux/internal/tui/keymap"
 	"github.com/dsrosen6/todomux/internal/tui/table"
+	"github.com/dsrosen6/todomux/internal/tui/textfield"
 	"github.com/dsrosen6/todomux/internal/tui/widget"
 )
 
@@ -76,6 +77,11 @@ func (b *browser) Action(a keymap.Action, count int) (tea.Cmd, bool) {
 		}
 	}
 	return nil, false
+}
+
+// OpenField implements [textfield.Owner].
+func (b *browser) OpenField() textfield.Editor {
+	return b.table.OpenField()
 }
 
 // Title is the box's title for help and tests; the frame shows [Frame].

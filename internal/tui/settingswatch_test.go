@@ -146,12 +146,12 @@ func TestSettingsMenuFollows(t *testing.T) {
 		h.openSettings(f, "time_format")
 		f.elsewhere("date_format", "eu")
 		h.press("enter")
-		h.wantScreen("Date format              eu", "Time format              12h")
+		h.wantScreen("Date format               eu", "Time format               12h")
 		h.later()
-		h.wantScreen("Date format              eu", "Time format              12h")
+		h.wantScreen("Date format               eu", "Time format               12h")
 		f.elsewhere("time_format", "24h")
 		h.later()
-		h.wantScreen("Time format              24h")
+		h.wantScreen("Time format               24h")
 		h.press("enter", "esc") // from the value shown
 		if want := []string{"time_format=12h", "time_format=12h"}; !slices.Equal(f.saved, want) {
 			t.Errorf("saved %q, want %q", f.saved, want)

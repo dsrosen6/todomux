@@ -59,6 +59,9 @@ type Config struct {
 	Keymap string `mapstructure:"keymap"`
 	// Keys overrides the preset's bindings: action name → key sequences.
 	Keys map[string][]string `mapstructure:"keys"`
+	// VimModes gives text fields Vim's insert, normal and visual modes, in
+	// the vim keymap only.
+	VimModes bool `mapstructure:"vim_modes"`
 	// Mouse turns mouse support on. Off leaves the mouse to the terminal,
 	// for its own text selection.
 	Mouse bool `mapstructure:"mouse"`
@@ -205,6 +208,7 @@ var settings = []setting{
 	oneOf("week_start", "monday", "sunday").named("Week starts on"),
 	oneOf("keymap", keymap.Presets()...).named("Keymap"),
 	{key: "keys", label: "Key bindings", def: map[string]any{}, noEnv: true, want: `action names with lists of keys, such as {"task.add": ["a", "n"]}`, valid: isObject},
+	boolean("vim_modes", true).named("Vim modes in text fields"),
 	boolean("mouse", true).named("Mouse"),
 	oneOf("date_format", "iso", "us", "eu").named("Date format"),
 	oneOf("time_format", "24h", "12h").named("Time format"),

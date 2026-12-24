@@ -350,6 +350,10 @@ const (
 	AtStart
 	// Cleared has no text.
 	Cleared
+	// AtText is to go to a place in the text first: in normal mode at its
+	// start, where fields have Vim's modes and there is any text. Else it is
+	// AtEnd.
+	AtText
 )
 
 // EditAtOf is how the field that a opens, one of the actions that edit what
@@ -360,6 +364,8 @@ func EditAtOf(a keymap.Action) EditAt {
 		return AtStart
 	case keymap.ClearEdit:
 		return Cleared
+	case keymap.EditTask, keymap.EditCell, keymap.EditField:
+		return AtText
 	}
 	return AtEnd
 }

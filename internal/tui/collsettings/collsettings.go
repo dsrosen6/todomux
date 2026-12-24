@@ -1257,6 +1257,19 @@ func (m *Model) Text(msg tea.KeyPressMsg) tea.Cmd {
 	return nil
 }
 
+// OpenField implements [textfield.Owner].
+func (m *Model) OpenField() textfield.Editor {
+	switch {
+	case m.status != nil:
+		return m.status.OpenField()
+	case m.edit != nil:
+		return &m.edit.field
+	case m.area != nil:
+		return m.area
+	}
+	return nil
+}
+
 // Update handles the page's own results and service events.
 func (m *Model) Update(msg tea.Msg) tea.Cmd {
 	if m.status != nil {

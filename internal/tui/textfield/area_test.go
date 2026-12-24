@@ -112,7 +112,7 @@ func TestAreaDeleteWord(t *testing.T) {
 	}
 	for _, tt := range tests {
 		a := textfield.NewArea(tt.start)
-		a.DeleteWord()
+		a.Delete(keymap.DeleteWord)
 		if got := a.Value(); got != tt.want {
 			t.Errorf("DeleteWord on %q = %q, want %q", tt.start, got, tt.want)
 		}

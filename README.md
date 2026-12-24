@@ -225,7 +225,8 @@ On tasks:
 | `gg`, `G`, `5G` | top, bottom, row 5 |
 | `ctrl+d` / `ctrl+u`, `ctrl+f` / `ctrl+b` | half a page, a page, down / up |
 | `0` / `$` | first / last column of a table |
-| `i` / `a` | edit, with the text cursor at the start / end |
+| `i` / `a` | edit, typing at the start / end |
+| `e` | edit, moving through the text first (normal mode, below) |
 | `cc` | clear and edit |
 | `o` | add a task |
 | `enter` | open the task page |
@@ -260,11 +261,34 @@ On widgets and canvases:
 | `ctrl+w` `[` / `]` | move the canvas left / right |
 | `ctrl+w` `t` / `T` | canvases / new canvas |
 
-- **Typing**: `esc` saves what you typed in a title, a cell or another field with a value, and
-  `ctrl+c` discards it. In a text of several lines, such as a task's Notes, `esc` saves and `ctrl+c`
-  discards too, as in the standard keymap. `ctrl+u` deletes back to the start of the line here, and moves
-  half a page only in lists. Search, the command palette, option pickers and the fields
-  for connecting to a server cancel on either.
+In a title, a cell or another field with a value, and in a text of several lines such as a task's Notes,
+you type in insert mode, and the bottom right of the screen names the mode. `e` on a task, and `enter` on
+its page, open text that is there in normal mode; everything else opens in insert mode. `esc` goes to
+normal mode, and a second `esc` saves and closes the field. `enter` saves a field of one line from either
+mode, `ctrl+s` saves a text of several lines, and `ctrl+c` discards what you typed from any mode. In
+normal mode:
+
+| Key | Does |
+|---|---|
+| `h` `l`, `w` `b` `e`, `0` `^` `$`, `gg` `G` | move |
+| `j` `k` | move by line; in a field of one line, save it and go to the row below / above |
+| `f` `F` `t` `T` and a character, then `;` / `,` | go to that character, then to the next / previous one |
+| `i` `a` `I` `A` | insert before or after the cursor, at the start or end of the line |
+| `o` `O` | insert on a new line below / above, in a text of several lines |
+| `d` `c` `y` and a movement, `dd` `cc` `yy`, `D` `C` | delete, change, copy |
+| `iw` `aw`, `i"` `a"`, `i(` `a(` and other quotes and brackets, after `d` `c` `y` | the word, or what is between them |
+| `x`, `r`, `~`, `J` | delete or replace a character, switch its case, join lines |
+| `p` / `P` | put what was last deleted or copied after / before the cursor, in any field |
+| `v` / `V` | select text / lines, for the commands above |
+| `u` / `ctrl+r`, `.` | undo / redo, repeat the last change |
+
+They take counts, and `y` also copies to the clipboard. These keys can't be changed with `keys`. To type
+without modes, turn off **Vim modes in text fields** in the Settings menu, or put `"vim_modes": false` in
+the config file: then the first `esc` saves and closes.
+
+- **Other typing**: search, the command palette, option pickers and the fields that ask for something
+  new, such as a column's name, have no modes, and `esc` or `ctrl+c` cancels. `ctrl+u` deletes back to
+  the start of the line while you type, and moves half a page only in lists.
 - **Quitting**: `q` and `ctrl+c` quit todomux from the canvas only, in both keymaps. In a window or a
   menu they go back, as `esc` does.
 - **Search**: `/` keeps every task on screen, highlights the matches and goes to the first. After

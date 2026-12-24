@@ -10,6 +10,7 @@ import (
 
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/colorprofile"
+	uv "github.com/charmbracelet/ultraviolet"
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/dsrosen6/todomux/internal/todo"
@@ -158,7 +159,30 @@ var (
 	// Cursor is a text field's cursor. Rows under a list cursor use
 	// [Highlight] instead.
 	Cursor = lipgloss.NewStyle().Reverse(true)
+	// BarCursor marks the cell a text field's cursor is a bar before, for
+	// [TakeBar]. Nothing else in the app blinks, and neither does this: it
+	// never reaches the terminal.
+	BarCursor = lipgloss.NewStyle().Blink(true)
 )
+
+// TakeBar finds the cell on c drawn in [BarCursor] and takes the mark off it.
+// ok is false when there is none.
+func TakeBar(c *lipgloss.Canvas) (x, y int, ok bool) {
+	for cy := range c.Height() {
+		for cx := range c.Width() {
+			if cell := c.CellAt(cx, cy); cell != nil && cell.Style.Attrs&uv.AttrBlink != 0 {
+				cell.Style.Attrs &^= uv.AttrBlink
+				if !ok {
+					x, y, ok = cx, cy, true
+				}
+			}
+		}
+	}
+	return x, y, ok
+}
+
+// TextColor is the theme's text color, nil for the terminal's own.
+func TextColor() color.Color { return current.Load().theme.Text }
 
 // PaintText gives the theme's text color to everything on c without a color
 // of its own. Blank cells are left alone, so that Bubble Tea can still clear

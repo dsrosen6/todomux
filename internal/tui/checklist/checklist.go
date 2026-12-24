@@ -239,7 +239,7 @@ func (m *Model) action(a keymap.Action, count int) (tea.Cmd, bool) {
 			at = m.cursor + 1
 		}
 		m.edit = &editor{at: at}
-	case keymap.EditTask, keymap.EditAtStart, keymap.ClearEdit:
+	case keymap.EditTask, keymap.EditAtStart, keymap.EditAtEnd, keymap.ClearEdit:
 		if t, ok := m.current(); ok && t.ID != 0 {
 			m.edit = &editor{field: textfield.Open(t.Title, widget.EditAtOf(a)), task: t.ID, start: t.Title}
 		}
@@ -503,6 +503,14 @@ func (m *Model) Text(msg tea.KeyPressMsg) tea.Cmd {
 		m.narrow()
 	}
 	return nil
+}
+
+// OpenField implements [textfield.Owner].
+func (m *Model) OpenField() textfield.Editor {
+	if m.edit == nil {
+		return nil
+	}
+	return &m.edit.field
 }
 
 // Click implements [widget.Widget]. Clicking a row moves the cursor to it;

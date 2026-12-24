@@ -162,6 +162,7 @@ Places where you type: Command palette, Filtering options, Server connection, Se
 | `task.toggle-check` | toggle done | Checklist | `space` |
 | `task.edit` | edit title | Checklist | `enter`, `e` |
 | `edit.start` | edit at the start | Checklist, Table, Task page | no key |
+| `edit.end` | edit at the end | Checklist, Table, Task page | no key |
 | `edit.clear` | clear and edit | Checklist, Table, Task page | no key |
 | `task.open` | open task | Checklist, Table | `o` |
 | `clipboard.copy` | copy to clipboard | Connecting an assistant | `y`, `enter` |

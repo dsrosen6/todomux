@@ -43,7 +43,7 @@ var quitPlaces = []quitPlace{
 	{"settings", keymap.SettingsMenu, func(h *harness) { h.press(",") }},
 	{"themes", keymap.ThemeList, func(h *harness) {
 		h.press(",")
-		h.press(slices.Repeat([]string{"down"}, 5)...)
+		h.press(slices.Repeat([]string{"down"}, 6)...)
 		h.press("enter", "down")
 	}},
 	{"collections", keymap.ManagerList, func(h *harness) { h.press("M") }},

@@ -160,6 +160,9 @@ func TestListsOfThingsTheUserMade(t *testing.T) {
 							if got := h.m.Stack()[0]; got != keymap.Editing {
 								h.t.Fatalf("%q is in the context %s, want a name's:\n%s", keys, got, h.screen())
 							}
+							if strings.HasSuffix(strings.TrimSpace(h.footer()), "NORMAL") {
+								h.press("A") // text that is there opens to go through it first
+							}
 							h.typeText("ZZ")
 							h.press("enter")
 							if !strings.Contains(stored(h), m.thing+"ZZ") {

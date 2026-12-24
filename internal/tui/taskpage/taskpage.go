@@ -369,7 +369,7 @@ func (m *Model) action(a keymap.Action, count int) (tea.Cmd, bool) {
 		return nil, false
 	}
 	switch a {
-	case keymap.EditField, keymap.EditAtStart, keymap.ClearEdit:
+	case keymap.EditField, keymap.EditAtStart, keymap.EditAtEnd, keymap.ClearEdit:
 		return m.edit(m.selected(), widget.EditAtOf(a)), true
 	case keymap.ToggleCell:
 		if c := m.selected(); c.Type == todo.TypeCheckbox && !todo.IsBuiltIn(c.ID) {
@@ -535,6 +535,17 @@ func (m *Model) Text(msg tea.KeyPressMsg) tea.Cmd {
 		m.pick.Key(msg)
 	}
 	m.viewport.Follow()
+	return nil
+}
+
+// OpenField implements [textfield.Owner].
+func (m *Model) OpenField() textfield.Editor {
+	switch {
+	case m.field != nil:
+		return m.field
+	case m.area != nil:
+		return m.area
+	}
 	return nil
 }
 
