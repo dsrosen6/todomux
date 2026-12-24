@@ -27,6 +27,19 @@ var vimChanges = []entry{
 	{CollectionForm, AddItem, []string{"o"}},
 	{CollectionForm, EditOptions, []string{"g o"}},
 
+	// J and K are shift+down and shift+up in a list as on the canvas, where
+	// both move the focus.
+	{ManagerList, MoveItemDown, []string{"shift+down", "J"}},
+	{ManagerList, MoveItemUp, []string{"shift+up", "K"}},
+	{CanvasList, MoveItemDown, []string{"shift+down", "J"}},
+	{CanvasList, MoveItemUp, []string{"shift+up", "K"}},
+	{ViewForm, MoveItemDown, []string{"shift+down", "J"}},
+	{ViewForm, MoveItemUp, []string{"shift+up", "K"}},
+	{OptionEditor, MoveItemDown, []string{"shift+down", "J"}},
+	{OptionEditor, MoveItemUp, []string{"shift+up", "K"}},
+	{CollectionForm, MoveItemDown, []string{"shift+down", "J"}},
+	{CollectionForm, MoveItemUp, []string{"shift+up", "K"}},
+
 	// A single d never deletes anything.
 	{ConfigProblems, RemoveLines, []string{"d d", "delete"}},
 	{ManagerList, DeleteItem, []string{"d d", "delete"}},

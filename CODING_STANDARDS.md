@@ -845,13 +845,14 @@ Product rules the maintainer chose or approved. Change one only with their say-s
   always at least one canvas in the app. If there are canvases but no collections, those being in the
   Trash, `add` makes only `Inbox` and its view, and leaves the canvases as they are.
 - **Lists of things the user made** (collections, canvases, views, columns, options, statuses, a view's
-  sorts and conditions) take the same keys on the row under the cursor: `a` (`o` in vim) adds
-  (`item.add`), as a last `+ New <thing>…` row does; `r` renames (`item.rename`); `d` and the `delete` key delete (`item.delete`;
-  `dd` and `delete` in vim); `shift+up`/`down` move, where the order is the user's to set; and `enter`
-  does the row's main thing, which the footer names. Only a status differs: `a` adds one to the cursor's
-  category, and the last row adds a category. What is made keeps to creation order where it has no order
-  of the user's own (a collection's columns, whose order is each view's). Tasks have actions of their own (`task.add`,
-  `task.delete`), with the same keys for deleting. A list for choosing one, such as an empty widget's, only chooses.
+  sorts and conditions) take the same keys on the row under the cursor: `a` (`o` in vim) adds (`item.add`),
+  as a last `+ New <thing>…` row does; `r` renames (`item.rename`); `d` and the `delete` key delete
+  (`item.delete`; `dd` and `delete` in vim); `shift+up`/`down` (`K`/`J` too in vim) move, where the order is
+  the user's to set; and `enter` does the row's main thing, which the footer names. Only a status differs:
+  `a` adds one to the cursor's category, and the last row adds a category. What is made keeps to creation
+  order where it has no order of the user's own (a collection's columns, whose order is each view's). Tasks
+  have actions of their own (`task.add`, `task.delete`), with the same keys for deleting. A list for
+  choosing one, such as an empty widget's, only chooses.
 - **The canvas picker** lists the canvases, then `+ New canvas…`. `enter` opens the canvas under the
   cursor; `r` renames any canvas, open or not, in its row, and the picker stays. `a` and the last row ask for
   a name in that row and then open the new canvas, closing the picker, as `ctrl+w c` does.

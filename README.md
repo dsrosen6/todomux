@@ -228,8 +228,8 @@ On tasks:
 | `dd`, `yy`, `u` | delete, copy, undo a delete |
 
 Counts work: `5j` goes down five, and `3dd` deletes three tasks, which one `u` brings back. Lists in
-menus and dialogs have the same movement keys, `o` to add a row and `dd` to delete one. In Collection
-settings `go` opens the options of a column.
+menus and dialogs have the same movement keys, `o` to add a row, `dd` to delete one and, where their order is
+yours, `J` / `K` to move one down / up. In Collection settings `go` opens the options of a column.
 
 On widgets and canvases:
 
