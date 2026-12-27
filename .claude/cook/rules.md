@@ -29,8 +29,9 @@ What the sessions of a cook must know about this repo, beyond what `CLAUDE.md` a
 
 ## Landing
 
-- **Onto `main`**: in the main checkout, `git merge --ff-only <commit>`, the last approved commit from the bottom of the cook branch. If `main` has moved on, rebase the cook branch onto it first and run the final check again. No pull request.
-- **Push** `main` once the commits are on it. Never push the cook branch or a tag.
-- When the branch's last commit lands, the post-merge hook removes the cook branch and its worktree: close the tabs running from it first.
-- **A landed issue** is closed with a comment that sums up what landed and the choices made (`gh issue close <id> --comment "…"`).
+- **Onto `main`**: through a pull request for each approved commit, as `CLAUDE.md` says under **Pull requests**. The maintainer merges it, never a session. Never push `main`, the cook branch or a tag.
+- **Its branch** is made from `origin/main`, named after the issue and what it does, with the one commit cherry-picked onto it. A commit that needs an earlier one of the run, or conflicts without it, waits until that one is merged. Run the fast check (`gate`) on the branch before you push it.
+- **The final check** passes once, on the last approved commit from the bottom of the cook branch, before the first pull request opens. If `main` has moved on by more than this run's own commits, rebase the cook branch onto it first and run the final check again.
+- The post-merge hook doesn't know the cook branch, which has no pull request: remove it and its worktree yourself once all of it has landed or been dropped, and close the tabs running from it first.
+- **A landed issue** is closed by its pull request, whose description sums up what changed and the choices made.
 - **A rejected issue** stays open, with a comment on why.

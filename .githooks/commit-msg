@@ -2,11 +2,13 @@
 # commit-msg: one-line Conventional Commits with a scope
 # (https://www.conventionalcommits.org): type(scope)!: description, and no
 # body other than trailer lines (Key: value). Subjects git writes itself
-# (Merge, Revert, fixup!, squash!, amend!) are allowed.
+# (Merge, Revert, fixup!, squash!, amend!) are allowed, unless a second
+# argument, "title", says that the file holds the title of a pull request
+# (.github/workflows/pull-request-title.yml).
 msg=$(grep -v '^#' "$1")
 subject=$(printf '%s\n' "$msg" | sed -n '1p')
 case "$subject" in
-Merge\ * | Revert\ * | fixup!\ * | squash!\ * | amend!\ *) exit 0 ;;
+Merge\ * | Revert\ * | fixup!\ * | squash!\ * | amend!\ *) [ "${2:-}" = title ] || exit 0 ;;
 esac
 fail() {
 	cat >&2 <<MSG

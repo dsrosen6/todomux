@@ -1,0 +1,30 @@
+# Checks the title of a pull request with the commit-msg hook: the squash
+# merge makes it the subject of a commit on main, on which no hook runs. It
+# runs no tests: those pass before a pull request opens (CODING_STANDARDS.md).
+name: Pull request title
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, reopened, edited, synchronize]
+
+permissions:
+  contents: read
+
+jobs:
+  title:
+    # The protection of main requires a check of this name.
+    name: Pull request title
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      # Anyone can write a title, so it is never part of the script itself.
+      - name: Check the title
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          printf '%s\n' "$TITLE" > "$RUNNER_TEMP/title"
+          .githooks/commit-msg "$RUNNER_TEMP/title" title
