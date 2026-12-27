@@ -1,27 +1,39 @@
 #!/bin/sh
-# post-merge: after merging into main, delete the branches that were just
-# merged and remove their worktrees. Only branches whose tip is the commit
-# just merged are touched, so worktrees still being worked on (even ones
-# branched from main with no commits yet) are left alone. Branches named
-# prototype/* are always kept. A worktree with uncommitted changes is kept
-# and reported instead of being removed.
+# post-merge: after main is updated (git pull), delete the branches whose
+# pull requests were merged into it, with their worktrees. A squash merge
+# makes a commit of its own, so gh is asked which those are. Without gh, or
+# when it can't reach GitHub, everything is kept.
+#
+# Kept too: main, prototype/*, a branch with no commits of its own yet, and,
+# with a line that says so, a branch with commits that were not in its pull
+# request, and a worktree that is locked or has uncommitted changes.
 #
 # Enable once per clone:  git config core.hooksPath .githooks
 
 [ "$(git symbolic-ref --quiet --short HEAD)" = "main" ] || exit 0
 
-# The merged tip: the second parent of a merge commit, or the new HEAD of a
-# fast-forward.
-if git rev-parse --quiet --verify HEAD^2 >/dev/null; then
-	tip=$(git rev-parse HEAD^2)
-else
-	tip=$(git rev-parse HEAD)
-fi
-
 git for-each-ref --format='%(refname:short) %(objectname)' refs/heads/ |
 while read -r branch sha; do
-	[ "$sha" = "$tip" ] || continue
 	case "$branch" in main | prototype/*) continue ;; esac
+	git merge-base --is-ancestor "$sha" HEAD && continue
+
+	# A line for each merged pull request, newest first: its number and its
+	# commits.
+	if ! merged=$(gh pr list --state merged --base main --head "$branch" \
+		--json number,headRefOid,commits \
+		--jq '.[] | "\(.number) \(.headRefOid) \([.commits[].oid] | join(" "))"' \
+		</dev/null 2>/dev/null); then
+		echo "post-merge: merged branches are not cleaned up: gh can't list the pull requests"
+		break
+	fi
+	[ -n "$merged" ] || continue
+	case " $(printf '%s' "$merged" | tr '\n' ' ') " in
+	*" $sha "*) ;;
+	*)
+		echo "post-merge: kept $branch: it has commits that were not in #${merged%% *}"
+		continue
+		;;
+	esac
 
 	wt=$(git worktree list --porcelain | awk -v b="refs/heads/$branch" '
 		/^worktree / { path = substr($0, 10) }
@@ -37,7 +49,8 @@ while read -r branch sha; do
 		fi
 		echo "post-merge: removed worktree $wt"
 	fi
-	git branch -d "$branch" >/dev/null && echo "post-merge: deleted branch $branch"
+	# -D: git doesn't see a squashed branch as merged.
+	git branch -D "$branch" >/dev/null && echo "post-merge: deleted branch $branch"
 done
 git worktree prune
 exit 0

@@ -58,7 +58,7 @@ gate() {
 # slow, whole one, run once in the cook branch's worktree after the last
 # issue, in a shell of its own as above. FINAL_DOES says what it runs.
 #
-# It is what CODING_STANDARDS.md asks of a commit before it lands on main. The
+# It is what CODING_STANDARDS.md asks for before a pull request opens. The
 # 40 minutes are for internal/tui, which can pass Go's default limit of 10. A
 # branch of Markdown only skips it, as above.
 FINAL_DOES='`go vet ./...` and every test with `-race`'
