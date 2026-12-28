@@ -132,7 +132,8 @@ func (u *Updater) byItself(ctx context.Context, version string, wanted func(cont
 		return wanted(ctx) && u.untouched() && !u.serves(ctx)
 	})
 	switch {
-	case errors.Is(err, errUnwanted), err != nil && ctx.Err() != nil:
+	// Closing cancels ctx and put's own in no fixed order, so it is asked too.
+	case errors.Is(err, errUnwanted), err != nil && (ctx.Err() != nil || u.open.Err() != nil):
 		return UpdateNews{}
 	case err != nil:
 		u.mu.Lock()

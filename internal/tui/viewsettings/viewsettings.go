@@ -836,6 +836,9 @@ func (m *Model) OpenField() textfield.Editor {
 func (m *Model) Update(msg tea.Msg) tea.Cmd {
 	switch msg := msg.(type) {
 	case loadedMsg:
+		if msg.view.ID != m.id {
+			return nil // asked for before the form went on to a copy
+		}
 		m.view, m.collections, m.columns, m.loaded = msg.view, msg.collections, msg.columns, true
 		m.last = msg
 		if m.pick != nil && m.pick == m.collectionPick {

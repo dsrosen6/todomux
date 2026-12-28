@@ -1,9 +1,13 @@
 package tui_test
 
 import (
+	"context"
 	"reflect"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"testing/synctest"
+	"time"
 
 	"github.com/dsrosen6/todomux/internal/local/localtest"
 	"github.com/dsrosen6/todomux/internal/todo"
@@ -48,6 +52,47 @@ func (h *harness) view(id todo.ViewID) todo.View {
 		h.t.Fatalf("GetView: %v", err)
 	}
 	return v
+}
+
+// slowReloads has the event for a copy come before the copy itself, and is slow
+// to read the original from then on.
+type slowReloads struct {
+	todo.Service
+	original    todo.ViewID
+	duplicating atomic.Bool
+}
+
+func (s *slowReloads) DuplicateView(ctx context.Context, id todo.ViewID) (todo.View, error) {
+	s.duplicating.Store(true)
+	v, err := s.Service.DuplicateView(ctx, id)
+	time.Sleep(time.Millisecond)
+	return v, err
+}
+
+func (s *slowReloads) QueryView(ctx context.Context, id todo.ViewID, opts todo.QueryOptions) (todo.ViewResult, error) {
+	r, err := s.Service.QueryView(ctx, id, opts)
+	if id == s.original && s.duplicating.Load() {
+		time.Sleep(time.Second)
+	}
+	return r, err
+}
+
+// TestDuplicateViewIgnoresLateReload reloads the original for the event that
+// the copy was made, which ends once the form shows the copy: the form goes on
+// with the copy, or its changes would be made to the original.
+func TestDuplicateViewIgnoresLateReload(t *testing.T) {
+	test(t, func(t *testing.T) {
+		svc := localtest.New(t)
+		s := arrangeShared(t, svc)
+		h := start(t, &slowReloads{Service: svc, original: s.view.ID}, 120, 40)
+		h.press("v", "end", "up", "enter")
+		synctest.Sleep(time.Millisecond)
+		h.settle()
+		h.wantModal("View settings", "Name Groceries copy")
+		synctest.Sleep(2 * time.Second)
+		h.settle()
+		h.wantModal("View settings", "Name Groceries copy")
+	})
 }
 
 func TestGoldenViewSettings(t *testing.T) {
