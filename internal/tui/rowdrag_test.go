@@ -2,6 +2,7 @@ package tui_test
 
 import (
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -314,7 +315,7 @@ func TestDragPastTheEdges(t *testing.T) {
 			t.Fatalf("it doesn't scroll while the mouse is still:\n%s", h.screen())
 		}
 
-		// Moving along the edge neither stops it nor speeds it up.
+		// Moving along the edge neither stops it nor scrolls it by itself.
 		at = h.positions()
 		for range 20 {
 			h.drag(dragRow+1, 23)
@@ -353,6 +354,57 @@ func TestDragPastTheEdges(t *testing.T) {
 		if got := h.positions(); !reflect.DeepEqual(got, at) || h.selectedCount() != before {
 			t.Errorf("after the release it scrolls from %q to %q", at, got)
 		}
+	})
+}
+
+// The further the pointer is past the edge, the faster the list scrolls, up to a
+// limit, also when it moves there while the list scrolls already.
+func TestDragSpeed(t *testing.T) {
+	test(t, func(t *testing.T) {
+		svc := localtest.New(t)
+		v := arrangeChecklist(t, svc, numbered(400)...)
+		mustSaveCanvas(t, svc, todo.Canvas{ID: mustListCanvases(t, svc)[0].ID, Name: "Main", Root: todo.Split{Dir: todo.TopBottom, Ratio: 0.5,
+			A: todo.WidgetNode{ViewID: v.ID}, B: todo.WidgetNode{ViewID: v.ID}}})
+		h := start(t, svc, 80, 41) // two widgets of 20 lines
+		selected := func() int {
+			n, err := strconv.Atoi(h.selectedCount())
+			if err != nil {
+				t.Fatal(err)
+			}
+			return n
+		}
+		// Every speed's interval is a whole number of these steps.
+		still := func(d time.Duration) {
+			for ; d > 0; d -= 5 * time.Millisecond {
+				h.wait(5 * time.Millisecond)
+			}
+		}
+		// scrolled is how many rows go by in half a second, with the pointer
+		// the given lines past the edge line.
+		scrolled := func(edge, past int) int {
+			h.drag(dragRow, edge+past)
+			still(100 * time.Millisecond) // until it has the new speed
+			before := selected()
+			still(500 * time.Millisecond)
+			return selected() - before
+		}
+		check := func(edge, dir int) {
+			t.Helper()
+			for _, c := range []struct{ past, want int }{{1, 10}, {2, 20}, {5, 50}, {9, 50}, {1, 10}} {
+				if got := scrolled(edge, dir*c.past); got < c.want-1 || got > c.want+1 {
+					t.Errorf("%d lines past line %d it scrolls %d rows, want %d", c.past, edge, got, c.want)
+				}
+			}
+		}
+		h.click(dragRow, 2)
+		check(18, 1) // the last row of the upper widget
+		h.release(dragRow, 19)
+		h.press("esc")
+
+		h.click(dragRow, 30) // the lower one, from its end
+		h.press("end")
+		h.click(dragRow, 30)
+		check(21, -1) // its first row
 	})
 }
 

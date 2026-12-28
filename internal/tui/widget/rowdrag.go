@@ -15,17 +15,23 @@ import (
 // row under the pointer. The drag is part of the [Selection], so that whatever
 // ends the selection ends the drag too, until the next press.
 
-// dragInterval is how long the list takes to scroll each row while the pointer
-// is held past its edge.
-const dragInterval = 50 * time.Millisecond
+// While the pointer is held past the list's edge, dragInterval is how long the
+// list takes to scroll each row when that is by one line. It scrolls twice as
+// fast at two lines, and so on up to maxDragSpeed lines. The first line is quick
+// already, as there may be no other between the list and the screen's edge.
+const (
+	dragInterval = 50 * time.Millisecond
+	maxDragSpeed = 5
+)
 
 // rowDrag is a press on a row with the button still held.
 type rowDrag struct {
 	task todo.TaskID // the one pressed
 	y    int         // the body line the pointer was last on
-	// scrolling is which way the list scrolls, the pointer being past that
-	// edge of the rows: -1 up, 1 down, 0 not at all. tick counts the times it
-	// started or stopped, to tell a [DragMsg] that is still wanted.
+	// scrolling is how many lines the pointer is past the edge of the rows that
+	// the list scrolls towards: negative up, positive down, 0 when it doesn't
+	// scroll. tick counts the times it started or stopped, to tell a [DragMsg]
+	// that is still wanted.
 	scrolling, tick int
 }
 
@@ -78,12 +84,13 @@ func (s *Selection) Drag(ctx context.Context, y int, r Rows) (int, tea.Cmd) {
 	past := 0
 	switch {
 	case y < first:
-		y, past = first, -1
+		y, past = first, y-first
 	case y >= len(r.At):
-		y, past = len(r.At)-1, 1
+		y, past = len(r.At)-1, y-len(r.At)+1
 	}
-	if past != 0 && past == d.scrolling {
-		return r.Cursor, nil // as it does already
+	if past < 0 && d.scrolling < 0 || past > 0 && d.scrolling > 0 {
+		d.scrolling = past // it scrolls already, from its next row on at this speed
+		return r.Cursor, nil
 	}
 	d.scrolling = 0
 	d.tick++
@@ -139,8 +146,11 @@ func (s *Selection) DragOn(ctx context.Context, msg DragMsg, r Rows) (int, tea.C
 	return cursor, d.wait(ctx)
 }
 
+// wait returns the command that scrolls the next row, the sooner the further the
+// pointer is past the edge.
 func (d *rowDrag) wait(ctx context.Context) tea.Cmd {
-	return After(ctx, dragInterval, DragMsg{drag: d, tick: d.tick})
+	speed := min(max(d.scrolling, -d.scrolling), maxDragSpeed)
+	return After(ctx, dragInterval/time.Duration(speed), DragMsg{drag: d, tick: d.tick})
 }
 
 // start is the task the selection was started on, or would be by the drag.

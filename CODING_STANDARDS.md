@@ -1192,9 +1192,9 @@ Product rules the maintainer chose or approved. Change one only with their say-s
   selection shrinks to what is left of it. The mouse starts one too, by dragging from a task to another
   row, with the cursor following the pointer's height alone; moving within the row pressed starts none,
   nor does a drag from a checkbox, which the press ticks. With tasks selected a drag, also from a checkbox,
-  extends the selection. Held past the top or bottom edge of the rows the pointer scrolls the list
-  a row every 50ms. Letting go keeps the selection. `shift+click` and `shift+drag` stay the
-  terminal's, for selecting text. In one, `d` (one `d` in vim too)
+  extends the selection. Held past the top or bottom edge of the rows the pointer scrolls the list,
+  faster the further out it is: 20 rows a second for each line, up to 100. Letting go keeps the
+  selection. `shift+click` and `shift+drag` stay the terminal's, for selecting text. In one, `d` (one `d` in vim too)
   deletes the tasks and `y` copies their titles, whatever the column, and both end it; `space` ticks them
   all, or unticks them when all are ticked, and keeps it: the Checkbox column under a Table's cursor, else
   what the view's "Done when" says. `esc` or the key that started it ends it and does nothing else, before

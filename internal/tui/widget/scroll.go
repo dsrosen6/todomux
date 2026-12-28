@@ -344,8 +344,8 @@ func (v *Viewport) Click(y int, cursor *int, enter keymap.Action) keymap.Action 
 // moved: to a row in sight, with the mouse.
 func (v *Viewport) Hold() { v.held = true }
 
-// more reports whether the list goes on past what shows, up for a dir of -1 and
-// down for 1.
+// more reports whether the list goes on past what shows, up for a negative dir and
+// down for a positive one.
 func (v *Viewport) more(dir int) bool {
 	if dir < 0 {
 		return v.scroll.First > 0

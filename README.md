@@ -131,7 +131,8 @@ machine and assistant that uses the same tasks.
 
 To delete, copy or tick several tasks at once, press `s` on the first, move to the last, and press `d`,
 `y` or `space`. `esc` ends the selection. In the vim keymap `V` starts it. In both, you can also drag the
-mouse from the first task to the last. Hold it past the top or bottom of the list to scroll on.
+mouse from the first task to the last. Hold it past the top or bottom of the list to scroll on,
+faster the further out it is.
 
 `u` undoes your last change to a task: a title, a value, a tick, its text, or adding it. Then it undoes
 the one before, wherever that task is now. It also undoes deletes, and puts of tasks
