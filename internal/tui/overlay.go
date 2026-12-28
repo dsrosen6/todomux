@@ -101,9 +101,9 @@ type wideOverlay interface {
 // whole canvas at the browser's full-screen size, framed as a
 // focused widget is: its title has a detail at the right, and content
 // wider than its body has a scrollbar in the bottom edge. The mouse works
-// in it as in a widget, but for drags and hovering: it takes clicks, and the
-// wheel and both scrollbars scroll it, if it is a [widget.Scroller] or a
-// [widget.SideScroller].
+// in it as in a widget, but for hovering: it takes clicks, and drags if it is a
+// [widget.Dragger], and the wheel and both scrollbars scroll it, if it is a
+// [widget.Scroller] or a [widget.SideScroller].
 type largeOverlay interface {
 	overlay
 	clicker

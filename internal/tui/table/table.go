@@ -701,8 +701,11 @@ func (m *Model) OpenField() textfield.Editor {
 // double click chooses that; clicks outside it are ignored. So are clicks
 // while a cell is being edited, and on the search line; they work on the rows
 // while a search is typed. While tasks are selected a click on a cell only moves
-// the cursor, which extends the selection.
+// the cursor, which extends the selection. From any cell but a checkbox a drag
+// over the rows may follow: see [Model.Drag].
 func (m *Model) Click(x, y int) (tea.Cmd, keymap.Action) {
+	m.selection.Drop()
+	pressed := y
 	y -= m.search.Top()
 	if m.menu != nil {
 		return nil, m.menu.click(x, y)
@@ -732,6 +735,7 @@ func (m *Model) Click(x, y int) (tea.Cmd, keymap.Action) {
 	m.scroll.free = true
 	if m.selection.On() {
 		m.clicks = widget.Clicks{}
+		m.selection.Press(m.tasks[i], pressed)
 		return nil, ""
 	}
 	m.leaveLinger()
@@ -745,7 +749,37 @@ func (m *Model) Click(x, y int) (tea.Cmd, keymap.Action) {
 	case m.clicks.Double(t.ID):
 		return widget.OpenTask(t.ID), ""
 	}
+	if !m.mode && !m.search.Typing() {
+		m.selection.Press(t, pressed)
+	}
 	return nil, ""
+}
+
+// dragRows selects the rows from the one pressed to the one on body line y, as
+// the mouse is dragged there. The cursor stays in its column.
+func (m *Model) dragRows(y int) (cmd tea.Cmd) {
+	if m.dragging() {
+		m.row, cmd = m.selection.Drag(m.env.Waits, y, m.dragged())
+		if m.selection.On() {
+			m.clicks = widget.Clicks{} // the press is no half of a double click
+		}
+	}
+	return cmd
+}
+
+// dragging ends a drag over the rows if something is open or being typed, and
+// reports whether it may go on.
+func (m *Model) dragging() bool {
+	if m.menu != nil || m.picker != nil || m.edit != nil || m.mode || m.search.Typing() {
+		m.selection.Drop()
+		return false
+	}
+	return true
+}
+
+// dragged is the rows, for a drag over them.
+func (m *Model) dragged() widget.Rows {
+	return widget.Rows{Tasks: m.tasks, Cursor: m.row, View: m.view, Top: m.search.Top(), At: m.rowAt, Viewport: &m.viewport}
 }
 
 // Update implements [widget.Widget].
@@ -772,6 +806,12 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 	case widget.LingerMsg:
 		if m.linger.Expired(msg) {
 			m.dropLinger()
+		}
+	case widget.DragMsg:
+		if m.dragging() {
+			var cmd tea.Cmd
+			m.row, cmd = m.selection.DragOn(m.env.Waits, msg, m.dragged())
+			return cmd
 		}
 	case todo.Event:
 		if msg.Affects(m.view) && m.saving == 0 {

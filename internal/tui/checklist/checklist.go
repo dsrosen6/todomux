@@ -111,6 +111,7 @@ var (
 	_ widget.Widget   = (*Model)(nil)
 	_ widget.Scroller = (*Model)(nil)
 	_ widget.Selecter = (*Model)(nil)
+	_ widget.Dragger  = (*Model)(nil)
 	_ search.Searcher = (*Model)(nil)
 
 	_ widget.Reconfigurer = (*Model)(nil)
@@ -615,8 +616,11 @@ func (m *Model) OpenField() textfield.Editor {
 // clicking its box also toggles it, and double-clicking its title opens
 // the task. Clicks are ignored while a title is being edited, and on the
 // search line; they work on the rows while a search is typed. While tasks are
-// selected a click only moves the cursor, which extends the selection.
+// selected a click only moves the cursor, which extends the selection. From any
+// row but its box a drag may follow: see [Model.Drag].
 func (m *Model) Click(x, y int) (tea.Cmd, keymap.Action) {
+	m.selection.Drop()
+	pressed := y
 	y -= m.search.Top()
 	if m.edit != nil || !m.loaded {
 		return nil, ""
@@ -628,6 +632,7 @@ func (m *Model) Click(x, y int) (tea.Cmd, keymap.Action) {
 	m.cursor = i
 	if m.selection.On() {
 		m.clicks = widget.Clicks{}
+		m.selection.Press(m.tasks[i], pressed)
 		return nil, ""
 	}
 	if x >= boxStart && x < boxEnd && m.boxed() {
@@ -635,11 +640,48 @@ func (m *Model) Click(x, y int) (tea.Cmd, keymap.Action) {
 		cmd, _ := m.Action(keymap.ToggleCheck, 0)
 		return cmd, ""
 	}
-	if t := m.tasks[i]; x >= m.titleStart() && t.ID != 0 && m.clicks.Double(t.ID) {
+	t := m.tasks[i]
+	if x >= m.titleStart() && t.ID != 0 && m.clicks.Double(t.ID) {
 		return widget.OpenTask(t.ID), ""
 	}
 	m.leaveLinger()
+	if !m.search.Typing() {
+		m.selection.Press(t, pressed)
+	}
 	return nil, ""
+}
+
+// Drag implements [widget.Dragger]: dragging over the rows selects them, from
+// the one pressed to the one under the mouse.
+func (m *Model) Drag(_, y int) (cmd tea.Cmd) {
+	if m.dragging() {
+		m.cursor, cmd = m.selection.Drag(m.env.Waits, y, m.dragged())
+		if m.selection.On() {
+			m.clicks = widget.Clicks{} // the press is no half of a double click
+		}
+	}
+	return cmd
+}
+
+// Release implements [widget.Dragger]. The selection stays.
+func (m *Model) Release() tea.Cmd {
+	m.selection.Drop()
+	return nil
+}
+
+// dragging ends a drag over the rows if something is being typed, and reports
+// whether it may go on.
+func (m *Model) dragging() bool {
+	if m.edit != nil || m.search.Typing() {
+		m.selection.Drop()
+		return false
+	}
+	return true
+}
+
+// dragged is the rows, for a drag over them.
+func (m *Model) dragged() widget.Rows {
+	return widget.Rows{Tasks: m.tasks, Cursor: m.cursor, View: m.view, Top: m.search.Top(), At: m.rowAt, Viewport: &m.viewport}
 }
 
 // Update implements [widget.Widget].
@@ -659,6 +701,12 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 	case widget.LingerMsg:
 		if m.linger.Expired(msg) {
 			m.dropLinger()
+		}
+	case widget.DragMsg:
+		if m.dragging() {
+			var cmd tea.Cmd
+			m.cursor, cmd = m.selection.DragOn(m.env.Waits, msg, m.dragged())
+			return cmd
 		}
 	case todo.Event:
 		if msg.Affects(m.view) && m.saving == 0 {

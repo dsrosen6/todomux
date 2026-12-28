@@ -130,7 +130,7 @@ func (m *Model) followSettings() tea.Cmd {
 // a key sequence half typed in another keymap, and a drag would never end
 // if the mouse were turned off.
 func (m *Model) busy() bool {
-	if m.leaving != nil || m.resolver.Pending() != "" || m.drag != nil || m.held != 0 || m.thumb != nil {
+	if m.leaving != nil || m.resolver.Pending() != "" || m.drag != nil || m.held != nil || m.thumb != nil {
 		return true
 	}
 	typing := func(stack []keymap.Context) bool { return slices.ContainsFunc(stack, keymap.Context.IsText) }
