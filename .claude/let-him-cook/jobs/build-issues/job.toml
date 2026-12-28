@@ -1,0 +1,13 @@
+kind = "issue"
+lift = []
+max_open_pull_requests = 5
+build = { model = "opus", effort = "medium" }
+review = { model = "opus", effort = "high" }
+fix_rounds = 1
+session_limit = { time = "2h", usd = 25 }
+# For checks and for full_checks, each as a whole. The race run takes about 25
+# minutes.
+checks_limit = "60m"
+keep_logs_days = 30
+# Runs are started by hand, with `cook run`.
+schedule = []
