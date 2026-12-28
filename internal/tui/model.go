@@ -59,9 +59,9 @@ type Model struct {
 
 	// drag is the divider being dragged with the mouse, if any.
 	drag *handle
-	// held is the widget a left click went into while the button is
-	// held, if it is a [widget.Dragger]; 0 otherwise.
-	held layout.LeafID
+	// held is what a left click went into while the button is held, if it
+	// is a [widget.Dragger]; nil otherwise.
+	held *held
 	// thumb is the scrollbar thumb being dragged, if any.
 	thumb *thumbGrab
 
@@ -252,6 +252,9 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	}
 	if again := m.reopenUnsaved(); again != nil {
 		cmd = tea.Batch(cmd, again)
+	}
+	if saved := m.dropCovered(); saved != nil {
+		cmd = tea.Batch(cmd, saved)
 	}
 	if again := m.followSettings(); again != nil {
 		cmd = tea.Batch(cmd, again)

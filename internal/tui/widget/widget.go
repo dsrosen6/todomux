@@ -149,15 +149,16 @@ type Widget interface {
 	View(width, height int, focused bool) string
 }
 
-// A Dragger is a widget with something in it to drag, such as a Table's
-// header borders. After a left click in its body, the canvas sends it
-// where the mouse moves, relative to the body as for Click, until the
-// button is released. The widget decides from the click whether a drag
-// began; it ignores moves otherwise.
+// A Dragger is a widget or overlay with something in it to drag, such as a
+// Table's header borders, or its rows to select them. After a left click in its
+// body, the canvas sends it where the mouse moves, relative to the body as for
+// Click, until the button is released or something opens over it. The widget
+// decides from the click whether a drag began; it ignores moves otherwise.
 type Dragger interface {
 	// Drag reports that the mouse moved to (x, y) with the button held.
 	Drag(x, y int) tea.Cmd
-	// Release reports that the button was released.
+	// Release reports that the button was released, or that the drag is over
+	// because something opened over the widget.
 	Release() tea.Cmd
 }
 

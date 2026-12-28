@@ -31,6 +31,7 @@ var (
 	_ widget.PopupScroller = (*browser)(nil)
 	_ widget.Reconfigurer  = (*browser)(nil)
 	_ widget.Selecter      = (*browser)(nil)
+	_ widget.Dragger       = (*browser)(nil)
 )
 
 // newBrowser returns the browser of the collection with the given ID.
@@ -48,6 +49,10 @@ func (b *browser) Update(msg tea.Msg) tea.Cmd       { return b.table.Update(msg)
 
 // Click implements [clicker].
 func (b *browser) Click(x, y int) (tea.Cmd, keymap.Action) { return b.table.Click(x, y) }
+
+// Drag and Release implement [widget.Dragger].
+func (b *browser) Drag(x, y int) tea.Cmd { return b.table.Drag(x, y) }
+func (b *browser) Release() tea.Cmd      { return b.table.Release() }
 
 // Contexts are the table's, with Browser in front while nothing is open
 // in it, for the browser's size.

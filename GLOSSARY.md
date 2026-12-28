@@ -72,7 +72,7 @@ Placing the tasks last copied or deleted in this app window below or above the t
 _Avoid_: Paste (which puts the clipboard's text in a field)
 
 **Selection**:
-The neighboring tasks picked in a Checklist, a Table or the collection browser to delete, copy or toggle at once: from the one it was started on, with `s` (`V` in the vim Keymap), to the one under the cursor. It is not the Theme's selection color, which the row under the cursor always has, and every selected row with it.
+The neighboring tasks picked in a Checklist, a Table or the collection browser to delete, copy or toggle at once: from the one it was started on, with `s` (`V` in the vim Keymap) or by dragging the mouse from it, to the one under the cursor. It is not the Theme's selection color, which the row under the cursor always has, and every selected row with it.
 _Avoid_: Visual mode, marked tasks, multi-select
 
 **Relation**:

@@ -244,14 +244,15 @@ func (m *Model) pressDivider(i, x int) tea.Cmd {
 	return nil
 }
 
-// Drag implements [widget.Dragger]: dragging a divider moves it with the
+// Drag implements [widget.Dragger]: dragging from a row selects tasks (see
+// [Model.dragRows]), and dragging a divider moves it with the
 // mouse, changing the width of the column to its left by as many cells as
 // the mouse moved from where the drag began. The table doesn't scroll
 // meanwhile, so the divider stays under the mouse.
-func (m *Model) Drag(x, _ int) tea.Cmd {
+func (m *Model) Drag(x, y int) tea.Cmd {
 	d := m.resizing.drag
 	if d == nil {
-		return nil
+		return m.dragRows(y)
 	}
 	if !slices.ContainsFunc(m.columns, func(c column) bool { return c.custom.ID == d.column }) {
 		m.resizing.drag = nil // the column has gone
@@ -302,9 +303,10 @@ func (m *Model) dragPinned(d *drag, x int) tea.Cmd {
 	return nil
 }
 
-// Release implements [widget.Dragger]: the end of a drag saves the
-// column's new width.
+// Release implements [widget.Dragger]: the end of a divider's drag saves the
+// column's new width, and the end of one over rows leaves them selected.
 func (m *Model) Release() tea.Cmd {
+	m.selection.Drop()
 	d := m.resizing.drag
 	m.resizing.drag = nil
 	if d == nil || !d.moved {

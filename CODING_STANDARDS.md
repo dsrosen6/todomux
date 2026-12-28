@@ -481,10 +481,12 @@ here updates the rule in the same commit, or doesn't break it.
   action does anything, whatever its key (`Model.action`): it is the text that is being changed.
 - **A command that blocks must return when its ctx is cancelled**, or the synctest bubble in TUI
   tests deadlocks.
-- **A widget with something to drag implements `widget.Dragger`**: after a left click in its body
-  the canvas sends it the mouse's moves until release, and the widget decides from the click
-  whether a drag began. Save on release, as a divider drag does. One that shows what is under the
-  mouse implements `widget.Hoverer`; the app asks the terminal for all motion
+- **A widget with something to drag implements `widget.Dragger`**, and so does an overlay (the
+  browser, through its Table): after a left click in its body the canvas sends it the mouse's moves until
+  release, and the widget decides from the click whether a drag began. Save on release, as a divider drag does. What opens over it ends the drag
+  (`Model.dropCovered`), so that it never acts behind that. A drag over rows is part of the
+  `widget.Selection` (`widget/rowdrag.go`), so that whatever ends the selection ends it too.
+  One that shows what is under the mouse implements `widget.Hoverer`; the app asks the terminal for all motion
   (`MouseModeAllMotion`) for it, and a move with no button held is a hover, never a drag.
 - **A change that key repeat can fire saves one at a time** (the Table's widths,
   `table/resize.go`; the moves of canvases, `Model.moveCanvas`, and those in an overlay's list, such as the
@@ -506,7 +508,7 @@ here updates the rule in the same commit, or doesn't break it.
   which doesn't either, and the Config problems window, which does only when the file changes) are as
   tall as their content. A `largeOverlay` (the collection browser) fills the canvas less a margin (or all
   of it, per `browser_size`), framed like a focused widget, and scrolls
-  sideways as a widget does (no drags or hovering). A new keymap context needs entries
+  sideways as a widget does, and takes drags (no hovering). A new keymap context needs entries
   in `keymap/context.go` (`contexts`) and `help.go` (`contextTitles`).
 - **Opening one thing from another never hides what it was opened from.** An overlay opened over
   another draws over it with the one beneath still drawn, dimmed, as the canvas is behind any
@@ -1187,7 +1189,12 @@ Product rules the maintainer chose or approved. Change one only with their say-s
   (`widget.Selection`): the rows from the one it was pressed on to the cursor's, whichever way the cursor
   goes and with whatever key, count or click. It is what lies between the two, so a task that arrives
   there from elsewhere is in it, and one that leaves the view is out; when the cursor's own task goes, the
-  selection shrinks to what is left of it. The mouse can't start one. In one, `d` (one `d` in vim too)
+  selection shrinks to what is left of it. The mouse starts one too, by dragging from a task to another
+  row, with the cursor following the pointer's height alone; moving within the row pressed starts none,
+  nor does a drag from a checkbox, which the press ticks. With tasks selected a drag, also from a checkbox,
+  extends the selection. Held past the top or bottom edge of the rows the pointer scrolls the list,
+  faster the further out it is: 20 rows a second for each line, up to 100. Letting go keeps the
+  selection. `shift+click` and `shift+drag` stay the terminal's, for selecting text. In one, `d` (one `d` in vim too)
   deletes the tasks and `y` copies their titles, whatever the column, and both end it; `space` ticks them
   all, or unticks them when all are ticked, and keeps it: the Checkbox column under a Table's cursor, else
   what the view's "Done when" says. `esc` or the key that started it ends it and does nothing else, before

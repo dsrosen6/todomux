@@ -21,6 +21,8 @@ import (
 type Selection struct {
 	from todo.TaskID // 0 for none
 	view todo.View
+	// drag is the press on a row that is being held, if any: see [Selection.Press].
+	drag *rowDrag
 }
 
 // A Selecter is a widget or overlay whose tasks can be selected. Only the
@@ -38,7 +40,7 @@ func (s *Selection) Start(t todo.Task, v todo.View) { s.from, s.view = t.ID, v }
 // On reports whether there is a selection.
 func (s *Selection) On() bool { return s.from != 0 }
 
-// End ends the selection.
+// End ends the selection, and the drag that may be making it.
 func (s *Selection) End() { *s = Selection{} }
 
 // EndIfChanged ends the selection if the view is no longer as it was when it

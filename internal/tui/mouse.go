@@ -29,8 +29,8 @@ func (m *Model) mouse(msg tea.MouseMsg) tea.Cmd {
 // a divider starts dragging it. A left click on a widget focuses it, and
 // a click inside its body goes to the widget with coordinates relative to
 // the body (and, for a [widget.Dragger], so do the mouse's moves until
-// the button is released). While a confirm is open clicks are ignored,
-// while help is open only its scrollbar takes them, and while an overlay is
+// the button is released: see [held]). While a confirm is open clicks are
+// ignored, while help is open only its scrollbar takes them, and while an overlay is
 // open only its scrollbars and, for a [clicker], its body. In every list, a
 // widget's or an overlay's, a click on a row moves the cursor there and a
 // double click does what enter does on it.
@@ -45,6 +45,9 @@ func (m *Model) click(ms tea.Mouse) tea.Cmd {
 		if c, ok := m.overlay.overlay.(clicker); ok {
 			if body := m.chrome.body(m.overlay.box); body.Contains(ms.X, ms.Y) {
 				m.status = ""
+				if d, ok := c.(widget.Dragger); ok {
+					m.held = &held{Dragger: d, overlay: m.overlay}
+				}
 				cmd, act := c.Click(ms.X-body.X, ms.Y-body.Y)
 				return m.clicked(m.toOverlay(cmd), act)
 			}
@@ -84,8 +87,8 @@ func (m *Model) click(ms tea.Mouse) tea.Cmd {
 	if !body.Contains(ms.X, ms.Y) {
 		return nil
 	}
-	if _, ok := w.(widget.Dragger); ok {
-		m.held = id
+	if d, ok := w.(widget.Dragger); ok {
+		m.held = &held{Dragger: d, leaf: id}
 	}
 	cmd, act := w.Click(ms.X-body.X, ms.Y-body.Y)
 	return m.clicked(m.toLeaf(id, cmd), act)
@@ -106,26 +109,34 @@ func (m *Model) mouseOn() bool {
 	return m.confirm == nil && m.help == nil && m.overlay == nil && m.canvas != nil && m.canvas.root != nil
 }
 
+// held is a widget or overlay with the mouse button held in it.
+type held struct {
+	widget.Dragger
+	// leaf is the widget's, or 0 for an overlay, which overlay then is.
+	leaf    layout.LeafID
+	overlay *openOverlay
+}
+
 // dragTo moves the divider being dragged to the mouse, or tells the
-// widget held that the mouse moved. A move with no button held is a
-// hover: see [Model.hover].
+// widget or overlay held that the mouse moved. A move with no button held is a
+// hover (see [Model.hover]), or nothing while something is held, as when the
+// terminal hasn't reported the release.
 func (m *Model) dragTo(ms tea.Mouse) tea.Cmd {
-	if ms.Button == tea.MouseNone && m.thumb == nil && m.held == 0 && m.drag == nil {
-		m.hover(ms)
+	if ms.Button == tea.MouseNone && m.thumb == nil && m.drag == nil {
+		if m.held == nil {
+			m.hover(ms)
+		}
 		return nil
 	}
 	if m.thumb != nil {
 		m.dragThumb(ms.X, ms.Y)
 		return nil
 	}
-	if m.canvas == nil {
-		return nil
+	if r, ok := m.heldBox(); ok {
+		body := m.chrome.body(r)
+		return m.toHeld(m.held, m.held.Drag(ms.X-body.X, ms.Y-body.Y))
 	}
-	if id, d, ok := m.dragger(); ok {
-		body := m.chrome.body(m.tiling().Leaves[id])
-		return m.toLeaf(id, d.Drag(ms.X-body.X, ms.Y-body.Y))
-	}
-	if m.drag == nil {
+	if m.canvas == nil || m.drag == nil {
 		return nil
 	}
 	if root, ok := layout.SetRatio(m.canvas.root, m.drag.Split, m.drag.ratioAt(ms.X, ms.Y)); ok {
@@ -161,34 +172,67 @@ func (m *Model) hover(ms tea.Mouse) {
 	}
 }
 
-// dragger returns the widget held, if it is still on the open canvas.
-func (m *Model) dragger() (layout.LeafID, widget.Dragger, bool) {
-	if m.held == 0 || m.canvas == nil {
-		return 0, nil, false
+// heldBox returns the frame that what is held is drawn in, if it is still on
+// screen.
+func (m *Model) heldBox() (layout.Rect, bool) {
+	switch {
+	case m.held == nil:
+		return layout.Rect{}, false
+	case m.held.overlay != nil:
+		return m.held.overlay.box, true
+	case m.canvas == nil:
+		return layout.Rect{}, false
 	}
-	l, ok := m.canvas.leaves[m.held]
+	l, ok := m.canvas.leaves[m.held.leaf]
 	if !ok {
-		return 0, nil, false
+		return layout.Rect{}, false
 	}
-	if _, shown := m.tiling().Leaves[m.held]; !shown {
-		return 0, nil, false
+	if d, ok := l.widget.(widget.Dragger); !ok || d != m.held.Dragger {
+		return layout.Rect{}, false // another shows there now
 	}
-	d, ok := l.widget.(widget.Dragger)
-	return m.held, d, ok
+	r, ok := m.tiling().Leaves[m.held.leaf]
+	return r, ok
 }
 
-// release ends a divider drag, saving the canvas, or tells the widget
-// held that the button was released.
+// toHeld tags the results of h's command as those of any other of its commands.
+func (m *Model) toHeld(h *held, cmd tea.Cmd) tea.Cmd {
+	if h.overlay != nil {
+		return m.toOverlay(cmd)
+	}
+	return m.toLeaf(h.leaf, cmd)
+}
+
+// dropCovered ends the drag in a widget or overlay that something has opened
+// over, or that has closed, as if the button had been released.
+func (m *Model) dropCovered() tea.Cmd {
+	if m.held == nil || m.confirm == nil && m.help == nil && m.overlay == m.held.overlay {
+		return nil
+	}
+	return m.releaseHeld()
+}
+
+// releaseHeld ends the drag in what is held, if anything is.
+func (m *Model) releaseHeld() tea.Cmd {
+	h := m.held
+	_, ok := m.heldBox()
+	m.held = nil
+	if !ok {
+		return nil
+	}
+	return m.toHeld(h, h.Release())
+}
+
+// release ends a divider drag, saving the canvas, or tells the widget or
+// overlay held that the button was released.
 func (m *Model) release() tea.Cmd {
 	if m.thumb != nil {
 		m.thumb = nil
 		return nil
 	}
-	if id, d, ok := m.dragger(); ok {
-		m.held = 0
-		return m.toLeaf(id, d.Release())
+	if _, ok := m.heldBox(); ok {
+		return m.releaseHeld()
 	}
-	m.held = 0
+	m.held = nil
 	if m.drag == nil {
 		return nil
 	}

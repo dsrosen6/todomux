@@ -151,8 +151,8 @@ type Viewport struct {
 	stops []Span
 	// open is what [Viewport.PlaceOpen] was last given.
 	open Span
-	// held is set by a click until the list next draws, and clicks tells a
-	// double click: see [Viewport.Click].
+	// held is set by a click or [Viewport.Hold] until the list next draws, and
+	// clicks tells a double click: see [Viewport.Click].
 	held   bool
 	clicks Clicks
 }
@@ -338,6 +338,19 @@ func (v *Viewport) Click(y int, cursor *int, enter keymap.Action) keymap.Action 
 		return enter
 	}
 	return ""
+}
+
+// Hold keeps the list where it is when it next draws, although the cursor has
+// moved: to a row in sight, with the mouse.
+func (v *Viewport) Hold() { v.held = true }
+
+// more reports whether the list goes on past what shows, up for a negative dir and
+// down for a positive one.
+func (v *Viewport) more(dir int) bool {
+	if dir < 0 {
+		return v.scroll.First > 0
+	}
+	return v.scroll.First+v.scroll.Shown < v.scroll.Total
 }
 
 // rowOn returns the row drawn on line y of the body.
