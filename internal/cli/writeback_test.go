@@ -66,6 +66,10 @@ func TestSetConfigKeyHidesToken(t *testing.T) {
 				if err := os.WriteFile(path, []byte(tt.before), 0o644); err != nil {
 					t.Fatal(err)
 				}
+				// A strict umask, such as 0077, takes some of these away.
+				if err := os.Chmod(path, 0o644); err != nil {
+					t.Fatal(err)
+				}
 			}
 			if err := setConfigKey(path, tt.key, "standard"); err != nil {
 				t.Fatal(err)

@@ -1039,11 +1039,14 @@ func TestAutoOnAServer(t *testing.T) {
 // setup puts a program that holds content at path.
 func (m *machine) setup(path, content string) {
 	m.t.Helper()
-	if err := os.Remove(path); err != nil {
+	// Made beside the old one, as an update does: some file systems, such as
+	// ext4, give a file made after a delete the inode of the deleted one.
+	made := path + ".new"
+	m.writeConfig(made, content)
+	if err := os.Chmod(made, 0o755); err != nil {
 		m.t.Fatal(err)
 	}
-	m.writeConfig(path, content)
-	if err := os.Chmod(path, 0o755); err != nil {
+	if err := os.Rename(made, path); err != nil {
 		m.t.Fatal(err)
 	}
 }
