@@ -49,7 +49,7 @@ func (m *Model) optionAction(a keymap.Action) tea.Cmd {
 	case keymap.DeleteItem:
 		o := opts[i]
 		prompt := func(n int) string { return widget.DeleteOptionPrompt(fmt.Sprintf("option %q", o.Label), n) }
-		return widget.ConfirmLoss(m.env, m.collection.ID, mu.member.ID, widget.HasOption(o.ID), prompt, m.saveOptionsCmd(slices.Delete(opts, i, i+1), i))
+		return widget.ConfirmLoss(m.env, m.collection.ID, mu.member.ID, widget.HasOption(o.ID), prompt, m.env.SavingLater(m.optionsSave(slices.Delete(opts, i, i+1), i)))
 	case keymap.MoveItemUp, keymap.MoveItemDown:
 		moved, to, ok := search.Shift(&mu.search, a, opts, mu.optionRows(), i)
 		if !ok {
@@ -73,17 +73,17 @@ func (m *Model) setColor(c todo.Color) tea.Cmd {
 // goes to entry cursor.
 func (m *Model) saveOptions(opts []todo.Option, cursor int) tea.Cmd {
 	m.menu.busy = true
-	return m.env.Saving(m.saveOptionsCmd(opts, cursor))
+	return m.env.Saving(m.optionsSave(opts, cursor))
 }
 
-// saveOptionsCmd does the saving of [Model.saveOptions]. The caller marks it with
-// [widget.Env.Saving], unless it asks first.
-func (m *Model) saveOptionsCmd(opts []todo.Option, cursor int) tea.Cmd {
+// optionsSave is what saves opts as the menu column's options, for
+// [widget.Env.Saving].
+func (m *Model) optionsSave(opts []todo.Option, cursor int) widget.Save {
 	env, col := m.env, m.menu.member
 	col.Options = opts
-	return func() tea.Msg {
+	return func() (tea.Msg, error) {
 		c, err := env.Service.UpdateColumn(env.Ctx, col)
-		return optionsSavedMsg{col: c, cursor: cursor, err: err}
+		return optionsSavedMsg{col: c, cursor: cursor, err: err}, err
 	}
 }
 
@@ -115,13 +115,13 @@ func (m *Model) toggleTime() tea.Cmd {
 	col := mu.member
 	col.HasTime = !col.HasTime
 	env := m.env
-	cmd := func() tea.Msg {
+	save := func() (tea.Msg, error) {
 		_, err := env.Service.UpdateColumn(env.Ctx, col)
-		return columnSavedMsg{err: err}
+		return columnSavedMsg{err: err}, err
 	}
 	m.menu = nil
 	if col.HasTime {
-		return env.Saving(cmd)
+		return env.Saving(save)
 	}
 	name := mu.col.name()
 	prompt := func(n int) string {
@@ -130,7 +130,7 @@ func (m *Model) toggleTime() tea.Cmd {
 		}
 		return widget.TimeOffPrompt(name, n)
 	}
-	return widget.ConfirmLoss(env, m.collection.ID, col.ID, widget.HasTime, prompt, cmd)
+	return widget.ConfirmLoss(env, m.collection.ID, col.ID, widget.HasTime, prompt, env.SavingLater(save))
 }
 
 // statusSavedMsg reports the end of a change made in the menu's status
@@ -144,9 +144,9 @@ type statusSavedMsg struct {
 func (m *Model) statusEditor(c todo.Column) *statusedit.Editor {
 	env := m.env
 	return statusedit.New(env, c, func(c todo.Column) tea.Cmd {
-		return env.Saving(func() tea.Msg {
+		return env.Saving(func() (tea.Msg, error) {
 			col, err := env.Service.UpdateColumn(env.Ctx, c)
-			return statusSavedMsg{col: col, err: err}
+			return statusSavedMsg{col: col, err: err}, err
 		})
 	})
 }

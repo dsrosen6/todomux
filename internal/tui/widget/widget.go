@@ -280,7 +280,7 @@ func (e Env) Edit(t todo.Task, c todo.Column, p todo.TaskPatch, done func(todo.T
 // EditAll returns a command asking the canvas to make edits, all to column c,
 // as one. See [EditMsg].
 func (e Env) EditAll(edits []TaskEdit, c todo.Column, done func([]todo.Task, error) tea.Msg) tea.Cmd {
-	return e.Saving(func() tea.Msg { return EditMsg{Edits: edits, Column: c, Done: done} })
+	return e.Asking(func() tea.Msg { return EditMsg{Edits: edits, Column: c, Done: done} })
 }
 
 // AddMsg asks the canvas to add a task, or several at once, as [EditMsg] does
@@ -307,7 +307,7 @@ func (e Env) Add(t todo.Task, done func(todo.Task, error) tea.Msg) tea.Cmd {
 
 // AddAll returns a command asking the canvas to add tasks as one. See [AddMsg].
 func (e Env) AddAll(tasks []todo.Task, done func([]todo.Task, error) tea.Msg) tea.Cmd {
-	return e.Saving(func() tea.Msg { return AddMsg{Tasks: tasks, Done: done} })
+	return e.Asking(func() tea.Msg { return AddMsg{Tasks: tasks, Done: done} })
 }
 
 // FoundMsg tells the canvas that Task, whose adding the connection was lost
@@ -358,7 +358,7 @@ func (e Env) DeleteTasks(tasks []todo.Task, done func(error) tea.Msg) tea.Cmd {
 	if len(tasks) > 0 {
 		msg.Collection = tasks[0].CollectionID
 	}
-	return e.Saving(func() tea.Msg { return msg })
+	return e.Asking(func() tea.Msg { return msg })
 }
 
 // ThingsOf returns tasks as things.
@@ -595,7 +595,7 @@ func (e Env) Put(view todo.View, rows []todo.Task, cursor int, above bool, query
 			msg.Before = below[0].ID
 		}
 	}
-	return e.Saving(func() tea.Msg { return msg })
+	return e.Asking(func() tea.Msg { return msg })
 }
 
 // PutShownMsg is what reading a view after tasks were put in it gave.

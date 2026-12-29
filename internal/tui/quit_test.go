@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -411,7 +412,7 @@ func (s slowSaves) SaveCanvas(ctx context.Context, c todo.Canvas) (todo.Canvas, 
 
 // inBothSlowly runs fn in a Checklist and in a Table of Milk and Oats, over
 // slowSaves.
-func inBothSlowly(t *testing.T, fn func(t *testing.T, h *harness, v todo.View)) {
+func inBothSlowly(t *testing.T, fn func(t *testing.T, h *harness, v todo.View), opts ...tui.Option) {
 	t.Helper()
 	for _, typ := range []todo.ViewType{todo.ViewChecklist, todo.ViewTable} {
 		t.Run(string(typ), func(t *testing.T) {
@@ -420,7 +421,7 @@ func inBothSlowly(t *testing.T, fn func(t *testing.T, h *harness, v todo.View)) 
 				v := arrangeChecklist(t, svc, "Milk", "Oats")
 				v.Type = typ
 				v = mustSaveView(t, svc, v)
-				h := start(t, slowSaves{slowAdds{svc}}, 80, 24)
+				h := start(t, slowSaves{slowAdds{svc}}, 80, 24, opts...)
 				h.svc = svc // what the test does itself takes no time
 				fn(t, h, v)
 			})
@@ -598,4 +599,111 @@ type slowSettings struct{ *fakeSettings }
 func (s *slowSettings) Set(key, value string) error {
 	time.Sleep(time.Second)
 	return s.fakeSettings.Set(key, value)
+}
+
+// A refusal that a change deals with itself is no failure.
+func TestQuitAfterARefusalDealtWith(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		do   func(t *testing.T, h *harness, v todo.View)
+		want []string
+	}{
+		{"a view's name that is taken", func(t *testing.T, h *harness, v todo.View) {
+			h.press("ctrl+w", "|")
+			wait(h, 2*time.Second)
+			h.press("enter")
+			h.toRow("+ New view")
+			h.press("enter")
+			h.toRow("Checklist")
+			h.press("enter")
+		}, []string{"Milk", "Oats"}},
+		{"deleting several", func(t *testing.T, h *harness, v todo.View) {
+			h.press("s", "down", "d")
+			if err := h.svc.DeleteTask(t.Context(), taskTitled(t, h.svc, v, "Oats").ID); err != nil {
+				t.Fatal(err)
+			}
+		}, nil},
+		{"ticking several", func(t *testing.T, h *harness, v todo.View) {
+			h.press("s", "down", "space", "esc")
+			if err := h.svc.DeleteTask(t.Context(), taskTitled(t, h.svc, v, "Oats").ID); err != nil {
+				t.Fatal(err)
+			}
+		}, []string{"x Milk"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			inBothSlowly(t, func(t *testing.T, h *harness, v todo.View) {
+				views := len(viewNames(t, h.svc))
+				tc.do(t, h, v)
+				h.wantQuitOnceSaved()
+				h.wantTasks(v, tc.want...)
+				if strings.HasPrefix(tc.name, "a view") && len(viewNames(t, h.svc)) != views+1 {
+					t.Errorf("the views are %q, want a new one", viewNames(t, h.svc))
+				}
+			})
+		})
+	}
+}
+
+// Of the tasks copied, one may have been deleted before they are put.
+func TestQuitAfterPuttingWhatIsLeft(t *testing.T) {
+	inBothSlowly(t, func(t *testing.T, h *harness, v todo.View) {
+		h.vim = true
+		h.press("V", "j", "y", "p")
+		if err := h.svc.DeleteTask(t.Context(), taskTitled(t, h.svc, v, "Oats").ID); err != nil {
+			t.Fatal(err)
+		}
+		h.wantQuitOnceSaved()
+		h.wantTasks(v, "Milk", "Milk")
+	}, withVim())
+}
+
+func viewNames(t *testing.T, svc todo.Service) []string {
+	t.Helper()
+	views, err := svc.ListViews(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, v := range views {
+		names = append(names, v.Name)
+	}
+	return names
+}
+
+// A change that failed before quitting was asked for has been told of, and
+// doesn't keep the app open for another that is made.
+func TestQuitAfterAnotherChangeFailed(t *testing.T) {
+	inBothSlowly(t, func(t *testing.T, h *harness, v todo.View) {
+		h.press("e", "ctrl+u")
+		h.typeText("Bad")
+		h.press("enter", "esc")
+		wait(h, 500*time.Millisecond)
+		h.press("down", "space")
+		wait(h, 700*time.Millisecond)
+		h.wantFooter("disk full")
+		h.wantQuitOnceSaved()
+		h.wantTasks(v, "Milk", "x Oats")
+	})
+}
+
+// The footer says why the app stays open even when what asked for the change
+// has closed.
+func TestQuitSaysWhyOnceTheWindowHasClosed(t *testing.T) {
+	inBothSlowly(t, func(t *testing.T, h *harness, v todo.View) {
+		mustSaveView(t, h.svc, todo.View{Name: "Taken", Type: todo.ViewTable, Collection: v.Collection})
+		h.settle()
+		h.press("v")
+		h.toRow("Name")
+		h.press("enter", "ctrl+u")
+		h.typeText("Taken")
+		h.press("enter", "esc", "q")
+		h.wantFooter(quitting)
+		wait(h, 3*time.Second)
+		if h.quit {
+			t.Error("it quit although the name wasn't saved")
+		}
+		if !strings.Contains(h.footer(), "Taken") {
+			t.Errorf("footer = %q, want it to say why", h.footer())
+		}
+	})
 }

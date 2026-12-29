@@ -36,7 +36,6 @@ type settingSavedMsg struct {
 // the menu has closed since, because the file already holds it.
 func (m *Model) settingSaved(msg settingSavedMsg) tea.Cmd {
 	if msg.err != nil {
-		m.stay()
 		m.status = msg.err.Error()
 		return nil
 	}
@@ -351,8 +350,9 @@ func (s *settingsMenu) changeable() (Setting, tea.Cmd, bool) {
 func (s *settingsMenu) save(key, value string) tea.Cmd {
 	s.saving = true
 	settings := s.settings
-	return s.env.Saving(func() tea.Msg {
-		return settingSavedMsg{err: settings.Set(key, value)}
+	return s.env.Saving(func() (tea.Msg, error) {
+		err := settings.Set(key, value)
+		return settingSavedMsg{err: err}, err
 	})
 }
 

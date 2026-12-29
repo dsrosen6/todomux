@@ -158,9 +158,9 @@ func (m *Model) saveWidths() tea.Cmd {
 	}
 	m.resizing.saving, m.resizing.unsaved = true, false
 	v, env := m.view, m.env
-	return env.Saving(func() tea.Msg {
+	return env.Saving(func() (tea.Msg, error) {
 		v, err := env.Service.SaveView(env.Ctx, v)
-		return widthSavedMsg{view: v, err: err}
+		return widthSavedMsg{view: v, err: err}, err
 	})
 }
 

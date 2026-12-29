@@ -18,10 +18,10 @@ import (
 // when prompt returns "" nothing is asked and yes runs at once. A failed
 // read is reported as an [ErrorMsg] and nothing changes.
 func ConfirmLoss(env Env, coll todo.CollectionID, col todo.ColumnID, lost func(todo.Value) bool, prompt func(n int) string, yes tea.Cmd) tea.Cmd {
-	return env.Saving(func() tea.Msg {
+	return env.Saving(func() (tea.Msg, error) {
 		r, err := env.Service.QueryCollection(env.Ctx, coll, env.QueryOptions)
 		if err != nil {
-			return ErrorMsg{Err: err}
+			return ErrorMsg{Err: err}, err
 		}
 		n := 0
 		for _, t := range r.Tasks {
@@ -31,9 +31,9 @@ func ConfirmLoss(env Env, coll todo.CollectionID, col todo.ColumnID, lost func(t
 		}
 		p := prompt(n)
 		if p == "" {
-			return yes()
+			return yes(), nil
 		}
-		return ConfirmMsg{Prompt: p, Yes: yes}
+		return ConfirmMsg{Prompt: p, Yes: yes}, nil
 	})
 }
 
@@ -41,14 +41,14 @@ func ConfirmLoss(env Env, coll todo.CollectionID, col todo.ColumnID, lost func(t
 // perhaps categories, of a Status column, which leaves it as changed. The
 // question also says whose Done when that turns off.
 func ConfirmStatusLoss(env Env, changed todo.Column, ids []todo.OptionID, prompt func(n int, done DoneWhenLoss) string, yes tea.Cmd) tea.Cmd {
-	return func() tea.Msg {
+	return env.Saving(func() (tea.Msg, error) {
 		done, err := LosesDoneWhen(env, changed)
 		if err != nil {
-			return ErrorMsg{Err: err}
+			return ErrorMsg{Err: err}, err
 		}
 		counted := func(n int) string { return prompt(n, done) }
-		return ConfirmLoss(env, changed.CollectionID, changed.ID, HasOption(ids...), counted, yes)()
-	}
+		return ConfirmLoss(env, changed.CollectionID, changed.ID, HasOption(ids...), counted, yes)(), nil
+	})
 }
 
 // A DoneWhenLoss is whose Done when a change to a column turns off, as it

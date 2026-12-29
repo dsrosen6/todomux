@@ -425,10 +425,10 @@ func (m *Model) retargeted(msg retargetMsg) tea.Cmd {
 	}
 	prompt := fmt.Sprintf("Switch this view to %q? Its filters, sorts and column settings on %s's columns go.", msg.to.Name, from)
 	env, v := m.env, msg.view
-	return widget.Confirm(prompt, func() tea.Msg {
+	return widget.Confirm(prompt, env.SavingLater(func() (tea.Msg, error) {
 		v, err := env.Service.SaveView(env.Ctx, v)
-		return savedMsg{view: v, err: err}
-	})
+		return savedMsg{view: v, err: err}, err
+	}))
 }
 
 // number is a Number view's settings: the aggregate, the column it
@@ -603,12 +603,12 @@ type duplicatedMsg struct {
 // everywhere else.
 func (m *Model) duplicate() tea.Cmd {
 	env, id := m.env, m.view.ID
-	return env.Saving(func() tea.Msg {
+	return env.Saving(func() (tea.Msg, error) {
 		v, err := env.Service.DuplicateView(env.Ctx, id)
 		if err != nil {
-			return widget.ErrorMsg{Err: err}
+			return widget.ErrorMsg{Err: err}, err
 		}
-		return duplicatedMsg{view: v}
+		return duplicatedMsg{view: v}, nil
 	})
 }
 
@@ -624,7 +624,7 @@ func (m *Model) delete() tea.Cmd {
 		return nil
 	}
 	m.deleting = true
-	return m.env.Saving(widget.Delete(todo.InTrash(m.view.ID), m.view.Name, func(err error) tea.Msg { return deletedMsg{err} }))
+	return m.env.Asking(widget.Delete(todo.InTrash(m.view.ID), m.view.Name, func(err error) tea.Msg { return deletedMsg{err} }))
 }
 
 // save stores v as the view. The form shows it at once; if the save fails,
@@ -632,9 +632,9 @@ func (m *Model) delete() tea.Cmd {
 func (m *Model) save(v todo.View) tea.Cmd {
 	m.view = v
 	env := m.env
-	return env.Saving(func() tea.Msg {
+	return env.Saving(func() (tea.Msg, error) {
 		v, err := env.Service.SaveView(env.Ctx, v)
-		return savedMsg{view: v, err: err}
+		return savedMsg{view: v, err: err}, err
 	})
 }
 
@@ -867,7 +867,7 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 	case duplicatedMsg:
 		m.last.view, m.unsaved = msg.view, nil
 		m.id, m.view, m.edit, m.draft, m.pick = msg.view.ID, msg.view, nil, nil, nil
-		return m.env.Saving(func() tea.Msg { return widget.AssignViewMsg{View: msg.view} })
+		return m.env.Asking(func() tea.Msg { return widget.AssignViewMsg{View: msg.view} })
 	case todo.Event:
 		switch {
 		case msg.Kind == todo.ViewDeleted && msg.ViewID == m.id:

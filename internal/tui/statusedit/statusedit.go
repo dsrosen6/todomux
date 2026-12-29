@@ -578,13 +578,13 @@ func (e *Editor) merge(from, to int) tea.Cmd {
 	m := mergeMsg{commitMsg: commitMsg{editor: e, cats: slices.Delete(cats, from, from+1), follow: followed{category: true, name: name}}}
 	env, changed := e.env, e.with(m.cats)
 	e.busy = true
-	return env.Saving(func() tea.Msg {
+	return env.Saving(func() (tea.Msg, error) {
 		var done widget.DoneWhenLoss
 		done, m.err = widget.LosesDoneWhen(env, changed)
 		if !done.IsZero() {
 			m.prompt = widget.MergeCategoryPrompt(k.Name, len(k.Statuses), name, done)
 		}
-		return m
+		return m, m.err
 	})
 }
 

@@ -114,7 +114,6 @@ func (m *Model) guard(ctx context.Context, svc todo.Service) {
 // server is worth a word only if the footer has nothing else to say: what
 // it would have shown is read again after reconnecting.
 func (m *Model) report(err error) {
-	m.stay()
 	save, ok := errors.AsType[*connection.SaveError](err)
 	if ok {
 		m.failed = save.Error()

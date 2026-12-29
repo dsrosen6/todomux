@@ -126,14 +126,14 @@ func (m *Model) changeTasks(d *change, done func([]todo.Task, error) tea.Msg, wr
 		ch := make(chan struct{})
 		m.several, saved = ch, func() { close(ch) }
 	}
-	return env.Saving(func() tea.Msg {
+	return env.Saving(func() (tea.Msg, error) {
 		waitFor(env.Ctx, before)
 		tasks, err := do(env)
 		saved()
 		return tea.BatchMsg{
 			func() tea.Msg { return editedMsg{change: d, tasks: tasks, err: err} },
 			wrap(func() tea.Msg { return done(tasks, err) }),
-		}
+		}, err
 	})
 }
 
@@ -265,12 +265,18 @@ const (
 	notInTrashNow = "it isn't in the Trash anymore"
 )
 
-// revert undoes d, edits or added tasks, or redoes it.
-func revert(env widget.Env, d *change, redo bool) tea.Msg {
-	if len(d.edits) > 0 {
-		return revertEdits(env, d, redo)
+// revert undoes d, edits or added tasks, or redoes it. The error is why not, or
+// why not for some of the edits.
+func revert(env widget.Env, d *change, redo bool) (tea.Msg, error) {
+	if len(d.edits) == 0 {
+		msg := revertAdded(env, d, redo)
+		return msg, msg.err
 	}
-	return revertAdded(env, d, redo)
+	msg := revertEdits(env, d, redo)
+	if msg.err == nil && len(msg.cant) > 0 {
+		return msg, cantError{whyNot(msg.cant)}
+	}
+	return msg, msg.err
 }
 
 // revertAdded undoes the adding of d's tasks, or redoes it. That some can't be,

@@ -537,9 +537,9 @@ func (m *Model) columnSaved(msg columnSavedMsg) tea.Cmd {
 // addColumn adds a column named name of type t to the view's collection.
 func (m *Model) addColumn(name string, t todo.ColumnType) tea.Cmd {
 	env, c := m.env, todo.Column{CollectionID: m.view.Collection, Name: name, Type: t}
-	return env.Saving(func() tea.Msg {
+	return env.Saving(func() (tea.Msg, error) {
 		c, err := env.Service.AddColumn(env.Ctx, c)
-		return columnSavedMsg{id: c.ID, err: err}
+		return columnSavedMsg{id: c.ID, err: err}, err
 	})
 }
 
@@ -550,14 +550,14 @@ func (m *Model) renameColumn(c column, name string) tea.Cmd {
 	col.Name = name
 	if todo.IsBuiltIn(col.ID) {
 		id := m.view.Collection
-		return env.Saving(func() tea.Msg {
+		return env.Saving(func() (tea.Msg, error) {
 			_, err := env.Service.RenameBuiltIn(env.Ctx, id, col.ID, name)
-			return columnSavedMsg{err: err}
+			return columnSavedMsg{err: err}, err
 		})
 	}
-	return env.Saving(func() tea.Msg {
+	return env.Saving(func() (tea.Msg, error) {
 		_, err := env.Service.UpdateColumn(env.Ctx, col)
-		return columnSavedMsg{err: err}
+		return columnSavedMsg{err: err}, err
 	})
 }
 
@@ -572,9 +572,9 @@ func (m *Model) deleteColumn(c column) tea.Cmd {
 func (m *Model) sortBy(c column, desc bool) tea.Cmd {
 	env, v := m.env, m.view
 	v.Sorts = todo.SortFirst(v.Sorts, c.sortID(), desc)
-	return env.Saving(func() tea.Msg {
+	return env.Saving(func() (tea.Msg, error) {
 		_, err := env.Service.SaveView(env.Ctx, v)
-		return columnSavedMsg{err: err}
+		return columnSavedMsg{err: err}, err
 	})
 }
 
@@ -588,9 +588,9 @@ func (m *Model) setWrap(c column, w todo.Wrap) tea.Cmd {
 		return nil
 	}
 	env, v := m.env, m.view.Arrange(m.all).WithWrap(c.custom.ID, w)
-	return env.Saving(func() tea.Msg {
+	return env.Saving(func() (tea.Msg, error) {
 		_, err := env.Service.SaveView(env.Ctx, v)
-		return columnSavedMsg{err: err}
+		return columnSavedMsg{err: err}, err
 	})
 }
 

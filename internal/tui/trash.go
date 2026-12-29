@@ -170,10 +170,10 @@ func (t *trash) restore(e todo.TrashEntry) tea.Cmd {
 	refs := []todo.TrashRef{e.TrashRef}
 	t.leaving(refs)
 	env := t.env
-	return env.Saving(func() tea.Msg {
+	return env.Saving(func() (tea.Msg, error) {
 		now, err := env.Service.Restore(env.Ctx, e.TrashRef)
 		err = notInTrash(e.Name, err)
-		return trashDoneMsg{refs: refs, err: err, said: restoredStatus(e.Name, now.Name)}
+		return trashDoneMsg{refs: refs, err: err, said: restoredStatus(e.Name, now.Name)}, err
 	})
 }
 
@@ -240,7 +240,10 @@ func (t *trash) Update(msg tea.Msg) tea.Cmd {
 		t.load(msg.entries)
 	case trashForGoodMsg:
 		t.leaving(msg.refs)
-		return t.env.Saving(func() tea.Msg { return trashDoneMsg{refs: msg.refs, err: msg.run(), said: msg.said} })
+		return t.env.Saving(func() (tea.Msg, error) {
+			err := msg.run()
+			return trashDoneMsg{refs: msg.refs, err: err, said: msg.said}, err
+		})
 	case trashDoneMsg:
 		t.going = slices.DeleteFunc(t.going, func(r todo.TrashRef) bool { return slices.Contains(msg.refs, r) })
 		return tea.Batch(widget.ErrorCmd(msg.err), t.Init())

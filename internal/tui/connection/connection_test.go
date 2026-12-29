@@ -93,23 +93,19 @@ func TestChangesAreToldAsTheyStart(t *testing.T) {
 	}
 }
 
-// Every change that fails is counted, and every one that nothing had counted
-// before it was made.
-func TestSavesCountFailures(t *testing.T) {
+// A change that nothing had counted before it was made is noticed.
+func TestUncountedChanges(t *testing.T) {
 	var saves connection.Saves
 	svc := connection.Guard(localtest.New(t), nil, &saves, nil, nil)
 	saves.Add(1)
-	if _, err := svc.CreateCollection(t.Context(), "Home"); err != nil || saves.Failed() != 0 {
-		t.Errorf("creating: %v, %d failed, want none", err, saves.Failed())
-	}
-	if _, err := svc.GetTask(t.Context(), 99, todo.QueryOptions{}); err == nil || saves.Failed() != 0 {
-		t.Errorf("reading what isn't there: %v, %d failed, want no change to have", err, saves.Failed())
-	}
-	if err := svc.DeleteTask(t.Context(), 99); err == nil || saves.Failed() != 1 || saves.Uncounted() != 0 {
-		t.Errorf("deleting what isn't there: %v, %d failed, %d uncounted, want 1 and 0", err, saves.Failed(), saves.Uncounted())
+	if _, err := svc.CreateCollection(t.Context(), "Home"); err != nil || !saves.Running() || saves.Uncounted() != 0 {
+		t.Errorf("creating: %v, %d uncounted, want none", err, saves.Uncounted())
 	}
 	saves.Add(-1)
-	if _, err := svc.CreateCollection(t.Context(), "Work"); err != nil || saves.Running() || saves.Uncounted() != 1 {
+	if _, err := svc.ListCollections(t.Context()); err != nil || saves.Running() || saves.Uncounted() != 0 {
+		t.Errorf("listing: %v, %d uncounted, want none, as it is no change", err, saves.Uncounted())
+	}
+	if _, err := svc.CreateCollection(t.Context(), "Work"); err != nil || saves.Uncounted() != 1 {
 		t.Errorf("creating uncounted: %v, %d uncounted, want 1", err, saves.Uncounted())
 	}
 }

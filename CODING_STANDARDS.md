@@ -473,10 +473,12 @@ here updates the rule in the same commit, or doesn't break it.
   or redo writes the one value back with `TaskPatch.If`, so that the service checks in one step that
   nobody has changed it since. What can't be undone any more is forgotten and the footer says why
   (`cantError`); what only failed can be tried again.
-- **Every command that makes a change, or asks the root for one, is marked with `Env.Saving`**, or quitting
-  doesn't wait for it (`quit.go`). It counts from then on, so a command that may never run isn't marked: the
-  one a question runs on yes is marked by the answer. The test harness fails a test that makes a change
-  while none is counted, or that leaves one counted.
+- **Every change is made through `Env.Saving`**, and a command that asks the root for one through
+  `Env.Asking`, or quitting doesn't wait for it (`quit.go`). Both count from then on, so a command that may
+  never run isn't one of them: what a question runs on yes is an `Env.SavingLater`. A change returns why it
+  couldn't be made in the end, which keeps the app open, and not a refusal it dealt with itself, such as a
+  name that was taken. The test harness fails a test that makes a change while none is counted, or that
+  leaves one counted.
 - **What was last copied or deleted is put by the root** (`put.go`), which alone remembers it
   (`Model.register`): a list of tasks asks with `Env.Put`, and shows what came of it on a
   `widget.PutShownMsg`. Which rows `d` and `y` cover is `widget.Covered`'s to say.

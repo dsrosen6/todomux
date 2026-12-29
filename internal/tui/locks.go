@@ -32,8 +32,9 @@ func (m *Model) lockCanvas(locked bool) tea.Cmd {
 		return nil
 	}
 	env, id, name := m.env, m.canvas.id, m.canvas.name
-	return m.whenSaved(m.env.Saving(func() tea.Msg {
-		return lockedMsg{canvas: id, name: name, locked: locked, err: env.Service.LockCanvas(env.Ctx, id, locked)}
+	return m.whenSaved(m.env.Saving(func() (tea.Msg, error) {
+		err := env.Service.LockCanvas(env.Ctx, id, locked)
+		return lockedMsg{canvas: id, name: name, locked: locked, err: err}, err
 	}))
 }
 
@@ -48,8 +49,9 @@ func (m *Model) lockView(leaf layout.LeafID, locked bool) tea.Cmd {
 		return nil
 	}
 	env, id, name := m.env, l.node.ViewID, l.widget.Title().Name
-	return env.Saving(func() tea.Msg {
-		return lockedMsg{name: name, locked: locked, err: env.Service.LockView(env.Ctx, id, locked)}
+	return env.Saving(func() (tea.Msg, error) {
+		err := env.Service.LockView(env.Ctx, id, locked)
+		return lockedMsg{name: name, locked: locked, err: err}, err
 	})
 }
 

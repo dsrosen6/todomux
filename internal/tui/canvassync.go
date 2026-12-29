@@ -306,11 +306,11 @@ func (m *Model) canvasGone() tea.Cmd {
 	m.queued = slices.DeleteFunc(m.queued, func(q canvasSave) bool { return q.canvas.ID == c.id })
 	m.status = fmt.Sprintf("Canvas %q was deleted elsewhere", c.name)
 	env, moves := m.env, m.moves
-	return m.whenSaved(m.env.Saving(func() tea.Msg {
+	return m.whenSaved(m.env.Saving(func() (tea.Msg, error) {
 		list, _, err := canvasesLeft(env)
 		if err != nil && !connection.Lost(err) {
-			return fatalMsg{err}
+			return fatalMsg{err}, err
 		}
-		return canvasDeletedMsg{id: c.id, index: index, list: list, moves: moves}
+		return canvasDeletedMsg{id: c.id, index: index, list: list, moves: moves}, nil
 	}))
 }

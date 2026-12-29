@@ -391,9 +391,9 @@ func (p *Picker) add(env widget.Env, text string) (tea.Cmd, Outcome) {
 	}
 	p.busy = true
 	col := p.Column
-	return env.Saving(func() tea.Msg {
+	return env.Saving(func() (tea.Msg, error) {
 		c, err := addOption(env, col, label)
-		return AddedMsg{Err: err, picker: p, column: c, label: label}
+		return AddedMsg{Err: err, picker: p, column: c, label: label}, err
 	}), Open
 }
 

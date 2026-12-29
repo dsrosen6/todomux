@@ -78,7 +78,7 @@ func (m *Model) put(msg widget.PutMsg, wrap func(tea.Cmd) tea.Cmd) tea.Cmd {
 	}
 	m.remembers(d)
 	env := m.env
-	return env.Saving(func() tea.Msg {
+	return env.Saving(func() (tea.Msg, error) {
 		var done putDoneMsg
 		if r.deleted == nil {
 			done = copyThings(env, d)
@@ -87,9 +87,9 @@ func (m *Model) put(msg widget.PutMsg, wrap func(tea.Cmd) tea.Cmd) tea.Cmd {
 		}
 		result := func() tea.Msg { return done }
 		if done.err != nil {
-			return result()
+			return done, done.err
 		}
-		return tea.BatchMsg{result, wrap(func() tea.Msg { return msg.Done(done.things) })}
+		return tea.BatchMsg{result, wrap(func() tea.Msg { return msg.Done(done.things) })}, nil
 	})
 }
 

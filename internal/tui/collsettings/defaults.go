@@ -93,9 +93,9 @@ func (m *Model) editDefault(c todo.Column) tea.Cmd {
 // setDefault saves column id's default; the zero Default clears it.
 func (m *Model) setDefault(id todo.ColumnID, d todo.Default) tea.Cmd {
 	env := m.env
-	return env.Saving(func() tea.Msg {
+	return env.Saving(func() (tea.Msg, error) {
 		_, err := env.Service.SetDefault(env.Ctx, id, d)
-		return doneMsg{err: err}
+		return doneMsg{err: err}, err
 	})
 }
 

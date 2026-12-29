@@ -74,7 +74,6 @@ type linesRemovedMsg struct {
 // settings as they are now, which others may have changed as well.
 func (m *Model) linesRemoved(msg linesRemovedMsg) {
 	if msg.err != nil {
-		m.stay()
 		m.status = msg.err.Error()
 		return
 	}
@@ -124,7 +123,10 @@ func (d *problemsDialog) Action(a keymap.Action, count int) (tea.Cmd, bool) {
 		}
 		d.removing = true
 		s := d.settings
-		return d.env.Saving(func() tea.Msg { return linesRemovedMsg{n: len(lines), err: s.RemoveLines(lines)} }), true
+		return d.env.Saving(func() (tea.Msg, error) {
+			err := s.RemoveLines(lines)
+			return linesRemovedMsg{n: len(lines), err: err}, err
+		}), true
 	}
 	return nil, scrollRows(&d.rows, a, count)
 }

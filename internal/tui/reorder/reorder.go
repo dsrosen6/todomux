@@ -6,6 +6,8 @@ import (
 	"slices"
 
 	tea "charm.land/bubbletea/v2"
+
+	"github.com/dsrosen6/todomux/internal/tui/widget"
 )
 
 // Moves saves the moves made in a list of things. Key repeat makes them faster
@@ -62,9 +64,9 @@ type SavedMsg struct {
 }
 
 // Move moves the thing at index from past the one at index to, and returns the
-// list as it then is, with the command that saves it. With either index outside
-// the list, as at its ends, it does nothing.
-func (m *Moves[T]) Move(list []T, from, to int, save Save) ([]T, tea.Cmd) {
+// list as it then is, with what saves it, for [widget.Env.Saving]. With either
+// index outside the list, as at its ends, it does nothing.
+func (m *Moves[T]) Move(list []T, from, to int, save Save) ([]T, widget.Save) {
 	if from == to || min(from, to) < 0 || max(from, to) >= len(list) {
 		return list, nil
 	}
@@ -94,12 +96,12 @@ func (m *Moves[T]) Move(list []T, from, to int, save Save) ([]T, tea.Cmd) {
 }
 
 // Saved handles the end of saving a move of list. It returns the list as it is
-// now and the command that saves the next move, or nil after the last, when the
+// now and what saves the next move, or nil after the last, when the
 // list is to be read again. A move of what has left the list since, as it was
 // deleted, isn't saved. When one fails, those after it, which were made
 // from the order it left, are dropped, and the list goes back to the order last
 // saved.
-func (m *Moves[T]) Saved(msg SavedMsg, list []T, save Save) ([]T, tea.Cmd) {
+func (m *Moves[T]) Saved(msg SavedMsg, list []T, save Save) ([]T, widget.Save) {
 	m.saving = false
 	if msg.Err != nil {
 		list, m.queued = m.unmoved, nil
@@ -122,11 +124,14 @@ func (m *Moves[T]) Count() int { return m.count }
 func (m *Moves[T]) Outdated(count int) bool { return m.saving || count != m.count }
 
 // next saves the first move waiting, to its place in list as that is now.
-func (m *Moves[T]) next(list []T, save Save) tea.Cmd {
+func (m *Moves[T]) next(list []T, save Save) widget.Save {
 	mv := m.queued[0]
 	m.queued, m.saving = m.queued[1:], true
 	before := m.before(mv, list)
-	return func() tea.Msg { return SavedMsg{move: mv, Err: save(mv.id, before)} }
+	return func() (tea.Msg, error) {
+		err := save(mv.id, before)
+		return SavedMsg{move: mv, Err: err}, err
+	}
 }
 
 // apply returns list with the move made.

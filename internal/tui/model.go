@@ -259,8 +259,8 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	}
 	for saved, ok := msg.(widget.SavedMsg); ok; saved, ok = msg.(widget.SavedMsg) {
 		m.env.Saves.Add(-1)
-		if saved.Failed {
-			m.stay()
+		if saved.Err != nil {
+			m.stay(saved.Err)
 		}
 		msg = saved.Msg
 	}

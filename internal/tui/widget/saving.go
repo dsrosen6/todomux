@@ -4,46 +4,59 @@ import (
 	tea "charm.land/bubbletea/v2"
 )
 
-// Saving marks cmd as one that makes a change, or asks the canvas for one, so
-// that quitting waits for it: every change goes through it, but for one that is
-// asked about first, which counts once the answer is yes. It counts from now on,
-// so the command must be run. nil stays nil.
-func (e Env) Saving(cmd tea.Cmd) tea.Cmd {
-	if cmd == nil {
+// A Save makes a change, in a command. It returns the message that tells what
+// became of it, or a batch of them, and why the change couldn't be made in the
+// end, if it couldn't: not what the service refused on the way, if Save dealt
+// with that.
+type Save func() (tea.Msg, error)
+
+// Saving returns the command running save, which quitting waits for: every
+// change is made through it. It counts from now on, so the command must be run:
+// see [Env.SavingLater] for one that may not be. With a nil save it is nil.
+func (e Env) Saving(save Save) tea.Cmd {
+	if save == nil {
 		return nil
 	}
 	e.Saves.Add(1)
-	return e.saving(cmd, false)
-}
-
-// saving is cmd, which has been counted, with each of its results as a
-// [SavedMsg]. failed is set when a change that led to it failed.
-func (e Env) saving(cmd tea.Cmd, failed bool) tea.Cmd {
 	return func() tea.Msg {
-		before := e.Saves.Failed()
-		msg := cmd()
-		failed := failed || e.Saves.Failed() != before
+		msg, err := save()
 		batch, ok := msg.(tea.BatchMsg)
 		if !ok {
-			return SavedMsg{Msg: msg, Failed: failed}
+			return SavedMsg{Msg: msg, Err: err}
 		}
-		cmds := make(tea.BatchMsg, 0, len(batch)+1)
-		for _, c := range append(batch, func() tea.Msg { return nil }) { // one at least
+		// Each has the error, as any of them may be handled first.
+		cmds := tea.BatchMsg{func() tea.Msg { return SavedMsg{Err: err} }} // this one ends
+		for _, c := range batch {
 			if c != nil {
-				cmds = append(cmds, e.saving(c, failed))
+				cmds = append(cmds, e.Saving(func() (tea.Msg, error) { return c(), err }))
 			}
 		}
-		e.Saves.Add(len(cmds) - 1) // this one becomes them
 		return cmds
 	}
 }
 
-// SavedMsg is the result of a command marked with [Env.Saving]. The root takes
-// it off the count and handles Msg, which may be nil.
+// SavingLater is [Env.Saving] for the answer to a question, which may be no: it
+// counts from when it is run.
+func (e Env) SavingLater(save Save) tea.Cmd {
+	return func() tea.Msg { return e.Saving(save)() }
+}
+
+// Asking returns cmd, which asks the canvas for a change or passes on what
+// became of one, so that quitting waits for it as for the change itself: see
+// [Env.Saving]. nil stays nil.
+func (e Env) Asking(cmd tea.Cmd) tea.Cmd {
+	if cmd == nil {
+		return nil
+	}
+	return e.Saving(func() (tea.Msg, error) { return cmd(), nil })
+}
+
+// SavedMsg is the result of a command of [Env.Saving]. The root takes it off the
+// count and handles Msg, which may be nil.
 type SavedMsg struct {
 	Msg tea.Msg
-	// Failed is set if the change wasn't made, or may not have been.
-	Failed bool
+	// Err is why the change wasn't made, or may not have been.
+	Err error
 }
 
 // Tag returns cmd with its result, or each result of a batch, given to wrap.

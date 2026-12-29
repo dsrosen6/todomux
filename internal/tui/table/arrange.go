@@ -80,9 +80,9 @@ func (m *Model) arrange(c column, it item) tea.Cmd {
 	}
 	v := m.view.Arrange(cols)
 	env := m.env
-	return env.Saving(func() tea.Msg {
+	return env.Saving(func() (tea.Msg, error) {
 		_, err := env.Service.SaveView(env.Ctx, v)
-		return columnSavedMsg{err: err}
+		return columnSavedMsg{err: err}, err
 	})
 }
 
@@ -119,8 +119,8 @@ func (m *Model) pin(c column) tea.Cmd {
 		v.Pin = c.custom.ID
 	}
 	env := m.env
-	return env.Saving(func() tea.Msg {
+	return env.Saving(func() (tea.Msg, error) {
 		_, err := env.Service.SaveView(env.Ctx, v)
-		return columnSavedMsg{err: err}
+		return columnSavedMsg{err: err}, err
 	})
 }

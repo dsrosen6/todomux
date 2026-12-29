@@ -60,7 +60,7 @@ func (e *SaveError) Unwrap() error { return e.err }
 // even when nothing is left on screen waiting for it. Nothing is ever
 // tried again. With no src, of a local service, nothing is refused.
 //
-// saves is told of every change that reaches the guard, and of each that fails.
+// saves is told of every change that reaches the guard.
 //
 // changed, unless it is nil, counts the changes, from whichever goroutine
 // makes them: it is given 1 as each starts, and -1 if it then turns out not to
@@ -87,10 +87,9 @@ const (
 )
 
 // change makes a change, unless there is no connection.
-func (g *guard) change[T any](unknown string, fn func() (T, error)) (_ T, err error) {
+func (g *guard) change[T any](unknown string, fn func() (T, error)) (T, error) {
 	var none T
-	saved := g.saves.change()
-	defer func() { saved(err) }()
+	g.saves.reached()
 	if g.src != nil {
 		if _, err := g.src.Connection(); err != nil {
 			return none, g.fail(&SaveError{msg: "can't save" + Suffix(err), err: err, Unsent: true})
