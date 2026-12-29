@@ -36,7 +36,7 @@ import (
 // [widget.CloseMsg], [widget.CloseAllMsg], [widget.CollectionSettingsMsg]
 // (which opens that collection's settings page over it: it stays drawn,
 // dimmed, behind the page, and closing the page brings it back, reloaded),
-// [widget.EditMsg], [widget.AddMsg], [widget.DeleteMsg], [widget.TrashMsg] (the Trash, over it likewise),
+// [widget.EditMsg], [widget.AddMsg], [widget.FoundMsg], [widget.DeleteMsg], [widget.TrashMsg] (the Trash, over it likewise),
 // [widget.BrowseMsg] (the collection browser, over it likewise) and
 // [widget.OpenTaskMsg] (the task page, over it likewise). Its key hints go
 // in the footer only: it lists them in Hints, and may word them as a

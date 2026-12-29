@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
@@ -20,7 +21,8 @@ import (
 // [Model.add], which remember it. Undoing an edit puts back the one value it
 // changed, and only if that is still what the edit left there: anything else
 // is someone else's change. Of several tasks edited as one, each is put back or
-// not on its own. Undoing an added task moves it to the Trash.
+// not on its own. Undoing an added task moves it to the Trash, as
+// it does all that were added as one.
 
 // An edit is the change of one value of a task.
 type edit struct {
@@ -79,33 +81,48 @@ func saveEdits(env widget.Env, edits []widget.TaskEdit) ([]todo.Task, error) {
 	return saved, failed
 }
 
-// add carries out a widget's or overlay's request to add a task, as
-// [Model.edit] does.
+// add carries out a widget's or overlay's request to add tasks, as
+// [Model.edit] does. One that can't be added keeps those after it from being
+// added too, so that what was isn't out of order.
 func (m *Model) add(msg widget.AddMsg, wrap func(tea.Cmd) tea.Cmd) tea.Cmd {
-	done := func(added []todo.Task, err error) tea.Msg {
-		if err != nil {
-			return msg.Done(todo.Task{}, err)
+	d := &change{things: widget.ThingsOf(msg.Tasks), added: true, collection: msg.Tasks[0].CollectionID}
+	return m.changeTasks(d, msg.Done, wrap, func(env widget.Env) ([]todo.Task, error) {
+		var added []todo.Task
+		for _, t := range msg.Tasks {
+			t, err := env.Service.CreateTask(env.Ctx, t, env.QueryOptions)
+			if err != nil {
+				return added, err
+			}
+			added = append(added, t)
 		}
-		return msg.Done(added[0], nil)
-	}
-	return m.changeTasks(&change{added: true, collection: msg.Task.CollectionID}, done, wrap, func(env widget.Env) ([]todo.Task, error) {
-		t, err := env.Service.CreateTask(env.Ctx, msg.Task, env.QueryOptions)
-		if err != nil {
-			return nil, err
-		}
-		return []todo.Task{t}, nil
+		return added, nil
 	})
 }
 
+// found remembers a task that was added after all, once the connection it was
+// lost under is back: see [widget.FoundMsg].
+func (m *Model) found(msg widget.FoundMsg) {
+	things := widget.ThingsOf([]todo.Task{msg.Task})
+	i := slices.IndexFunc(m.done, func(d *change) bool {
+		return d.added && !d.running && slices.ContainsFunc(d.things, func(t widget.Thing) bool { return t.Ref == todo.InTrash(msg.With) })
+	})
+	if i < 0 {
+		m.remembers(&change{things: things, added: true, collection: msg.Task.CollectionID})
+		return
+	}
+	m.done[i].things = append(m.done[i].things, things...)
+}
+
 // changeTasks makes a change with do and remembers it as d. It waits for an
-// edit of several tasks that is still being saved, which takes a while, so that
-// a key pressed again meanwhile has the last word on each of them.
+// change of several tasks that is still being saved, which takes a while, so that
+// a key pressed again meanwhile has the last word on each of them, and a task
+// added meanwhile comes after them.
 func (m *Model) changeTasks(d *change, done func([]todo.Task, error) tea.Msg, wrap func(tea.Cmd) tea.Cmd, do func(widget.Env) ([]todo.Task, error)) tea.Cmd {
 	d.running = true
 	m.remembers(d)
 	env, before := m.env, m.several
 	saved := func() {}
-	if len(d.edits) > 1 {
+	if len(d.edits) > 1 || len(d.things) > 1 {
 		ch := make(chan struct{})
 		m.several, saved = ch, func() { close(ch) }
 	}
@@ -142,7 +159,8 @@ func valueOf(t todo.Task, c todo.Column) todo.Value {
 
 // editDone notes the end of an edit or of adding a task, and starts the undo
 // asked for meanwhile. What failed, which what asked for it reports, and what
-// changed nothing is not remembered.
+// changed nothing is not remembered. Of several tasks to add, it says how many
+// were.
 func (m *Model) editDone(msg editedMsg) tea.Cmd {
 	d := msg.change
 	if msg.err != nil && m.done[len(m.done)-1] == d {
@@ -163,6 +181,9 @@ func (m *Model) editDone(msg editedMsg) tea.Cmd {
 		}
 		d.edits = edits
 	}
+	if all := len(d.things); msg.err != nil && all > 1 {
+		m.partlyAdded(len(changed), all, msg.err)
+	}
 	m.ended(d, widget.ThingsOf(changed))
 	if msg.err != nil {
 		return nil
@@ -170,12 +191,39 @@ func (m *Model) editDone(msg editedMsg) tea.Cmd {
 	return m.doWaiting()
 }
 
-// revertedMsg reports the end of undoing an added task, or with redo of
-// redoing it. name is the task's title as it is now, if it was carried out.
+// partlyAdded says that only added of all tasks were added, because of err.
+func (m *Model) partlyAdded(added, all int, err error) {
+	why := ": " + strings.TrimPrefix(err.Error(), "not saved: ")
+	if connection.MaybeSaved(err) {
+		why = fmt.Sprintf(", maybe %d: check before retrying", added+1)
+	}
+	s := fmt.Sprintf("Added %d of %s%s", added, widget.Tasks(all), why)
+	if save, ok := errors.AsType[*connection.SaveError](err); ok && save.Unsent {
+		m.offlineStatus(s)
+	}
+	m.status, m.partly = s, partly{s, err}
+}
+
+// partly is what [Model.partlyAdded] last said, and the error it was about,
+// which others report too with less to say.
+type partly struct {
+	said string
+	err  error
+}
+
+// covers reports whether the footer, showing status, says all there is to say
+// of err.
+func (p partly) covers(status string, err error) bool {
+	return p.err != nil && status == p.said && errors.Is(p.err, err)
+}
+
+// revertedMsg reports the end of undoing the adding of tasks, or with redo of
+// redoing it. things are those it was carried out for, with their titles as they
+// are now, even if then one couldn't be for want of the server.
 type revertedMsg struct {
 	change *change
 	redo   bool
-	name   string
+	things []widget.Thing
 	err    error
 }
 
@@ -211,39 +259,68 @@ func (e cantError) Error() string { return e.why }
 
 // Why an edit can't be undone or redone, where it is the task's doing.
 const (
-	changedSince = "it has been changed since"
-	taskInTrash  = "the task is in the Trash"
-	taskGone     = "the task isn't there anymore"
+	changedSince  = "it has been changed since"
+	taskInTrash   = "the task is in the Trash"
+	taskGone      = "the task isn't there anymore"
+	notInTrashNow = "it isn't in the Trash anymore"
 )
 
-// revert undoes d, an added task, or redoes it.
+// revert undoes d, edits or added tasks, or redoes it.
 func revert(env widget.Env, d *change, redo bool) tea.Msg {
 	if len(d.edits) > 0 {
 		return revertEdits(env, d, redo)
 	}
-	msg := revertedMsg{change: d, redo: redo, name: d.things[0].Name}
-	if redo {
-		var entry todo.TrashEntry
-		if entry, msg.err = env.Service.Restore(env.Ctx, d.things[0].Ref); msg.err == nil {
-			msg.name = entry.Name
-		} else if errors.Is(msg.err, todo.ErrNotFound) {
-			msg.err = cantError{"it isn't in the Trash anymore"}
-			if d.unsure {
-				t, err := env.Service.GetTask(env.Ctx, todo.TaskID(d.things[0].Ref.ID), env.QueryOptions)
-				if !errors.Is(err, todo.ErrNotFound) {
-					msg.name, msg.err = t.Title, err
-				}
-			}
+	return revertAdded(env, d, redo)
+}
+
+// revertAdded undoes the adding of d's tasks, or redoes it. That some can't be,
+// as others have deleted them, matters only if none can.
+func revertAdded(env widget.Env, d *change, redo bool) revertedMsg {
+	msg := revertedMsg{change: d, redo: redo}
+	var cant []refused
+	for _, t := range d.things {
+		name, err := d.revertTask(env, t, redo)
+		why, ok := errors.AsType[cantError](err)
+		switch {
+		case ok:
+			cant = append(cant, refused{t, why.why})
+		case err != nil:
+			msg.err = err
+			return msg
+		default:
+			msg.things = append(msg.things, widget.Thing{Ref: t.Ref, Name: name})
 		}
-		return msg
 	}
-	if msg.err = deleteRef(env, d.things[0].Ref); errors.Is(msg.err, todo.ErrNotFound) {
-		msg.err = whereIs(env, d.things[0].Ref, d.collection)
-		if d.unsure && msg.err == (cantError{taskInTrash}) {
-			msg.err = nil
-		}
+	if len(msg.things) == 0 {
+		msg.err = cantError{whyNot(cant)}
 	}
 	return msg
+}
+
+// revertTask moves t, a task that d added, to the Trash, or with redo back out
+// of it, and returns its title as it now is.
+func (d *change) revertTask(env widget.Env, t widget.Thing, redo bool) (string, error) {
+	if !redo {
+		err := deleteRef(env, t.Ref)
+		if errors.Is(err, todo.ErrNotFound) {
+			err = whereIs(env, t.Ref, d.collection)
+			if d.unsure && err == (cantError{taskInTrash}) {
+				err = nil
+			}
+		}
+		return t.Name, err
+	}
+	entry, err := env.Service.Restore(env.Ctx, t.Ref)
+	if !errors.Is(err, todo.ErrNotFound) {
+		return entry.Name, err
+	}
+	if d.unsure {
+		now, err := env.Service.GetTask(env.Ctx, todo.TaskID(t.Ref.ID), env.QueryOptions)
+		if !errors.Is(err, todo.ErrNotFound) {
+			return now.Title, err
+		}
+	}
+	return "", cantError{notInTrashNow}
 }
 
 // revertEdits undoes d's edits, or redoes them, each on its own: one that can't
@@ -362,11 +439,14 @@ func whereIs(env widget.Env, ref todo.TrashRef, collection todo.CollectionID) er
 	return cantError{taskGone}
 }
 
-// reverted notes the end of undoing or redoing an added task, and starts what
+// reverted notes the end of undoing or redoing the adding of tasks, and starts what
 // was asked for meanwhile. What can't be is forgotten, so that the next goes on
 // to the change before it; what only failed can be tried again.
 func (m *Model) reverted(msg revertedMsg) tea.Cmd {
 	d := msg.change
+	if msg.err == nil {
+		d.things = msg.things
+	}
 	if msg.redo {
 		m.ended(d, d.things)
 	} else {
@@ -380,18 +460,23 @@ func (m *Model) reverted(msg revertedMsg) tea.Cmd {
 			m.status = "Can't " + undoing(msg.redo) + " " + d.did() + ": " + why.why
 			return m.doWaiting()
 		}
-		d.unsure = d.unsure || connection.MaybeSaved(msg.err)
+		// What it was carried out for is done when it is tried again.
+		d.unsure = d.unsure || connection.MaybeSaved(msg.err) || len(msg.things) > 0
 		m.tryAgain(d, msg.redo)
 		m.report(msg.err)
 		m.queue = nil
 		return nil
 	}
-	d.things[0].Name, d.unsure = msg.name, false
-	if msg.redo {
+	d.unsure = false
+	switch {
+	case msg.redo:
 		m.good("Added " + d.what() + " again" + m.toUndo())
-	} else {
+	case len(d.things) == 1:
 		m.undone = append(m.undone, d)
 		m.good("Undid " + d.did() + ": it is in the Trash")
+	default:
+		m.undone = append(m.undone, d)
+		m.good("Undid " + d.did() + ": they are in the Trash")
 	}
 	return m.doWaiting()
 }
@@ -452,6 +537,8 @@ func whyNot(tasks []refused) string {
 		return "they are in the Trash"
 	case taskGone:
 		return "they aren't there anymore"
+	case notInTrashNow:
+		return "they aren't in the Trash anymore"
 	}
 	return why
 }

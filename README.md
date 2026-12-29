@@ -134,6 +134,13 @@ To delete, copy or tick several tasks at once, press `s` on the first, move to t
 mouse from the first task to the last. Hold it past the top or bottom of the list to scroll on,
 faster the further out it is.
 
+To add a whole list, copy it and paste it while you type the title of a new task: each line becomes a
+task, and the first joins what you have typed. Blank lines are skipped, and list marks (`- `, `* `, `1. `,
+`- [ ]` and `- [x]`) are taken off. A `- [x]` line is added as done, if the view has a **Done when**. More
+than 20 tasks are added only once you say yes. One `u` takes them all back. If some can't be added, the
+bottom line says how many were, and the first of the rest is back in the field: `enter` adds them all, and
+`ctrl+c` drops them.
+
 `u` undoes your last change to a task: a title, a value, a tick, its text, or adding it. Then it undoes
 the one before, wherever that task is now. It also undoes deletes, and puts of tasks
 ([`p` in the vim keymap](#vim-keys)). `ctrl+r` redoes what `u` undid. Both cover what you did in this

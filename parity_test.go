@@ -140,6 +140,8 @@ var fieldParity = map[string]parity{
 	"Task.Values":       tools("read_view", "find_tasks", "read_task", "add_tasks", "edit_tasks"),
 	"Task.Created":      tools("read_task"),
 	"Task.Updated":      tools("read_task"),
+	"TitleLine.Title":   out("the app reads pasted lines with it; an assistant gives add_tasks each title"),
+	"TitleLine.Done":    out("the app reads pasted lines with it; an assistant ticks tasks with complete_tasks"),
 	"TaskRun.IDs":       out("the app undoes a put with it; an assistant puts a task elsewhere with before"),
 	"TaskRun.Next":      out("the app undoes a put with it; an assistant puts a task elsewhere with before"),
 	"TaskPatch.Title":   tools("edit_tasks"),

@@ -279,16 +279,45 @@ func EditAll(edits []TaskEdit, c todo.Column, done func([]todo.Task, error) tea.
 	return func() tea.Msg { return EditMsg{Edits: edits, Column: c, Done: done} }
 }
 
-// AddMsg asks the canvas to add Task, as [EditMsg] does for an edit: every
-// task typed in the app is added through it.
+// AddMsg asks the canvas to add a task, or several at once, as [EditMsg] does
+// for edits: every task typed or pasted in the app is added through it.
 type AddMsg struct {
-	Task todo.Task
-	Done func(todo.Task, error) tea.Msg
+	// Tasks are the tasks to add, in order, all of one collection.
+	Tasks []todo.Task
+	// Done makes the message that tells what asked how it went, with the tasks
+	// added: all of them, or those before the first that couldn't be. Of
+	// several, the canvas says how many that was; it doesn't report the failure
+	// of one otherwise.
+	Done func([]todo.Task, error) tea.Msg
 }
 
 // Add returns a command asking the canvas to add t. See [AddMsg].
 func Add(t todo.Task, done func(todo.Task, error) tea.Msg) tea.Cmd {
-	return func() tea.Msg { return AddMsg{Task: t, Done: done} }
+	return AddAll([]todo.Task{t}, func(added []todo.Task, err error) tea.Msg {
+		if len(added) == 0 {
+			return done(todo.Task{}, err)
+		}
+		return done(added[0], err)
+	})
+}
+
+// AddAll returns a command asking the canvas to add tasks as one. See [AddMsg].
+func AddAll(tasks []todo.Task, done func([]todo.Task, error) tea.Msg) tea.Cmd {
+	return func() tea.Msg { return AddMsg{Tasks: tasks, Done: done} }
+}
+
+// FoundMsg tells the canvas that Task, whose adding the connection was lost
+// under, was added after all, so that Undo takes it back too: with the task
+// With, the last one added before it as one, or on its own if that is 0.
+type FoundMsg struct {
+	Task todo.Task
+	With todo.TaskID
+}
+
+// Found returns a command telling the canvas that t was added after all. See
+// [FoundMsg].
+func Found(t todo.Task, with todo.TaskID) tea.Cmd {
+	return func() tea.Msg { return FoundMsg{Task: t, With: with} }
 }
 
 // DeleteMsg asks the canvas to move Things to the Trash: every delete in
@@ -585,22 +614,28 @@ func (m PutShownMsg) First(tasks []todo.Task) todo.TaskID {
 // leaves out some of the tasks put: the footer says so, as they would look
 // lost.
 func (m PutShownMsg) SayIfLeftOut(r todo.ViewResult) tea.Cmd {
+	return ErrorCmd(leftOut("Put", m.Put, r))
+}
+
+// leftOut says which of tasks the filter of the view r is of leaves out, or
+// returns nil when it shows them all. did is what was done with them.
+func leftOut(did string, tasks []Thing, r todo.ViewResult) error {
 	if r.View.Filter.IsZero() {
 		return nil
 	}
-	out := slices.DeleteFunc(slices.Clone(m.Put), func(p Thing) bool {
+	out := slices.DeleteFunc(slices.Clone(tasks), func(p Thing) bool {
 		return slices.ContainsFunc(r.Tasks, func(t todo.Task) bool { return p.Ref == todo.InTrash(t.ID) })
 	})
 	switch {
 	case len(out) == 0:
 		return nil
-	case len(m.Put) == 1:
+	case len(tasks) == 1:
 		title := ansi.Truncate(out[0].Name, 20, "…") // it all fits in 80 cells
-		return ErrorCmd(fmt.Errorf(`Put "%s" · not shown: this view's filter leaves it out`, title))
+		return fmt.Errorf(`%s "%s" · not shown: this view's filter leaves it out`, did, title)
 	case len(out) == 1:
-		return ErrorCmd(fmt.Errorf("Put %s · 1 not shown: this view's filter leaves it out", Tasks(len(m.Put))))
+		return fmt.Errorf("%s %s · 1 not shown: this view's filter leaves it out", did, Tasks(len(tasks)))
 	}
-	return ErrorCmd(fmt.Errorf("Put %s · %d not shown: this view's filter leaves them out", Tasks(len(m.Put)), len(out)))
+	return fmt.Errorf("%s %s · %d not shown: this view's filter leaves them out", did, Tasks(len(tasks)), len(out))
 }
 
 // DoubleClick is how soon a second click must follow the first to make a
@@ -665,20 +700,22 @@ func (e Env) Query(id todo.ViewID) tea.Cmd {
 	}
 }
 
-// SayIfLeftOut returns a command for when t has just been added in view v:
-// if v's filter leaves it out, the footer says so, as it would look lost. A
+// SayIfLeftOut returns a command for when added have just been added in view v:
+// if v's filter leaves any out, the footer says so, as they would look lost. A
 // search has no part in it. If that can't be found out, nothing is said.
-func (e Env) SayIfLeftOut(v todo.View, t todo.Task) tea.Cmd {
+func (e Env) SayIfLeftOut(v todo.View, added []todo.Task) tea.Cmd {
 	if v.Filter.IsZero() {
 		return nil
 	}
 	return func() tea.Msg {
-		views, err := e.Service.MatchingViews(e.Ctx, t.ID, e.QueryOptions)
-		if err != nil || slices.ContainsFunc(views, func(o todo.View) bool { return o.ID == v.ID }) {
-			return nil
+		r, err := e.Service.QueryView(e.Ctx, v.ID, e.QueryOptions)
+		if err == nil {
+			err = leftOut("Added", ThingsOf(added), r)
+			if err != nil {
+				return ErrorMsg{Err: err}
+			}
 		}
-		title := ansi.Truncate(t.Title, 20, "…") // it all fits in 80 cells
-		return ErrorMsg{Err: fmt.Errorf(`Added "%s" · not shown: this view's filter leaves it out`, title)}
+		return nil
 	}
 }
 
@@ -726,10 +763,36 @@ func AddingHint(a keymap.Action, adding bool) string {
 	return ""
 }
 
+// PasteLimit is how many tasks a paste adds without asking first.
+const PasteLimit = 20
+
+// ConfirmPaste returns a command asking whether to add the n tasks of a paste.
+// If the answer is yes the widget that asked gets msg.
+func ConfirmPaste(n int, msg tea.Msg) tea.Cmd {
+	return Confirm(fmt.Sprintf("Add %d tasks?", n), func() tea.Msg { return msg })
+}
+
+// PendingHint is how a view describes a hint while the field of a new task
+// holds the first of n pasted lines that couldn't be added: saving adds them
+// all. It returns "" for any other hint.
+func PendingHint(a keymap.Action, n int) string {
+	switch a {
+	case keymap.SaveEdit, keymap.SaveEditNext, keymap.LeaveEdit:
+		return "add " + Tasks(n)
+	}
+	return ""
+}
+
 // AlreadyAdded says that the task a draft titled title was lost with the
 // connection did get created after all, while the draft is still open.
 func AlreadyAdded(title string) error {
 	return fmt.Errorf("%q was added after all: cancel to drop this copy", title)
+}
+
+// OnlyAdded says that the task titled title, the first of several that weren't
+// all added, did get created after all, while the others wait in the field.
+func OnlyAdded(title string) error {
+	return fmt.Errorf("%q was added after all, but nothing after it", ansi.Truncate(title, 24, "…"))
 }
 
 // KeyFor returns the first key sequence that triggers action from stack in

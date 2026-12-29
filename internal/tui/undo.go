@@ -24,17 +24,17 @@ import (
 
 // A change is what one key did here that Undo takes back: a delete of one
 // thing or of several tasks, a put of tasks, an edit of one value of a task or of
-// several, or a task added.
+// several, or a task or several added.
 type change struct {
 	// things are what was deleted, put, edited or added.
 	things []widget.Thing
 	// edits are what an edit changed, one for each of things, none for anything
-	// else, and added is set for a task added. collection is the tasks', for both.
+	// else, and added is set for tasks added. collection is the tasks', for both.
 	edits      []*edit
 	added      bool
 	collection todo.CollectionID
-	// unsure is set for a task added when undoing or redoing that may have been
-	// carried out before, the connection having been lost.
+	// unsure is set for tasks added when undoing or redoing that may have been
+	// carried out before for some of them, the connection having been lost.
 	unsure bool
 	// put is how they were put, nil for anything but a put.
 	put *putting

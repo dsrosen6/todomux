@@ -137,6 +137,8 @@ type Model struct {
 	// good news, and failed what the last change to fail for want of the
 	// server said, cleared by the next key.
 	status, lostStatus, notice, failed string
+	// partly is how many of several tasks were added, when the rest couldn't be.
+	partly partly
 	// settingsDue is set while a change of the settings made outside the
 	// app waits to be applied. settingsProblem is what is wrong with them,
 	// until the footer can say so, and problemStatus the last it said.
@@ -309,7 +311,7 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, m.mouse(msg)
 		}
 	case tea.PasteMsg:
-		if m.leaving != nil {
+		if m.leaving != nil || m.confirm != nil {
 			return m, nil
 		}
 		if m.help != nil {
@@ -439,6 +441,9 @@ func (m *Model) tasksRequest(msg tea.Msg, wrap func(tea.Cmd) tea.Cmd) (cmd tea.C
 		return m.edit(msg, wrap), true
 	case widget.AddMsg:
 		return m.add(msg, wrap), true
+	case widget.FoundMsg:
+		m.found(msg)
+		return nil, true
 	case widget.DeleteMsg:
 		return m.delete(msg, wrap), true
 	case widget.PutMsg:
