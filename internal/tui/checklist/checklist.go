@@ -328,7 +328,7 @@ func (m *Model) action(a keymap.Action, count int) (tea.Cmd, bool) {
 		if m.search.Reveal() {
 			m.narrow()
 		}
-		return widget.Put(m.view, m.tasks, m.cursor, a == keymap.PutAbove, m.env.Query(m.view.ID)), true
+		return m.env.Put(m.view, m.tasks, m.cursor, a == keymap.PutAbove, m.env.Query(m.view.ID)), true
 	default:
 		if op, from, to, ok := widget.Covered(a, count, m.cursor, len(m.tasks)); ok {
 			one := a == keymap.Copy && count <= 1
@@ -423,7 +423,7 @@ func (m *Model) save(leave bool) tea.Cmd {
 	}
 	was, p := m.tasks[i], todo.TaskPatch{Title: &title}
 	m.tasks, m.cursor = m.search.Replace(was.Apply(p), m.tasks, m.cursor)
-	return widget.Edit(was, m.collection.Title(), p, func(t todo.Task, err error) tea.Msg {
+	return m.env.Edit(was, m.collection.Title(), p, func(t todo.Task, err error) tea.Msg {
 		return savedMsg{tasks: []todo.Task{t}, edit: e, err: err}
 	})
 }
@@ -569,7 +569,7 @@ func (m *Model) toggle() tea.Cmd {
 	c, _ := checks.CheckColumn()
 	ticked := t.Apply(p)
 	m.tasks, m.cursor = m.search.Replace(ticked, m.tasks, m.cursor)
-	return tea.Batch(m.linger.Start(m.env.Waits, m.env.DoneLinger, ticked), widget.Edit(t, c.Column, p, func(saved todo.Task, err error) tea.Msg {
+	return tea.Batch(m.linger.Start(m.env.Waits, m.env.DoneLinger, ticked), m.env.Edit(t, c.Column, p, func(saved todo.Task, err error) tea.Msg {
 		return savedMsg{tasks: []todo.Task{saved}, err: err}
 	}))
 }
@@ -608,7 +608,7 @@ func (m *Model) flipAll(tasks []todo.Task, c todo.Column, ticked func(todo.Task)
 	}
 	m.tasks, m.cursor = m.search.ReplaceAll(flipped, m.tasks, m.cursor)
 	m.saving++
-	return tea.Batch(m.linger.Start(m.env.Waits, m.env.DoneLinger, flipped...), widget.EditAll(edits, c, func(saved []todo.Task, err error) tea.Msg {
+	return tea.Batch(m.linger.Start(m.env.Waits, m.env.DoneLinger, flipped...), m.env.EditAll(edits, c, func(saved []todo.Task, err error) tea.Msg {
 		return savedMsg{tasks: saved, several: true, err: err}
 	}))
 }
@@ -635,7 +635,7 @@ func (m *Model) delete(tasks []todo.Task) tea.Cmd {
 		m.linger.Forget(t.ID)
 		m.tasks, m.cursor = m.search.Remove(t.ID, m.tasks, m.cursor)
 	}
-	return widget.DeleteTasks(tasks, func(err error) tea.Msg { return savedMsg{err: err} })
+	return m.env.DeleteTasks(tasks, func(err error) tea.Msg { return savedMsg{err: err} })
 }
 
 // index returns the position of the task with the given ID, or -1.

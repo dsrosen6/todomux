@@ -3,7 +3,6 @@ package todo
 import (
 	"regexp"
 	"strings"
-	"unicode"
 
 	"github.com/charmbracelet/x/ansi"
 )
@@ -44,18 +43,16 @@ func TitleLines(text string) []TitleLine {
 	return lines
 }
 
-// printable returns line without escape sequences, and with a space for every
-// other control character.
+// controls are characters that a title can't have.
+var controls = regexp.MustCompile(`\p{Cc}+`)
+
+// printable returns line without escape sequences, and with one space for every
+// run of other control characters.
 func printable(line string) string {
-	if strings.IndexFunc(line, unicode.IsControl) < 0 {
+	if !controls.MatchString(line) {
 		return line
 	}
-	return strings.Map(func(r rune) rune {
-		if unicode.IsControl(r) {
-			return ' '
-		}
-		return r
-	}, ansi.Strip(line))
+	return controls.ReplaceAllLiteralString(ansi.Strip(line), " ")
 }
 
 // JoinTitles returns the titles of lines, one a line.

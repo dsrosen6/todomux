@@ -639,7 +639,7 @@ func (m *Model) action(a keymap.Action, count int) (tea.Cmd, bool) {
 				return nil, true
 			}
 			v := it.view
-			return func() tea.Msg { return widget.AssignViewMsg{View: v} }, true
+			return m.env.Saving(func() tea.Msg { return widget.AssignViewMsg{View: v} }), true
 		case newViewItem:
 			m.startNewView()
 		case defaultItem:
@@ -759,10 +759,10 @@ func (m *Model) setBodyDefault(text string, area *textfield.Area) tea.Cmd {
 		return nil
 	}
 	env, id := m.env, m.id
-	return func() tea.Msg {
+	return env.Saving(func() tea.Msg {
 		_, err := env.Service.SetBodyDefault(env.Ctx, id, text)
 		return doneMsg{err: err, area: area}
-	}
+	})
 }
 
 // setCheck saves what marks the collection's tasks done. None is saved even
@@ -773,10 +773,10 @@ func (m *Model) setCheck(c todo.Check) tea.Cmd {
 		return nil
 	}
 	env, id := m.env, m.id
-	return func() tea.Msg {
+	return env.Saving(func() tea.Msg {
 		_, err := env.Service.SetCheck(env.Ctx, id, c)
 		return doneMsg{err: err}
-	}
+	})
 }
 
 // renameCollection saves a new name for the collection. An unchanged one
@@ -788,10 +788,10 @@ func (m *Model) renameCollection(text string) tea.Cmd {
 		return nil
 	}
 	env, id := m.env, m.id
-	return func() tea.Msg {
+	return env.Saving(func() tea.Msg {
 		_, err := env.Service.RenameCollection(env.Ctx, id, name)
 		return doneMsg{err: err}
-	}
+	})
 }
 
 // renameBuiltIn returns the editor's done function saving a new name
@@ -804,10 +804,10 @@ func (m *Model) renameBuiltIn(c todo.Column) func(string) tea.Cmd {
 			return nil
 		}
 		env, id := m.env, m.id
-		return func() tea.Msg {
+		return env.Saving(func() tea.Msg {
 			_, err := env.Service.RenameBuiltIn(env.Ctx, id, c.ID, name)
 			return doneMsg{err: err}
-		}
+		})
 	}
 }
 
@@ -821,10 +821,10 @@ func (m *Model) renameColumn(c todo.Column) func(string) tea.Cmd {
 		}
 		env := m.env
 		c.Name = name
-		return func() tea.Msg {
+		return env.Saving(func() tea.Msg {
 			col, err := env.Service.UpdateColumn(env.Ctx, c)
 			return doneMsg{col: col, err: err}
-		}
+		})
 	}
 }
 
@@ -838,14 +838,14 @@ func (m *Model) renameView(v todo.View) func(string) tea.Cmd {
 			return nil
 		}
 		env, id := m.env, v.ID
-		return func() tea.Msg {
+		return env.Saving(func() tea.Msg {
 			v, err := env.Service.GetView(env.Ctx, id)
 			if err == nil {
 				v.Name = name
 				_, err = env.Service.SaveView(env.Ctx, v)
 			}
 			return doneMsg{err: err}
-		}
+		})
 	}
 }
 
@@ -865,7 +865,7 @@ func (m *Model) moveView(step int) tea.Cmd {
 	to := shown[slices.Index(shown, m.cursor)+step] // rows that always show are on both sides
 	views, cmd := m.moves.Move(m.views, m.cursor-viewsStart, to-viewsStart, m.saveMove())
 	m.reorder(views)
-	return cmd
+	return m.env.Saving(cmd)
 }
 
 // saveMove returns what saves a move of a view.
@@ -885,7 +885,7 @@ func (m *Model) moved(msg reorder.SavedMsg) tea.Cmd {
 	views, next := m.moves.Saved(msg, m.views, m.saveMove())
 	m.reorder(views)
 	if next != nil || connection.Lost(msg.Err) { // then it is read again after reconnecting
-		return next
+		return m.env.Saving(next)
 	}
 	return m.load()
 }
@@ -910,7 +910,7 @@ type viewDeletedMsg struct {
 func (m *Model) deleteView(v todo.View) tea.Cmd {
 	m.views = slices.DeleteFunc(slices.Clone(m.views), func(o todo.View) bool { return o.ID == v.ID })
 	m.selected() // clamps the cursor
-	return widget.Delete(todo.InTrash(v.ID), v.Name, func(err error) tea.Msg { return viewDeletedMsg{err} })
+	return m.env.Saving(widget.Delete(todo.InTrash(v.ID), v.Name, func(err error) tea.Msg { return viewDeletedMsg{err} }))
 }
 
 // viewTypePicker is the list of view types, open under "+ New view…".
@@ -956,10 +956,10 @@ type viewCreatedMsg struct {
 // empty widget names one (see [widget.NewView]).
 func (m *Model) createView(typ todo.ViewType) tea.Cmd {
 	env, c := m.env, m.collection
-	return func() tea.Msg {
+	return env.Saving(func() tea.Msg {
 		v, err := widget.NewView(env, c, typ)
 		return viewCreatedMsg{view: v, err: err}
-	}
+	})
 }
 
 // startAdd opens the name field of a new column, on "+ New column…". A search
@@ -1020,13 +1020,13 @@ func (m *Model) pickType(t todo.ColumnType, hasTime bool) tea.Cmd {
 	openOptions := m.openOptions
 	if p.col.ID == 0 {
 		c := todo.Column{CollectionID: m.id, Name: p.name, Type: t, HasTime: hasTime}
-		return func() tea.Msg {
+		return env.Saving(func() tea.Msg {
 			col, err := env.Service.AddColumn(env.Ctx, c)
 			if err != nil {
 				return addFailedMsg{name: c.Name, err: err}
 			}
 			return doneMsg{col: col, then: openOptions}
-		}
+		})
 	}
 
 	c := p.col
@@ -1040,7 +1040,7 @@ func (m *Model) pickType(t todo.ColumnType, hasTime bool) tea.Cmd {
 			return doneMsg{col: col, err: err}
 		}
 		if hasTime {
-			return save
+			return env.Saving(save)
 		}
 		prompt := func(n int) string {
 			if n == 0 {
@@ -1080,10 +1080,10 @@ func (m *Model) openOptions(c todo.Column) {
 	case c.Type == todo.TypeStatus:
 		env := m.env
 		m.status = statusedit.New(env, c, func(c todo.Column) tea.Cmd {
-			return func() tea.Msg {
+			return env.Saving(func() tea.Msg {
 				col, err := env.Service.UpdateColumn(env.Ctx, c)
 				return statusSavedMsg{col: col, err: err}
-			}
+			})
 		})
 	}
 }
@@ -1167,7 +1167,7 @@ func (m *Model) optionAction(a keymap.Action, count int) (tea.Cmd, bool) {
 		if !ok {
 			return nil, true
 		}
-		return m.saveOptions(moved, to), true
+		return m.env.Saving(m.saveOptions(moved, to)), true
 	case keymap.Cancel:
 		m.opts = nil
 	default:
@@ -1182,7 +1182,7 @@ func (m *Model) setColor(c todo.Color) tea.Cmd {
 	if !ok {
 		return nil
 	}
-	return m.saveOptions(opts, i)
+	return m.env.Saving(m.saveOptions(opts, i))
 }
 
 // newOption opens the name field of a new option, on the last row. A search
@@ -1204,14 +1204,14 @@ func (m *Model) optionName(i int) func(string) tea.Cmd {
 		}
 		opts := slices.Clone(m.opts.col.Options)
 		if i < 0 {
-			return m.saveOptions(append(opts, todo.Option{Label: label}), len(opts))
+			return m.env.Saving(m.saveOptions(append(opts, todo.Option{Label: label}), len(opts)))
 		}
 		if opts[i].Label == label {
 			m.edit = nil
 			return nil
 		}
 		opts[i].Label = label
-		return m.saveOptions(opts, i)
+		return m.env.Saving(m.saveOptions(opts, i))
 	}
 }
 
@@ -1223,7 +1223,8 @@ type optionsSavedMsg struct {
 	err    error
 }
 
-// saveOptions stores opts as the open column's options.
+// saveOptions stores opts as the open column's options. The caller marks it with
+// [widget.Env.Saving], unless it asks first.
 func (m *Model) saveOptions(opts []todo.Option, cursor int) tea.Cmd {
 	env, c := m.env, m.opts.col
 	c.Options = opts

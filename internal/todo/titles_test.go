@@ -31,6 +31,7 @@ func TestTitleLines(t *testing.T) {
 		}},
 		{"only a mark", "-\n- \n*\n1.\n- [ ]\n- [x] \nMilk", open("Milk")},
 		{"control characters", "Eggs\n\a\n- \x1b[0m\n\x1b[31m- Red\x1b[0m wine\a\nMilk", open("Eggs", "Red wine", "Milk")},
+		{"several control characters in a row", "Milk\t\t2%\n- Eggs\a\x1b[0m\t\a10\nRye  bread", open("Milk 2%", "Eggs 10", "Rye  bread")},
 		{"one mark is taken off", "- - Milk\n- 1. Eggs", open("- Milk", "1. Eggs")},
 		{"no marks", "-5 degrees\n1.5 litres of milk\n*Eggs*\n[x] Bread\n- [x](http://x.test)\n- []\n-- Jam\n2) Tea",
 			open("-5 degrees", "1.5 litres of milk", "*Eggs*", "[x] Bread", "[x](http://x.test)", "[]", "-- Jam", "2) Tea")},

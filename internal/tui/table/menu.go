@@ -537,10 +537,10 @@ func (m *Model) columnSaved(msg columnSavedMsg) tea.Cmd {
 // addColumn adds a column named name of type t to the view's collection.
 func (m *Model) addColumn(name string, t todo.ColumnType) tea.Cmd {
 	env, c := m.env, todo.Column{CollectionID: m.view.Collection, Name: name, Type: t}
-	return func() tea.Msg {
+	return env.Saving(func() tea.Msg {
 		c, err := env.Service.AddColumn(env.Ctx, c)
 		return columnSavedMsg{id: c.ID, err: err}
-	}
+	})
 }
 
 // renameColumn renames column c: for a built-in column, the
@@ -550,15 +550,15 @@ func (m *Model) renameColumn(c column, name string) tea.Cmd {
 	col.Name = name
 	if todo.IsBuiltIn(col.ID) {
 		id := m.view.Collection
-		return func() tea.Msg {
+		return env.Saving(func() tea.Msg {
 			_, err := env.Service.RenameBuiltIn(env.Ctx, id, col.ID, name)
 			return columnSavedMsg{err: err}
-		}
+		})
 	}
-	return func() tea.Msg {
+	return env.Saving(func() tea.Msg {
 		_, err := env.Service.UpdateColumn(env.Ctx, col)
 		return columnSavedMsg{err: err}
-	}
+	})
 }
 
 // deleteColumn moves column c to the Trash, with its values.
@@ -572,10 +572,10 @@ func (m *Model) deleteColumn(c column) tea.Cmd {
 func (m *Model) sortBy(c column, desc bool) tea.Cmd {
 	env, v := m.env, m.view
 	v.Sorts = todo.SortFirst(v.Sorts, c.sortID(), desc)
-	return func() tea.Msg {
+	return env.Saving(func() tea.Msg {
 		_, err := env.Service.SaveView(env.Ctx, v)
 		return columnSavedMsg{err: err}
-	}
+	})
 }
 
 // setWrap wraps column c as w, saving the view's column entries as the
@@ -588,10 +588,10 @@ func (m *Model) setWrap(c column, w todo.Wrap) tea.Cmd {
 		return nil
 	}
 	env, v := m.env, m.view.Arrange(m.all).WithWrap(c.custom.ID, w)
-	return func() tea.Msg {
+	return env.Saving(func() tea.Msg {
 		_, err := env.Service.SaveView(env.Ctx, v)
 		return columnSavedMsg{err: err}
-	}
+	})
 }
 
 // confirmDelete asks to delete column c, then deletes it. The column

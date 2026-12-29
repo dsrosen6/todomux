@@ -28,6 +28,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/dsrosen6/todomux/internal/todo"
+	"github.com/dsrosen6/todomux/internal/tui/connection"
 	"github.com/dsrosen6/todomux/internal/tui/datefmt"
 	"github.com/dsrosen6/todomux/internal/tui/keymap"
 )
@@ -64,9 +65,9 @@ type Env struct {
 	// DoneLinger is how long a task whose check was just toggled stays
 	// on screen after the view's filter drops it (see [Linger]).
 	DoneLinger time.Duration
-	// Adding counts the tasks being added, which quitting waits for: see
-	// [Env.AddAll]. Only the app's Update may touch it.
-	Adding *int
+	// Saves counts the changes being saved, which quitting waits for: see
+	// [Env.Saving].
+	Saves *connection.Saves
 }
 
 // Dividers is how a Table divides its cells. Every style draws a line
@@ -267,8 +268,8 @@ type TaskEdit struct {
 
 // Edit returns a command asking the canvas to change column c of t with p.
 // See [EditMsg].
-func Edit(t todo.Task, c todo.Column, p todo.TaskPatch, done func(todo.Task, error) tea.Msg) tea.Cmd {
-	return EditAll([]TaskEdit{{Task: t, Patch: p}}, c, func(saved []todo.Task, err error) tea.Msg {
+func (e Env) Edit(t todo.Task, c todo.Column, p todo.TaskPatch, done func(todo.Task, error) tea.Msg) tea.Cmd {
+	return e.EditAll([]TaskEdit{{Task: t, Patch: p}}, c, func(saved []todo.Task, err error) tea.Msg {
 		if len(saved) == 0 {
 			return done(todo.Task{}, err)
 		}
@@ -278,8 +279,8 @@ func Edit(t todo.Task, c todo.Column, p todo.TaskPatch, done func(todo.Task, err
 
 // EditAll returns a command asking the canvas to make edits, all to column c,
 // as one. See [EditMsg].
-func EditAll(edits []TaskEdit, c todo.Column, done func([]todo.Task, error) tea.Msg) tea.Cmd {
-	return func() tea.Msg { return EditMsg{Edits: edits, Column: c, Done: done} }
+func (e Env) EditAll(edits []TaskEdit, c todo.Column, done func([]todo.Task, error) tea.Msg) tea.Cmd {
+	return e.Saving(func() tea.Msg { return EditMsg{Edits: edits, Column: c, Done: done} })
 }
 
 // AddMsg asks the canvas to add a task, or several at once, as [EditMsg] does
@@ -305,10 +306,8 @@ func (e Env) Add(t todo.Task, done func(todo.Task, error) tea.Msg) tea.Cmd {
 }
 
 // AddAll returns a command asking the canvas to add tasks as one. See [AddMsg].
-// They count as being added from now on, so the command must be run.
 func (e Env) AddAll(tasks []todo.Task, done func([]todo.Task, error) tea.Msg) tea.Cmd {
-	*e.Adding += len(tasks)
-	return func() tea.Msg { return AddMsg{Tasks: tasks, Done: done} }
+	return e.Saving(func() tea.Msg { return AddMsg{Tasks: tasks, Done: done} })
 }
 
 // FoundMsg tells the canvas that Task, whose adding the connection was lost
@@ -354,12 +353,12 @@ func Delete(ref todo.TrashRef, name string, done func(error) tea.Msg) tea.Cmd {
 
 // DeleteTasks returns a command deleting tasks, which are of one collection,
 // as one. See [DeleteMsg].
-func DeleteTasks(tasks []todo.Task, done func(error) tea.Msg) tea.Cmd {
+func (e Env) DeleteTasks(tasks []todo.Task, done func(error) tea.Msg) tea.Cmd {
 	msg := DeleteMsg{Things: ThingsOf(tasks), Done: done}
 	if len(tasks) > 0 {
 		msg.Collection = tasks[0].CollectionID
 	}
-	return func() tea.Msg { return msg }
+	return e.Saving(func() tea.Msg { return msg })
 }
 
 // ThingsOf returns tasks as things.
@@ -585,7 +584,7 @@ type PutMsg struct {
 // Put returns a command asking for the tasks last copied or deleted below row
 // cursor of rows, what view shows, or above it. Once they are there, query
 // reads the view again, and its result comes as a [PutShownMsg].
-func Put(view todo.View, rows []todo.Task, cursor int, above bool, query tea.Cmd) tea.Cmd {
+func (e Env) Put(view todo.View, rows []todo.Task, cursor int, above bool, query tea.Cmd) tea.Cmd {
 	msg := PutMsg{Collection: view.Collection, Placed: len(view.Sorts) == 0}
 	msg.Done = func(put []Thing) tea.Msg { return PutShownMsg{Put: put, Result: query()} }
 	if !above {
@@ -596,7 +595,7 @@ func Put(view todo.View, rows []todo.Task, cursor int, above bool, query tea.Cmd
 			msg.Before = below[0].ID
 		}
 	}
-	return func() tea.Msg { return msg }
+	return e.Saving(func() tea.Msg { return msg })
 }
 
 // PutShownMsg is what reading a view after tasks were put in it gave.

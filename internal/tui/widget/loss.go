@@ -18,7 +18,7 @@ import (
 // when prompt returns "" nothing is asked and yes runs at once. A failed
 // read is reported as an [ErrorMsg] and nothing changes.
 func ConfirmLoss(env Env, coll todo.CollectionID, col todo.ColumnID, lost func(todo.Value) bool, prompt func(n int) string, yes tea.Cmd) tea.Cmd {
-	return func() tea.Msg {
+	return env.Saving(func() tea.Msg {
 		r, err := env.Service.QueryCollection(env.Ctx, coll, env.QueryOptions)
 		if err != nil {
 			return ErrorMsg{Err: err}
@@ -34,7 +34,7 @@ func ConfirmLoss(env Env, coll todo.CollectionID, col todo.ColumnID, lost func(t
 			return yes()
 		}
 		return ConfirmMsg{Prompt: p, Yes: yes}
-	}
+	})
 }
 
 // ConfirmStatusLoss is [ConfirmLoss] for deleting the statuses ids, and

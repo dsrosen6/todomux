@@ -12,7 +12,6 @@ import (
 
 	"github.com/dsrosen6/todomux/internal/todo"
 	"github.com/dsrosen6/todomux/internal/tui/connection"
-	"github.com/dsrosen6/todomux/internal/tui/keymap"
 	"github.com/dsrosen6/todomux/internal/tui/values"
 	"github.com/dsrosen6/todomux/internal/tui/widget"
 )
@@ -114,7 +113,7 @@ func (m *Model) found(msg widget.FoundMsg) {
 	m.done[i].things = append(m.done[i].things, things...)
 }
 
-// changeTasks makes a change with do and remembers it as d. It waits for an
+// changeTasks makes a change with do and remembers it as d. It waits for a
 // change of several tasks that is still being saved, which takes a while, so that
 // a key pressed again meanwhile has the last word on each of them, and a task
 // added meanwhile comes after them.
@@ -127,7 +126,7 @@ func (m *Model) changeTasks(d *change, done func([]todo.Task, error) tea.Msg, wr
 		ch := make(chan struct{})
 		m.several, saved = ch, func() { close(ch) }
 	}
-	return func() tea.Msg {
+	return env.Saving(func() tea.Msg {
 		waitFor(env.Ctx, before)
 		tasks, err := do(env)
 		saved()
@@ -135,7 +134,7 @@ func (m *Model) changeTasks(d *change, done func([]todo.Task, error) tea.Msg, wr
 			func() tea.Msg { return editedMsg{change: d, tasks: tasks, err: err} },
 			wrap(func() tea.Msg { return done(tasks, err) }),
 		}
-	}
+	})
 }
 
 // waitFor waits until done is closed, if it isn't nil, or ctx ends.
@@ -164,9 +163,6 @@ func valueOf(t todo.Task, c todo.Column) todo.Value {
 // were.
 func (m *Model) editDone(msg editedMsg) tea.Cmd {
 	d := msg.change
-	if d.added {
-		*m.env.Adding -= len(d.things)
-	}
 	if msg.err != nil && m.done[len(m.done)-1] == d {
 		m.queue = nil // it was for this
 	}
@@ -190,28 +186,9 @@ func (m *Model) editDone(msg editedMsg) tea.Cmd {
 	}
 	m.ended(d, widget.ThingsOf(changed))
 	if msg.err != nil {
-		m.quitting = false // what wasn't added is back in its field
 		return nil
 	}
-	if m.quitting && *m.env.Adding == 0 {
-		return tea.Quit
-	}
 	return m.doWaiting()
-}
-
-// quit quits, once the tasks being added have been: of many, on a server, most
-// would be lost otherwise. If one can't be added the app stays open, with it
-// back in its field. Quitting again meanwhile quits at once: see [Model.Err].
-func (m *Model) quit() tea.Cmd {
-	if *m.env.Adding == 0 {
-		return tea.Quit
-	}
-	m.quitting = true
-	m.status = "Quitting once " + widget.Tasks(*m.env.Adding) + " " + have(*m.env.Adding) + " been added"
-	if key := m.env.KeyFor(keymap.Quit, canvasStack); key != "" {
-		m.status += " · " + key + " to quit now"
-	}
-	return nil
 }
 
 // partlyAdded says that only added of all tasks were added, because of err.

@@ -60,7 +60,7 @@ func (m *Model) showProblems() tea.Cmd {
 	if len(p.List) == 0 {
 		return nil
 	}
-	return m.openOverlay(&problemsDialog{settings: m.opts.settings, problems: p}, 0)
+	return m.openOverlay(&problemsDialog{env: m.env, settings: m.opts.settings, problems: p}, 0)
 }
 
 // linesRemovedMsg is the end of removing lines from the config file: how
@@ -74,6 +74,7 @@ type linesRemovedMsg struct {
 // settings as they are now, which others may have changed as well.
 func (m *Model) linesRemoved(msg linesRemovedMsg) {
 	if msg.err != nil {
+		m.stay()
 		m.status = msg.err.Error()
 		return
 	}
@@ -89,6 +90,7 @@ func (m *Model) linesRemoved(msg linesRemovedMsg) {
 // config file and the environment, what is used instead, and a way to remove
 // the lines from the file; and the warnings, which have no line to remove.
 type problemsDialog struct {
+	env      widget.Env
 	settings Settings
 	problems ConfigProblems
 	rows     widget.Viewport
@@ -122,7 +124,7 @@ func (d *problemsDialog) Action(a keymap.Action, count int) (tea.Cmd, bool) {
 		}
 		d.removing = true
 		s := d.settings
-		return func() tea.Msg { return linesRemovedMsg{n: len(lines), err: s.RemoveLines(lines)} }, true
+		return d.env.Saving(func() tea.Msg { return linesRemovedMsg{n: len(lines), err: s.RemoveLines(lines)} }), true
 	}
 	return nil, scrollRows(&d.rows, a, count)
 }

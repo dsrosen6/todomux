@@ -582,7 +582,7 @@ func TestQuitWaitsForAPaste(t *testing.T) {
 		h.press("a")
 		h.typeText("Tea")
 		h.press("enter", "esc", "q")
-		h.wantFooter("Quitting once 4 tasks have been added · q to quit now")
+		h.wantFooter("Quitting once everything is saved · q to quit now")
 		h.press("a") // nothing new starts
 		h.pasteText("one\ntwo")
 		h.wantFooter("q to quit now")
@@ -618,8 +618,8 @@ func TestQuitWaitsForAPaste(t *testing.T) {
 		h.press("a")
 		h.pasteText("Eggs\nBread\nJam")
 		h.press("q", "q")
-		if err := h.m.Err(); !h.quit || err == nil || !strings.Contains(err.Error(), "quit while adding 3 tasks") {
-			h.t.Errorf("quit = %v, error %v; want it to say that 3 tasks were being added", h.quit, err)
+		if err := h.m.Err(); !h.quit || err == nil || !strings.Contains(err.Error(), "quit before everything was saved") {
+			h.t.Errorf("quit = %v, error %v; want it to say that not everything was saved", h.quit, err)
 		}
 		wait(h, 4*time.Second) // the test can't end before its commands
 	})

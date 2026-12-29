@@ -158,10 +158,10 @@ func (m *Model) saveWidths() tea.Cmd {
 	}
 	m.resizing.saving, m.resizing.unsaved = true, false
 	v, env := m.view, m.env
-	return func() tea.Msg {
+	return env.Saving(func() tea.Msg {
 		v, err := env.Service.SaveView(env.Ctx, v)
 		return widthSavedMsg{view: v, err: err}
-	}
+	})
 }
 
 // widthSaved sends the next save, if the widths changed meanwhile, or

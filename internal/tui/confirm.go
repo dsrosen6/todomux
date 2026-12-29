@@ -53,7 +53,7 @@ func (m *Model) answer(a keymap.Action) tea.Cmd {
 		}
 		yes := m.confirm.yes
 		m.confirm = nil
-		return yes
+		return m.env.Saving(yes)
 	case keymap.ConfirmNo, keymap.Cancel:
 		m.confirm = nil
 	}

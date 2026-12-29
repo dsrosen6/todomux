@@ -32,7 +32,7 @@ type Model struct {
 	session *session
 	// leaving is set once the app is changing to another service.
 	leaving *departure
-	// quitting is set while quitting waits for tasks being added.
+	// quitting is set while quitting waits for changes to be saved: see quit.go.
 	quitting bool
 
 	env widget.Env
@@ -193,7 +193,7 @@ func newModel(ctx context.Context, svc todo.Service, o options) *Model {
 		session: s,
 		opts:    o,
 		env: widget.Env{
-			Adding:        new(int),
+			Saves:         new(connection.Saves),
 			Ctx:           ctx,
 			Waits:         waits,
 			Service:       svc,
@@ -223,13 +223,12 @@ func newModel(ctx context.Context, svc todo.Service, o options) *Model {
 }
 
 // Err returns the error that ended the app, if any, and says so if it ended
-// while tasks were still being added.
+// before everything was saved.
 func (m *Model) Err() error {
-	n := *m.env.Adding
-	if n == 0 {
-		return m.err
+	if m.unfinished() {
+		return errors.Join(m.err, errUnsaved)
 	}
-	return errors.Join(m.err, fmt.Errorf("todomux quit while adding %s: check which are there", widget.Tasks(n)))
+	return m.err
 }
 
 // leafMsg is a message produced by a widget's command, tagged with the
@@ -258,6 +257,13 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if !ok {
 		return m, nil // it is about a service the app has left
 	}
+	for saved, ok := msg.(widget.SavedMsg); ok; saved, ok = msg.(widget.SavedMsg) {
+		m.env.Saves.Add(-1)
+		if saved.Failed {
+			m.stay()
+		}
+		msg = saved.Msg
+	}
 	var cmd tea.Cmd
 	if msg != nil {
 		_, cmd = m.update(msg)
@@ -280,7 +286,13 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	cmd = m.session.track(cmd)
 	apart := m.apart
 	m.apart = nil
-	if m.leaving != nil && m.session.idle() {
+	switch {
+	case m.quitting && !m.unfinished():
+		cmd = tea.Quit
+	case m.quitting:
+		m.status = m.quitStatus()
+	}
+	if m.leaving != nil && !m.quitting && m.session.idle() {
 		cmd = m.arrive()
 	}
 	if len(apart) > 0 {
@@ -499,25 +511,7 @@ func (m *Model) broadcast(msg tea.Msg) tea.Cmd {
 // toLeaf tags cmd's result (each result, for a batch) with the leaf whose
 // widget returned it, so it comes back to that widget.
 func (m *Model) toLeaf(id layout.LeafID, cmd tea.Cmd) tea.Cmd {
-	return tag(cmd, func(msg tea.Msg) tea.Msg { return leafMsg{leaf: id, msg: msg} })
-}
-
-// tag wraps cmd's result (each result, for a batch) with wrap.
-func tag(cmd tea.Cmd, wrap func(tea.Msg) tea.Msg) tea.Cmd {
-	if cmd == nil {
-		return nil
-	}
-	return func() tea.Msg {
-		msg := cmd()
-		if batch, ok := msg.(tea.BatchMsg); ok {
-			cmds := make(tea.BatchMsg, len(batch))
-			for i, c := range batch {
-				cmds[i] = tag(c, wrap)
-			}
-			return cmds
-		}
-		return wrap(msg)
-	}
+	return widget.Tag(cmd, func(msg tea.Msg) tea.Msg { return leafMsg{leaf: id, msg: msg} })
 }
 
 // endSelections ends the selections of widgets that don't have the focus.
@@ -590,7 +584,7 @@ func (m *Model) key(msg tea.KeyPressMsg) tea.Cmd {
 	res := m.resolver.Feed(msg.String(), stack, time.Now())
 	if m.leaving != nil || m.quitting { // which takes a moment, and starts nothing new
 		if res.Outcome == keymap.Resolved && res.Action == keymap.Quit {
-			return tea.Quit
+			return m.quit()
 		}
 		return nil
 	}

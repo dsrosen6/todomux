@@ -465,16 +465,20 @@ here updates the rule in the same commit, or doesn't break it.
 - **Everything the app deletes goes through `widget.Delete`**, never straight to the service, so that
   the root can say so and undo it (`undo.go`). What is deleted leaves its list at once, so that a key
   pressed again is for the next thing, and comes back if the delete fails. Tasks deleted by one key
-  (`3dd`, `d3j`) go in one `widget.DeleteTasks`, which one `u` undoes.
-- **Every edit of a task and every task typed goes through `widget.Edit` and `Env.Add`** likewise
+  (`3dd`, `d3j`) go in one `Env.DeleteTasks`, which one `u` undoes.
+- **Every edit of a task and every task typed goes through `Env.Edit` and `Env.Add`** likewise
   (`edit.go`), one message for each saved field or toggle, with the task as it was shown before; several
-  tasks toggled by one key go in one `widget.EditAll`, and the lines of one paste in one `Env.AddAll`,
+  tasks toggled by one key go in one `Env.EditAll`, and the lines of one paste in one `Env.AddAll`,
   which one `u` undoes. An undo
   or redo writes the one value back with `TaskPatch.If`, so that the service checks in one step that
   nobody has changed it since. What can't be undone any more is forgotten and the footer says why
   (`cantError`); what only failed can be tried again.
+- **Every command that makes a change, or asks the root for one, is marked with `Env.Saving`**, or quitting
+  doesn't wait for it (`quit.go`). It counts from then on, so a command that may never run isn't marked: the
+  one a question runs on yes is marked by the answer. The test harness fails a test that makes a change
+  while none is counted, or that leaves one counted.
 - **What was last copied or deleted is put by the root** (`put.go`), which alone remembers it
-  (`Model.register`): a list of tasks asks with `widget.Put`, and shows what came of it on a
+  (`Model.register`): a list of tasks asks with `Env.Put`, and shows what came of it on a
   `widget.PutShownMsg`. Which rows `d` and `y` cover is `widget.Covered`'s to say.
 - **Undoing and redoing use `Model.quietly`'s service, and everything else `Env.Service`**, whose guard
   counts the changes, from when each starts: when there are more, there is nothing left to redo. A change in
@@ -839,10 +843,12 @@ here updates the rule in the same commit, or doesn't break it.
 Product rules the maintainer chose or approved. Change one only with their say-so.
 
 - **Nothing asks before quitting.** Everything saves as it happens: `q` and `ctrl+c` quit at once
-  from the canvas, and `esc` cancels or closes but never quits. Tasks still being added are the exception
-  (`Model.quit`), as those of a long paste reach a server one by one: quitting waits for them, and the footer
-  says so. If one can't be added the app stays open with it back in its field. Quitting again doesn't wait,
-  and the command then says that some may not have been added.
+  from the canvas, and `esc` cancels or closes but never quits. Changes still being saved are the exception
+  (`Model.quit`), as they take a while on a server, and those made during a long paste wait for it: quitting
+  waits for all of them, undos included, and the footer says so. If one fails the app stays open and says
+  why. The lines of a paste that weren't added are then back in the field, as is what was typed when the
+  connection was lost; a single typed task that can't be added for another reason isn't. Quitting again
+  doesn't wait, and the command then says that not everything was saved.
 - **`q` and `ctrl+c` quit from the canvas only**, in both keymaps. In a window, and in a widget's menu
   such as a Table's column menu or an option picker, they do what `esc` does there: stop an attempt,
   clear a search, go back a step or close. In a text field, on the canvas too, `ctrl+c` cancels

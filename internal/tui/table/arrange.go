@@ -80,10 +80,10 @@ func (m *Model) arrange(c column, it item) tea.Cmd {
 	}
 	v := m.view.Arrange(cols)
 	env := m.env
-	return func() tea.Msg {
+	return env.Saving(func() tea.Msg {
 		_, err := env.Service.SaveView(env.Ctx, v)
 		return columnSavedMsg{err: err}
-	}
+	})
 }
 
 // pinned is how many of the columns shown, from Title, the view pins.
@@ -119,8 +119,8 @@ func (m *Model) pin(c column) tea.Cmd {
 		v.Pin = c.custom.ID
 	}
 	env := m.env
-	return func() tea.Msg {
+	return env.Saving(func() tea.Msg {
 		_, err := env.Service.SaveView(env.Ctx, v)
 		return columnSavedMsg{err: err}
-	}
+	})
 }

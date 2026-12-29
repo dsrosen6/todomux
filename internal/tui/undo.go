@@ -93,14 +93,14 @@ func (m *Model) delete(msg widget.DeleteMsg, wrap func(tea.Cmd) tea.Cmd) tea.Cmd
 		m.register = register{things: msg.Things, collection: msg.Collection, deleted: d}
 	}
 	env, before := m.env, m.several
-	return func() tea.Msg {
+	return env.Saving(func() tea.Msg {
 		waitFor(env.Ctx, before) // else it would edit what is in the Trash
 		things, err := deleteThings(env, msg.Things)
 		return tea.BatchMsg{
 			func() tea.Msg { return deletedMsg{change: d, things: things, err: err} },
 			wrap(func() tea.Msg { return msg.Done(err) }),
 		}
-	}
+	})
 }
 
 // deleteThings moves things to the Trash, up to one that can't be, and
@@ -271,26 +271,26 @@ func (m *Model) undo() tea.Cmd {
 	env := m.quietly()
 	switch {
 	case len(d.edits) > 0 || d.added:
-		return func() tea.Msg { return revert(env, d, false) }
+		return env.Saving(func() tea.Msg { return revert(env, d, false) })
 	case d.put != nil:
-		return func() tea.Msg { return takeAway(env, d) }
+		return env.Saving(func() tea.Msg { return takeAway(env, d) })
 	}
 	if d.fresh == 0 || m.canvas.id != d.fresh {
-		return func() tea.Msg {
+		return env.Saving(func() tea.Msg {
 			return restoreThings(env, d)
-		}
+		})
 	}
 	was := m.canvas
 	m.keepSearches()
 	m.canvas, m.drag = nil, nil
-	return m.whenSaved(func() tea.Msg {
+	return m.whenSaved(m.env.Saving(func() tea.Msg {
 		msg := restoreThings(env, d)
 		if msg.err == nil {
 			msg.entry.Name = replaceFresh(env, d, msg.entry)
 		}
 		msg.was = was
 		return msg
-	})
+	}))
 }
 
 // redo does again what Undo last took back, unless something else has been
@@ -318,19 +318,19 @@ func (m *Model) redo() tea.Cmd {
 	m.remembers(d)
 	all := d.things
 	if len(d.edits) > 0 || d.added {
-		return func() tea.Msg { return revert(env, d, true) }
+		return env.Saving(func() tea.Msg { return revert(env, d, true) })
 	}
 	if d.put != nil {
-		return func() tea.Msg {
+		return env.Saving(func() tea.Msg {
 			msg := putAgain(env, d)
 			msg.all = all
 			return msg
-		}
+		})
 	}
-	return func() tea.Msg {
+	return env.Saving(func() tea.Msg {
 		things, err := deleteThings(env, all)
 		return deletedMsg{change: d, things: things, err: err, all: all}
-	}
+	})
 }
 
 // redoFailed reports that redoing d failed. all is what it was of: those of

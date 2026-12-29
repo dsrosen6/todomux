@@ -73,9 +73,11 @@ func (m *Model) setColor(c todo.Color) tea.Cmd {
 // goes to entry cursor.
 func (m *Model) saveOptions(opts []todo.Option, cursor int) tea.Cmd {
 	m.menu.busy = true
-	return m.saveOptionsCmd(opts, cursor)
+	return m.env.Saving(m.saveOptionsCmd(opts, cursor))
 }
 
+// saveOptionsCmd does the saving of [Model.saveOptions]. The caller marks it with
+// [widget.Env.Saving], unless it asks first.
 func (m *Model) saveOptionsCmd(opts []todo.Option, cursor int) tea.Cmd {
 	env, col := m.env, m.menu.member
 	col.Options = opts
@@ -119,7 +121,7 @@ func (m *Model) toggleTime() tea.Cmd {
 	}
 	m.menu = nil
 	if col.HasTime {
-		return cmd
+		return env.Saving(cmd)
 	}
 	name := mu.col.name()
 	prompt := func(n int) string {
@@ -142,10 +144,10 @@ type statusSavedMsg struct {
 func (m *Model) statusEditor(c todo.Column) *statusedit.Editor {
 	env := m.env
 	return statusedit.New(env, c, func(c todo.Column) tea.Cmd {
-		return func() tea.Msg {
+		return env.Saving(func() tea.Msg {
 			col, err := env.Service.UpdateColumn(env.Ctx, c)
 			return statusSavedMsg{col: col, err: err}
-		}
+		})
 	})
 }
 

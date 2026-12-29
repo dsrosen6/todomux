@@ -494,7 +494,7 @@ func (m *Model) action(a keymap.Action, count int) (tea.Cmd, bool) {
 		if m.search.Reveal() {
 			m.narrow()
 		}
-		return widget.Put(m.view, m.tasks, m.row, a == keymap.PutAbove, m.query()), true
+		return m.env.Put(m.view, m.tasks, m.row, a == keymap.PutAbove, m.query()), true
 	case keymap.ColumnMenu:
 		m.menu = newMenu(m.columns[m.col])
 		m.menu.fixed = m.fixed
@@ -589,7 +589,7 @@ func (m *Model) patch(t todo.Task, c todo.Column, p todo.TaskPatch, e *editor) t
 	if i := m.index(t.ID); i >= 0 {
 		m.tasks, m.row = m.search.Replace(m.tasks[i].Apply(p), m.tasks, m.row)
 	}
-	return widget.Edit(t, c, p, func(saved todo.Task, err error) tea.Msg {
+	return m.env.Edit(t, c, p, func(saved todo.Task, err error) tea.Msg {
 		return savedMsg{tasks: []todo.Task{saved}, edit: e, err: err}
 	})
 }
@@ -631,7 +631,7 @@ func (m *Model) flipAll(tasks []todo.Task, c todo.Column, ticked func(todo.Task)
 	}
 	m.tasks, m.row = m.search.ReplaceAll(flipped, m.tasks, m.row)
 	m.saving++
-	return tea.Batch(m.linger.Start(m.env.Waits, m.env.DoneLinger, flipped...), widget.EditAll(edits, c, func(saved []todo.Task, err error) tea.Msg {
+	return tea.Batch(m.linger.Start(m.env.Waits, m.env.DoneLinger, flipped...), m.env.EditAll(edits, c, func(saved []todo.Task, err error) tea.Msg {
 		return savedMsg{tasks: saved, several: true, err: err}
 	}))
 }
@@ -660,7 +660,7 @@ func (m *Model) delete(tasks []todo.Task) tea.Cmd {
 		m.linger.Forget(t.ID)
 		m.tasks, m.row = m.search.Remove(t.ID, m.tasks, m.row)
 	}
-	return widget.DeleteTasks(tasks, func(err error) tea.Msg { return savedMsg{err: err} })
+	return m.env.DeleteTasks(tasks, func(err error) tea.Msg { return savedMsg{err: err} })
 }
 
 // Text implements [widget.Widget].

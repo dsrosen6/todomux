@@ -603,13 +603,13 @@ type duplicatedMsg struct {
 // everywhere else.
 func (m *Model) duplicate() tea.Cmd {
 	env, id := m.env, m.view.ID
-	return func() tea.Msg {
+	return env.Saving(func() tea.Msg {
 		v, err := env.Service.DuplicateView(env.Ctx, id)
 		if err != nil {
 			return widget.ErrorMsg{Err: err}
 		}
 		return duplicatedMsg{view: v}
-	}
+	})
 }
 
 // deletedMsg reports the end of deleting the view.
@@ -624,7 +624,7 @@ func (m *Model) delete() tea.Cmd {
 		return nil
 	}
 	m.deleting = true
-	return widget.Delete(todo.InTrash(m.view.ID), m.view.Name, func(err error) tea.Msg { return deletedMsg{err} })
+	return m.env.Saving(widget.Delete(todo.InTrash(m.view.ID), m.view.Name, func(err error) tea.Msg { return deletedMsg{err} }))
 }
 
 // save stores v as the view. The form shows it at once; if the save fails,
@@ -632,10 +632,10 @@ func (m *Model) delete() tea.Cmd {
 func (m *Model) save(v todo.View) tea.Cmd {
 	m.view = v
 	env := m.env
-	return func() tea.Msg {
+	return env.Saving(func() tea.Msg {
 		v, err := env.Service.SaveView(env.Ctx, v)
 		return savedMsg{view: v, err: err}
-	}
+	})
 }
 
 // keepTyped has cmd's save say what was open in the form before, if that
@@ -644,14 +644,13 @@ func (m *Model) keepTyped(before typed, cmd tea.Cmd) tea.Cmd {
 	if cmd == nil || before.edit == m.edit && before.draft == m.draft {
 		return cmd
 	}
-	return func() tea.Msg {
-		msg := cmd()
+	return widget.Tag(cmd, func(msg tea.Msg) tea.Msg {
 		if saved, ok := msg.(savedMsg); ok {
 			saved.typed = &before
 			return saved
 		}
 		return msg
-	}
+	})
 }
 
 // lost takes back a change the connection was lost under: the form goes
@@ -868,7 +867,7 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 	case duplicatedMsg:
 		m.last.view, m.unsaved = msg.view, nil
 		m.id, m.view, m.edit, m.draft, m.pick = msg.view.ID, msg.view, nil, nil, nil
-		return func() tea.Msg { return widget.AssignViewMsg{View: msg.view} }
+		return m.env.Saving(func() tea.Msg { return widget.AssignViewMsg{View: msg.view} })
 	case todo.Event:
 		switch {
 		case msg.Kind == todo.ViewDeleted && msg.ViewID == m.id:

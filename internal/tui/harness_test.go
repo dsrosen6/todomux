@@ -60,6 +60,14 @@ func start(t *testing.T, svc todo.Service, width, height int, opts ...tui.Option
 	h := &harness{t: t, svc: svc, m: tui.New(t.Context(), svc, opts...), results: make(chan tea.Msg)}
 	h.run(h.m.Init())
 	h.send(tea.WindowSizeMsg{Width: width, Height: height})
+	t.Cleanup(func() {
+		if n := h.m.UncountedSaves(); n > 0 {
+			t.Errorf("%d changes were made that quitting doesn't wait for: see widget.Env.Saving", n)
+		}
+		if h.m.Unfinished() {
+			t.Error("quitting would still wait for a change: a command marked with widget.Env.Saving never ran, or the test ended too early")
+		}
+	})
 	return h
 }
 

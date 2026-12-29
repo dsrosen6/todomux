@@ -1,14 +1,17 @@
 package tui_test
 
 import (
+	"context"
 	"errors"
 	"slices"
 	"testing"
 	"time"
 
 	"github.com/dsrosen6/todomux/internal/local/localtest"
+	"github.com/dsrosen6/todomux/internal/todo"
 	"github.com/dsrosen6/todomux/internal/tui"
 	"github.com/dsrosen6/todomux/internal/tui/keymap"
+	"github.com/dsrosen6/todomux/internal/tui/tuitest"
 )
 
 // runEntry runs the command palette's entry named label.
@@ -367,4 +370,232 @@ func TestCtrlCDropsLines(t *testing.T) {
 			t.Errorf("Notes = %q, want what esc saved", got)
 		}
 	})
+}
+
+// slowSaves is a service that takes a while over each change to a task, a view
+// or a canvas, and can't give a task the title "Bad".
+type slowSaves struct{ slowAdds }
+
+func (s slowSaves) UpdateTask(ctx context.Context, id todo.TaskID, p todo.TaskPatch, opts todo.QueryOptions) (todo.Task, error) {
+	time.Sleep(time.Second)
+	if p.Title != nil && *p.Title == "Bad" {
+		return todo.Task{}, errors.New("disk full")
+	}
+	return s.Service.UpdateTask(ctx, id, p, opts)
+}
+
+func (s slowSaves) DeleteTask(ctx context.Context, id todo.TaskID) error {
+	time.Sleep(time.Second)
+	return s.Service.DeleteTask(ctx, id)
+}
+
+func (s slowSaves) Restore(ctx context.Context, ref todo.TrashRef) (todo.TrashEntry, error) {
+	time.Sleep(time.Second)
+	return s.Service.Restore(ctx, ref)
+}
+
+func (s slowSaves) CopyTasks(ctx context.Context, ids []todo.TaskID, before todo.TaskID, opts todo.QueryOptions) ([]todo.Task, error) {
+	time.Sleep(time.Second)
+	return s.Service.CopyTasks(ctx, ids, before, opts)
+}
+
+func (s slowSaves) SaveView(ctx context.Context, v todo.View) (todo.View, error) {
+	time.Sleep(time.Second)
+	return s.Service.SaveView(ctx, v)
+}
+
+func (s slowSaves) SaveCanvas(ctx context.Context, c todo.Canvas) (todo.Canvas, error) {
+	time.Sleep(time.Second)
+	return s.Service.SaveCanvas(ctx, c)
+}
+
+// inBothSlowly runs fn in a Checklist and in a Table of Milk and Oats, over
+// slowSaves.
+func inBothSlowly(t *testing.T, fn func(t *testing.T, h *harness, v todo.View)) {
+	t.Helper()
+	for _, typ := range []todo.ViewType{todo.ViewChecklist, todo.ViewTable} {
+		t.Run(string(typ), func(t *testing.T) {
+			test(t, func(t *testing.T) {
+				svc := localtest.New(t)
+				v := arrangeChecklist(t, svc, "Milk", "Oats")
+				v.Type = typ
+				v = mustSaveView(t, svc, v)
+				h := start(t, slowSaves{slowAdds{svc}}, 80, 24)
+				h.svc = svc // what the test does itself takes no time
+				fn(t, h, v)
+			})
+		})
+	}
+}
+
+const quitting = "Quitting once everything is saved · q to quit now"
+
+// wantQuitOnceSaved quits, and fails the test unless the app waits and then
+// ends without an error.
+func (h *harness) wantQuitOnceSaved() {
+	h.t.Helper()
+	h.press("q")
+	h.wantFooter(quitting)
+	if h.quit {
+		h.t.Error("it quit before everything was saved")
+	}
+	wait(h, 10*time.Second)
+	if !h.quit || h.m.Err() != nil {
+		h.t.Errorf("quit = %v, error %v; want it to have quit without one", h.quit, h.m.Err())
+	}
+}
+
+// Quitting waits for what was done during a paste, which itself waits for that.
+func TestQuitWaitsForWhatFollowsAPaste(t *testing.T) {
+	pasted := []string{"Eggs", "Jam"}
+	for _, tc := range []struct {
+		name string
+		do   func(h *harness)
+		want []string
+	}{
+		{"tick", func(h *harness) { h.press("home", "space") }, append([]string{"x Milk", "Oats"}, pasted...)},
+		{"title", func(h *harness) { h.press("home", "e"); h.typeText("!"); h.press("enter") }, append([]string{"Milk!", "Oats"}, pasted...)},
+		{"delete", func(h *harness) { h.press("home", "d") }, append([]string{"Oats"}, pasted...)},
+		{"undo", func(h *harness) { h.press("u") }, []string{"Milk", "Oats"}},
+		{"undo and redo", func(h *harness) { h.press("u", "ctrl+r") }, append([]string{"Milk", "Oats"}, pasted...)},
+		{"undo of a tick and the paste", func(h *harness) { h.press("home", "space", "u", "u") }, []string{"Milk", "Oats"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			inBothSlowly(t, func(t *testing.T, h *harness, v todo.View) {
+				h.press("a")
+				h.pasteText("Eggs\nJam")
+				tc.do(h)
+				h.wantQuitOnceSaved()
+				h.wantTasks(v, tc.want...)
+			})
+		})
+	}
+}
+
+// Quitting waits for every other change too.
+func TestQuitWaitsForChanges(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		do   func(h *harness)
+		want []string
+	}{
+		{"tick", func(h *harness) { h.press("space") }, []string{"x Milk", "Oats"}},
+		{"title", func(h *harness) { h.press("e"); h.typeText("!"); h.press("enter") }, []string{"Milk!", "Oats"}},
+		{"ticking several", func(h *harness) { h.press("s", "down", "space", "esc") }, []string{"x Milk", "x Oats"}},
+		{"delete", func(h *harness) { h.press("d") }, []string{"Oats"}},
+		{"undo of a delete", func(h *harness) { h.press("d"); wait(h, 2*time.Second); h.press("u") }, []string{"Milk", "Oats"}},
+		{"redo of a tick", func(h *harness) {
+			h.press("space", "u")
+			wait(h, 3*time.Second)
+			h.press("ctrl+r")
+		}, []string{"x Milk", "Oats"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			inBothSlowly(t, func(t *testing.T, h *harness, v todo.View) {
+				tc.do(h)
+				h.wantQuitOnceSaved()
+				h.wantTasks(v, tc.want...)
+			})
+		})
+	}
+	t.Run("layout", func(t *testing.T) {
+		inBothSlowly(t, func(t *testing.T, h *harness, v todo.View) {
+			h.press("ctrl+w", "|", "ctrl+w", "-") // the second waits for the first
+			h.wantQuitOnceSaved()
+			canvases, err := h.svc.ListCanvases(t.Context())
+			if err != nil {
+				t.Fatal(err)
+			}
+			s, ok := canvases[0].Root.(todo.Split)
+			if !ok {
+				t.Fatalf("the canvas is %+v, want it split", canvases[0].Root)
+			}
+			if _, ok := s.B.(todo.Split); !ok {
+				t.Errorf("the canvas is %+v, want its right split too", s)
+			}
+		})
+	})
+}
+
+// A change counts from the key on, before anything has begun to save it.
+func TestQuitRightAfterAChange(t *testing.T) {
+	inBothSlowly(t, func(t *testing.T, h *harness, v todo.View) {
+		for _, k := range []string{"space", "q"} {
+			h.handle(tuitest.Key(t, k))
+		}
+		h.settle()
+		if h.quit {
+			t.Error("it quit before the tick was saved")
+		}
+		wait(h, 3*time.Second)
+		if !h.quit || h.m.Err() != nil {
+			t.Errorf("quit = %v, error %v; want it to have quit without one", h.quit, h.m.Err())
+		}
+		h.wantTasks(v, "x Milk", "Oats")
+	})
+}
+
+// A change that fails keeps the app open to say so, and it can then be quit.
+func TestQuitStaysWhenAChangeFails(t *testing.T) {
+	inBothSlowly(t, func(t *testing.T, h *harness, v todo.View) {
+		h.press("a")
+		h.pasteText("Eggs\nJam")
+		h.press("home", "e", "ctrl+u")
+		h.typeText("Bad")
+		h.press("enter", "q")
+		h.wantFooter(quitting)
+		wait(h, 5*time.Second)
+		if h.quit {
+			t.Error("it quit although the title wasn't saved")
+		}
+		h.wantFooter("disk full")
+		h.wantTasks(v, "Milk", "Oats", "Eggs", "Jam")
+		h.press("q")
+		if !h.quit || h.m.Err() != nil {
+			t.Errorf("quit = %v, error %v; want it to quit now", h.quit, h.m.Err())
+		}
+	})
+}
+
+// A single typed task that can't be added keeps the app open too, but its title
+// goes, as it does without quitting.
+func TestQuitStaysWhenATaskCantBeAdded(t *testing.T) {
+	test(t, func(t *testing.T) {
+		svc, bad := localtest.New(t), "Bread"
+		v := arrangeChecklist(t, svc, "Milk")
+		h := start(t, slowAdds{fullDisk{svc, &bad}}, 80, 24)
+		h.press("a")
+		h.typeText("Bread")
+		h.press("enter", "esc", "q")
+		wait(h, 2*time.Second)
+		if h.quit {
+			t.Error("it quit although the task wasn't added")
+		}
+		h.wantFooter("disk full")
+		h.noScreen("Bread")
+		h.wantTasks(v, "Milk")
+	})
+}
+
+// A setting being written to the config file is waited for as well.
+func TestQuitWaitsForASetting(t *testing.T) {
+	test(t, func(t *testing.T) {
+		svc := localtest.New(t)
+		arrangeChecklist(t, svc, "Milk")
+		s := &slowSettings{fakeSettings: newFakeSettings()}
+		h := start(t, svc, 80, 24, tui.WithSettings(s))
+		h.press(",", "right", "esc")
+		h.wantQuitOnceSaved()
+		if len(s.saved) != 1 {
+			t.Errorf("saved %q, want one setting", s.saved)
+		}
+	})
+}
+
+// slowSettings take a while to save.
+type slowSettings struct{ *fakeSettings }
+
+func (s *slowSettings) Set(key, value string) error {
+	time.Sleep(time.Second)
+	return s.fakeSettings.Set(key, value)
 }

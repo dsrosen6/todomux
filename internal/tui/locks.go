@@ -32,9 +32,9 @@ func (m *Model) lockCanvas(locked bool) tea.Cmd {
 		return nil
 	}
 	env, id, name := m.env, m.canvas.id, m.canvas.name
-	return m.whenSaved(func() tea.Msg {
+	return m.whenSaved(m.env.Saving(func() tea.Msg {
 		return lockedMsg{canvas: id, name: name, locked: locked, err: env.Service.LockCanvas(env.Ctx, id, locked)}
-	})
+	}))
 }
 
 // lockView locks the view the widget leaf shows, or unlocks it. An empty
@@ -48,9 +48,9 @@ func (m *Model) lockView(leaf layout.LeafID, locked bool) tea.Cmd {
 		return nil
 	}
 	env, id, name := m.env, l.node.ViewID, l.widget.Title().Name
-	return func() tea.Msg {
+	return env.Saving(func() tea.Msg {
 		return lockedMsg{name: name, locked: locked, err: env.Service.LockView(env.Ctx, id, locked)}
-	}
+	})
 }
 
 // viewIsLocked reports whether the view the widget leaf shows is locked.

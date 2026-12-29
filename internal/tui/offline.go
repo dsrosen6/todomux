@@ -106,14 +106,15 @@ func (m *Model) guard(ctx context.Context, svc todo.Service) {
 	}
 	changes := new(atomic.Int64)
 	m.changes = changes
-	m.env.Service = connection.Guard(svc, m.source, failed, func(delta int64) { changes.Add(delta) })
-	m.quiet = connection.Guard(svc, m.source, failed, nil)
+	m.env.Service = connection.Guard(svc, m.source, m.env.Saves, failed, func(delta int64) { changes.Add(delta) })
+	m.quiet = connection.Guard(svc, m.source, m.env.Saves, failed, nil)
 }
 
 // report shows err in the footer. A read that failed for want of the
 // server is worth a word only if the footer has nothing else to say: what
 // it would have shown is read again after reconnecting.
 func (m *Model) report(err error) {
+	m.stay()
 	save, ok := errors.AsType[*connection.SaveError](err)
 	if ok {
 		m.failed = save.Error()
