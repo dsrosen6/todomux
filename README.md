@@ -100,8 +100,23 @@ todomux                       # open the app
 todomux --canvas Work         # open it on the canvas named Work
 todomux add "Buy milk"        # add a task without opening it
 todomux add -c Work "Invoice" # the same, when there are several collections
+todomux add "Report" --set Due=friday # with a value for a column
 todomux show "Due this week"  # print a view without opening it
 ```
+
+`--set` gives the new task a value for a column, by the column's name, and can be given again for others:
+
+```sh
+todomux add -c Work "Send the invoice" --set Due=friday --set Status=Doing --set Tags=money,client
+```
+
+- A date is `2026-12-20` or words such as `tomorrow` and `"next friday"`, with a time in a column that has
+  one: `2026-12-20T14:30`, `"fri 2pm"`. A checkbox takes `true` or `false`, and an option or status goes by
+  its name. The task's text is set by its column's name too: `--set "Notes=Ask Ann first"`.
+- A Multi-select takes several options with commas between them, or `--set` again for each.
+- `--set Due=` leaves the column empty, even if new tasks start with a value there.
+- With a mistake in any of them, such as an option that doesn't exist, todomux says what is wrong and adds
+  no task.
 
 With no collections yet, `todomux add` makes one called Inbox, just as opening the app for the first
 time does.
@@ -356,8 +371,8 @@ don't fit. Piped or redirected, every column is printed, without color. In a ter
 those of the app's theme, options and statuses in their own, and `NO_COLOR` turns them off. A title
 or text of several lines is cut to its first.
 
-Your shell can complete the names of views, collections and canvases: `todomux completion --help` says
-how to set that up in bash, zsh and fish.
+Your shell can complete the names of views, collections and canvases, and of columns and their options
+after `--set`: `todomux completion --help` says how to set that up in bash, zsh and fish.
 
 ### In scripts
 

@@ -61,7 +61,7 @@ If a new shell then says "command not found: compdef", add this line above it:
 func newCompletionCmd() *cobra.Command {
 	const opens = "\nThen open a new shell."
 	long := `Print a script that has your shell complete todomux's commands and flags with
-Tab, and the names of your views, collections and canvases.
+Tab, and the names of your views, collections, canvases, columns and options.
 `
 	for _, s := range shells {
 		long += "\nIn " + s.name + ":\n\n" + s.setup

@@ -298,7 +298,8 @@ here updates the rule in the same commit, or doesn't break it.
   an assistant doesn't replace todomux's binary or restart its server.
 - **A tool speaks in names** and takes back the values it gives. Look names up through `names.go`,
   whose errors list what would be valid, and put values through `values.go`. A wrong argument is
-  an error that says what to send instead.
+  an error that says what to send instead. `todomux add --set` shares both (`ColumnNamed`,
+  `ReadValue`), without the advice that only an assistant can follow.
 - **`todomux mcp` starts without the tasks when they can't be opened** (`mcpserver.Open`,
   `cli.assistantOpener`), and each tool call then loads the configuration and tries again, calls at
   the same time sharing one try. Every reason comes with what to do about it, in sentences the
@@ -1327,7 +1328,9 @@ Product rules the maintainer chose or approved. Change one only with their say-s
   a number or a date (but for one wider than 20 cells), and once Title is down to 20 cells and the
   others to 10, the last columns are left out with a note. Piped, nothing is cut or left out.
 - **`todomux add` takes exactly one title argument**; `-c` is optional only when at most one
-  collection exists. No custom values from the CLI.
+  collection exists. `--set "Column=value"` gives values, read as assistants' are by the same code
+  (`mcpserver.ReadValue`), dates in ISO form whatever `date_format` says. It never adds an option, and
+  with any mistake, all of them reported at once, no task is added and no Inbox made.
 
 ## The machine todomux is developed on
 
