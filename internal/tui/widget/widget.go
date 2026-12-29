@@ -395,6 +395,41 @@ func OpenTask(id todo.TaskID, view todo.ViewID) tea.Cmd {
 	return func() tea.Msg { return OpenTaskMsg{Task: id, View: view} }
 }
 
+// OpenLinkMsg asks the canvas to open the first link in Texts, tried in
+// order, in the browser, or to say that the task has none.
+type OpenLinkMsg struct {
+	Texts []string
+}
+
+// OpenLink returns a command asking the canvas to open the first link of t:
+// in at, the text of the cell or field under the cursor, the title, the Text
+// columns in the collection's order, hidden ones too, or the body. columns are
+// the collection's, in any order. See [OpenLinkMsg].
+func OpenLink(at string, t todo.Task, columns []todo.Column) tea.Cmd {
+	columns = slices.DeleteFunc(slices.Clone(columns), func(c todo.Column) bool {
+		return !todo.IsCustom(c.ID) || c.Type != todo.TypeText
+	})
+	// A view has an order of its own; the collection's is the one they were
+	// created in, as their IDs are.
+	slices.SortFunc(columns, func(a, b todo.Column) int { return cmp.Compare(a.ID, b.ID) })
+	texts := []string{at, t.Title}
+	for _, c := range columns {
+		text, _ := t.Values[c.ID].(todo.Text)
+		texts = append(texts, string(text))
+	}
+	msg := OpenLinkMsg{Texts: append(texts, t.Body)}
+	return func() tea.Msg { return msg }
+}
+
+// ColumnsOf returns columns without what a view says of them.
+func ColumnsOf(columns []todo.ViewColumn) []todo.Column {
+	out := make([]todo.Column, len(columns))
+	for i, c := range columns {
+		out[i] = c.Column
+	}
+	return out
+}
+
 // EditAt is how a text field opens on the value it edits.
 type EditAt int
 

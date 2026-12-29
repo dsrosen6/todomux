@@ -149,6 +149,12 @@ To delete, copy or tick several tasks at once, press `s` on the first, move to t
 mouse from the first task to the last. Hold it past the top or bottom of the list to scroll on,
 faster the further out it is.
 
+`x` (`gx` in the vim keymap) opens the first link in a task in your browser, from a list of tasks or the
+task's page. It looks in the cell or field under the cursor, then the title, the text columns (hidden ones
+too) and last the notes, for an address that starts with `http://` or `https://`, and opens no other kind.
+The browser is the one on the machine the app runs on, wherever the tasks are. Over SSH, or with no
+browser there, `x` copies the address to the clipboard instead, as `y` copies text.
+
 `u` undoes your last change to a task: a title, a value, a tick, its text, or adding it. Then it undoes
 the one before, wherever that task is now. It also undoes deletes, and puts of tasks
 ([`p` in the vim keymap](#vim-keys)). `ctrl+r` redoes what `u` undid. Both cover what you did in this
@@ -294,6 +300,7 @@ On tasks:
 | `cc` | clear and edit |
 | `o` | add a task |
 | `enter` | open the task page |
+| `gx` | open the first link in the task |
 | `dd`, `yy` | delete the task, copy it |
 | `d` or `y`, then `j`, `k`, `G` or `gg` | delete or copy the tasks from this one to there |
 | `V` | select tasks: move to the last one, then `d`, `y` or `space` |

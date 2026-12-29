@@ -1,16 +1,17 @@
-╭─ Help ───────────────────────────────────────────────────────── 1–20 of 100 ─╮
+╭─ Help ───────────────────────────────────────────────────────── 1–20 of 101 ─╮
 │ / search                                                                     │
 │ Table                                      Text fields, normal mode          ┃
 │   o                 add task                 d, dd, D    delete              ┃
 │   dd, delete        delete task              c, cc, C    change              ┃
-│   dj, dk, dgg, dG   delete up to there       y, yy       copy                ┃
+│   dj, dk, dgg, dG   delete up to there       y, yy       copy                │
 │   i                 edit at the start        iw, a(, i"  what d, c, y take   │
 │   a                 edit at the end          x, r, ~     cut, replace, case  │
 │   cc                clear and edit           J           join lines          │
 │   enter             open task                p, P        put after, before   │
-│   yy                copy to clipboard        v, V        select text, lines  │
-│   shift+drag        select (iTerm2: opt)     u, ctrl+r   undo, redo          │
-│   yj, yk, ygg, yG   copy up to there         .           repeat change       │
+│   gx                open link                v, V        select text, lines  │
+│   yy                copy to clipboard        u, ctrl+r   undo, redo          │
+│   shift+drag        select (iTerm2: opt)     .           repeat change       │
+│   yj, yk, ygg, yG   copy up to there                                         │
 │   p                 put tasks below                                          │
 │   P                 put tasks above                                          │
 │   V                 select tasks                                             │
@@ -19,6 +20,5 @@
 │   0                 first column                                             │
 │   $                 last column                                              │
 │   e                 edit cell                                                │
-│   space             toggle checkbox                                          │
 ╰──────────────────────────────────────────────────────────────────────────────╯
  ◆ Main                                          / search · esc cancel · ? help

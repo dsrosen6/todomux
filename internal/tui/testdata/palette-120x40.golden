@@ -7,7 +7,7 @@
 │                                                          ││                                                          │
 │                                                          ││                                                          │
 │                                                          ││                                                          │
-│                           ╭─ Command palette ─────────────────────────────── 1–16 of 55 ─╮                           │
+│                           ╭─ Command palette ─────────────────────────────── 1–16 of 56 ─╮                           │
 │                           │ :                                                            │                           │
 │                           │ ──────────────────────────────────────────────────────────── │                           │
 │                           │ › Add task                                                 a ┃                           │
@@ -15,6 +15,7 @@
 │                           │   Toggle done                                          space ┃                           │
 │                           │   Edit title                                           enter ┃                           │
 │                           │   Open task                                                o │                           │
+│                           │   Open link                                                x │                           │
 │                           │   Copy to clipboard                                        y │                           │
 │                           │   Put tasks below                                            │                           │
 │                           │   Put tasks above                                            │                           │
@@ -25,7 +26,6 @@
 │                           │   Lock view                                                  │                           │
 │                           │   Split right                                       ctrl+w | │                           │
 │                           │   Split below                                       ctrl+w - │                           │
-│                           │   Focus left                                      shift+left │                           │
 │                           ╰──────────────────────────────────────────────────────────────╯                           │
 │                                                          ││                                                          │
 │                                                          ││                                                          │

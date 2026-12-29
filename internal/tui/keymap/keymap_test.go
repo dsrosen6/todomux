@@ -93,10 +93,10 @@ func TestWithOverrides(t *testing.T) {
 				wantResolves(t, k, checklistStack, []string{"ctrl+w", "v"}, SplitRight)
 				wantResolves(t, k, checklistStack, []string{"ctrl+w", "|"}, "")
 			}},
-		{"an override applies in every context the action was bound in", map[string][]string{"task.delete": {"x"}},
+		{"an override applies in every context the action was bound in", map[string][]string{"task.delete": {"X"}},
 			func(t *testing.T, k Keymap) {
-				wantKeys(t, k, DeleteTask, checklistStack, "x")
-				wantKeys(t, k, DeleteTask, tableStack, "x")
+				wantKeys(t, k, DeleteTask, checklistStack, "X")
+				wantKeys(t, k, DeleteTask, tableStack, "X")
 			}},
 		{"several keys", map[string][]string{"app.quit": {"ctrl+q", "Q"}},
 			func(t *testing.T, k Keymap) {

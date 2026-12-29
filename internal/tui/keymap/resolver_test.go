@@ -49,7 +49,7 @@ func TestResolver(t *testing.T) {
 		{"checklist shift+tab cycles back", checklistStack, []step{{key: "shift+tab", want: resolved(FocusPrev)}}},
 		{"checklist ? opens help", checklistStack, []step{{key: "?", want: resolved(Help)}}},
 		{"checklist q quits", checklistStack, []step{{key: "q", want: resolved(Quit)}}},
-		{"checklist unbound key", checklistStack, []step{{key: "x", want: unbound()}}},
+		{"checklist unbound key", checklistStack, []step{{key: "b", want: unbound()}}},
 		{"table left moves cell", tableStack, []step{{key: "left", want: resolved(CellLeft)}}},
 		{"table up moves row", tableStack, []step{{key: "up", want: resolved(CursorUp)}}},
 		{"table enter edits cell", tableStack, []step{{key: "enter", want: resolved(EditCell)}}},
@@ -115,7 +115,7 @@ func TestResolver(t *testing.T) {
 		{"zero alone is not a count", checklistStack, []step{{key: "0", want: unbound()}}},
 		{"count is dropped by an unbound key", checklistStack, []step{
 			{key: "3", want: pending()},
-			{key: "x", want: unbound()},
+			{key: "b", want: unbound()},
 			{key: "j", want: resolved(CursorDown)},
 		}},
 		{"count before the prefix", checklistStack, []step{

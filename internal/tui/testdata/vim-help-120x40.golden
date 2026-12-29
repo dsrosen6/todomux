@@ -1,13 +1,14 @@
 ╭─ Help ────────────────────────────────────────────────────────────────────────────────────────────────── 1–36 of 51 ─╮
 │ / search                                                                                                             │
 │ Table                                    Canvas                                     Text fields, normal mode         ┃
-│   o                add task                ,                 settings                 c, cc, C    change             ┃
-│   dd, delete       delete task             :                 command palette          y, yy       copy               ┃
-│   dj, dk, dgg, dG  delete up to there                                                 iw, a(, i"  what d, c, y take  ┃
-│   i                edit at the start     Canvas · ctrl+w, then                        x, r, ~     cut, replace, case ┃
-│   a                edit at the end         v, |              split right              J           join lines         ┃
-│   cc               clear and edit          s                 split below              p, P        put after, before  ┃
-│   enter            open task               h                 focus left               v, V        select text, lines ┃
+│   o                add task                M                 collections              d, dd, D    delete             ┃
+│   dd, delete       delete task             ,                 settings                 c, cc, C    change             ┃
+│   dj, dk, dgg, dG  delete up to there      :                 command palette          y, yy       copy               ┃
+│   i                edit at the start                                                  iw, a(, i"  what d, c, y take  ┃
+│   a                edit at the end       Canvas · ctrl+w, then                        x, r, ~     cut, replace, case ┃
+│   cc               clear and edit          v, |              split right              J           join lines         ┃
+│   enter            open task               s                 split below              p, P        put after, before  ┃
+│   gx               open link               h                 focus left               v, V        select text, lines ┃
 │   yy               copy to clipboard       l                 focus right              u, ctrl+r   undo, redo         ┃
 │   shift+drag       select (iTerm2: opt)    k                 focus up                 .           repeat change      ┃
 │   yj, yk, ygg, yG  copy up to there        j                 focus down                                              ┃
@@ -24,7 +25,7 @@
 │   <                narrow column           o                 zoom widget                                             ┃
 │   >                widen column            T                 new canvas                                              ┃
 │   =                automatic width         t                 canvases                                                ┃
-│   /                search                  r                 rename canvas                                           ┃
+│   /                search                  r                 rename canvas                                           │
 │   n                next match              [                 move canvas left                                        │
 │   N                previous match          ]                 move canvas right                                       │
 │                                            S                 server connection                                       │
@@ -35,6 +36,5 @@
 │   G, end           bottom                Everywhere                                                                  │
 │   ctrl+b, pgup     page up                 esc               cancel                                                  │
 │   ctrl+f, pgdown   page down               ?                 help                                                    │
-│   ctrl+u           half a page up          tab               focus next widget                                       │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
  ◆ Main                                                                                  / search · esc cancel · ? help

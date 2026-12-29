@@ -145,6 +145,7 @@ var standardBindings = []entry{
 	{TaskPage, DeleteTask, []string{"d", "delete"}},
 	{TaskPage, CycleSize, []string{"z"}},
 	{TaskPage, Copy, []string{"y"}},
+	{TaskPage, OpenLink, []string{"x"}},
 	{Browser, CycleSize, []string{"z"}},
 
 	// Tasks selected in a Checklist or Table. One key is enough here, in the vim
@@ -159,6 +160,7 @@ var standardBindings = []entry{
 	{Checklist, AddTask, []string{"a"}},
 	{Checklist, DeleteTask, []string{"d", "delete"}},
 	{Checklist, OpenTask, []string{"o"}},
+	{Checklist, OpenLink, []string{"x"}},
 	{Checklist, Copy, []string{"y"}},
 	{Checklist, FilterItems, []string{"/"}},
 	{Checklist, SelectTasks, []string{"s"}},
@@ -171,6 +173,7 @@ var standardBindings = []entry{
 	{Table, AddTask, []string{"a"}},
 	{Table, DeleteTask, []string{"d", "delete"}},
 	{Table, OpenTask, []string{"o"}},
+	{Table, OpenLink, []string{"x"}},
 	{Table, Copy, []string{"y"}},
 	{Table, FilterItems, []string{"/"}},
 	{Table, SelectTasks, []string{"s"}},

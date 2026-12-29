@@ -1,17 +1,18 @@
-╭─ Help ────────────────────────────────────────────────────────── 1–20 of 31 ─╮
+╭─ Help ────────────────────────────────────────────────────────── 1–20 of 32 ─╮
 │ / search                                                                     │
 │ Checklist                               Canvas                               ┃
-│   a               add task                M            collections           ┃
-│   d, delete       delete task             ,            settings              ┃
-│   space           toggle done             :            command palette       ┃
-│   enter, e        edit title                                                 ┃
-│   o               open task             Canvas · ctrl+w, then                ┃
+│   a               add task                [            previous canvas       ┃
+│   d, delete       delete task             M            collections           ┃
+│   space           toggle done             ,            settings              ┃
+│   enter, e        edit title              :            command palette       ┃
+│   o               open task                                                  ┃
+│   x               open link             Canvas · ctrl+w, then                ┃
 │   y               copy to clipboard       |            split right           ┃
 │   shift+drag      select (iTerm2: opt)    -            split below           ┃
 │   s               select tasks            shift+left   resize left           ┃
 │   /               search                  shift+right  resize right          ┃
 │                                           shift+up     resize up             ┃
-│ Rows                                      shift+down   resize down           ┃
+│ Rows                                      shift+down   resize down           │
 │   up, k           up                      =            even out widgets      │
 │   down, j         down                    x            close widget          │
 │   home            top                     c            new canvas            │
@@ -19,6 +20,5 @@
 │   pgup            page up                 r            rename canvas         │
 │   pgdown          page down               [            move canvas left      │
 │                                           ]            move canvas right     │
-│ Every view                                S            server connection     │
 ╰──────────────────────────────────────────────────────────────────────────────╯
  ◆ Main                                          / search · esc cancel · ? help

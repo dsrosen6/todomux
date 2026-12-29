@@ -49,6 +49,7 @@ type options struct {
 	connections  Connections
 	assistant    func() (AssistantSetup, error)
 	about        func() About
+	openLink     func(ctx context.Context, address string) error
 	updater      Updater
 	updates      Updates
 	problem      error
@@ -324,6 +325,15 @@ func WithConnections(c Connections) Option {
 // there is none.
 func WithAssistant(setup func() (AssistantSetup, error)) Option {
 	return func(o *options) { o.assistant = setup }
+}
+
+// WithLinkOpener gives the app a way to open a web address in the browser of
+// this machine. open is called from a command, apart from the update loop. It
+// returns why the address couldn't be opened, without waiting for the browser,
+// and prints nothing. Without it, or with nil, the app copies the address
+// instead.
+func WithLinkOpener(open func(ctx context.Context, address string) error) Option {
+	return func(o *options) { o.openLink = open }
 }
 
 // WithProblem says why the configured server can't be used, when the app is

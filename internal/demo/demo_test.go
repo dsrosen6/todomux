@@ -118,13 +118,16 @@ func TestSeedQueriesEveryView(t *testing.T) {
 
 	// A Text value and a body of several lines, for the task page, and
 	// the body shown in All work.
-	lines, bodies := false, 0
+	lines, bodies, links := false, 0, 0
 	for _, r := range results {
 		for _, task := range r.Tasks {
 			for _, v := range task.Values {
 				if s, ok := v.(todo.Text); ok && strings.Contains(string(s), "\n") {
 					lines = true
 				}
+			}
+			if strings.Contains(task.Body, "https://") {
+				links++
 			}
 			if strings.Contains(task.Body, "\n") {
 				bodies++
@@ -136,6 +139,9 @@ func TestSeedQueriesEveryView(t *testing.T) {
 	}
 	if bodies == 0 {
 		t.Error("no task has a body of several lines")
+	}
+	if links == 0 {
+		t.Error("no task has a link to open")
 	}
 	if all.View.Hidden(todo.BodyColumnID) {
 		t.Error("All work hides the body")

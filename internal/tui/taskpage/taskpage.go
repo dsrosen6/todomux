@@ -390,6 +390,9 @@ func (m *Model) action(a keymap.Action, count int) (tea.Cmd, bool) {
 	case keymap.Copy:
 		c := m.selected()
 		return widget.Copy(values.Show(c, m.value(c), m.env.Dates), c.Name), true
+	case keymap.OpenLink:
+		c := m.selected()
+		return widget.OpenLink(values.Show(c, m.value(c), m.env.Dates), m.task, m.columns), true
 	default:
 		i, ok := widget.MoveCursor(a, count, m.cursor, len(m.fields()), m.viewport.RowsShown())
 		m.cursor = i

@@ -287,6 +287,8 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.news = append(m.news, UpdateNews(msg))
 	case installMsg:
 		m.install(msg)
+	case linkOpenedMsg:
+		m.linkOpened(msg)
 	case updatedMsg:
 		m.updated(msg)
 		return m, nil
@@ -426,6 +428,8 @@ func (m *Model) leafMsg(msg leafMsg) tea.Cmd {
 		return m.openOverlay(taskpage.New(m.env, inner), msg.leaf)
 	case widget.CopyMsg:
 		return m.copy(inner)
+	case widget.OpenLinkMsg:
+		return m.openLink(inner)
 	}
 	return m.toLeaf(msg.leaf, l.widget.Update(msg.msg))
 }

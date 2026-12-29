@@ -64,6 +64,10 @@ _Avoid_: Template, preset, initial value
 Where deleted tasks, collections, views, canvases and custom columns are for 30 days, after which they are removed for good. Meanwhile each can be restored, with everything it had and to where it was, or deleted for good sooner; nothing in it can be opened or edited, and nothing outside it shows it. A collection is there as one thing with its tasks, columns and views. The overlay of the same name lists it all, newest first; it opens from the command palette and the manager.
 _Avoid_: Bin, archive, deleted items
 
+**Link**:
+A web address, `http` or `https`, somewhere in a task's text, which a key opens in the browser: the first one in the cell or field under the cursor, the title, the Text columns or the body, in that order.
+_Avoid_: URL, hyperlink
+
 **Undo**:
 Taking back the last change made to tasks in this app window, then the one before, with `u`: an edit of one value (a title, a body or a column's value, ticking included), adding a task, a delete or a Put. Deletes of views, canvases, collections and columns are taken back too. Tasks deleted, put or ticked together are taken back together, and an added task goes to the Trash. It leaves a value that has been changed since as it is, and never takes back what another window, machine or assistant did: what that deleted is restored from the Trash.
 _Avoid_: Revert, rollback

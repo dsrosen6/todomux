@@ -126,6 +126,9 @@ const (
 	ClearEdit   Action = "edit.clear"
 	// OpenTask opens the task page of the task under the cursor.
 	OpenTask Action = "task.open"
+	// OpenLink opens the first link in the task under the cursor, or the task
+	// page's, in the browser.
+	OpenLink Action = "task.open-link"
 	// Copy puts what the cursor is on on the system clipboard: a
 	// Checklist task's title, a Table cell, a task page field or an
 	// assistant's settings. Of a task it is remembered for Put too.
@@ -148,7 +151,7 @@ const (
 
 // forOneTask are the actions that are for the task under the cursor alone, or
 // for a new one.
-var forOneTask = []Action{AddTask, EditTask, EditCell, EditAtStart, EditAtEnd, ClearEdit, OpenTask, Put, PutAbove}
+var forOneTask = []Action{AddTask, EditTask, EditCell, EditAtStart, EditAtEnd, ClearEdit, OpenTask, OpenLink, Put, PutAbove}
 
 // ForOneTask reports whether a does nothing while several tasks are selected.
 func (a Action) ForOneTask() bool { return slices.Contains(forOneTask, a) }
@@ -363,6 +366,7 @@ var actions = []struct {
 	{EditAtEnd, "edit at the end"},
 	{ClearEdit, "clear and edit"},
 	{OpenTask, "open task"},
+	{OpenLink, "open link"},
 	{Copy, "copy to clipboard"},
 	{CopyDown, "copy tasks down"},
 	{CopyUp, "copy tasks up"},
