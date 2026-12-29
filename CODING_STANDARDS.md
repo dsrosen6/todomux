@@ -655,6 +655,10 @@ here updates the rule in the same commit, or doesn't break it.
   whole value through `values.Colors` and `values.Paint`, which color the labels and leave the commas,
   wrap and `…` as the plain text has them. What a search matches in a label with a color is
   `widget.LabelMatch`: in the accent color and underlined, as the label may be that color itself.
+- **Whether a date is overdue is `todo.ViewResult.Overdue`'s to say**, on the client's day
+  (`todo.QueryOptions.Today`), worked out as it is drawn, so that an open app follows the day. It is drawn in
+  `widget.Warning`, the theme's `warning`, which has floors in `TestContrast` for the selection and stripes
+  too.
 - **The app says "color", never "colour"**: in its text, its settings, its errors and its docs.
 - **Highlight rows with `widget.Highlight`, and style segments separately**: styling inside an
   outer lipgloss `Render` cuts backgrounds short. On 16-color terminals `Highlight` falls back to
@@ -1018,7 +1022,7 @@ Product rules the maintainer chose or approved. Change one only with their say-s
   the type and makes a view named after the collection (plus its type unless a Checklist, a
   number added when taken), which the cursor goes to; it fills no widget. Anywhere else on the page
   `a` adds a column. `enter` on a column renames it, as `r` does, and `o` (`go` in vim) opens its options
-  or statuses.
+  or statuses, or for a Date column how its past dates look.
 - **The empty widget picks a collection, then a view.** "Choose a collection" lists every
   collection (those with no views too) with its view count (`Work   7 views`), then
   `+ New collection…`, which asks for a name, makes the collection and goes straight to its
@@ -1162,6 +1166,12 @@ Product rules the maintainer chose or approved. Change one only with their say-s
   throughout and its cursor cell keeps the cursor's look. A new option gets the color its column uses
   least, a new status its category's, so that a column is colored without anyone choosing; what was there
   before colors stays plain until someone gives it one.
+- **Past dates are shown as overdue only in a Date column set to** (`todo.Column.Overdue`, off for every new
+  column), and never in Created or Updated. Overdue goes by the day, with a time of day too, and a done task's
+  date never is: by the view's Done when, else the collection's, which also decides in the collection browser;
+  with neither every past date is. The task page goes by the view it was opened from. Tables, the browser, the task
+  page and `todomux show` color it; the looks of a done row, of the cell under a Table's cursor and of what a
+  search matched win over it. Today and coming dates have no color, and defaults and filters stay plain.
 - **`c` in the option and status editors opens the list of colors** (`option.color`, on an option or
   status only), in place of the page or menu, on the color it has; `enter` saves and goes back, `esc`
   only goes back. The option picker shows colors and never changes them.

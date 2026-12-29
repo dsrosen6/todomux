@@ -53,7 +53,7 @@ func TestCreateCollection(t *testing.T) {
 			{"name": "Author", "type": "text"}, status,
 			{"name": "Rating", "type": "select", "options": []string{"★", "★★"}, "colors": object{"★": "gray", "★★": "yellow"}},
 			{"name": "Started", "type": "date", "default": "next week"},
-			{"name": "Back by", "type": "date", "has_time": true, "default": "2026-12-20T14:30"},
+			{"name": "Back by", "type": "date", "has_time": true, "overdue": true, "default": "2026-12-20T14:30"},
 			{"name": "Pages", "type": "number", "default": 200},
 			{"name": "Shelves", "type": "multi_select", "options": []string{"Work", "Home"}, "default": []string{"Home"}, "colors": object{"Work": "none", "Home": "none"}},
 		}
@@ -218,6 +218,36 @@ func TestEditColumns(t *testing.T) {
 		if got := get(t, a.svc, w.proposal.ID); !reflect.DeepEqual(got, before) {
 			t.Errorf("task = %+v, want it as it was: %+v", got, before)
 		}
+	})
+}
+
+func TestOverdueColumns(t *testing.T) {
+	everywhere(t, func(t *testing.T, a *assistant) {
+		newWork(t, a.svc)
+		edit := func(e object) object { return object{"collection": "Work", "columns": []object{e}} }
+		if got := a.columnNow("Work", "Due")["overdue"]; got != nil {
+			t.Errorf("overdue = %v before it is set, want none", got)
+		}
+		a.ask("edit_columns", edit(object{"column": "Due", "overdue": true}))
+		if got := a.columnNow("Work", "Due")["overdue"]; got != true {
+			t.Errorf("overdue = %v, want true", got)
+		}
+		// A new name alone leaves it, and both can change at once.
+		a.ask("edit_columns", edit(object{"column": "Due", "name": "Deadline"}))
+		if got := a.columnNow("Work", "Deadline")["overdue"]; got != true {
+			t.Errorf("overdue = %v after a rename, want true", got)
+		}
+		a.ask("edit_columns", edit(object{"column": "Deadline", "name": "Due", "overdue": false}))
+		if got := a.columnNow("Work", "Due")["overdue"]; got != nil {
+			t.Errorf("overdue = %v once off, want none", got)
+		}
+
+		a.ask("add_columns", object{"collection": "Work", "columns": []object{{"name": "Back by", "type": "date", "overdue": true}}})
+		if got := a.columnNow("Work", "Back by")["overdue"]; got != true {
+			t.Errorf("overdue of an added column = %v, want true", got)
+		}
+		a.fails("edit_columns", edit(object{"column": "Client", "overdue": true}), "only a date column has overdue dates")
+		a.fails("add_columns", object{"collection": "Work", "columns": []object{{"name": "X", "type": "text", "overdue": true}}}, "only a date column has overdue dates")
 	})
 }
 
@@ -571,6 +601,32 @@ func TestColumnChangedElsewhere(t *testing.T) {
 	wantJSON(t, "Size", a.columnNow("Work", "Size")["options"], []string{"Small"})
 	if r := list(a.ask("edit_options", add), "changed"); r[0]["warning"] != nil {
 		t.Errorf("edit_options = %v, want no warning", r)
+	}
+}
+
+// noDefaults is a service that can't save a column's default.
+type noDefaults struct{ todo.Service }
+
+func (noDefaults) SetDefault(context.Context, todo.ColumnID, todo.Default) (todo.Collection, error) {
+	return todo.Collection{}, todo.Conflictf("the default can't be saved now")
+}
+
+// TestDefaultFailsAfterEdit checks that an edit whose default can't be saved
+// says all that was.
+func TestDefaultFailsAfterEdit(t *testing.T) {
+	svc := noDefaults{localService(t)}
+	newWork(t, svc)
+	a := connect(t, svc, "")
+	for _, tt := range []struct {
+		edit object
+		want string
+	}{
+		{object{"column": "Due", "name": "Deadline", "overdue": true}, `it was renamed to "Deadline" and overdue was set, but setting its default failed: the default can't be saved now`},
+		{object{"column": "Deadline", "name": "Due"}, `it was renamed to "Due", but setting its default failed`},
+		{object{"column": "Due", "overdue": false}, "overdue was set, but setting its default failed"},
+	} {
+		tt.edit["default"] = "2026-12-20"
+		a.fails("edit_columns", object{"collection": "Work", "columns": []object{tt.edit}}, tt.want)
 	}
 }
 

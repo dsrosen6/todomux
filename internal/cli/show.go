@@ -89,7 +89,7 @@ all of its text and values.`,
 					return err
 				}
 				p := newPrinter(env, l.cfg.Theme())
-				p.result(r, l.cfg.Dates())
+				p.result(r, l.cfg.Dates(), l.cfg.QueryOptions().Today(time.Now()))
 				return p.writeTo(cmd.OutOrStdout())
 			})
 		},

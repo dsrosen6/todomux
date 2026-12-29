@@ -114,9 +114,9 @@ type Service interface {
 	// columns, and returns it with its assigned ID. c.ID is ignored. The
 	// name is trimmed, must not be empty, and must be unique in the
 	// collection, its built-in columns' names included, ignoring case
-	// ([ErrConflict]). HasTime is only for Date columns and Options only for
-	// Select and Multi-select ([ErrInvalid] otherwise). Option labels are
-	// trimmed, must not be empty and must be unique in the column ignoring
+	// ([ErrConflict]). HasTime and Overdue are only for Date columns and
+	// Options only for Select and Multi-select ([ErrInvalid] otherwise).
+	// Option labels are trimmed, must not be empty and must be unique in the column ignoring
 	// case ([ErrInvalid]); the given option IDs are ignored and new ones
 	// assigned, starting at 1. Categories are only for Status columns
 	// ([ErrInvalid] otherwise); a Status column given none gets
@@ -147,6 +147,7 @@ type Service interface {
 	// option left out is deleted, and in the same transaction removed from
 	// every task's value. Turning HasTime off cuts the time from every
 	// task's date in the column; turning it on leaves dates date-only.
+	// Overdue changes no value.
 	//
 	// c.Categories is likewise a Status column's whole category list, each
 	// with its whole status list: IDs of 0 are new, known IDs rename or
@@ -174,7 +175,7 @@ type Service interface {
 	// since (see [Service.SaveView]). A missing column is [ErrNotFound].
 	DeleteColumn(ctx context.Context, id ColumnID) error
 	// ChangeColumnType gives the column with c.ID the type c.Type, with
-	// c's type-specific settings (HasTime, Options, Categories) under
+	// c's type-specific settings (HasTime, Overdue, Options, Categories) under
 	// AddColumn's rules, colors included: the given IDs are ignored and new
 	// ones assigned. It
 	// returns the column as it now is. The column keeps its ID, name and

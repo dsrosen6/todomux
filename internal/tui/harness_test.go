@@ -36,6 +36,9 @@ type harness struct {
 	// vim is set while the app has the vim keymap, for helpers that press
 	// keys it has others for.
 	vim bool
+	// handled counts the messages the app was given. It draws after each,
+	// and at no other time.
+	handled int
 }
 
 // clipboardMsg is the type of the message [tea.SetClipboard] sends,
@@ -111,6 +114,7 @@ func (h *harness) handle(msg tea.Msg) {
 			h.asked++
 			return
 		}
+		h.handled++
 		_, cmd := h.m.Update(msg)
 		// Bubble Tea renders after every update, and widgets size
 		// themselves (page length, scrolling) as they draw.

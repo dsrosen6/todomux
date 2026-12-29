@@ -212,6 +212,7 @@ func decodeValue(typ todo.ColumnType, msg json.RawMessage) (todo.Value, error) {
 // {"categories": [{"id": n, "name": "...", "statuses": [{"id": n, "label": "...", "color": "red"}]}]}.
 type columnConfig struct {
 	HasTime    bool             `json:"has_time,omitzero"`
+	Overdue    bool             `json:"overdue,omitzero"`
 	Options    []optionConfig   `json:"options,omitempty"`
 	Categories []categoryConfig `json:"categories,omitempty"`
 }
@@ -243,7 +244,7 @@ func decodeOption(o optionConfig) todo.Option {
 }
 
 func encodeConfig(c todo.Column) (string, error) {
-	cfg := columnConfig{HasTime: c.HasTime}
+	cfg := columnConfig{HasTime: c.HasTime, Overdue: c.Overdue}
 	for _, o := range c.Options {
 		cfg.Options = append(cfg.Options, encodeOption(o))
 	}
@@ -273,6 +274,7 @@ func decodeColumn(r sqlcgen.Column) (todo.Column, error) {
 		Name:         r.Name,
 		Type:         todo.ColumnType(r.Type),
 		HasTime:      cfg.HasTime,
+		Overdue:      cfg.Overdue,
 	}
 	for _, o := range cfg.Options {
 		c.Options = append(c.Options, decodeOption(o))
