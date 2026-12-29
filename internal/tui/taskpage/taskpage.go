@@ -66,6 +66,10 @@ var _ widget.HintLabeler = (*Model)(nil)
 type Model struct {
 	env widget.Env
 	id  todo.TaskID
+	// viewID is the view the page was opened from, or 0, and view what that
+	// is now: its check says whether the task is done.
+	viewID todo.ViewID
+	view   todo.View
 	// first is a column whose field opens for editing, as firstAt says,
 	// once the page has loaded, or 0.
 	first   todo.ColumnID
@@ -126,16 +130,15 @@ func (m *Model) typed() *typed {
 	return &typed{column: m.selected().ID, field: m.field, area: m.area, start: m.start}
 }
 
-// New returns the page of the task with the given ID, editing column
-// edit's field at once, opened as at says, unless edit is 0. It loads in
-// Init.
-func New(env widget.Env, id todo.TaskID, edit todo.ColumnID, at widget.EditAt) *Model {
-	return &Model{env: env, id: id, first: edit, firstAt: at}
+// New returns the page of the task that open asks for. It loads in Init.
+func New(env widget.Env, open widget.OpenTaskMsg) *Model {
+	return &Model{env: env, id: open.Task, viewID: open.View, first: open.Edit, firstAt: open.At}
 }
 
 // loadedMsg carries what the page shows, as the service has it now.
 type loadedMsg struct {
 	task       todo.Task
+	view       todo.View
 	collection todo.Collection
 	columns    []todo.Column
 	shownIn    []shownView
@@ -195,7 +198,7 @@ func (m *Model) Init() tea.Cmd { return m.load() }
 // load reads the task, its collection and its columns. A task that has
 // gone closes the page.
 func (m *Model) load() tea.Cmd {
-	env, id := m.env, m.id
+	env, id, viewID := m.env, m.id, m.viewID
 	return func() tea.Msg {
 		t, err := env.Service.GetTask(env.Ctx, id, env.QueryOptions)
 		if errors.Is(err, todo.ErrNotFound) {
@@ -226,7 +229,14 @@ func (m *Model) load() tea.Cmd {
 		if err != nil {
 			return widget.ErrorMsg{Err: err}
 		}
-		return loadedMsg{task: t, collection: collections[i], columns: columns, shownIn: shownIn}
+		var view todo.View
+		if viewID != 0 {
+			// One deleted meanwhile leaves the page as if opened from none.
+			if view, err = env.Service.GetView(env.Ctx, viewID); err != nil && !errors.Is(err, todo.ErrNotFound) {
+				return widget.ErrorMsg{Err: err}
+			}
+		}
+		return loadedMsg{task: t, view: view, collection: collections[i], columns: columns, shownIn: shownIn}
 	}
 }
 
@@ -612,7 +622,7 @@ func (m *Model) show(msg loadedMsg) tea.Cmd {
 	if m.loaded {
 		at = m.selected().ID
 	}
-	m.task, m.collection, m.columns, m.shownIn = msg.task, msg.collection, msg.columns, msg.shownIn
+	m.task, m.view, m.collection, m.columns, m.shownIn = msg.task, msg.view, msg.collection, msg.columns, msg.shownIn
 	m.last = msg.task
 	first := !m.loaded
 	m.loaded = true
@@ -881,7 +891,23 @@ func (m *Model) shown(c todo.Column, width int) []string {
 	if c.Type == todo.TypeCheckbox && v == nil {
 		return []string{widget.Fainter.Render(s)}
 	}
-	return values.Paint(c, v, s, textfield.WrapUpTo(s, width, 0), widget.OptionStyle)
+	lines := textfield.WrapUpTo(s, width, 0)
+	if m.overdue(c) {
+		for i, l := range lines {
+			lines[i] = widget.Warning.Render(l)
+		}
+		return lines
+	}
+	return values.Paint(c, v, s, lines, widget.OptionStyle)
+}
+
+// overdue reports whether the task's date in column c is overdue today.
+func (m *Model) overdue(c todo.Column) bool {
+	r := todo.ViewResult{View: m.view, Collection: m.collection}
+	for _, c := range m.columns {
+		r.Columns = append(r.Columns, todo.ViewColumn{Column: c})
+	}
+	return r.Overdue(c, m.task, m.env.QueryOptions.Today(time.Now()))
 }
 
 // pad pads s with spaces to width cells.

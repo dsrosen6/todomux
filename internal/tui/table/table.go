@@ -477,7 +477,7 @@ func (m *Model) action(a keymap.Action, count int) (tea.Cmd, bool) {
 		}
 	case keymap.OpenTask:
 		if t, ok := m.current(); ok {
-			return widget.OpenTask(t.ID), true
+			return widget.OpenTask(t.ID, m.view.ID), true
 		}
 	case keymap.AddTask:
 		if m.search.Reveal() {
@@ -747,7 +747,7 @@ func (m *Model) Click(x, y int) (tea.Cmd, keymap.Action) {
 	case c.kind != titleColumn:
 		m.clicks = widget.Clicks{}
 	case m.clicks.Double(t.ID):
-		return widget.OpenTask(t.ID), ""
+		return widget.OpenTask(t.ID, m.view.ID), ""
 	}
 	if !m.mode && !m.search.Typing() {
 		m.selection.Press(t, pressed)
@@ -1124,7 +1124,7 @@ func (m *Model) editCell(at widget.EditAt) tea.Cmd {
 	case c.toggled():
 		return m.flip(c, t)
 	case c.lines(t):
-		return func() tea.Msg { return widget.OpenTaskMsg{Task: t.ID, Edit: c.custom.ID, At: at} }
+		return func() tea.Msg { return widget.OpenTaskMsg{Task: t.ID, View: m.view.ID, Edit: c.custom.ID, At: at} }
 	case c.typed():
 		m.edit = &editor{field: textfield.Open(c.full(t), at), col: m.col, task: t.ID, start: c.full(t)}
 	case c.picked():

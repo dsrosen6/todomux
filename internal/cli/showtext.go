@@ -41,6 +41,8 @@ type looks struct {
 	done, doneTitle, doneBox lipgloss.Style
 	// option is the color of an option's or status's label, or text.
 	option func(todo.Color) lipgloss.Style
+	// overdue is an overdue date.
+	overdue lipgloss.Style
 }
 
 func appLooks(t theme.Theme) looks {
@@ -54,6 +56,7 @@ func appLooks(t theme.Theme) looks {
 		done:       s.Faint,
 		doneTitle:  s.Done,
 		doneBox:    s.Good,
+		overdue:    s.Warning,
 		option: func(c todo.Color) lipgloss.Style {
 			if c == todo.ColorNone {
 				return s.Primary
@@ -118,15 +121,15 @@ func (p *printer) writeTo(w io.Writer) error {
 	return err
 }
 
-// result prints what a view shows.
-func (p *printer) result(r todo.ViewResult, dates datefmt.Format) {
+// result prints what a view shows on the day today.
+func (p *printer) result(r todo.ViewResult, dates datefmt.Format, today todo.Date) {
 	switch r.View.Type {
 	case todo.ViewNumber:
 		p.line(p.looks.text.Render(clean(number.Text(r.View.Number, r.Number))))
 	case todo.ViewChecklist:
 		p.checklist(r)
 	default:
-		p.table(r, dates)
+		p.table(r, dates, today)
 	}
 }
 
@@ -163,7 +166,8 @@ type textColumn struct {
 	cells []string
 	right bool
 	title bool
-	// paint draws task i's cell, cut to what fits, in its labels' colors.
+	// paint draws task i's cell, cut to what fits, in its labels' colors or as
+	// an overdue date.
 	paint func(i int, cut string) string
 	// natural is the width that fits the name and every cell, and least
 	// the width below which the column isn't cut.
@@ -191,7 +195,7 @@ func newTextColumn(c todo.Column, tasks []todo.Task, text func(todo.Task) string
 }
 
 // table prints the columns r shows, aligned, under a header.
-func (p *printer) table(r todo.ViewResult, dates datefmt.Format) {
+func (p *printer) table(r todo.ViewResult, dates datefmt.Format, today todo.Date) {
 	cols := []textColumn{newTextColumn(r.Collection.Title(), r.Tasks, func(t todo.Task) string { return t.Title })}
 	for _, c := range r.Columns {
 		if !c.Hidden {
@@ -202,6 +206,9 @@ func (p *printer) table(r todo.ViewResult, dates datefmt.Format) {
 			}
 			col := newTextColumn(c.Column, r.Tasks, text)
 			col.paint = func(i int, cut string) string {
+				if r.Overdue(c.Column, r.Tasks[i], today) {
+					return styled(p.looks.overdue, cut)
+				}
 				v, _ := c.Value(r.Tasks[i])
 				return values.Paint(clean, v, text(r.Tasks[i]), []string{cut}, p.looks.option)[0]
 			}

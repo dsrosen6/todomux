@@ -304,7 +304,7 @@ func (m *Model) action(a keymap.Action, count int) (tea.Cmd, bool) {
 		}
 	case keymap.OpenTask:
 		if t, ok := m.current(); ok && t.ID != 0 {
-			return widget.OpenTask(t.ID), true
+			return widget.OpenTask(t.ID, m.view.ID), true
 		}
 	case keymap.Put, keymap.PutAbove:
 		if m.search.Reveal() {
@@ -642,7 +642,7 @@ func (m *Model) Click(x, y int) (tea.Cmd, keymap.Action) {
 	}
 	t := m.tasks[i]
 	if x >= m.titleStart() && t.ID != 0 && m.clicks.Double(t.ID) {
-		return widget.OpenTask(t.ID), ""
+		return widget.OpenTask(t.ID, m.view.ID), ""
 	}
 	m.leaveLinger()
 	if !m.search.Typing() {

@@ -180,6 +180,14 @@ type QueryOptions struct {
 	WeekStart time.Weekday
 }
 
+// Today is what day it is for the client at now.
+func (o QueryOptions) Today(now time.Time) Date {
+	if o.Zone != nil {
+		now = now.In(o.Zone)
+	}
+	return DateOf(now, false)
+}
+
 // A TaskQuery is a one-off question about a collection's tasks, as
 // [Service.FindTasks] answers it. The zero TaskQuery asks for all of them
 // in the collection's order.

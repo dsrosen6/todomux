@@ -23,7 +23,7 @@ func (s *server) addColumnTools() {
 	}, s.addColumns)
 	addTool(s, tool{
 		name: "edit_columns", title: "Edit columns", effect: replaces,
-		description: `Renames columns, and sets or clears what they start as in new tasks (their default). Only what is named changes, and no task does. ` +
+		description: `Renames columns, sets or clears what they start as in new tasks (their default), and chooses whether a date column shows past dates as overdue. Only what is named changes, and no task does. ` +
 			`Example: {"collection":"Work","columns":[{"column":"Due","name":"Deadline","default":"tomorrow"},{"column":"Size","default":null}]}. ` +
 			`For options and statuses use edit_options, for the type or time of day change_column_type, and for the built-in columns edit_collection. ` + severalNote,
 		refine: func(sc *jsonschema.Schema) { several(sc.Properties["columns"]) },
@@ -151,6 +151,7 @@ func (s *server) withColors(ctx context.Context, k columnKind, c todo.Column, do
 type columnArg struct {
 	Name string `json:"name" jsonschema:"its name, which no other column of the collection has"`
 	columnKind
+	Overdue bool  `json:"overdue,omitzero" jsonschema:"for a date column such as a due date: whether a date before today is shown in the warning color while its task isn't done; false if left out"`
 	Default given `json:"default,omitzero" jsonschema:"what it starts as in new tasks: a value as add_tasks takes it. In a date column, words such as today, tomorrow or next monday are counted from the day each task is added"`
 }
 
@@ -161,6 +162,10 @@ func (s *server) newColumn(c todo.Collection, a columnArg) (todo.Column, error) 
 	if err != nil {
 		return col, err
 	}
+	if a.Overdue && a.Type != todo.TypeDate {
+		return col, fmt.Errorf("column %q: only a date column has overdue dates: leave out overdue", a.Name)
+	}
+	col.Overdue = a.Overdue
 	for _, b := range c.BuiltIns() {
 		if strings.EqualFold(b.Name, strings.TrimSpace(a.Name)) {
 			return col, fmt.Errorf("column %q is built in: every collection has it, so leave it out or choose another name", b.Name)
@@ -264,6 +269,7 @@ type columnEdit struct {
 	Column  string `json:"column" jsonschema:"the column's name now"`
 	Name    string `json:"name,omitzero" jsonschema:"a new name for it"`
 	Default given  `json:"default,omitzero" jsonschema:"what it starts as in new tasks, as add_columns takes it; null for nothing"`
+	Overdue *bool  `json:"overdue,omitzero" jsonschema:"for a date column: whether a date before today is shown in the warning color while its task isn't done"`
 }
 
 type editColumnsArgs struct {
@@ -280,8 +286,8 @@ func (s *server) editColumns(ctx context.Context, in editColumnsArgs) (any, erro
 	defer s.saving.Unlock()
 	ts := s.tables()
 	return each(ctx, "edited", in.Columns, func(e columnEdit) any { return e.Column }, func(e columnEdit) (any, error) {
-		if e.Name == "" && !e.Default.set {
-			return nil, errors.New("nothing to change was given: name a name or a default")
+		if e.Name == "" && !e.Default.set && e.Overdue == nil {
+			return nil, errors.New("nothing to change was given: name a name, a default or overdue")
 		}
 		t, err := ts.fresh(ctx, c.ID)
 		if err != nil {
@@ -291,6 +297,9 @@ func (s *server) editColumns(ctx context.Context, in editColumnsArgs) (any, erro
 		if err != nil {
 			return nil, err
 		}
+		if e.Overdue != nil && col.Type != todo.TypeDate {
+			return nil, fmt.Errorf("column %q is a %s column: only a date column has overdue dates", col.Name, col.Type)
+		}
 		var d todo.Default
 		if e.Default.set {
 			if d, err = s.defaultValue(col, e.Default.value); err != nil {
@@ -298,18 +307,26 @@ func (s *server) editColumns(ctx context.Context, in editColumnsArgs) (any, erro
 			}
 		}
 		var r savedColumn
-		if e.Name != "" {
-			renamed := col
-			renamed.Name = e.Name
-			if r, err = s.saveColumn(ctx, t, col, renamed); err != nil {
+		if e.Name != "" || e.Overdue != nil {
+			changed := col
+			if e.Name != "" {
+				changed.Name = e.Name
+			}
+			if e.Overdue != nil {
+				changed.Overdue = *e.Overdue
+			}
+			if r, err = s.saveColumn(ctx, t, col, changed); err != nil {
 				return nil, err
 			}
 			col = r.column
 		}
 		if e.Default.set {
 			if t.Collection, err = s.svc.SetDefault(ctx, col.ID, d); err != nil {
-				if e.Name != "" {
+				switch {
+				case e.Name != "":
 					err = fmt.Errorf("it was renamed to %q, but setting its default failed: %w", col.Name, err)
+				case e.Overdue != nil:
+					err = fmt.Errorf("overdue was set, but setting its default failed: %w", err)
 				}
 				return nil, err
 			}

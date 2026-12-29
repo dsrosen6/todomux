@@ -457,6 +457,58 @@ func TestShowOptionColors(t *testing.T) {
 	}
 }
 
+// TestShowOverdueDates shows past dates in the warning color where their column
+// asks for it and the task isn't done, by the collection's Done when for a view
+// without one.
+func TestShowOverdueDates(t *testing.T) {
+	s := newShowing(t)
+	coll := must[todo.Collection](t)(s.svc.CreateCollection(t.Context(), "Bills"))
+	due := must[todo.Column](t)(s.svc.AddColumn(t.Context(), todo.Column{CollectionID: coll.ID, Name: "Due", Type: todo.TypeDate, Overdue: true}))
+	sent := must[todo.Column](t)(s.svc.AddColumn(t.Context(), todo.Column{CollectionID: coll.ID, Name: "Sent", Type: todo.TypeDate}))
+	past, future := todo.NewDate(2001, 2, 3), todo.NewDate(9001, 2, 3)
+	for title, values := range map[string]map[todo.ColumnID]todo.Value{
+		"Rent":  {due.ID: past, sent.ID: past},
+		"Power": {due.ID: future},
+		"Water": {due.ID: past, coll.Check.Column: todo.Checkbox(true)},
+	} {
+		must[todo.Task](t)(s.svc.CreateTask(t.Context(), todo.Task{CollectionID: coll.ID, Title: title, Values: values}, todo.QueryOptions{}))
+	}
+	v := todo.View{Name: "Bills", Type: todo.ViewTable, Collection: coll.ID, Check: coll.Check, Columns: []todo.ColumnEntry{{Column: coll.Check.Column, Hidden: true}}}
+	v = must[todo.View](t)(s.svc.SaveView(t.Context(), v))
+
+	const text, warning, muted, off = "\x1b[38;2;205;214;244m", "\x1b[38;2;237;135;150m", "\x1b[38;2;127;132;156m", "\x1b[m"
+	want := func(water string) {
+		t.Helper()
+		for _, args := range [][]string{{"show", "Bills"}, {"show", "-c", "Bills"}} {
+			s.terminal = &cli.Terminal{Width: 80, Colors: colorprofile.TrueColor}
+			r := s.run(args...)
+			wantSuccess(t, r)
+			for _, l := range []string{
+				warning + "2001-02-03" + off + "  " + text + "2001-02-03" + off, // Rent, due and sent
+				text + "9001-02-03" + off,
+			} {
+				if !strings.Contains(r.stdout, l) {
+					t.Errorf("%q prints\n%q, want %q in it", args, r.stdout, l)
+				}
+			}
+			if args[1] == "Bills" && !strings.Contains(r.stdout, water+"2001-02-03"+off+"\n") {
+				t.Errorf("%q prints\n%q, want the done task's date in %q", args, r.stdout, water)
+			}
+			if n := strings.Count(r.stdout, warning); n != 1 {
+				t.Errorf("%q prints %d overdue dates, want 1:\n%q", args, n, r.stdout)
+			}
+			s.terminal = nil
+			if r := s.run(args...); strings.Contains(r.stdout, "\x1b") || !strings.Contains(r.stdout, "2001-02-03") {
+				t.Errorf("%q prints %q piped, want plain dates", args, r.stdout)
+			}
+		}
+	}
+	want(muted)
+	v.Check = todo.Check{}
+	must[todo.View](t)(s.svc.SaveView(t.Context(), v))
+	want(text)
+}
+
 // TestShowPrintsNoControlSequences shows that what the user typed or
 // pasted can't drive the terminal, wherever it is printed.
 func TestShowPrintsNoControlSequences(t *testing.T) {

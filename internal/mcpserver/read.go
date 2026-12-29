@@ -120,6 +120,7 @@ type columnResult struct {
 	Name    string          `json:"name"`
 	Type    todo.ColumnType `json:"type"`
 	HasTime bool            `json:"has_time,omitzero"`
+	Overdue bool            `json:"overdue,omitzero"`
 	Options []string        `json:"options,omitzero"`
 	// Categories are a Status column's, with the statuses of each.
 	Categories []categoryResult `json:"categories,omitzero"`
@@ -187,7 +188,7 @@ func (t table) describe() collectionResult {
 // columnResult returns c, one of t's custom columns, as add_columns takes
 // it.
 func (t table) columnResult(c todo.Column) columnResult {
-	cr := columnResult{Name: c.Name, Type: c.Type, HasTime: c.HasTime}
+	cr := columnResult{Name: c.Name, Type: c.Type, HasTime: c.HasTime, Overdue: c.Overdue}
 	if len(c.Options) > 0 {
 		cr.Options = labelsOf(c.Options)
 	}
