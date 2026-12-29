@@ -604,6 +604,32 @@ func TestColumnChangedElsewhere(t *testing.T) {
 	}
 }
 
+// noDefaults is a service that can't save a column's default.
+type noDefaults struct{ todo.Service }
+
+func (noDefaults) SetDefault(context.Context, todo.ColumnID, todo.Default) (todo.Collection, error) {
+	return todo.Collection{}, todo.Conflictf("the default can't be saved now")
+}
+
+// TestDefaultFailsAfterEdit checks that an edit whose default can't be saved
+// says all that was.
+func TestDefaultFailsAfterEdit(t *testing.T) {
+	svc := noDefaults{localService(t)}
+	newWork(t, svc)
+	a := connect(t, svc, "")
+	for _, tt := range []struct {
+		edit object
+		want string
+	}{
+		{object{"column": "Due", "name": "Deadline", "overdue": true}, `it was renamed to "Deadline" and overdue was set, but setting its default failed: the default can't be saved now`},
+		{object{"column": "Deadline", "name": "Due"}, `it was renamed to "Due", but setting its default failed`},
+		{object{"column": "Due", "overdue": false}, "overdue was set, but setting its default failed"},
+	} {
+		tt.edit["default"] = "2026-12-20"
+		a.fails("edit_columns", object{"collection": "Work", "columns": []object{tt.edit}}, tt.want)
+	}
+}
+
 func TestLostServerWhileCreating(t *testing.T) {
 	svc := &meddling{Service: localService(t), lose: 2}
 	a := connect(t, svc, "")

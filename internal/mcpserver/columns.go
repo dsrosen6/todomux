@@ -323,6 +323,8 @@ func (s *server) editColumns(ctx context.Context, in editColumnsArgs) (any, erro
 		if e.Default.set {
 			if t.Collection, err = s.svc.SetDefault(ctx, col.ID, d); err != nil {
 				switch {
+				case e.Name != "" && e.Overdue != nil:
+					err = fmt.Errorf("it was renamed to %q and overdue was set, but setting its default failed: %w", col.Name, err)
 				case e.Name != "":
 					err = fmt.Errorf("it was renamed to %q, but setting its default failed: %w", col.Name, err)
 				case e.Overdue != nil:

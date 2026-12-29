@@ -198,7 +198,7 @@ Places where you type: Command palette, Filtering options, Server connection, Se
 | `column.pin` | pin or unpin | View settings | `p` |
 | `column.wrap` | wrap | View settings | `w` |
 | `column.change-type` | change type | Collection settings | `t` |
-| `column.options` | edit options | Collection settings | `o` |
+| `column.options` | options, or past dates as overdue | Collection settings | `o` |
 | `item.rename` | rename | Collections, Canvases, Options and statuses, Collection settings | `r` |
 | `item.delete` | delete | Collections, Canvases, Trash, View settings, Options and statuses, Collection settings | `d`, `delete` |
 | `item.restore` | restore | Trash | `enter` |

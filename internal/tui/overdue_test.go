@@ -217,3 +217,21 @@ func TestCollectionSettingsOverdue(t *testing.T) {
 		h.noScreen("Past dates")
 	})
 }
+
+// Help names both things the key does in Collection settings, and is found by
+// searching for either.
+func TestHelpHasOverdue(t *testing.T) {
+	test(t, func(t *testing.T) {
+		h, s := startStocked(t)
+		mustAddColumn(t, h.svc, s.groceries.ID, "Due", todo.TypeDate)
+		h.later()
+		h.toColumn("Due")
+		h.press("?")
+		for _, search := range []string{"past", "overdue", "options"} {
+			h.press("/")
+			h.typeText(search)
+			h.wantHelpEntry("o", "options, or past dates as overdue")
+			h.press("esc")
+		}
+	})
+}

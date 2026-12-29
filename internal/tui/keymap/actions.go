@@ -226,7 +226,9 @@ const (
 
 // Collection settings actions, on a column.
 const (
-	ChangeType  Action = "column.change-type"
+	ChangeType Action = "column.change-type"
+	// EditOptions opens a column's options or statuses, or for a Date column
+	// how its past dates look.
 	EditOptions Action = "column.options"
 )
 
@@ -390,7 +392,7 @@ var actions = []struct {
 	{ColumnPin, "pin or unpin"},
 	{ColumnWrap, "wrap"},
 	{ChangeType, "change type"},
-	{EditOptions, "edit options"},
+	{EditOptions, "options, or past dates as overdue"},
 
 	{RenameItem, "rename"},
 	{DeleteItem, "delete"},
