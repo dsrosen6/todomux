@@ -194,3 +194,63 @@ func TestCopyRefuses(t *testing.T) {
 	}
 	wantCollections(t, s, "Groceries")
 }
+
+// TestCopyOntoAnOpenDatabase refuses a file with changes of its own in a file
+// beside it, which SQLite would apply to the copy: while it is open, after a
+// crash, and when only the file beside it is left.
+func TestCopyOntoAnOpenDatabase(t *testing.T) {
+	dir := t.TempDir()
+	path, dst := filepath.Join(dir, "todomux.db"), filepath.Join(dir, "copy.db")
+	openWith(t, path, migrationSet(t, 0)).Close()
+	if err := sqlite.Copy(t.Context(), path, dst, false); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(dir, "link.db")
+	if err := os.Symlink(dst, link); err != nil {
+		t.Fatal(err)
+	}
+	s := openWith(t, dst, migrationSet(t, 0))
+	if _, err := s.CreateCollection(t.Context(), "Mine"); err != nil {
+		t.Fatal(err)
+	}
+	wal, before := read(t, dst+"-wal"), names(t, dir)
+	refused := func(when, to string, replace bool) {
+		t.Helper()
+		err := sqlite.Copy(t.Context(), path, to, replace)
+		if err == nil || !strings.Contains(err.Error(), "is open, or wasn't closed properly") {
+			t.Errorf("%s: Copy onto %s = %v, want it refused", when, to, err)
+		}
+	}
+	refused("open", dst, true)
+	refused("open", link, true)
+	if err := sqlite.Copy(t.Context(), path, dst, false); !errors.Is(err, fs.ErrExist) {
+		t.Errorf("without replace, Copy = %v, want that it exists", err)
+	}
+	if got := names(t, dir); !slices.Equal(got, before) {
+		t.Errorf("there is %q, want %q", got, before)
+	}
+	wantCollections(t, s, "Mine")
+	s.Close()
+
+	for _, side := range []string{"-wal", "-shm", "-journal"} { // as a crash leaves them
+		if err := os.WriteFile(dst+side, wal, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		refused("after a crash with "+side, dst, true)
+		if err := os.Rename(dst, dst+".away"); err != nil {
+			t.Fatal(err)
+		}
+		refused("with only "+side+" left", dst, false)
+		if _, err := os.Stat(dst); err == nil {
+			t.Error("a copy was made")
+		}
+		if err := errors.Join(os.Rename(dst+".away", dst), os.Remove(dst+side)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Closed properly, it can be replaced.
+	if err := sqlite.Copy(t.Context(), path, dst, true); err != nil {
+		t.Fatal(err)
+	}
+	wantCollections(t, openWith(t, dst, migrationSet(t, 0)))
+}

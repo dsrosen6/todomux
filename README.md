@@ -686,8 +686,9 @@ todomux backup ~/tasks.db        # a file you name
 ```
 
 It prints where the copy is, which only you can read. It doesn't replace a file that exists unless you
-add `--force`, and never the database itself. **Back up database** in the app's `:` palette makes the
-dated copy too. On a client your tasks are on the server, so run `todomux backup` there.
+add `--force`, and even then not one that is open, nor the database itself. **Back up database** in the
+app's `:` palette makes the dated copy too. On a client your tasks are on the server, so run
+`todomux backup` there.
 
 todomux never deletes these copies. The one it makes by itself before a new version changes the
 database's format, `todomux.db.bak-v` and a number, is replaced by the next of its kind.

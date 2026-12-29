@@ -112,3 +112,33 @@ func TestBackupInApp(t *testing.T) {
 		t.Errorf("once the app has quit, it made %s", path)
 	}
 }
+
+// TestBackupNames puts the dated copy beside the database, whatever that is
+// called.
+func TestBackupNames(t *testing.T) {
+	const date = `-\d{4}-\d\d-\d\d-\d{6}(-2)?`
+	for name, want := range map[string]string{
+		"tasks.db":  `tasks` + date + `\.db`,
+		"tasks":     `tasks` + date,
+		".todomux":  `\.todomux` + date,
+		".tasks.db": `\.tasks` + date + `\.db`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			h := newHarness(t)
+			dir := filepath.Join(h.home, "data.d")
+			createCollections(t, h.service(filepath.Join(dir, name)), "Groceries")
+			t.Chdir(dir)
+			for _, db := range []string{name, filepath.Join(dir, name)} {
+				r := h.run("backup", "--db", db)
+				wantSuccess(t, r)
+				path := strings.TrimSuffix(r.stdout, "\n")
+				if filepath.Dir(path) != dir || !regexp.MustCompile(`^`+want+`$`).MatchString(filepath.Base(path)) {
+					t.Errorf("the copy of %s is at %s, want %s in %s", db, path, want, dir)
+				}
+				if _, err := os.Stat(path); err != nil {
+					t.Error(err)
+				}
+			}
+		})
+	}
+}

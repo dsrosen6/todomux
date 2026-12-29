@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 )
@@ -20,7 +21,8 @@ import (
 // If dst exists, the error wraps [fs.ErrExist], unless replace is set. The
 // database itself is never replaced, however dst names it, nor is a file
 // that SQLite keeps beside it, and a name that [Open] would remove with its
-// own old backups is refused. When Copy fails, dst is as it was. Without a
+// own old backups is refused. So is one with such files beside it, which SQLite
+// would take for the copy's. When Copy fails, dst is as it was. Without a
 // database at path the error wraps [ErrNoDatabase], and nothing is made.
 func Copy(ctx context.Context, path, dst string, replace bool) (err error) {
 	if err := checkExisting(path); err != nil {
@@ -48,6 +50,12 @@ func Copy(ctx context.Context, path, dst string, replace bool) (err error) {
 	if err := checkCopy(path, dst); err != nil {
 		return err
 	}
+	// Without replace, that the file exists is the first thing to say.
+	if _, err := os.Lstat(dst); err != nil || replace {
+		if err := checkNoneBeside(dst); err != nil {
+			return err
+		}
+	}
 	f, err := os.OpenFile(dst, os.O_WRONLY|os.O_CREATE|os.O_EXCL, ownerOnly)
 	if replace && errors.Is(err, fs.ErrExist) {
 		f, err = os.CreateTemp(filepath.Dir(dst), ".todomux-backup-*")
@@ -63,6 +71,11 @@ func Copy(ctx context.Context, path, dst string, replace bool) (err error) {
 	}
 	if f.Name() == dst {
 		return nil
+	}
+	// Another program may have opened the file while the copy was made.
+	if err := checkNoneBeside(dst); err != nil {
+		os.Remove(f.Name())
+		return err
 	}
 	if err := os.Rename(f.Name(), dst); err != nil {
 		os.Remove(f.Name())
@@ -118,8 +131,27 @@ func checkCopy(path, dst string) error {
 		// In lower case, as some file systems don't tell the two apart.
 		name := strings.ToLower(filepath.Base(dst))
 		db := strings.ToLower(filepath.Base(db))
-		if name == db+"-wal" || name == db+"-shm" || name == db+"-journal" || strings.HasPrefix(name, backupPrefix(db)) {
+		side, ok := strings.CutPrefix(name, db)
+		if ok && slices.Contains(sideFiles, side) || strings.HasPrefix(name, backupPrefix(db)) {
 			return fmt.Errorf("%s is a name kept for files that belong to the database: choose another for the copy", dst)
+		}
+	}
+	return nil
+}
+
+// sideFiles are what SQLite adds to a database's name for the files it keeps
+// beside it.
+var sideFiles = []string{"-wal", "-shm", "-journal"}
+
+// checkNoneBeside fails if there are files that SQLite keeps beside a database
+// at dst. They are there while a program has it open, or after one crashed,
+// and SQLite would apply the changes in them to a new file of that name.
+func checkNoneBeside(dst string) error {
+	for _, side := range sideFiles {
+		if _, err := os.Lstat(dst + side); err == nil {
+			return fmt.Errorf("%s belongs to a database at %s that is open, or wasn't closed properly: close it, or choose another file for the copy", dst+side, dst)
+		} else if !errors.Is(err, fs.ErrNotExist) && !errors.Is(err, syscall.ENOTDIR) {
+			return err
 		}
 	}
 	return nil

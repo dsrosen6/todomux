@@ -82,8 +82,13 @@ func (c *Connections) backup(ctx context.Context, file string, replace bool) (st
 		file = absolute(file)
 		return file, sqlite.Copy(ctx, db, file, replace)
 	}
-	ext := filepath.Ext(db)
-	dated := absolute(strings.TrimSuffix(db, ext)) + time.Now().Format("-2006-01-02-150405")
+	db = absolute(db)
+	name := filepath.Base(db)
+	ext := filepath.Ext(name)
+	if ext == name { // such as .todomux, which has none
+		ext = ""
+	}
+	dated := filepath.Join(filepath.Dir(db), strings.TrimSuffix(name, ext)) + time.Now().Format("-2006-01-02-150405")
 	file = dated + ext
 	err := sqlite.Copy(ctx, db, file, false)
 	for n := 2; errors.Is(err, fs.ErrExist); n++ { // two in one second

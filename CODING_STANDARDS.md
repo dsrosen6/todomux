@@ -422,7 +422,8 @@ here updates the rule in the same commit, or doesn't break it.
   `sqlite.OpenWithMigrations` (`export_test.go`); close a Store before reopening its file.
 - **`todomux backup` and the app's Back up database go through `sqlite.Copy`**, which opens the database
   without `Open`'s upgrade and changes nothing in it. It never writes over the database or a file SQLite
-  keeps beside it, `--force` or not, and refuses the names that `Open` cleans up (`<db>.bak-v…`). On a
+  keeps beside it, `--force` or not, and refuses the names that `Open` cleans up (`<db>.bak-v…`), and
+  a file with a `-wal`, `-shm` or `-journal` beside it, which SQLite would apply to the copy. On a
   client both refuse, and say to do it on the server.
 
 ## Events and sync
