@@ -290,6 +290,8 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case updatedMsg:
 		m.updated(msg)
 		return m, nil
+	case backedUpMsg:
+		m.backedUp(msg)
 	case tea.WindowSizeMsg:
 		m.width, m.height = msg.Width, msg.Height
 	case tea.ColorProfileMsg:
@@ -662,6 +664,8 @@ func (m *Model) action(a keymap.Action, count int) tea.Cmd {
 	case keymap.Update:
 		m.updateTodomux()
 		return nil
+	case keymap.Backup:
+		return m.backUp()
 	case keymap.About:
 		return m.openAbout()
 	}

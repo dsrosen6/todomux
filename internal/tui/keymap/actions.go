@@ -68,6 +68,10 @@ const (
 	// `todomux update` does. The standard keymap leaves it unbound: it is
 	// in the command palette.
 	Update Action = "app.update"
+	// Backup copies the local database to a dated file beside it, as
+	// `todomux backup` does. The standard keymap leaves it unbound: it is in
+	// the command palette.
+	Backup Action = "app.backup"
 	// About opens the window that says which todomux this is, and where its
 	// config file and the tasks are. The standard keymap leaves it unbound:
 	// it is in the command palette.
@@ -332,6 +336,7 @@ var actions = []struct {
 	{Server, "server connection"},
 	{Assistant, "connect an assistant"},
 	{Update, "update todomux"},
+	{Backup, "back up database"},
 	{About, "about todomux"},
 	{Palette, "command palette"},
 	{Trash, "trash"},
@@ -425,7 +430,7 @@ var actions = []struct {
 // and other keymaps to bind, each with the contexts a user's binding of it
 // goes in.
 var unboundByDefault = map[Action][]Context{
-	ColumnResize: {Table}, Trash: {Canvas}, Assistant: {Canvas}, Update: {Canvas}, About: {Canvas},
+	ColumnResize: {Table}, Trash: {Canvas}, Assistant: {Canvas}, Update: {Canvas}, Backup: {Canvas}, About: {Canvas},
 	LockCanvas: {Canvas}, LockView: {Widget},
 
 	HalfPageUp: {List}, HalfPageDown: {List}, CursorRow: {List},

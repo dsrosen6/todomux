@@ -133,3 +133,30 @@ func TestMakePrivate(t *testing.T) {
 	}
 	wantPerm(t, path, 0o400)
 }
+
+// TestCopyIsItsOwnersAlone is so whatever the umask, and whoever may read the
+// database or the file replaced.
+func TestCopyIsItsOwnersAlone(t *testing.T) {
+	umask(t)
+	for _, mask := range []int{0, 0o022, 0o777} {
+		dir := t.TempDir()
+		path, dst := filepath.Join(dir, "todomux.db"), filepath.Join(dir, "copy.db")
+		openWith(t, path, migrationSet(t, 0)).Close()
+		if err := os.Chmod(path, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		for _, replace := range []bool{false, true} {
+			syscall.Umask(mask)
+			err := sqlite.Copy(t.Context(), path, dst, replace)
+			syscall.Umask(0o022)
+			if err != nil {
+				t.Fatalf("umask %#o: %v", mask, err)
+			}
+			wantPerm(t, dst, 0o600)
+			wantPerm(t, path, 0o644)
+			if err := os.Chmod(dst, 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+}

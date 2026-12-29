@@ -51,6 +51,7 @@ func TestNoDatabaseAtAChosenPath(t *testing.T) {
 			for _, args := range [][]string{
 				{"add", "Milk"}, {"add", "Milk", "-c", "Inbox"},
 				{"show"}, {"show", "--json"}, {"show", "Today"}, {"show", "-c", "Work"},
+				{"backup"}, {"backup", filepath.Join(h.home, "copy.db")},
 			} {
 				args = append(args, chosen...)
 				if r := h.run(args...); r != (result{1, "", "no database at " + db + "\n"}) {
@@ -118,7 +119,7 @@ func TestQuestionMarkInDatabasePath(t *testing.T) {
 				}
 				before := files()
 				for _, args := range [][]string{
-					{}, {"add", "Milk"}, {"show"}, {"show", "--json"}, {"serve", "--listen", "127.0.0.1:0"}, {"mcp", "setup"},
+					{}, {"add", "Milk"}, {"show"}, {"show", "--json"}, {"backup"}, {"serve", "--listen", "127.0.0.1:0"}, {"mcp", "setup"},
 				} {
 					if r := h.run(append(args, chosen...)...); r != (result{1, "", want + "\n"}) {
 						t.Errorf("%q = %+v, want only %q", args, r, want)
@@ -178,7 +179,7 @@ func TestChosenPathThatCantBeOpened(t *testing.T) {
 		if path == locked && os.Getuid() == 0 {
 			continue // root may open anything
 		}
-		for _, args := range [][]string{{"add", "Milk"}, {"show"}} {
+		for _, args := range [][]string{{"add", "Milk"}, {"show"}, {"backup"}} {
 			wantFailure(t, h.run(append(args, "--db", path)...), want)
 		}
 	}

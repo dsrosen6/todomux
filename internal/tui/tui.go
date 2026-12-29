@@ -49,6 +49,7 @@ type options struct {
 	connections  Connections
 	assistant    func() (AssistantSetup, error)
 	about        func() About
+	backup       func(context.Context) (string, error)
 	updater      Updater
 	updates      Updates
 	problem      error
