@@ -64,6 +64,9 @@ type Env struct {
 	// DoneLinger is how long a task whose check was just toggled stays
 	// on screen after the view's filter drops it (see [Linger]).
 	DoneLinger time.Duration
+	// Adding counts the tasks being added, which quitting waits for: see
+	// [Env.AddAll]. Only the app's Update may touch it.
+	Adding *int
 }
 
 // Dividers is how a Table divides its cells. Every style draws a line
@@ -292,8 +295,8 @@ type AddMsg struct {
 }
 
 // Add returns a command asking the canvas to add t. See [AddMsg].
-func Add(t todo.Task, done func(todo.Task, error) tea.Msg) tea.Cmd {
-	return AddAll([]todo.Task{t}, func(added []todo.Task, err error) tea.Msg {
+func (e Env) Add(t todo.Task, done func(todo.Task, error) tea.Msg) tea.Cmd {
+	return e.AddAll([]todo.Task{t}, func(added []todo.Task, err error) tea.Msg {
 		if len(added) == 0 {
 			return done(todo.Task{}, err)
 		}
@@ -302,7 +305,9 @@ func Add(t todo.Task, done func(todo.Task, error) tea.Msg) tea.Cmd {
 }
 
 // AddAll returns a command asking the canvas to add tasks as one. See [AddMsg].
-func AddAll(tasks []todo.Task, done func([]todo.Task, error) tea.Msg) tea.Cmd {
+// They count as being added from now on, so the command must be run.
+func (e Env) AddAll(tasks []todo.Task, done func([]todo.Task, error) tea.Msg) tea.Cmd {
+	*e.Adding += len(tasks)
 	return func() tea.Msg { return AddMsg{Tasks: tasks, Done: done} }
 }
 

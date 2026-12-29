@@ -466,9 +466,9 @@ here updates the rule in the same commit, or doesn't break it.
   the root can say so and undo it (`undo.go`). What is deleted leaves its list at once, so that a key
   pressed again is for the next thing, and comes back if the delete fails. Tasks deleted by one key
   (`3dd`, `d3j`) go in one `widget.DeleteTasks`, which one `u` undoes.
-- **Every edit of a task and every task typed goes through `widget.Edit` and `widget.Add`** likewise
+- **Every edit of a task and every task typed goes through `widget.Edit` and `Env.Add`** likewise
   (`edit.go`), one message for each saved field or toggle, with the task as it was shown before; several
-  tasks toggled by one key go in one `widget.EditAll`, and the lines of one paste in one `widget.AddAll`,
+  tasks toggled by one key go in one `widget.EditAll`, and the lines of one paste in one `Env.AddAll`,
   which one `u` undoes. An undo
   or redo writes the one value back with `TaskPatch.If`, so that the service checks in one step that
   nobody has changed it since. What can't be undone any more is forgotten and the footer says why
@@ -839,7 +839,10 @@ here updates the rule in the same commit, or doesn't break it.
 Product rules the maintainer chose or approved. Change one only with their say-so.
 
 - **Nothing asks before quitting.** Everything saves as it happens: `q` and `ctrl+c` quit at once
-  from the canvas, and `esc` cancels or closes but never quits.
+  from the canvas, and `esc` cancels or closes but never quits. Tasks still being added are the exception
+  (`Model.quit`), as those of a long paste reach a server one by one: quitting waits for them, and the footer
+  says so. If one can't be added the app stays open with it back in its field. Quitting again doesn't wait,
+  and the command then says that some may not have been added.
 - **`q` and `ctrl+c` quit from the canvas only**, in both keymaps. In a window, and in a widget's menu
   such as a Table's column menu or an option picker, they do what `esc` does there: stop an attempt,
   clear a search, go back a step or close. In a text field, on the canvas too, `ctrl+c` cancels

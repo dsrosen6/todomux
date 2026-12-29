@@ -434,7 +434,7 @@ func (m *Model) save(leave bool) tea.Cmd {
 // wherever the view puts it.
 func (m *Model) create(title string, e *editor) tea.Cmd {
 	t := m.insert(e.at, todo.TitleLine{Title: title})
-	return widget.Add(t, func(created todo.Task, err error) tea.Msg {
+	return m.env.Add(t, func(created todo.Task, err error) tea.Msg {
 		return savedMsg{focus: created.ID, tasks: []todo.Task{created}, edit: e, err: err}
 	})
 }
@@ -502,7 +502,7 @@ func (m *Model) createAll(e *editor, lines []todo.TitleLine) tea.Cmd {
 		tasks[i] = m.insert(e.at+i, l)
 	}
 	m.saving++
-	return widget.AddAll(tasks, func(added []todo.Task, err error) tea.Msg {
+	return m.env.AddAll(tasks, func(added []todo.Task, err error) tea.Msg {
 		msg := savedMsg{tasks: added, edit: e, several: true, left: lines[len(added):], err: err}
 		if n := len(added); n > 0 {
 			msg.focus = added[n-1].ID

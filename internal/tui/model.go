@@ -32,6 +32,8 @@ type Model struct {
 	session *session
 	// leaving is set once the app is changing to another service.
 	leaving *departure
+	// quitting is set while quitting waits for tasks being added.
+	quitting bool
 
 	env widget.Env
 	// opts are the options the app was started with, as since changed in
@@ -191,6 +193,7 @@ func newModel(ctx context.Context, svc todo.Service, o options) *Model {
 		session: s,
 		opts:    o,
 		env: widget.Env{
+			Adding:        new(int),
 			Ctx:           ctx,
 			Waits:         waits,
 			Service:       svc,
@@ -219,8 +222,15 @@ func newModel(ctx context.Context, svc todo.Service, o options) *Model {
 	return m
 }
 
-// Err returns the error that ended the app, if any.
-func (m *Model) Err() error { return m.err }
+// Err returns the error that ended the app, if any, and says so if it ended
+// while tasks were still being added.
+func (m *Model) Err() error {
+	n := *m.env.Adding
+	if n == 0 {
+		return m.err
+	}
+	return errors.Join(m.err, fmt.Errorf("todomux quit while adding %s: check which are there", widget.Tasks(n)))
+}
 
 // leafMsg is a message produced by a widget's command, tagged with the
 // leaf of the widget that asked for it.
@@ -307,11 +317,11 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.KeyPressMsg:
 		return m, m.key(msg)
 	case tea.MouseMsg:
-		if m.opts.mouse && m.leaving == nil {
+		if m.opts.mouse && m.leaving == nil && !m.quitting {
 			return m, m.mouse(msg)
 		}
 	case tea.PasteMsg:
-		if m.leaving != nil || m.confirm != nil {
+		if m.leaving != nil || m.quitting || m.confirm != nil {
 			return m, nil
 		}
 		if m.help != nil {
@@ -568,15 +578,17 @@ var canvasStack = []keymap.Context{keymap.Canvas, keymap.Base, keymap.Global}
 // key resolves a key press through the keymap.
 func (m *Model) key(msg tea.KeyPressMsg) tea.Cmd {
 	stack := m.stack()
-	if m.leaving != nil && m.canvas == nil { // from a launch, with nothing to go back to
+	// From a launch there is nothing to go back to, and a field that opens
+	// while quitting takes no keys.
+	if m.leaving != nil && m.canvas == nil || m.quitting {
 		stack = canvasStack
 	}
-	if m.leaving == nil && m.fieldTakes(msg) {
+	if m.leaving == nil && !m.quitting && m.fieldTakes(msg) {
 		m.status, m.failed = "", ""
 		return tea.Batch(m.text(msg), m.copyTyped(), m.leaveUpOrDown(stack))
 	}
 	res := m.resolver.Feed(msg.String(), stack, time.Now())
-	if m.leaving != nil { // which takes a moment, and starts nothing new
+	if m.leaving != nil || m.quitting { // which takes a moment, and starts nothing new
 		if res.Outcome == keymap.Resolved && res.Action == keymap.Quit {
 			return tea.Quit
 		}
@@ -642,7 +654,7 @@ func (m *Model) action(a keymap.Action, count int) tea.Cmd {
 	}
 	switch a {
 	case keymap.Quit:
-		return tea.Quit
+		return m.quit()
 	case keymap.Help:
 		m.openHelp()
 		return nil

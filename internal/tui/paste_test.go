@@ -560,3 +560,67 @@ func TestPasteFailsOnceTheWidgetHasGone(t *testing.T) {
 		h.wantTasks(v, "Milk")
 	})
 }
+
+// Quitting waits for the tasks being added, one typed after a paste too.
+func TestQuitWaitsForAPaste(t *testing.T) {
+	inBothSlowly := func(t *testing.T, bad string, fn func(h *harness, v todo.View)) {
+		for _, typ := range []todo.ViewType{todo.ViewChecklist, todo.ViewTable} {
+			t.Run(string(typ), func(t *testing.T) {
+				test(t, func(t *testing.T) {
+					svc := localtest.New(t)
+					v := arrangeChecklist(t, svc)
+					v.Type = typ
+					v = mustSaveView(t, svc, v)
+					fn(start(t, slowAdds{fullDisk{svc, &bad}}, 80, 24), v)
+				})
+			})
+		}
+	}
+	inBothSlowly(t, "", func(h *harness, v todo.View) {
+		h.press("a")
+		h.pasteText("Eggs\nBread\nJam")
+		h.press("a")
+		h.typeText("Tea")
+		h.press("enter", "esc", "q")
+		h.wantFooter("Quitting once 4 tasks have been added · q to quit now")
+		h.press("a") // nothing new starts
+		h.pasteText("one\ntwo")
+		h.wantFooter("q to quit now")
+		wait(h, 3500*time.Millisecond)
+		if h.quit {
+			h.t.Error("it quit before the last task was added")
+		}
+		wait(h, 2*time.Second)
+		if !h.quit || h.m.Err() != nil {
+			h.t.Errorf("quit = %v, error %v; want it to have quit without one", h.quit, h.m.Err())
+		}
+		h.wantTasks(v, "Eggs", "Bread", "Jam", "Tea")
+	})
+	// What can't be added keeps the app open.
+	inBothSlowly(t, "Bread", func(h *harness, v todo.View) {
+		h.press("a")
+		h.pasteText("Eggs\nBread\nJam")
+		h.press("q")
+		wait(h, 3*time.Second)
+		if h.quit {
+			h.t.Error("it quit with lines not added")
+		}
+		h.wantFooter("Added 1 of 3 tasks: disk full")
+		h.wantScreen("Bread")
+		h.press("ctrl+c", "q")
+		if !h.quit {
+			h.t.Error("it doesn't quit any more")
+		}
+		h.wantTasks(v, "Eggs")
+	})
+	// Quitting again doesn't wait, and says so.
+	inBothSlowly(t, "", func(h *harness, v todo.View) {
+		h.press("a")
+		h.pasteText("Eggs\nBread\nJam")
+		h.press("q", "q")
+		if err := h.m.Err(); !h.quit || err == nil || !strings.Contains(err.Error(), "quit while adding 3 tasks") {
+			h.t.Errorf("quit = %v, error %v; want it to say that 3 tasks were being added", h.quit, err)
+		}
+		wait(h, 4*time.Second) // the test can't end before its commands
+	})
+}

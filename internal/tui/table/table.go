@@ -1304,7 +1304,7 @@ func (m *Model) create(e *editor) tea.Cmd {
 	if d.task.Title == "" {
 		return nil
 	}
-	return widget.Add(m.insert(d.at, d.task), func(created todo.Task, err error) tea.Msg {
+	return m.env.Add(m.insert(d.at, d.task), func(created todo.Task, err error) tea.Msg {
 		return savedMsg{focus: created.ID, tasks: []todo.Task{created}, edit: e, err: err}
 	})
 }

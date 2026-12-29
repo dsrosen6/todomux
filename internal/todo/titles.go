@@ -3,6 +3,9 @@ package todo
 import (
 	"regexp"
 	"strings"
+	"unicode"
+
+	"github.com/charmbracelet/x/ansi"
 )
 
 // A TitleLine is one line of a text that lists tasks: a task's title, without
@@ -22,12 +25,14 @@ var listMark = regexp.MustCompile(`^(?:[-*]|[0-9]+\.)(?:[\s\p{Zs}]+(?:\[([ xX])\
 // TitleLines reads text as a list of tasks, one a line, as copied from a
 // message or a web page. Line breaks may be of any system. Spaces and one list
 // mark at the start of a line are taken off, however far it is indented, and a
-// line with nothing left is left out.
+// line with nothing left is left out. Escape sequences and other control
+// characters are taken out as a service does, which would refuse a title of
+// nothing else.
 func TitleLines(text string) []TitleLine {
 	text = strings.NewReplacer("\r\n", "\n", "\r", "\n").Replace(text)
 	var lines []TitleLine
 	for line := range strings.SplitSeq(text, "\n") {
-		line = strings.TrimSpace(line)
+		line = strings.TrimSpace(printable(line))
 		var l TitleLine
 		if mark := listMark.FindStringSubmatch(line); mark != nil {
 			line, l.Done = line[len(mark[0]):], strings.EqualFold(mark[1], "x")
@@ -37,6 +42,20 @@ func TitleLines(text string) []TitleLine {
 		}
 	}
 	return lines
+}
+
+// printable returns line without escape sequences, and with a space for every
+// other control character.
+func printable(line string) string {
+	if strings.IndexFunc(line, unicode.IsControl) < 0 {
+		return line
+	}
+	return strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) {
+			return ' '
+		}
+		return r
+	}, ansi.Strip(line))
 }
 
 // JoinTitles returns the titles of lines, one a line.

@@ -72,7 +72,7 @@ func (m *Model) createAll(e *editor, lines []todo.TitleLine) tea.Cmd {
 		tasks[i] = m.insert(e.draft.at+i, t)
 	}
 	m.saving++
-	return widget.AddAll(tasks, func(added []todo.Task, err error) tea.Msg {
+	return m.env.AddAll(tasks, func(added []todo.Task, err error) tea.Msg {
 		msg := savedMsg{tasks: added, edit: e, several: true, left: lines[len(added):], err: err}
 		if n := len(added); n > 0 {
 			msg.focus = added[n-1].ID

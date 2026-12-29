@@ -127,7 +127,7 @@ func (m *Model) closeOrQuit(force bool) tea.Cmd {
 	id, w := m.focused()
 	switch {
 	case w == nil || len(m.canvas.leaves) == 1:
-		return tea.Quit
+		return m.quit()
 	case m.refuseLayout():
 	case !force:
 		m.askClose()

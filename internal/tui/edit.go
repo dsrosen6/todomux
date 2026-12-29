@@ -12,6 +12,7 @@ import (
 
 	"github.com/dsrosen6/todomux/internal/todo"
 	"github.com/dsrosen6/todomux/internal/tui/connection"
+	"github.com/dsrosen6/todomux/internal/tui/keymap"
 	"github.com/dsrosen6/todomux/internal/tui/values"
 	"github.com/dsrosen6/todomux/internal/tui/widget"
 )
@@ -163,6 +164,9 @@ func valueOf(t todo.Task, c todo.Column) todo.Value {
 // were.
 func (m *Model) editDone(msg editedMsg) tea.Cmd {
 	d := msg.change
+	if d.added {
+		*m.env.Adding -= len(d.things)
+	}
 	if msg.err != nil && m.done[len(m.done)-1] == d {
 		m.queue = nil // it was for this
 	}
@@ -186,9 +190,28 @@ func (m *Model) editDone(msg editedMsg) tea.Cmd {
 	}
 	m.ended(d, widget.ThingsOf(changed))
 	if msg.err != nil {
+		m.quitting = false // what wasn't added is back in its field
 		return nil
 	}
+	if m.quitting && *m.env.Adding == 0 {
+		return tea.Quit
+	}
 	return m.doWaiting()
+}
+
+// quit quits, once the tasks being added have been: of many, on a server, most
+// would be lost otherwise. If one can't be added the app stays open, with it
+// back in its field. Quitting again meanwhile quits at once: see [Model.Err].
+func (m *Model) quit() tea.Cmd {
+	if *m.env.Adding == 0 {
+		return tea.Quit
+	}
+	m.quitting = true
+	m.status = "Quitting once " + widget.Tasks(*m.env.Adding) + " " + have(*m.env.Adding) + " been added"
+	if key := m.env.KeyFor(keymap.Quit, canvasStack); key != "" {
+		m.status += " · " + key + " to quit now"
+	}
+	return nil
 }
 
 // partlyAdded says that only added of all tasks were added, because of err.
