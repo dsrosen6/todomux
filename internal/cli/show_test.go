@@ -484,6 +484,7 @@ func TestShowPrintsNoControlSequences(t *testing.T) {
 			{"show"}, {"show", "List" + evil}, {"show", "Sum"}, {"show", "-c", "Work"}, {"show", "nope"}, {"show", "-c", "nope"},
 			{"show", "--json"}, {"show", "List" + evil, "--json"},
 			{"__complete", "show", ""}, {"__complete", "show", "-c", ""},
+			{"add", "New", "-c", "Work", "--set", "nope" + evil + "=1"}, {"__complete", "add", "-c", "Work", "--set", ""},
 		} {
 			r := s.run(args...)
 			for _, c := range r.stdout + r.stderr {

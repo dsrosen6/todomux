@@ -19,6 +19,7 @@ var (
 
 func newAddCmd(env Environment) *cobra.Command {
 	var collection string
+	var sets []string
 	cmd := &cobra.Command{
 		Use:   "add <title>",
 		Short: "Add a task to a collection",
@@ -27,9 +28,27 @@ func newAddCmd(env Environment) *cobra.Command {
 -c is optional when at most one collection exists. Collection names are
 matched ignoring case.
 
+--set gives the task a value for a column, and can be given again for others.
+Put what has spaces in it in quotes:
+
+  Text          any text, as for the task's body: --set "Notes=Ask Ann first"
+  Number        2.5
+  Checkbox      true or false
+  Date          2026-12-20, tomorrow or "next friday", and in a column with a
+                time of day also 2026-12-20T14:30 or "fri 2pm"
+  Select        the name of one of its options, which must exist already
+  Status        the name of one of its statuses
+  Multi-select  names of its options with commas between them, or --set again
+                for each
+
+With nothing after the =, the column is left empty, even if new tasks start
+with a value there. With a mistake in any of them, no task is added.
+
 When there are no collections yet, the first task makes one called Inbox,
 with the view and canvas that opening the app for the first time makes. A
 database chosen with --db or the "db" setting must exist already.`,
+		Example: `  todomux add "Buy milk"
+  todomux add -c Work "Send the invoice" --set Due=friday --set Status=Doing --set Tags=money,client`,
 		Args: func(_ *cobra.Command, args []string) error {
 			switch len(args) {
 			case 1:
@@ -41,39 +60,43 @@ database chosen with --db or the "db" setting must exist already.`,
 		},
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return withService(cmd, env, createMissing, func(svc todo.Service, l *loaded) error {
-				c, err := collectionToAddTo(cmd.Context(), svc, collection, args[0])
+				n := newTask{title: args[0], sets: sets, opts: l.cfg.QueryOptions()}
+				c, err := collectionToAddTo(cmd.Context(), svc, collection, n)
 				if err != nil {
 					return err
 				}
-				_, err = svc.CreateTask(cmd.Context(), todo.Task{CollectionID: c.ID, Title: args[0]}, l.cfg.QueryOptions())
-				return err
+				return n.addTo(cmd.Context(), svc, c)
 			})
 		},
 	}
 	cmd.Flags().StringVarP(&collection, "collection", "c", "", "collection to add the task to")
+	// Not a StringSlice, which would split a value at its commas.
+	cmd.Flags().StringArrayVar(&sets, "set", nil, "give the task a value for a column, as `column=value`; can be repeated")
 	completeCollections(cmd, env)
+	completeSets(cmd, env)
 	return cmd
 }
 
-// collectionToAddTo finds the collection named name for a task titled title
-// (see [pickCollection]). When there are no collections, and name is empty
-// or Inbox, it first makes what the app's first launch does.
-func collectionToAddTo(ctx context.Context, svc todo.Service, name, title string) (todo.Collection, error) {
+// collectionToAddTo finds the collection named name for n (see
+// [pickCollection]). When there are no collections, and name is empty or
+// Inbox, it first makes what the app's first launch does, unless n has a
+// mistake in it.
+func collectionToAddTo(ctx context.Context, svc todo.Service, name string, n newTask) (todo.Collection, error) {
 	cs, err := svc.ListCollections(ctx)
 	if err != nil {
 		return todo.Collection{}, err
 	}
 	if len(cs) == 0 {
-		if n := strings.TrimSpace(name); n != "" && !strings.EqualFold(n, todo.FirstCollection) {
-			if err := inTrash(ctx, svc, todo.TrashCollection, n); err != nil {
+		if name := strings.TrimSpace(name); name != "" && !strings.EqualFold(name, todo.FirstCollection) {
+			if err := inTrash(ctx, svc, todo.TrashCollection, name); err != nil {
 				return todo.Collection{}, err
 			}
 			return todo.Collection{}, errOnlyInbox
 		}
-		// The service refuses such a title too, but only after all this
-		// has been made.
-		if strings.TrimSpace(clean(title)) == "" {
-			return todo.Collection{}, errors.New("task title is empty")
+		// Checked against the columns Inbox will have, before it is made.
+		inbox := todo.Collection{Name: todo.FirstCollection}
+		if _, _, err := n.task(inbox, []todo.Column{{ID: 1, Name: todo.DoneColumn, Type: todo.TypeCheckbox}}); err != nil {
+			return todo.Collection{}, err
 		}
 		if err := firstStart(ctx, svc); err != nil {
 			return todo.Collection{}, err
