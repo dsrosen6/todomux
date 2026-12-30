@@ -17,7 +17,7 @@ import (
 // than are without asking. edit is the draft they were pasted in.
 type pastedMsg struct {
 	edit  *editor
-	lines []todo.TitleLine
+	lines []todo.TaskLine
 }
 
 // paste puts text in the open field. Several lines that aren't blank, pasted in
@@ -26,7 +26,7 @@ type pastedMsg struct {
 // field as it is until then.
 func (m *Model) paste(text string) tea.Cmd {
 	e := m.edit
-	lines := todo.TitleLines(text)
+	lines := todo.TaskLines(text)
 	if e.draft == nil || m.columns[e.col].kind != titleColumn || len(lines) < 2 {
 		e.field.Paste(text)
 		return nil
@@ -39,7 +39,7 @@ func (m *Model) paste(text string) tea.Cmd {
 
 // addPasted adds a task for each of lines, pasted in the title of the draft in
 // e, and closes it.
-func (m *Model) addPasted(e *editor, lines []todo.TitleLine) tea.Cmd {
+func (m *Model) addPasted(e *editor, lines []todo.TaskLine) tea.Cmd {
 	if m.edit == e {
 		m.edit = nil
 	}
@@ -55,7 +55,7 @@ func (m *Model) addPasted(e *editor, lines []todo.TitleLine) tea.Cmd {
 // createAll adds a task for each of lines as one, from the row of the draft in
 // e on. The first has what else was filled in of that draft. The cursor ends on
 // the last.
-func (m *Model) createAll(e *editor, lines []todo.TitleLine) tea.Cmd {
+func (m *Model) createAll(e *editor, lines []todo.TaskLine) tea.Cmd {
 	if len(lines) == 0 {
 		return nil
 	}
@@ -103,7 +103,7 @@ func (m *Model) notAdded(msg savedMsg) tea.Cmd {
 
 // hold has the draft in e hold lines, pasted ones that weren't added, with the
 // first in its title field.
-func (e *editor) hold(lines []todo.TitleLine) {
+func (e *editor) hold(lines []todo.TaskLine) {
 	e.draft.lines, e.draft.task.Title = lines, lines[0].Title
 	e.field, e.start = textfield.New(lines[0].Title), ""
 	e.key = key{titleColumn, todo.TitleColumnID}

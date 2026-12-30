@@ -139,13 +139,10 @@ func TestAddLinesMistakes(t *testing.T) {
 func TestAddNoLines(t *testing.T) {
 	h := newHarness(t)
 	const none = "there are no titles on standard input: give one task per line"
-	for _, text := range []string{"", "\n \r\n", "- [ ]\n-\n"} {
+	for _, text := range []string{"", "\n \r\n", "- [ ]\n-\n", "\x1b[0m\n"} {
 		wantFailure(t, h.addLines(text), none)
 	}
 	wantFailure(t, h.run("add", "-", "--set", "Due=today"), `there is no column in Inbox called "Due"`)
-	if r := h.addLines("\x1b[0m\n"); r.code != 1 || r.stderr != "added 0 of 1 tasks:\nline 1 (\"\") wasn't added: task title is empty\n" {
-		t.Errorf("a line without a title: %+v", r)
-	}
 	svc := h.service(h.defaultDB())
 	if cs, cv := must[[]todo.Collection](t)(svc.ListCollections(t.Context())), must[[]todo.Canvas](t)(svc.ListCanvases(t.Context())); len(cs)+len(cv) != 0 {
 		t.Fatalf("no titles left %v and %v", cs, cv)
@@ -159,13 +156,47 @@ func TestAddNoLines(t *testing.T) {
 }
 
 func TestAddLinesWithABadOne(t *testing.T) {
-	s := newShowing(t)
-	before := len(s.tasks())
-	r := s.addLines("milk\n\n\x1b[0m\nbread\n", "-c", "Work")
-	if want := (result{1, "", "added 2 of 3 tasks:\nline 3 (\"\") wasn't added: task title is empty\n"}); r != want {
+	h, svc := creatingOn(t, func(n int, _ *httptest.Server, h http.Handler, w http.ResponseWriter, r *http.Request) {
+		if n == 2 { // the service refuses it, as one without a title
+			body := strings.Replace(string(must[[]byte](t)(io.ReadAll(r.Body))), `"eggs"`, `""`, 1)
+			r.Body, r.ContentLength = io.NopCloser(strings.NewReader(body)), int64(len(body))
+		}
+		h.ServeHTTP(w, r)
+	})
+	r := h.addLines("milk\n\n\x1b[0m\neggs\nbread\n", "-c", "Work")
+	if want := (result{1, "", "added 2 of 3 tasks:\nline 4 (\"eggs\") wasn't added: task title is empty\n"}); r != want {
 		t.Errorf("got %+v, want %+v", r, want)
 	}
-	wantTitles(t, s.tasks()[before:], "milk", "bread")
+	wantTitles(t, inCollection(t, svc, "Work"), "milk", "bread")
+}
+
+// creatingOn returns a harness whose server has a collection Work, and that
+// server's service. create handles the nth request to create a task.
+func creatingOn(t *testing.T, create func(n int, srv *httptest.Server, h http.Handler, w http.ResponseWriter, r *http.Request)) (*harness, todo.Service) {
+	t.Helper()
+	far := newHarness(t)
+	svc := far.service(far.defaultDB())
+	createCollections(t, svc, "Work")
+	cert := must[tls.Certificate](t)(httpserver.EnsureCertificate(certFile(far.home)))
+	handler := must[*httpserver.Handler](t)(httpserver.New(svc, httpserver.Options{
+		Token: token, Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Certificate: cert}))
+	n := 0 // the client sends one request at a time
+	var srv *httptest.Server
+	srv = httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != wire.CreateTask.Path() {
+			handler.ServeHTTP(w, r)
+			return
+		}
+		n++
+		create(n, srv, handler, w, r)
+	}))
+	srv.TLS = &tls.Config{Certificates: []tls.Certificate{cert}}
+	srv.StartTLS()
+	t.Cleanup(srv.Close)
+
+	h := newHarness(t)
+	h.env["TODOMUX_SERVER"] = codeFor(t, far.home, srv.Listener.Addr().String(), token)
+	return h, svc
 }
 
 // TestAddLinesLosesServer loses a server at the second of four tasks.
@@ -198,28 +229,7 @@ func TestAddLinesLosesServer(t *testing.T) {
 		}, []string{"added 1 of 4 tasks:\n", `line 2 ("bread") wasn't added: the todomux server on nas refused the token`}, []string{"milk"}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			far := newHarness(t)
-			svc := far.service(far.defaultDB())
-			createCollections(t, svc, "Work")
-			cert := must[tls.Certificate](t)(httpserver.EnsureCertificate(certFile(far.home)))
-			handler := must[*httpserver.Handler](t)(httpserver.New(svc, httpserver.Options{
-				Token: token, Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Certificate: cert}))
-			n := 0 // the client sends one request at a time
-			var srv *httptest.Server
-			srv = httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				if r.URL.Path != wire.CreateTask.Path() {
-					handler.ServeHTTP(w, r)
-					return
-				}
-				n++
-				tt.lose(n, srv, handler, w, r)
-			}))
-			srv.TLS = &tls.Config{Certificates: []tls.Certificate{cert}}
-			srv.StartTLS()
-			t.Cleanup(srv.Close)
-
-			h := newHarness(t)
-			h.env["TODOMUX_SERVER"] = codeFor(t, far.home, srv.Listener.Addr().String(), token)
+			h, svc := creatingOn(t, tt.lose)
 			r := h.addLines("milk\nbread\neggs\n\ntea")
 			if r.code != 1 || !strings.HasPrefix(r.stderr, strings.Join(tt.want, "")) || !strings.HasSuffix(r.stderr, "\n"+rest) || strings.Count(r.stderr, "\n") != 4 {
 				t.Errorf("exit %d, stderr %q; want it to start with %q and end with %q", r.code, r.stderr, tt.want, rest)
