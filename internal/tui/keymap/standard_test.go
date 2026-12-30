@@ -277,6 +277,9 @@ func TestStandardMatchesSpec(t *testing.T) {
 		{checklistStack, Select, nil}, // enter edits the title instead
 		{checklistStack, OpenTask, []string{"o"}},
 		{tableStack, OpenTask, []string{"o"}},
+		{checklistStack, OpenLink, []string{"x"}},
+		{tableStack, OpenLink, []string{"x"}},
+		{[]Context{TaskPage, List, Global}, OpenLink, []string{"x"}},
 		{tableStack, CellLeft, []string{"left", "h"}},
 		{tableStack, CellRight, []string{"right", "l"}},
 		{tableStack, EditCell, []string{"enter", "e"}},

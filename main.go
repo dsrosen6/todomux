@@ -5,12 +5,15 @@ package main
 import (
 	"context"
 	"os"
+	"os/exec"
 	"os/signal"
+	"runtime"
 	"syscall"
 	"time"
 
 	"github.com/charmbracelet/x/term"
 
+	"github.com/dsrosen6/todomux/internal/browser"
 	"github.com/dsrosen6/todomux/internal/cli"
 	"github.com/dsrosen6/todomux/internal/daemon"
 	"github.com/dsrosen6/todomux/internal/todo"
@@ -41,7 +44,8 @@ func main() {
 func runTUI(ctx context.Context, svc todo.Service, opts cli.TUIOptions) error {
 	tuiOpts := append(clientOptions(opts.Config),
 		tui.WithCanvas(opts.Canvas),
-		tui.WithCanvasOpened(opts.RememberCanvas))
+		tui.WithCanvasOpened(opts.RememberCanvas),
+		tui.WithLinkOpener(browser.Opener(runtime.GOOS, os.LookupEnv, exec.LookPath)))
 	if opts.Connections != nil {
 		tuiOpts = append(tuiOpts, tui.WithConnections(connections{opts.Connections}), tui.WithProblem(opts.Problem))
 	}

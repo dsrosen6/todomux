@@ -6,30 +6,30 @@
 │  Bread                ▏ [ ]  ▏ Bakery on Main Street ▏ 0.5 ▏ [ ]                                                     │
 ╭─ Help ───────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
 │ / search                                                                                                             │
-│ Table                                 Every view                               Canvas · ctrl+w, then                 │
-│   a           add task                  v               view settings            =          even out widgets         │
-│   d, delete   delete task               C               collection settings      x          close widget             │
-│   o           open task                                                          c          new canvas               │
-│   y           copy to clipboard       Canvas                                     s          canvases                 │
-│   shift+drag  select (iTerm2: opt)      shift+left, H   focus left               r          rename canvas            │
-│   s           select tasks              shift+right, L  focus right              [          move canvas left         │
-│   left, h     left                      shift+up, K     focus up                 ]          move canvas right        │
-│   right, l    right                     shift+down, J   focus down               S          server connection        │
-│   enter, e    edit cell                 z               zoom widget                                                  │
-│   space       toggle checkbox           ]               next canvas            Main screen                           │
-│   m           column menu               [               previous canvas          q, ctrl+c  quit                     │
-│   <           narrow column             M               collections                                                  │
-│   >           widen column              ,               settings               Everywhere                            │
-│   =           automatic width           :               command palette          esc        cancel                   │
-│   /           search                                                             ?          help                     │
-│                                       Canvas · ctrl+w, then                      tab        focus next widget        │
-│ Rows                                    |               split right              shift+tab  focus previous widget    │
-│   up, k       up                        -               split below              u          undo                     │
-│   down, j     down                      shift+left      resize left              ctrl+r     redo                     │
-│   home        top                       shift+right     resize right                                                 │
-│   end         bottom                    shift+up        resize up                                                    │
-│   pgup        page up                   shift+down      resize down                                                  │
-│   pgdown      page down                                                                                              │
+│ Table                                 Rows                                     Canvas · ctrl+w, then                 │
+│   a           add task                  pgup            page up                  shift+left   resize left            │
+│   d, delete   delete task               pgdown          page down                shift+right  resize right           │
+│   o           open task                                                          shift+up     resize up              │
+│   x           open link               Every view                                 shift+down   resize down            │
+│   y           copy to clipboard         v               view settings            =            even out widgets       │
+│   shift+drag  select (iTerm2: opt)      C               collection settings      x            close widget           │
+│   s           select tasks                                                       c            new canvas             │
+│   left, h     left                    Canvas                                     s            canvases               │
+│   right, l    right                     shift+left, H   focus left               r            rename canvas          │
+│   enter, e    edit cell                 shift+right, L  focus right              [            move canvas left       │
+│   space       toggle checkbox           shift+up, K     focus up                 ]            move canvas right      │
+│   m           column menu               shift+down, J   focus down               S            server connection      │
+│   <           narrow column             z               zoom widget                                                  │
+│   >           widen column              ]               next canvas            Main screen                           │
+│   =           automatic width           [               previous canvas          q, ctrl+c    quit                   │
+│   /           search                    M               collections                                                  │
+│                                         ,               settings               Everywhere                            │
+│ Rows                                    :               command palette          esc          cancel                 │
+│   up, k       up                                                                 ?            help                   │
+│   down, j     down                    Canvas · ctrl+w, then                      tab          focus next widget      │
+│   home        top                       |               split right              shift+tab    focus previous widget  │
+│   end         bottom                    -               split below              u            undo                   │
+│                                                                                  ctrl+r       redo                   │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 │                                                                                                                      │
 │                                                                                                                      │

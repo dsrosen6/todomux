@@ -29,6 +29,9 @@ func TestVimMatchesSpec(t *testing.T) {
 		{checklistStack, ClearEdit, []string{"cc"}},
 		{checklistStack, AddTask, []string{"o"}},
 		{checklistStack, OpenTask, []string{"enter"}},
+		{checklistStack, OpenLink, []string{"gx"}},
+		{tableStack, OpenLink, []string{"gx"}},
+		{[]Context{TaskPage, List, Global}, OpenLink, []string{"gx"}},
 		{checklistStack, DeleteTask, []string{"dd", "delete"}},
 		{checklistStack, Copy, []string{"yy"}},
 		{checklistStack, Undo, []string{"u"}},
@@ -164,10 +167,10 @@ func TestVimKeepsTheRest(t *testing.T) {
 		"manager item.add a", "manager item.delete d", "canvas-picker item.add a", "canvas-picker item.delete d", "trash item.delete d",
 		"view-settings item.add a", "view-settings item.delete d", "option-editor item.add a", "option-editor item.delete d",
 		"collection-settings column.options o", "collection-settings item.add a", "collection-settings item.delete d",
-		"task-page task.delete d", "task-page clipboard.copy y",
+		"task-page task.delete d", "task-page clipboard.copy y", "task-page task.open-link x",
 		"selecting selection.end s",
-		"checklist task.edit enter", "checklist task.add a", "checklist task.delete d", "checklist task.open o", "checklist clipboard.copy y", "checklist task.select s",
-		"table cell.edit enter", "table task.add a", "table task.delete d", "table task.open o", "table clipboard.copy y", "table task.select s",
+		"checklist task.edit enter", "checklist task.add a", "checklist task.delete d", "checklist task.open o", "checklist task.open-link x", "checklist clipboard.copy y", "checklist task.select s",
+		"table cell.edit enter", "table task.add a", "table task.delete d", "table task.open o", "table task.open-link x", "table clipboard.copy y", "table task.select s",
 		"canvas canvas.split-below ctrl+w -", "canvas canvas.new ctrl+w c", "canvas canvas.picker ctrl+w s",
 	}
 	if !reflect.DeepEqual(gone, want) {

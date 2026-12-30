@@ -324,6 +324,10 @@ func (m *Model) action(a keymap.Action, count int) (tea.Cmd, bool) {
 		if t, ok := m.current(); ok && t.ID != 0 {
 			return widget.OpenTask(t.ID, m.view.ID), true
 		}
+	case keymap.OpenLink:
+		if t, ok := m.current(); ok {
+			return widget.OpenLink(t.Title, t, widget.ColumnsOf(m.columns)), true
+		}
 	case keymap.Put, keymap.PutAbove:
 		if m.search.Reveal() {
 			m.narrow()

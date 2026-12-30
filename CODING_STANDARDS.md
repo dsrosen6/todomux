@@ -24,9 +24,9 @@ here updates the rule in the same commit, or doesn't break it.
   `internal/wire` imports only `todo`, `internal/httpserver` and `internal/httpclient` only `todo`
   and `wire` (the CLI hands the server the `local` service), `internal/mcpserver`
   only `todo` and the app's date format (`internal/tui/datefmt`, so that both read the same words),
-  `internal/daemon` no todomux package. Only `internal/cli` imports cobra or viper, and only
-  `internal/mcpserver` the MCP SDK. `internal/tui/keymap`
-  and `internal/tui/layout` stay stdlib-only.
+  `internal/daemon` and `internal/browser` no todomux package. Only `internal/cli` imports cobra or
+  viper, and only `internal/mcpserver` the MCP SDK. `internal/tui/keymap` and `internal/tui/layout`
+  stay stdlib-only.
 - **An interface belongs to its consumer.** `local.Store` is defined in `local`; `sqlite` imports
   `local` only because `InTx`'s signature names it. Don't move it into a package of its own.
 - **Later seams stay open, not built:** Postgres is a second `local.Store` adapter with its own
@@ -1217,6 +1217,17 @@ Product rules the maintainer chose or approved. Change one only with their say-s
   while the app captures the mouse (option in iTerm2). Several cells at once aren't copied. In vim
   `yy` does this, and with a count or a motion copies the titles of the tasks covered, one a line
   ("Copied 3 tasks"), as `y` on selected tasks does in both keymaps.
+- **`x` (`gx` in vim) opens the first link of the task under the cursor** in the browser, in a Checklist, a
+  Table, the collection browser and the task page (`widget.OpenLink`). It looks in this order: the cell or
+  field under the cursor, the title, the Text columns in the collection's order, those the view hides too,
+  and the body. **Only an address that starts with `http://` or `https://` is ever opened**, whatever the
+  case, as an assistant or another machine can write a task's text; `internal/tui/link` says where one
+  starts and ends. It goes to the opener (`xdg-open`, or `open` on a Mac) as one argument, never through a
+  shell. The machine the app runs on opens it, also when the tasks are on a server or the server can't be
+  reached. Over SSH, or with no browser to open (`browser.Opener` is nil), the address is copied over OSC 52
+  instead. The footer names the address, or says that the task has no link, or why the opener failed; the
+  app never waits for the browser. Only `main.go` gives the app the real opener (`tui.WithLinkOpener`), so
+  no test can start a browser.
 - **`s` (`V` in vim) selects tasks** in a Checklist, a Table and the collection browser
   (`widget.Selection`): the rows from the one it was pressed on to the cursor's, whichever way the cursor
   goes and with whatever key, count or click. It is what lies between the two, so a task that arrives
@@ -1233,9 +1244,9 @@ Product rules the maintainer chose or approved. Change one only with their say-s
   `esc` clears a search or closes the browser. It ends too when the focus, the canvas, the widget's view or
   that view's settings (a column's width is one) change, when a search starts, and when the task it started
   on goes; help and the command palette leave it, and the palette's delete, copy and toggle act on it.
-  Adding, editing, opening and putting tasks (`Action.ForOneTask`) do nothing meanwhile, and the footer
-  says which key ends the selection. The selected rows all have the background of the cursor's row, which
-  has a `›` in the margin, and the footer's right end counts them ("3 selected").
+  Adding, editing, opening and putting tasks, and opening a link (`Action.ForOneTask`), do nothing meanwhile,
+  and the footer says which key ends the selection. The selected rows all have the background of the
+  cursor's row, which has a `›` in the margin, and the footer's right end counts them ("3 selected").
 - **A locked canvas or view is refused, not asked about, before anything opens or a drag starts**, in the
   footer, which names it and says how to unlock it (`Env.Locked`, `Model.refuseLayout`). "Lock canvas"
   and "Lock view" in the command palette, "Unlock …" once locked, act on the open canvas and the focused

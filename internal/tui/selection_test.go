@@ -519,7 +519,7 @@ func arrangeStatuses(t *testing.T, svc todo.Service) todo.View {
 
 func TestOneTaskKeysDuringASelection(t *testing.T) {
 	eachSelection(t, func(t *testing.T, h *harness, v todo.View, start string) {
-		keys := []string{"a", "e", "enter", "o"}
+		keys := []string{"a", "e", "enter", "o", "x"}
 		if h.vim {
 			h.press("d", "d", "u") // something to put
 			keys = []string{"o", "e", "i", "a", "enter", "p", "P"}
@@ -532,6 +532,8 @@ func TestOneTaskKeysDuringASelection(t *testing.T) {
 		}
 		if h.vim {
 			h.press("c", "c")
+			h.wantSaid("esc ends the selection")
+			h.press("g", "x")
 			h.wantSaid("esc ends the selection")
 		}
 		for _, b := range h.m.HelpBindings() {

@@ -5,31 +5,31 @@
 │                                                                                                                      │
 │                                                                                                                      │
 │                                                                                                                      │
-│  ╭─ Help ─────────────────────────────────────────────────────────────────────────────────────────────────────────╮  │
-│  │ / search                                                                                                       │  │
-│  │ Checklist                             Canvas                                Canvas · ctrl+w, then              │  │
-│  │   a           add task                  shift+left, H   focus left            c          new canvas            │  │
-│  │   d, delete   delete task               shift+right, L  focus right           s          canvases              │  │
-│  │   space       toggle done               shift+up, K     focus up              r          rename canvas         │  │
-│  │   enter, e    edit title                shift+down, J   focus down            [          move canvas left      │  │
-│  │   o           open task                 z               zoom widget           ]          move canvas right     │  │
-│  │   y           copy to clipboard         ]               next canvas           S          server connection     │  │
-│  │   shift+drag  select (iTerm2: opt)      [               previous canvas                                        │  │
-│  │   s           select tasks              M               collections         Main screen                        │  │
-│  │   /           search                    ,               settings              q, ctrl+c  quit                  │  │
-│  │                                         :               command palette                                        │  │
-│  │ Rows                                                                        Everywhere                         │  │
-│  │   up, k       up                      Canvas · ctrl+w, then                   esc        cancel                │  │
-│  │   down, j     down                      |               split right           ?          help                  │  │
-│  │   home        top                       -               split below           tab        focus next widget     │  │
-│  │   end         bottom                    shift+left      resize left           shift+tab  focus previous widget │  │
-│  │   pgup        page up                   shift+right     resize right          u          undo                  │  │
-│  │   pgdown      page down                 shift+up        resize up             ctrl+r     redo                  │  │
-│  │                                         shift+down      resize down                                            │  │
-│  │ Every view                              =               even out widgets                                       │  │
-│  │   v           view settings             x               close widget                                           │  │
-│  │   C           collection settings                                                                              │  │
-│  ╰────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯  │
+╭─ Help ───────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ / search                                                                                                             │
+│ Checklist                             Every view                               Canvas · ctrl+w, then                 │
+│   a           add task                  v               view settings            shift+up    resize up               │
+│   d, delete   delete task               C               collection settings      shift+down  resize down             │
+│   space       toggle done                                                        =           even out widgets        │
+│   enter, e    edit title              Canvas                                     x           close widget            │
+│   o           open task                 shift+left, H   focus left               c           new canvas              │
+│   x           open link                 shift+right, L  focus right              s           canvases                │
+│   y           copy to clipboard         shift+up, K     focus up                 r           rename canvas           │
+│   shift+drag  select (iTerm2: opt)      shift+down, J   focus down               [           move canvas left        │
+│   s           select tasks              z               zoom widget              ]           move canvas right       │
+│   /           search                    ]               next canvas              S           server connection       │
+│                                         [               previous canvas                                              │
+│ Rows                                    M               collections            Main screen                           │
+│   up, k       up                        ,               settings                 q, ctrl+c   quit                    │
+│   down, j     down                      :               command palette                                              │
+│   home        top                                                              Everywhere                            │
+│   end         bottom                  Canvas · ctrl+w, then                      esc         cancel                  │
+│   pgup        page up                   |               split right              ?           help                    │
+│   pgdown      page down                 -               split below              tab         focus next widget       │
+│                                         shift+left      resize left              shift+tab   focus previous widget   │
+│                                         shift+right     resize right             u           undo                    │
+│                                                                                  ctrl+r      redo                    │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 │                                                                                                                      │
 │                                                                                                                      │
 │                                                                                                                      │

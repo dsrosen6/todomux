@@ -166,6 +166,7 @@ Places where you type: Command palette, Filtering options, Server connection, Se
 | `edit.end` | edit at the end | Checklist, Table, Task page | no key |
 | `edit.clear` | clear and edit | Checklist, Table, Task page | no key |
 | `task.open` | open task | Checklist, Table | `o` |
+| `task.open-link` | open link | Task page, Checklist, Table | `x` |
 | `clipboard.copy` | copy to clipboard | Connecting an assistant | `y`, `enter` |
 | `clipboard.copy` | copy to clipboard | Task page, Selected tasks, Checklist, Table | `y` |
 | `task.copy-down` | copy tasks down | Checklist, Table | no key |

@@ -55,6 +55,7 @@ var vimChanges = []entry{
 	{TaskPage, ClearEdit, []string{"c c"}},
 	{TaskPage, DeleteTask, []string{"d d", "delete"}},
 	{TaskPage, Copy, []string{"y y"}},
+	{TaskPage, OpenLink, []string{"g x"}},
 
 	{Selecting, EndSelection, []string{"esc", "V"}},
 
@@ -65,6 +66,7 @@ var vimChanges = []entry{
 	{Checklist, AddTask, []string{"o"}},
 	{Checklist, DeleteTask, []string{"d d", "delete"}},
 	{Checklist, OpenTask, []string{"enter"}},
+	{Checklist, OpenLink, []string{"g x"}},
 	{Checklist, Copy, []string{"y y"}},
 	{Checklist, NextMatch, []string{"n"}},
 	{Checklist, PrevMatch, []string{"N"}},
@@ -89,6 +91,7 @@ var vimChanges = []entry{
 	{Table, AddTask, []string{"o"}},
 	{Table, DeleteTask, []string{"d d", "delete"}},
 	{Table, OpenTask, []string{"enter"}},
+	{Table, OpenLink, []string{"g x"}},
 	{Table, Copy, []string{"y y"}},
 	{Table, NextMatch, []string{"n"}},
 	{Table, PrevMatch, []string{"N"}},
