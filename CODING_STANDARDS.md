@@ -1372,6 +1372,11 @@ Product rules the maintainer chose or approved. Change one only with their say-s
   collection exists. `--set "Column=value"` gives values, read as assistants' are by the same code
   (`mcpserver.ReadValue`), dates in ISO form whatever `date_format` says. It never adds an option, and
   with any mistake, all of them reported at once, no task is added and no Inbox made.
+- **`todomux add -` adds a task for each line of standard input**, read by `todo.TaskLines`, the one place
+  that knows list marks and blank lines: whatever else takes a list of tasks as text uses it too. A
+  mistake in `--set` or the collection's name is reported before anything is read, and input without a
+  title makes nothing, no Inbox either. A line that fails leaves the others be; losing the server ends
+  it. A `- [x]` line's Done when beats `--set`. The lines that weren't added are one error, a line for each.
 
 ## The machine todomux is developed on
 

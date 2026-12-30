@@ -101,6 +101,7 @@ todomux --canvas Work         # open it on the canvas named Work
 todomux add "Buy milk"        # add a task without opening it
 todomux add -c Work "Invoice" # the same, when there are several collections
 todomux add "Report" --set Due=friday # with a value for a column
+cat list.txt | todomux add -  # add a task for each line
 todomux show "Due this week"  # print a view without opening it
 todomux backup                # make a safe copy of your tasks (see Backing up)
 ```
@@ -118,6 +119,21 @@ todomux add -c Work "Send the invoice" --set Due=friday --set Status=Doing --set
 - `--set Due=` leaves the column empty, even if new tasks start with a value there.
 - With a mistake in any of them, such as an option that doesn't exist, todomux says what is wrong and adds
   no task.
+
+With `-` as the title, `todomux add` reads standard input and adds a task for each line, in order:
+
+```sh
+cat groceries.txt | todomux add -c Groceries -
+```
+
+- Values given with `--set` go to every task. With a mistake in one, no task is added.
+- Blank lines are skipped, and list marks at the start of a line are taken off: `- `, `* `, `1. ` and `- [ ]`.
+  A line that starts with `- [x]` adds its task as done, by the collection's Done when, whatever `--set`
+  says; in a collection without one it adds a plain task.
+- A line that can't be added doesn't stop the others. If the server is lost partway, todomux stops there.
+  Either way it lists the lines that weren't added, with their numbers and why, and exits with an error. One
+  that may have been added all the same is named as such, and never sent again.
+- In a terminal, without a pipe, it reads what you type until `ctrl+d`.
 
 With no collections yet, `todomux add` makes one called Inbox, just as opening the app for the first
 time does.

@@ -9,6 +9,8 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/charmbracelet/x/term"
+
 	"github.com/dsrosen6/todomux/internal/cli"
 	"github.com/dsrosen6/todomux/internal/daemon"
 	"github.com/dsrosen6/todomux/internal/todo"
@@ -27,6 +29,8 @@ func main() {
 		Terminal:  func() *cli.Terminal { return cli.TerminalOf(os.Stdout, os.Environ()) },
 		Host:      daemon.ThisMachine(),
 		Releases:  cli.Releases,
+
+		StdinTerminal: term.IsTerminal(os.Stdin.Fd()),
 	}
 	code := cli.Execute(ctx, env, runTUI)
 	stop()

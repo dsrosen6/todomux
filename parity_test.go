@@ -242,6 +242,10 @@ var fieldParity = map[string]parity{
 	"Trashed.Tasks":             out("it is the store's record of what list_trash shows"),
 	"Trashed.WithCollection":    out("it is the store's record of what list_trash shows"),
 
+	"TaskLine.Number": out("add_tasks takes a list of tasks, not text to split into lines"),
+	"TaskLine.Title":  out("add_tasks takes a list of tasks, not text to split into lines"),
+	"TaskLine.Done":   out("add_tasks takes a list of tasks, not text to split into lines"),
+
 	"Event.Kind":         out(internal),
 	"Event.CollectionID": out(internal),
 	"Event.TaskIDs":      out(internal),
