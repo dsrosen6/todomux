@@ -122,6 +122,7 @@ var fieldParity = map[string]parity{
 	"Column.Name":         tools("list_collections", "add_columns", "edit_columns"),
 	"Column.Type":         tools("list_collections", "add_columns", "change_column_type"),
 	"Column.HasTime":      tools("list_collections", "add_columns", "change_column_type"),
+	"Column.Overdue":      tools("list_collections", "add_columns", "edit_columns"),
 	"Column.Options":      tools("list_collections", "add_columns", "edit_options", "delete_options"),
 	"Column.Categories":   tools("list_collections", "add_columns", "edit_options", "delete_options"),
 	"Option.ID":           out(byName),

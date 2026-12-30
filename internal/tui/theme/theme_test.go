@@ -24,7 +24,7 @@ var floors = map[string]float64{
 	"muted on background": 3.4, "muted on selection": 2.6, "muted on stripe": 3.1,
 	"faint on background": 2.3, "faint on selection": 1.6, "faint on stripe": 2.1,
 	"accent on background": 3, "accent on selection": 2.9, "accent on stripe": 3, "accent on cell": 3,
-	"done on background": 2.9, "warning on background": 3,
+	"done on background": 2.9, "warning on background": 3, "warning on selection": 2.5, "warning on stripe": 2.9,
 	"selection on accent":  2.9, // a search's current match
 	"border on background": 1.4, "selection on background": 1.15, "stripe on background": 1.04, "cell on selection": 1.1,
 	"border on selection": 1.25, // a Table's dividers on the cursor's row
@@ -60,7 +60,7 @@ var (
 		"light tokyo-night-day: text on selection": 3.5, "light tokyo-night-day: text on stripe": 3.9,
 		"dark tokyo-night-storm: muted on selection": 2.5,
 
-		"dark nord: red on selection": 2.1, "dark nord: red on stripe": 2.4,
+		"dark nord: red on selection": 2.1, "dark nord: red on stripe": 2.4, "dark nord: warning on selection": 2.1,
 		"light catppuccin-latte: orange on background": 2.6, "light catppuccin-latte: orange on selection": 1.9, "light catppuccin-latte: orange on stripe": 2.4,
 		"light catppuccin-latte: yellow on background": 2.2, "light catppuccin-latte: yellow on selection": 1.6, "light catppuccin-latte: yellow on stripe": 2.1,
 		"light catppuccin-latte: green on background": 2.9, "light catppuccin-latte: green on selection": 2.1, "light catppuccin-latte: green on stripe": 2.6,
@@ -71,7 +71,7 @@ var (
 		"text on background": 7, "text on selection": 7, "text on stripe": 7,
 		"muted on background": 4.5, "muted on selection": 3.8, "muted on stripe": 4.5,
 		"faint on background": 2.8, "accent on background": 4.5, "accent on selection": 4.5,
-		"accent on stripe": 4.5, "accent on cell": 4.5, "done on background": 4.5, "warning on background": 4.5,
+		"accent on stripe": 4.5, "accent on cell": 4.5, "done on background": 4.5, "warning on background": 4.5, "warning on selection": 3.8, "warning on stripe": 4.5,
 	}
 	ownOptionFloors = map[string]float64{"background": 5, "selection": 3.8, "stripe": 4.5}
 )

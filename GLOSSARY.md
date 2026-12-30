@@ -48,6 +48,10 @@ _Avoid_: Dropdown, menu, combo box
 What an option of a Select or Multi-select column, or a status, has its label drawn in wherever a task's value or the list of options shows: gray, red, orange, yellow, green, blue, purple, pink or none. It is part of the column, so everyone who opens it sees the same one, in the shade their own Theme has for it. A new option gets one by itself; one made before there were colors has none until it is given one. Categories have none.
 _Avoid_: Colour, tag color, label color
 
+**Overdue**:
+Said of a date before today in a Date column set to show past dates so, on a task that isn't done: it is drawn in the Theme's warning color wherever a task's values show. The setting belongs to the column, in Collection settings, and is off until it is turned on, as a date such as "Bought on" is always past. It goes by the day, in a column with a time of day too, so a date from earlier today isn't overdue. Whether the task is done is what the view's Done when says, or its collection's where the view has none or there is no view; with neither, every past date in the column is overdue.
+_Avoid_: Late, expired, past due
+
 **Category**:
 One of a Status column's ordered groups of statuses, such as "Complete". Filters can test whether a task's status is in a category, sorts go by category then status, and a Done when can be a category. A Status column has at least one.
 _Avoid_: Status group, status type
@@ -102,7 +106,7 @@ How a view renders its tasks: Checklist, Table, or Number.
 _Avoid_: Layout, mode, display
 
 **Done when**:
-What marks tasks done: a Checkbox column, a particular status of a Status column, a category of a Status column, or none. Each Checklist or Table view has its own, chosen in View settings. Each collection has one too, chosen in Collection settings: its new views start with it, and assistants go by it when they name no view. Changing the collection's leaves the views it has as they are. A new collection's is its Done column; one with none takes the Complete category of a Status column added with the standard categories, and nothing else ever sets it but the user or an assistant.
+What marks tasks done: a Checkbox column, a particular status of a Status column, a category of a Status column, or none. Each Checklist or Table view has its own, chosen in View settings. Each collection has one too, chosen in Collection settings: its new views start with it, assistants go by it when they name no view, and so do Overdue dates where the view has none. Changing the collection's leaves the views it has as they are. A new collection's is its Done column; one with none takes the Complete category of a Status column added with the standard categories, and nothing else ever sets it but the user or an assistant.
 
 In a view, its boxes show in a Checklist, space toggles it, and a task it counts as done is styled as done. A task whose toggle drops it from the view lingers, ticked, for `done_linger` seconds or until the cursor leaves it. Ticking a status sets it; ticking a category sets its first status; unticking sets the collection's default status when that status doesn't count as done, else the first status of the first (other) category.
 _Avoid_: Check column, Check with, Done column (Done is only the default)

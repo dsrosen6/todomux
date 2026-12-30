@@ -3,6 +3,7 @@ package table
 import (
 	"slices"
 	"strings"
+	"time"
 
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
@@ -378,10 +379,11 @@ func (m *Model) height(r row, p placement) int {
 // row is marked with a faint ›. Rows the view's check marks done are
 // faint, with the title struck through. A cell being edited shows the
 // field on the row's first line. Letters the search matched are
-// highlighted, and labels are in their options' colors, but for a done
-// row's and the cursor cell's.
+// highlighted, labels are in their options' colors and overdue dates in the
+// warning color, but for a done row's and the cursor cell's.
 func (m *Model) rowLines(r row, p placement, lines int, cursor, focused bool) []string {
-	checked := m.checks().Checked(r.task)
+	checks, today := m.checks(), m.env.QueryOptions.Today(time.Now())
+	checked := checks.Checked(r.task)
 	cells := make([][]string, len(m.columns))
 	marks := make([][][]bool, len(m.columns))
 	colors := make([][][]todo.Color, len(m.columns))
@@ -413,7 +415,7 @@ func (m *Model) rowLines(r row, p placement, lines int, cursor, focused bool) []
 			lead = widget.Faint.Render("›")
 		}
 		out[k] = m.cells(p, lead, func(i int, c column) string {
-			s := m.cellLine(r, i, k, cellText{cells[i], marks[i], colors[i]}, checked, under(i))
+			s := m.cellLine(r, i, k, cellText{cells[i], marks[i], colors[i], checks.Overdue(c.custom.Column, r.task, today)}, checked, under(i))
 			if under(i) {
 				s = widget.CursorCell(s, p.widths[i])
 			}
@@ -424,11 +426,14 @@ func (m *Model) rowLines(r row, p placement, lines int, cursor, focused bool) []
 }
 
 // cellText is what a cell shows: its lines, which of their runes to
-// highlight, if any, and what color each has, if any has one.
+// highlight, if any, what color each has, if any has one, and whether it is
+// an overdue date.
 type cellText struct {
 	lines  []string
 	marks  [][]bool
 	colors [][]todo.Color
+
+	overdue bool
 }
 
 // cellLine renders line k of row r's cell in column i, which shows
@@ -456,11 +461,13 @@ func (m *Model) cellLine(r row, i, k int, t cellText, checked, under bool) strin
 		}
 	}
 	style, mark := lipgloss.NewStyle(), widget.Faint.Style()
-	if checked {
+	switch {
+	case checked && c.kind == titleColumn:
+		style = widget.Done.Style()
+	case checked:
 		style = widget.Faint.Style()
-		if c.kind == titleColumn {
-			style = widget.Done.Style()
-		}
+	case t.overdue:
+		style = widget.Warning.Style()
 	}
 	if under {
 		style, mark = widget.CursorCellText(style), widget.CursorCellText(mark)

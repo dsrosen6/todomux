@@ -447,7 +447,7 @@ func (m *Model) leafMsg(msg leafMsg) tea.Cmd {
 		m.ask(inner.Prompt, m.toLeaf(msg.leaf, inner.Yes))
 		return nil
 	case widget.OpenTaskMsg:
-		return m.openOverlay(taskpage.New(m.env, inner.Task, inner.Edit, inner.At), msg.leaf)
+		return m.openOverlay(taskpage.New(m.env, inner), msg.leaf)
 	case widget.CopyMsg:
 		return m.copy(inner)
 	}

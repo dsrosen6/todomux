@@ -77,6 +77,7 @@ func testColumns(t *testing.T, newService func(t *testing.T) todo.Service) {
 			{"UnknownType", todo.Column{Name: "Price", Type: "money"}, todo.ErrInvalid},
 			{"NoType", todo.Column{Name: "Price"}, todo.ErrInvalid},
 			{"HasTimeOnText", todo.Column{Name: "Price", Type: todo.TypeText, HasTime: true}, todo.ErrInvalid},
+			{"OverdueOnText", todo.Column{Name: "Price", Type: todo.TypeText, Overdue: true}, todo.ErrInvalid},
 			{"OptionsOnNumber", todo.Column{Name: "Price", Type: todo.TypeNumber, Options: []todo.Option{{Label: "1"}}}, todo.ErrInvalid},
 			{"MissingCollection", todo.Column{CollectionID: 999, Name: "Price", Type: todo.TypeText}, todo.ErrNotFound},
 		}
@@ -134,6 +135,27 @@ func testColumns(t *testing.T, newService func(t *testing.T) todo.Service) {
 		want.Name = "SHOP"
 		if got, err := svc.UpdateColumn(t.Context(), want); err != nil || got.Name != "SHOP" {
 			t.Errorf("UpdateColumn to change case = %+v, %v; want name SHOP", got, err)
+		}
+	})
+
+	t.Run("Overdue", func(t *testing.T) {
+		svc, c, v := setup(t)
+		due := mustAddColumn(t, svc, c.ID, "Due", todo.TypeDate)
+		if due.Overdue {
+			t.Errorf("a new Date column = %+v, want Overdue off", due)
+		}
+		milk := mustCreateTaskWith(t, svc, todo.Task{CollectionID: c.ID, Title: "Milk", Values: map[todo.ColumnID]todo.Value{due.ID: todo.NewDate(2020, 1, 2)}})
+		due.Overdue = true
+		if got, err := svc.UpdateColumn(t.Context(), due); err != nil || !reflect.DeepEqual(got, due) {
+			t.Errorf("UpdateColumn = %+v, %v; want %+v", got, err, due)
+		}
+		back := mustAddColumnWith(t, svc, todo.Column{CollectionID: c.ID, Name: "Back by", Type: todo.TypeDate, HasTime: true, Overdue: true})
+		r := mustQuery(t, svc, v.ID)
+		if want := withStamps(c, todo.ViewColumn{Column: due}, todo.ViewColumn{Column: back}); !back.Overdue || !reflect.DeepEqual(r.Columns, want) {
+			t.Errorf("columns = %+v, want %+v", r.Columns, want)
+		}
+		if !reflect.DeepEqual(r.Tasks, []todo.Task{milk}) {
+			t.Errorf("tasks = %+v, want %+v as it was", r.Tasks, milk)
 		}
 	})
 

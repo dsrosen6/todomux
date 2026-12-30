@@ -111,9 +111,24 @@ func takes(c todo.Column) string {
 // decode reads v, a value given for custom column c. The result is nil for
 // an empty value.
 func (s *server) decode(c todo.Column, v any) (todo.Value, error) {
+	return decode(c, v, s.date, ", or null to leave it empty")
+}
+
+// ReadValue reads v for custom column c as tools read it, for `todomux add`.
+// Dates in words count from now, with weeks starting on weekStart. Its errors
+// say what the column takes, but not null, which a command can't be given.
+func ReadValue(c todo.Column, v any, now time.Time, weekStart time.Weekday) (todo.Value, error) {
+	return decode(c, v, func(text string, withTime bool) (todo.Date, error) {
+		return readDate(text, now, weekStart, withTime)
+	}, "")
+}
+
+// decode is [server.decode], reading dates with date. orEmpty is what its
+// errors add to what the column takes: how to leave it empty.
+func decode(c todo.Column, v any, date func(text string, withTime bool) (todo.Date, error), orEmpty string) (todo.Value, error) {
 	wrong := func() error {
 		got, _ := json.Marshal(v)
-		return fmt.Errorf("column %q takes %s, or null to leave it empty, not %s", c.Name, takes(c), got)
+		return fmt.Errorf("column %q takes %s%s, not %s", c.Name, takes(c), orEmpty, got)
 	}
 	if v == nil {
 		return nil, nil
@@ -145,7 +160,7 @@ func (s *server) decode(c todo.Column, v any) (todo.Value, error) {
 		if !isText {
 			return nil, wrong()
 		}
-		d, err := s.date(text, c.HasTime)
+		d, err := date(text, c.HasTime)
 		if err != nil {
 			return nil, fmt.Errorf("column %q: %w", c.Name, err)
 		}
@@ -252,7 +267,11 @@ func texts(v any) ([]string, bool) {
 // Other forms, such as 12/5, could mean two days. withTime says that a time
 // of day is wanted too, for the example in the error.
 func (s *server) date(text string, withTime bool) (todo.Date, error) {
-	return datefmt.Format{}.ParseAt(text, s.now(), s.query().WeekStart, withTime)
+	return readDate(text, s.now(), s.query().WeekStart, withTime)
+}
+
+func readDate(text string, now time.Time, weekStart time.Weekday, withTime bool) (todo.Date, error) {
+	return datefmt.Format{}.ParseAt(text, now, weekStart, withTime)
 }
 
 // A taskArg is what is given for a task's title, body and columns. What is

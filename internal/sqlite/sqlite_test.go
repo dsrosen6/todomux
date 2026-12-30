@@ -594,6 +594,43 @@ func TestMigrateTaskOrder(t *testing.T) {
 	want("Milk", "Eggs", "Jam", "New")
 }
 
+// TestMigrateOverdueDates upgrades a database from before Date columns could
+// show past dates as overdue: they don't until it is turned on, and keep their
+// other settings.
+func TestMigrateOverdueDates(t *testing.T) {
+	ctx, path := t.Context(), filepath.Join(t.TempDir(), "todomux.db")
+	openWith(t, path, realMigrations(t, 6)).Close()
+	db, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = db.Exec(`INSERT INTO collections (id, name) VALUES (1, 'Work');
+		INSERT INTO columns (id, collection_id, name, type, position, config) VALUES
+		(3, 1, 'Due', 'date', 1, '{}'), (4, 1, 'Call', 'date', 2, '{"has_time":true}')`)
+	db.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	s := openWith(t, path, realMigrations(t, 7))
+	due := todo.Column{ID: 3, CollectionID: 1, Name: "Due", Type: todo.TypeDate}
+	call := todo.Column{ID: 4, CollectionID: 1, Name: "Call", Type: todo.TypeDate, HasTime: true}
+	want := func() {
+		t.Helper()
+		if got, err := s.ListColumns(ctx, 1); err != nil || !reflect.DeepEqual(got, []todo.Column{due, call}) {
+			t.Errorf("columns = %+v, %v; want %+v", got, err, []todo.Column{due, call})
+		}
+	}
+	want()
+	call.Overdue = true
+	if err := s.UpdateColumn(ctx, call); err != nil {
+		t.Fatal(err)
+	}
+	s.Close()
+	s = openWith(t, path, realMigrations(t, 7))
+	want()
+}
+
 // TestOptionColors reads options stored before they had colors, and with one
 // only a newer todomux knows: they are plain.
 func TestOptionColors(t *testing.T) {

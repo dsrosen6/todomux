@@ -82,6 +82,7 @@ func testChangeColumnType(t *testing.T, newService func(t *testing.T) todo.Servi
 			{"SameType", todo.Column{ID: store.ID, Type: todo.TypeText}, todo.ErrInvalid},
 			{"BadType", todo.Column{ID: store.ID, Type: "colour"}, todo.ErrInvalid},
 			{"TimeOnNumber", todo.Column{ID: store.ID, Type: todo.TypeNumber, HasTime: true}, todo.ErrInvalid},
+			{"OverdueOnNumber", todo.Column{ID: store.ID, Type: todo.TypeNumber, Overdue: true}, todo.ErrInvalid},
 			{"OptionsOnCheckbox", todo.Column{ID: store.ID, Type: todo.TypeCheckbox, Options: []todo.Option{{Label: "a"}}}, todo.ErrInvalid},
 			{"BlankOption", todo.Column{ID: store.ID, Type: todo.TypeSelect, Options: []todo.Option{{Label: " "}}}, todo.ErrInvalid},
 			{"Missing", todo.Column{ID: 999, Type: todo.TypeText}, todo.ErrNotFound},

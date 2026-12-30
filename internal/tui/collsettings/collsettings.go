@@ -17,7 +17,8 @@
 // can only be renamed; adds
 // custom columns (name, then
 // type, then a Date's time of day or a Select's options); renames,
-// retypes and deletes them, warning before values are lost; edits a
+// retypes and deletes them, warning before values are lost; chooses whether a
+// Date column's past dates show as overdue; edits a
 // Select or Multi-select column's options, their colors included, and a
 // Status column's categories and statuses (see [statusedit]).
 //
@@ -314,7 +315,8 @@ type editor struct {
 }
 
 // typePicker is the list of types, open under a column to change its
-// type, or under "+ New column…" for a new column.
+// type, or under "+ New column…" for a new column. Under a Date column it is
+// also the list of how its past dates look.
 type typePicker struct {
 	// col is the column whose type changes; its ID is 0 for a new column
 	// named name.
@@ -323,12 +325,14 @@ type typePicker struct {
 	// timing is set once Date is chosen, while choosing whether it has a
 	// time of day.
 	timing bool
+	// past is set while choosing how a Date column's past dates look.
+	past   bool
 	cursor int
 }
 
 // size is the number of entries in the picker's list.
 func (p *typePicker) size() int {
-	if p.timing {
+	if p.timing || p.past {
 		return 2
 	}
 	return len(columnTypes)
@@ -672,8 +676,15 @@ func (m *Model) action(a keymap.Action, count int) (tea.Cmd, bool) {
 		}
 		m.pick = &typePicker{col: it.col, cursor: slices.Index(columnTypes, it.col.Type)}
 	case keymap.EditOptions:
-		if it.kind != columnItem || (!hasOptions(it.col.Type) && it.col.Type != todo.TypeStatus) {
+		if it.kind != columnItem || (!hasOptions(it.col.Type) && it.col.Type != todo.TypeStatus && it.col.Type != todo.TypeDate) {
 			return nil, false
+		}
+		if it.col.Type == todo.TypeDate {
+			m.pick = &typePicker{col: it.col, past: true}
+			if it.col.Overdue {
+				m.pick.cursor = 1
+			}
+			return nil, true
 		}
 		m.openOptions(it.col)
 	case keymap.MoveItemUp, keymap.MoveItemDown:
@@ -988,6 +999,9 @@ func (m *Model) pickAction(a keymap.Action, count int) (tea.Cmd, bool) {
 	}
 	switch a {
 	case keymap.Select:
+		if p.past {
+			return m.setOverdue(p.cursor == 1), true
+		}
 		if !p.timing {
 			if t := columnTypes[p.cursor]; t == todo.TypeDate {
 				p.timing = true
@@ -1005,6 +1019,20 @@ func (m *Model) pickAction(a keymap.Action, count int) (tea.Cmd, bool) {
 		return nil, true
 	}
 	return nil, false
+}
+
+// setOverdue saves whether past dates of the picker's column show as overdue.
+func (m *Model) setOverdue(on bool) tea.Cmd {
+	env, c := m.env, m.pick.col
+	m.pick = nil
+	if on == c.Overdue {
+		return nil
+	}
+	c.Overdue = on
+	return env.Saving(func() (tea.Msg, error) {
+		col, err := env.Service.UpdateColumn(env.Ctx, c)
+		return doneMsg{col: col, err: err}, err
+	})
 }
 
 // pickType carries out the type chosen in the picker: it adds the new
@@ -1051,7 +1079,7 @@ func (m *Model) pickType(t todo.ColumnType, hasTime bool) tea.Cmd {
 		return widget.ConfirmLoss(env, m.id, c.ID, widget.HasTime, prompt, env.SavingLater(save))
 	}
 	from := c.Type
-	c.Type, c.HasTime, c.Options, c.Categories = t, hasTime, nil, nil
+	c.Type, c.HasTime, c.Overdue, c.Options, c.Categories = t, hasTime, false, nil, nil
 	prompt := func(n int) string { return retypePrompt(c.Name, from, t, n) }
 	return widget.ConfirmLoss(env, m.id, c.ID, nil, prompt, env.SavingLater(func() (tea.Msg, error) {
 		col, err := env.Service.ChangeColumnType(env.Ctx, c)
@@ -1460,8 +1488,12 @@ func (m *Model) show(msg loadedMsg) {
 		}
 	}
 	if p := m.pick; p != nil && p.col.ID != 0 {
-		if _, _, ok := find(p.col.ID); !ok {
+		c, _, ok := find(p.col.ID)
+		switch {
+		case !ok, p.past && c.Type != todo.TypeDate:
 			m.pick = nil
+		case p.past:
+			p.col = c
 		}
 	}
 	if e := m.edit; e != nil && e.on.kind == viewItem && findView(e.on.view) < 0 {
@@ -1580,6 +1612,8 @@ func (m *Model) hints() []hint {
 			out = append(out, hint{keymap.EditOptions, "options"})
 		case it.col.Type == todo.TypeStatus:
 			out = append(out, hint{keymap.EditOptions, "statuses"})
+		case it.col.Type == todo.TypeDate:
+			out = append(out, hint{keymap.EditOptions, "past dates"})
 		}
 		return append(out, hint{keymap.DeleteItem, "delete"}, hint{keymap.AddItem, "new column"}, hint{keymap.Cancel, "close"})
 	case defaultItem:
@@ -1609,13 +1643,16 @@ func showingIn(canvases []todo.Canvas, id todo.ViewID) []string {
 	return names
 }
 
-// typeText describes a column's type, as in "Date · with time" or
+// typeText describes a column's type, as in "Date · with time · overdue" or
 // "Select · 3 options".
 func typeText(c todo.Column) string {
 	s := c.Type.String()
-	switch {
-	case c.Type == todo.TypeDate && c.HasTime:
+	if c.HasTime {
 		s += " · with time"
+	}
+	switch {
+	case c.Overdue:
+		s += " · overdue"
 	case hasOptions(c.Type) && len(c.Options) == 1:
 		s += " · 1 option"
 	case hasOptions(c.Type):
@@ -1878,13 +1915,16 @@ func (m *Model) bodyDefaultView(width int) string {
 	return widget.Fit(textfield.FirstLine(text), max(1, width))
 }
 
-// pickerView renders the open type list (or, for a Date, the time
-// choice), indented under its row.
+// pickerView renders the open type list (or, for a Date, the choice of a time
+// or of how past dates look), indented under its row.
 func (m *Model) pickerView(p *typePicker, width int) []string {
 	var entries []string
-	if p.timing {
+	switch {
+	case p.past:
+		entries = []string{"Past dates look like any other", "Past dates show as overdue until done"}
+	case p.timing:
 		entries = []string{"Date only", "Date and time"}
-	} else {
+	default:
 		for _, t := range columnTypes {
 			entries = append(entries, widget.Accent.Render(pad(Icon(t), 4))+t.String())
 		}

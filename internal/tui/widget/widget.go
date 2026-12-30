@@ -413,17 +413,19 @@ type BrowseMsg struct {
 // OpenTaskMsg asks the canvas to open the task page of Task over the
 // canvas. Edit, when not 0, is a column whose field opens for editing at
 // once (a Text value of several lines the Table can't edit in its cell), as
-// At says.
+// At says. View is the view the task was opened from, whose check says there
+// too whether the task is done, or 0.
 type OpenTaskMsg struct {
 	Task todo.TaskID
+	View todo.ViewID
 	Edit todo.ColumnID
 	At   EditAt
 }
 
 // OpenTask returns a command asking the canvas to open the task page of
-// task id. See [OpenTaskMsg].
-func OpenTask(id todo.TaskID) tea.Cmd {
-	return func() tea.Msg { return OpenTaskMsg{Task: id} }
+// task id, opened from view. See [OpenTaskMsg].
+func OpenTask(id todo.TaskID, view todo.ViewID) tea.Cmd {
+	return func() tea.Msg { return OpenTaskMsg{Task: id, View: view} }
 }
 
 // EditAt is how a text field opens on the value it edits.

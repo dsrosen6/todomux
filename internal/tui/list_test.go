@@ -113,6 +113,11 @@ var listPlaces = []listPlace{
 		h.toColumn("Size")
 		h.press("t", "home", "down", "down", "enter")
 	}},
+	{name: "how a date column's past dates look", top: keymap.Choosing, short: true, open: func(h *harness) {
+		mustAddColumn(h.t, h.svc, h.column("Size").CollectionID, "Due", todo.TypeDate)
+		h.later()
+		h.openOptions("Due")
+	}},
 	{name: "options", top: keymap.OptionEditor, open: func(h *harness) { h.openOptions("Size") }, made: []madeThings{columnOptions},
 		search: &listSearch{text: "ze 07", finds: "› Size 07", stays: "+ New option…", hides: "Size 01"}},
 	{name: "option colors", top: keymap.Choosing, open: func(h *harness) { h.openOptions("Size"); h.press("c") }},

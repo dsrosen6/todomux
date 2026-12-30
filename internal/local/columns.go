@@ -263,6 +263,9 @@ func cleanColumn(c *todo.Column, old todo.Column) error {
 	if c.HasTime && c.Type != todo.TypeDate {
 		return todo.Invalidf("a %s column has no time", c.Type)
 	}
+	if c.Overdue && c.Type != todo.TypeDate {
+		return todo.Invalidf("a %s column has no overdue dates", c.Type)
+	}
 	if len(c.Options) > 0 && !hasOptions(c.Type) {
 		return todo.Invalidf("a %s column has no options", c.Type)
 	}

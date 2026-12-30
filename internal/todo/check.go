@@ -117,6 +117,22 @@ func (r ViewResult) Checked(t Task) bool {
 	return false
 }
 
+// Overdue reports whether t's value in column c is to be shown as overdue on
+// the day today: c shows past dates so (see [Column.Overdue]), the value's day
+// is before today, whatever its time of day, and t isn't done. Done is what the
+// view's check says, or the collection's where the view has none. With neither
+// no task is done.
+func (r ViewResult) Overdue(c Column, t Task, today Date) bool {
+	d, ok := t.Values[c.ID].(Date)
+	if !ok || !c.Overdue || !d.DateOnly().Time.Before(today.Time) {
+		return false
+	}
+	if _, ok := r.CheckColumn(); !ok {
+		r.View.Check = r.Collection.Check
+	}
+	return !r.Checked(t)
+}
+
 // ToggleCheck returns the patch that flips t's check. ok is false when the
 // view has none.
 //

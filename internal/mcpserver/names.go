@@ -156,7 +156,13 @@ func (t table) columns() []todo.Column {
 
 // column returns t's column called name.
 func (t table) column(name string) (todo.Column, error) {
-	return byName("column", " in "+t.Name, name, t.columns(), func(c todo.Column) string { return c.Name })
+	return ColumnNamed(name, t.Collection, t.columns())
+}
+
+// ColumnNamed returns the one of cols, columns of c, called name. An unknown
+// name is an error saying which there are.
+func ColumnNamed(name string, c todo.Collection, cols []todo.Column) (todo.Column, error) {
+	return byName("column", " in "+c.Name, name, cols, func(c todo.Column) string { return c.Name })
 }
 
 // nameOf returns the name of t's column with the given ID.

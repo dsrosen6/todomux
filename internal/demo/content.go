@@ -76,7 +76,7 @@ func (s *seeder) work() {
 		Options: []todo.Option{colored("Urgent", todo.ColorRed), colored("High", todo.ColorOrange), colored("Medium", todo.ColorYellow), colored("Low", todo.ColorGray)}})
 	tags := s.column(c.ID, todo.Column{Name: "Tags", Type: todo.TypeMultiSelect,
 		Options: options("Backend", "Frontend", "Docs", "Ops", "Design", "Bug", "Meeting")})
-	due := s.column(c.ID, todo.Column{Name: "Due", Type: todo.TypeDate})
+	due := s.column(c.ID, todo.Column{Name: "Due", Type: todo.TypeDate, Overdue: true})
 	scheduled := s.column(c.ID, todo.Column{Name: "Scheduled", Type: todo.TypeDate, HasTime: true})
 	estimate := s.column(c.ID, todo.Column{Name: "Estimate", Type: todo.TypeNumber})
 	billable := s.column(c.ID, todo.Column{Name: "Billable", Type: todo.TypeCheckbox})
@@ -289,7 +289,7 @@ func (s *seeder) home() {
 	done := s.done(c.ID)
 	room := s.column(c.ID, todo.Column{Name: "Room", Type: todo.TypeSelect,
 		Options: options("Kitchen", "Bathroom", "Living room", "Bedroom", "Garden", "Garage")})
-	due := s.column(c.ID, todo.Column{Name: "Due", Type: todo.TypeDate})
+	due := s.column(c.ID, todo.Column{Name: "Due", Type: todo.TypeDate, Overdue: true})
 	cost := s.column(c.ID, todo.Column{Name: "Cost", Type: todo.TypeNumber})
 	s.setDefault(due, todo.Default{Day: "sat"})
 

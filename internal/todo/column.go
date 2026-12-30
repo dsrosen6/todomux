@@ -29,6 +29,9 @@ type Column struct {
 	Type         ColumnType   `json:"type"`
 	// HasTime reports whether a Date column's values include a time of day.
 	HasTime bool `json:"has_time,omitzero"`
+	// Overdue reports whether a Date column's past dates are shown as
+	// overdue on tasks that aren't done: see [ViewResult.Overdue].
+	Overdue bool `json:"overdue,omitzero"`
 	// Options are the ordered choices of a Select or Multi-select column.
 	Options []Option `json:"options,omitzero"`
 	// Categories are a Status column's ordered categories, each holding

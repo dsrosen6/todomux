@@ -30,9 +30,9 @@ import (
 // color, in version 7 canvases couldn't be moved, in version 8 nothing
 // could be locked, in version 9 collections couldn't be moved, in
 // version 10 views couldn't, in version 11 tasks couldn't be moved or
-// copied, and in version 12 a change to a task couldn't depend on what the
-// task has.
-const APIVersion = 13
+// copied, in version 12 a change to a task couldn't depend on what the
+// task has, and in version 13 no column had overdue dates.
+const APIVersion = 14
 
 // Paths of the two routes that aren't a [Method]. Both are GETs.
 // [VersionPath], the form of [Version] and the way the token is sent must

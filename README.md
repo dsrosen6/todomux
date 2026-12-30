@@ -100,8 +100,23 @@ todomux                       # open the app
 todomux --canvas Work         # open it on the canvas named Work
 todomux add "Buy milk"        # add a task without opening it
 todomux add -c Work "Invoice" # the same, when there are several collections
+todomux add "Report" --set Due=friday # with a value for a column
 todomux show "Due this week"  # print a view without opening it
 ```
+
+`--set` gives the new task a value for a column, by the column's name, and can be given again for others:
+
+```sh
+todomux add -c Work "Send the invoice" --set Due=friday --set Status=Doing --set Tags=money,client
+```
+
+- A date is `2026-12-20` or words such as `tomorrow` and `"next friday"`, with a time in a column that has
+  one: `2026-12-20T14:30`, `"fri 2pm"`. A checkbox takes `true` or `false`, and an option or status goes by
+  its name. The task's text is set by its column's name too: `--set "Notes=Ask Ann first"`.
+- A Multi-select takes several options with commas between them, or `--set` again for each.
+- `--set Due=` leaves the column empty, even if new tasks start with a value there.
+- With a mistake in any of them, such as an option that doesn't exist, todomux says what is wrong and adds
+  no task.
 
 With no collections yet, `todomux add` makes one called Inbox, just as opening the app for the first
 time does.
@@ -240,7 +255,7 @@ A color is a hex color or the number of a terminal color, from 0 to 255. The nam
 | `muted` | headers, hints, notes |
 | `faint` | done tasks, and what is behind a menu |
 | `done` | the check mark of a done task |
-| `warning` | errors, and questions before something is deleted |
+| `warning` | errors, questions before something is deleted, and overdue dates |
 | `selection` | the background of the row under the cursor, and of selected tasks |
 | `stripe` | the background of every second row, with striped tables |
 | `gray`, `red`, `orange`, `yellow`, `green`, `blue`, `purple`, `pink` | the options and statuses of that color |
@@ -251,6 +266,14 @@ needs a light terminal.
 Each option and status has one of eight colors, or none. New ones get a color by themselves. To choose
 another, put the cursor on the option or status, in Collection settings (`C`) or a table's column menu
 (`m`), and press `c`. Those made before todomux had colors stay plain until you do.
+
+### Overdue dates
+
+A date column can show past dates as overdue, in the `warning` color. It is off until you turn it on:
+put the cursor on the column in Collection settings (`C`), press `o` (`go` in the vim keymap) and choose
+"Past dates show as overdue until done". A date is overdue from the day after it, also when it has a time
+of day, while its task isn't done. What counts as done is the view's Done when, or the collection's where
+the view has none; with neither, every past date in the column is overdue.
 
 ### Table lines
 
@@ -294,7 +317,7 @@ count or `j`, `k`, `G` or `gg` the titles of the tasks.
 
 Lists in menus and dialogs have the same movement keys, `o` to add a row, `dd` to delete one and, where
 their order is yours, `J` / `K` to move one down / up. In Collection settings `go` opens the options of
-a column.
+a column, or how a date column's past dates look.
 
 On widgets and canvases:
 
@@ -361,11 +384,11 @@ A checklist is printed as `[x] Title` lines, or as titles without boxes when the
 when, a table as aligned columns, and a number view as its number. Names are matched in full,
 ignoring case. In a terminal, long values are cut short and the last columns left out where they
 don't fit. Piped or redirected, every column is printed, without color. In a terminal the colors are
-those of the app's theme, options and statuses in their own, and `NO_COLOR` turns them off. A title
-or text of several lines is cut to its first.
+those of the app's theme, options and statuses in their own and overdue dates in `warning`, and
+`NO_COLOR` turns them off. A title or text of several lines is cut to its first.
 
-Your shell can complete the names of views, collections and canvases: `todomux completion --help` says
-how to set that up in bash, zsh and fish.
+Your shell can complete the names of views, collections and canvases, and of columns and their options
+after `--set`: `todomux completion --help` says how to set that up in bash, zsh and fish.
 
 ### In scripts
 
@@ -450,7 +473,8 @@ An assistant can:
   that don't sort show
 - make a collection from a description, such as "a reading list with a status and a rating"
 - rename and delete collections and columns, put collections in order, add columns, change their types,
-  options and statuses with their colors, and set what new tasks start with
+  options and statuses with their colors, choose which date columns show overdue dates, and set what
+  new tasks start with
 - make a view from a description, such as "unread books sorted by rating", and change any of its
   settings: filter, sort, what counts as done, a table's columns, a number's sum and style
 - copy and delete views, and put a collection's views in order
