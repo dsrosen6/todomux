@@ -69,7 +69,7 @@ A web address, `http` or `https`, somewhere in a task's text, which a key opens 
 _Avoid_: URL, hyperlink
 
 **Undo**:
-Taking back the last change made to tasks in this app window, then the one before, with `u`: an edit of one value (a title, a body or a column's value, ticking included), adding a task, a delete or a Put. Deletes of views, canvases, collections and columns are taken back too. Tasks deleted, put or ticked together are taken back together, and an added task goes to the Trash. It leaves a value that has been changed since as it is, and never takes back what another window, machine or assistant did: what that deleted is restored from the Trash.
+Taking back the last change made to tasks in this app window, then the one before, with `u`: an edit of one value (a title, a body or a column's value, ticking included), adding a task, a delete or a Put. Deletes of views, canvases, collections and columns are taken back too. Tasks deleted, put, ticked or pasted together are taken back together, and an added task goes to the Trash. It leaves a value that has been changed since as it is, and never takes back what another window, machine or assistant did: what that deleted is restored from the Trash.
 _Avoid_: Revert, rollback
 
 **Redo**:
@@ -110,7 +110,7 @@ How a view renders its tasks: Checklist, Table, or Number.
 _Avoid_: Layout, mode, display
 
 **Done when**:
-What marks tasks done: a Checkbox column, a particular status of a Status column, a category of a Status column, or none. Each Checklist or Table view has its own, chosen in View settings. Each collection has one too, chosen in Collection settings: its new views start with it, assistants go by it when they name no view, and so do Overdue dates where the view has none. Changing the collection's leaves the views it has as they are. A new collection's is its Done column; one with none takes the Complete category of a Status column added with the standard categories, and nothing else ever sets it but the user or an assistant.
+What marks tasks done: a Checkbox column, a particular status of a Status column, a category of a Status column, or none. Each Checklist or Table view has its own, chosen in View settings. Each collection has one too, chosen in Collection settings: its new views start with it, assistants go by it when they name no view, and so do Overdue dates where the view has none and the `- [x]` lines given to `todomux add -`. Changing the collection's leaves the views it has as they are. A new collection's is its Done column; one with none takes the Complete category of a Status column added with the standard categories, and nothing else ever sets it but the user or an assistant.
 
 In a view, its boxes show in a Checklist, space toggles it, and a task it counts as done is styled as done. A task whose toggle drops it from the view lingers, ticked, for `done_linger` seconds or until the cursor leaves it. Ticking a status sets it; ticking a category sets its first status; unticking sets the collection's default status when that status doesn't count as done, else the first status of the first (other) category.
 _Avoid_: Check column, Check with, Done column (Done is only the default)
@@ -200,6 +200,10 @@ _Avoid_: Daemon, unit, agent, background process
 **Update**:
 Putting the latest release of todomux in place of the one that is running, on one machine, with `todomux update` or Update todomux in the app, and restarting the service if it runs the file replaced. The release's binary is downloaded, however the one before was installed. On a client it is that machine alone, never the server, and it asks first when the release speaks another API version than the server, offering the server's version too when that is newer than this one. An assistant never updates todomux. With the Updates Setting at `notify`, the app says when there is a newer release, for which it looks once a day at most, or when its server runs a newer version. At `auto` it installs by itself: on a client the server's version and no other, and with no server configured the latest release; but never over the file that the machine's own Service runs, where it does what `notify` does.
 _Avoid_: Upgrade, self-update, install (for the whole)
+
+**Backup**:
+A copy of the database that the user makes with `todomux backup` or Back up database in the app, on the machine the database is on. todomux never deletes one, unlike the copy it makes by itself before upgrading a database's format, of which it keeps only the latest. An assistant never makes one.
+_Avoid_: Export, snapshot, dump
 
 ## Assistants
 

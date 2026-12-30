@@ -130,6 +130,7 @@ Places where you type: Command palette, Filtering options, Server connection, Se
 | `server.open` | server connection | Canvas | `ctrl+w S` |
 | `assistant.open` | connect an assistant | Canvas | no key |
 | `app.update` | update todomux | Canvas | no key |
+| `app.backup` | back up database | Canvas | no key |
 | `app.about` | about todomux | Canvas | no key |
 | `palette.open` | command palette | Canvas | `:` |
 | `trash.open` | trash | Canvas | no key |

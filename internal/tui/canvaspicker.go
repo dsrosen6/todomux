@@ -178,7 +178,7 @@ func (p *canvasPicker) action(a keymap.Action, count int) (tea.Cmd, bool) {
 			return nil, true
 		}
 		c := canvases[p.cursor]
-		return func() tea.Msg { return deleteCanvasMsg{id: c.id} }, true
+		return p.env.Asking(func() tea.Msg { return deleteCanvasMsg{id: c.id} }), true
 	case keymap.MoveItemUp, keymap.MoveItemDown:
 		if onNew {
 			return nil, true
@@ -192,7 +192,7 @@ func (p *canvasPicker) action(a keymap.Action, count int) (tea.Cmd, bool) {
 				msg.shown = append(msg.shown, canvases[i].id)
 			}
 		}
-		return func() tea.Msg { return msg }, true
+		return p.env.Asking(func() tea.Msg { return msg }), true
 	}
 	i, ok := p.search.Move(a, count, canvasRows(canvases), p.cursor, p.viewport.RowsShown())
 	p.moveTo(canvases, i)
@@ -216,9 +216,9 @@ func (p *canvasPicker) editAction(a keymap.Action) (tea.Cmd, bool) {
 		case name == "":
 			return widget.EmptyCmd("the name"), true // the field stays open
 		case id == 0:
-			return func() tea.Msg { return createCanvasMsg{name: name} }, true
+			return p.env.Asking(func() tea.Msg { return createCanvasMsg{name: name} }), true
 		}
-		return func() tea.Msg { return renameCanvasMsg{id: id, name: name} }, true
+		return p.env.Asking(func() tea.Msg { return renameCanvasMsg{id: id, name: name} }), true
 	case keymap.CancelEdit:
 		p.edit = nil
 	case keymap.DeleteWord, keymap.DeleteToStart:

@@ -228,9 +228,10 @@ func (m *Model) moveCanvas(msg moveCanvasMsg) tea.Cmd {
 func (m *Model) startMove(mv canvasMove) tea.Cmd {
 	m.saving = true
 	env := m.env
-	return func() tea.Msg {
-		return canvasMovedMsg{move: mv, err: env.Service.MoveCanvas(env.Ctx, mv.id, mv.before)}
-	}
+	return env.Saving(func() (tea.Msg, error) {
+		err := env.Service.MoveCanvas(env.Ctx, mv.id, mv.before)
+		return canvasMovedMsg{move: mv, err: err}, err
+	})
 }
 
 // moved handles the end of saving a move, and starts what waits for it. When
@@ -336,10 +337,10 @@ func (m *Model) createCanvas(name string) tea.Cmd {
 		return nil
 	}
 	env := m.env
-	return func() tea.Msg {
+	return env.Saving(func() (tea.Msg, error) {
 		c, err := env.Service.SaveCanvas(env.Ctx, todo.Canvas{Name: name, Root: todo.WidgetNode{}})
-		return canvasCreatedMsg{canvas: c, err: err}
-	}
+		return canvasCreatedMsg{canvas: c, err: err}, err
+	})
 }
 
 // created handles the end of creating a canvas: on success the prompt, or the
@@ -429,14 +430,14 @@ func (m *Model) renameCanvas(id todo.CanvasID, name string) tea.Cmd {
 // be of its layout, have finished.
 func (m *Model) renameSaved(id todo.CanvasID, name string) tea.Cmd {
 	env := m.env
-	return m.whenSaved(func() tea.Msg {
+	return m.whenSaved(m.env.Saving(func() (tea.Msg, error) {
 		c, err := env.Service.GetCanvas(env.Ctx, id)
 		if err == nil {
 			c.Name = name
 			_, err = env.Service.SaveCanvas(env.Ctx, c)
 		}
-		return canvasRenamedMsg{id: id, name: name, err: err}
-	})
+		return canvasRenamedMsg{id: id, name: name, err: err}, err
+	}))
 }
 
 // renamed handles the end of renaming a canvas that wasn't open: the field
@@ -482,17 +483,17 @@ func (m *Model) deleteCanvas(env widget.Env, id todo.CanvasID) tea.Cmd {
 		m.drag = nil
 	}
 	moves := m.moves
-	return m.whenSaved(func() tea.Msg {
+	return m.whenSaved(m.env.Saving(func() (tea.Msg, error) {
 		msg := canvasDeletedMsg{id: id, ref: ref, index: index, change: d, moves: moves, was: was}
 		msg.err = env.Service.DeleteCanvas(env.Ctx, id)
 		list, fresh, err := canvasesLeft(env)
 		msg.fresh = fresh
 		if err != nil && !connection.Lost(err) {
-			return fatalMsg{err}
+			return fatalMsg{err}, err
 		}
 		msg.list = list
-		return msg
-	})
+		return msg, msg.err
+	}))
 }
 
 // canvasesLeft lists the canvases left after a delete, creating Main when

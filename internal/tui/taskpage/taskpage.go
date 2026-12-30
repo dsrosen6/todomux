@@ -182,7 +182,7 @@ func (m *Model) delete() tea.Cmd {
 		return nil
 	}
 	m.deleting = true
-	return widget.DeleteTasks([]todo.Task{m.task}, func(err error) tea.Msg { return deletedMsg{err} })
+	return m.env.DeleteTasks([]todo.Task{m.task}, func(err error) tea.Msg { return deletedMsg{err} })
 }
 
 // errGone is what the page says when its task has gone while the user was
@@ -507,7 +507,7 @@ func (m *Model) patch(c todo.Column, p todo.TaskPatch, edit *typed) tea.Cmd {
 	}
 	was := m.task
 	m.task = m.task.Apply(p)
-	return widget.Edit(was, c, p, func(t todo.Task, err error) tea.Msg {
+	return m.env.Edit(was, c, p, func(t todo.Task, err error) tea.Msg {
 		return savedMsg{task: t, edit: edit, err: err}
 	})
 }

@@ -11,6 +11,8 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/charmbracelet/x/term"
+
 	"github.com/dsrosen6/todomux/internal/browser"
 	"github.com/dsrosen6/todomux/internal/cli"
 	"github.com/dsrosen6/todomux/internal/daemon"
@@ -30,6 +32,8 @@ func main() {
 		Terminal:  func() *cli.Terminal { return cli.TerminalOf(os.Stdout, os.Environ()) },
 		Host:      daemon.ThisMachine(),
 		Releases:  cli.Releases,
+
+		StdinTerminal: term.IsTerminal(os.Stdin.Fd()),
 	}
 	code := cli.Execute(ctx, env, runTUI)
 	stop()
@@ -57,6 +61,9 @@ func runTUI(ctx context.Context, svc todo.Service, opts cli.TUIOptions) error {
 	}
 	if opts.About != nil {
 		tuiOpts = append(tuiOpts, tui.WithAbout(func() tui.About { return tui.About(opts.About()) }))
+	}
+	if opts.Backup != nil {
+		tuiOpts = append(tuiOpts, tui.WithBackup(opts.Backup))
 	}
 	if opts.Settings != nil {
 		tuiOpts = append(tuiOpts, tui.WithSettings(settings{opts.Settings}))

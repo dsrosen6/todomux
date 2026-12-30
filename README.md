@@ -101,7 +101,9 @@ todomux --canvas Work         # open it on the canvas named Work
 todomux add "Buy milk"        # add a task without opening it
 todomux add -c Work "Invoice" # the same, when there are several collections
 todomux add "Report" --set Due=friday # with a value for a column
+cat list.txt | todomux add -  # add a task for each line
 todomux show "Due this week"  # print a view without opening it
+todomux backup                # make a safe copy of your tasks (see Backing up)
 ```
 
 `--set` gives the new task a value for a column, by the column's name, and can be given again for others:
@@ -117,6 +119,21 @@ todomux add -c Work "Send the invoice" --set Due=friday --set Status=Doing --set
 - `--set Due=` leaves the column empty, even if new tasks start with a value there.
 - With a mistake in any of them, such as an option that doesn't exist, todomux says what is wrong and adds
   no task.
+
+With `-` as the title, `todomux add` reads standard input and adds a task for each line, in order:
+
+```sh
+cat groceries.txt | todomux add -c Groceries -
+```
+
+- Values given with `--set` go to every task. With a mistake in one, no task is added.
+- Blank lines are skipped, and list marks at the start of a line are taken off: `- `, `* `, `1. ` and `- [ ]`.
+  A line that starts with `- [x]` adds its task as done, by the collection's Done when, whatever `--set`
+  says; in a collection without one it adds a plain task.
+- A line that can't be added doesn't stop the others. If the server is lost partway, todomux stops there.
+  Either way it lists the lines that weren't added, with their numbers and why, and exits with an error. One
+  that may have been added all the same is named as such, and never sent again.
+- In a terminal, without a pipe, it reads what you type until `ctrl+d`.
 
 With no collections yet, `todomux add` makes one called Inbox, just as opening the app for the first
 time does.
@@ -154,6 +171,13 @@ task's page. It looks in the cell or field under the cursor, then the title, the
 too) and last the notes, for an address that starts with `http://` or `https://`, and opens no other kind.
 The browser is the one on the machine the app runs on, wherever the tasks are. Over SSH, or with no
 browser there, `x` copies the address to the clipboard instead, as `y` copies text.
+
+To add a whole list, copy it and paste it while you type the title of a new task: each line becomes a
+task, and the first joins what you have typed. Blank lines are skipped, and list marks (`- `, `* `, `1. `,
+`- [ ]` and `- [x]`) are taken off. A `- [x]` line is added as done, if the view has a **Done when**. More
+than 20 tasks are added only once you say yes. One `u` takes them all back. If some can't be added, the
+bottom line says how many were, and the first of the rest is back in the field: `enter` adds them all, and
+`ctrl+c` drops them.
 
 `u` undoes your last change to a task: a title, a value, a tick, its text, or adding it. Then it undoes
 the one before, wherever that task is now. It also undoes deletes, and puts of tasks
@@ -362,7 +386,9 @@ the config file: then the first `esc` saves and closes.
   new, such as a column's name, have no modes, and `esc` or `ctrl+c` cancels. `ctrl+u` deletes back to
   the start of the line while you type, and moves half a page only in lists.
 - **Quitting**: `q` and `ctrl+c` quit todomux from the canvas only, in both keymaps. In a window or a
-  menu they go back, as `esc` does.
+  menu they go back, as `esc` does. Changes still being saved are finished first, and if one fails
+  todomux stays open and says why. It also stays open to ask a question it was still preparing, such as
+  whether to delete a column. A second `q` doesn't wait.
 - **Search**: `/` keeps every task on screen, highlights the matches and goes to the first. After
   `enter`, `n` and `N` go to the next and the previous one, and `esc` clears the highlights. Lists
   of anything but tasks, such as canvases, collections, a column's options, the Settings menu and the
@@ -683,13 +709,21 @@ with `--db`, `db` or `TODOMUX_DB`, keeps the permissions it has, so you can shar
 ### Backing up
 
 While todomux or its server is running, don't copy the database file: recent changes may be in
-another file beside it, and the copy could be incomplete or damaged. Let SQLite make the copy, with
-its `sqlite3` command (a package of its own on most systems, such as `sqlite3` with apt or
-Homebrew), which is safe at any time:
+another file beside it, and the copy could be incomplete or damaged. Let todomux make the copy, which
+is safe at any time:
 
 ```sh
-sqlite3 ~/.local/share/todomux/todomux.db ".backup 'todomux-backup.db'"
+todomux backup                   # a dated file beside the database
+todomux backup ~/tasks.db        # a file you name
 ```
+
+It prints where the copy is, which only you can read. It doesn't replace a file that exists unless you
+add `--force`, and even then not one that is open, nor the database itself. **Back up database** in the
+app's `:` palette makes the dated copy too. On a client your tasks are on the server, so run
+`todomux backup` there.
+
+todomux never deletes these copies. The one it makes by itself before a new version changes the
+database's format, `todomux.db.bak-v` and a number, is replaced by the next of its kind.
 
 To restore a backup, close todomux and stop the server (`systemctl --user stop todomux` if it is
 installed as a service). Delete any `todomux.db-wal` and `todomux.db-shm` beside the database, and

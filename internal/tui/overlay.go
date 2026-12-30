@@ -14,6 +14,7 @@ import (
 	"github.com/dsrosen6/todomux/internal/tui/keymap"
 	"github.com/dsrosen6/todomux/internal/tui/layout"
 	"github.com/dsrosen6/todomux/internal/tui/reorder"
+	"github.com/dsrosen6/todomux/internal/tui/statusedit"
 	"github.com/dsrosen6/todomux/internal/tui/taskpage"
 	"github.com/dsrosen6/todomux/internal/tui/viewsettings"
 	"github.com/dsrosen6/todomux/internal/tui/widget"
@@ -36,7 +37,7 @@ import (
 // [widget.CloseMsg], [widget.CloseAllMsg], [widget.CollectionSettingsMsg]
 // (which opens that collection's settings page over it: it stays drawn,
 // dimmed, behind the page, and closing the page brings it back, reloaded),
-// [widget.EditMsg], [widget.AddMsg], [widget.DeleteMsg], [widget.TrashMsg] (the Trash, over it likewise),
+// [widget.EditMsg], [widget.AddMsg], [widget.FoundMsg], [widget.DeleteMsg], [widget.TrashMsg] (the Trash, over it likewise),
 // [widget.BrowseMsg] (the collection browser, over it likewise) and
 // [widget.OpenTaskMsg] (the task page, over it likewise). Its key hints go
 // in the footer only: it lists them in Hints, and may word them as a
@@ -223,7 +224,7 @@ func (m *Model) toOverlay(cmd tea.Cmd) tea.Cmd {
 		return nil
 	}
 	gen, from := m.overlay.gen, m.overlay.overlay
-	return tag(cmd, func(msg tea.Msg) tea.Msg { return overlayMsg{gen: gen, msg: msg, from: from} })
+	return widget.Tag(cmd, func(msg tea.Msg) tea.Msg { return overlayMsg{gen: gen, msg: msg, from: from} })
 }
 
 // overlayMsg handles an overlay command's result: requests are carried out
@@ -245,7 +246,7 @@ func (m *Model) overlayMsg(msg overlayMsg) tea.Cmd {
 		m.linesRemoved(removed)
 	}
 	if cmd, ok := m.tasksRequest(msg.msg, func(cmd tea.Cmd) tea.Cmd {
-		return tag(cmd, func(inner tea.Msg) tea.Msg { return overlayMsg{gen: msg.gen, msg: inner, from: msg.from} })
+		return widget.Tag(cmd, func(inner tea.Msg) tea.Msg { return overlayMsg{gen: msg.gen, msg: inner, from: msg.from} })
 	}); ok {
 		return cmd
 	}
@@ -259,7 +260,7 @@ func (m *Model) overlayMsg(msg overlayMsg) tea.Cmd {
 		if o != nil && o.overlay == msg.from {
 			return m.toOverlay(cmd)
 		}
-		return tag(cmd, func(inner tea.Msg) tea.Msg { return overlayMsg{gen: msg.gen, msg: inner, from: msg.from} })
+		return widget.Tag(cmd, func(inner tea.Msg) tea.Msg { return overlayMsg{gen: msg.gen, msg: inner, from: msg.from} })
 	}
 	if done, ok := msg.msg.(trashDoneMsg); ok {
 		// What left the Trash has, even if the overlay has closed.
@@ -276,6 +277,18 @@ func (m *Model) overlayMsg(msg overlayMsg) tea.Cmd {
 	if o == nil || o.gen != msg.gen {
 		if lostText(msg.msg) != "" {
 			m.keepUnsaved(msg.from, msg.msg)
+		}
+		if !m.quitting {
+			return nil
+		}
+		// Quitting waits for a question, whose window opens again for it.
+		if q, ok := msg.msg.(widget.ConfirmMsg); ok {
+			open := m.showOverlay(msg.from, 0)
+			m.ask(q.Prompt, m.toOverlay(q.Yes))
+			return open
+		}
+		if cmd, ok := statusedit.Update(msg.msg); ok {
+			return widget.Tag(cmd, func(inner tea.Msg) tea.Msg { return overlayMsg{gen: msg.gen, msg: inner, from: msg.from} })
 		}
 		return nil
 	}
@@ -342,7 +355,7 @@ func (m *Model) overlayAction(a keymap.Action, count int) tea.Cmd {
 	}
 	switch a {
 	case keymap.Quit: // only with no canvas to go back to: see [connectDialog.Contexts]
-		return tea.Quit
+		return m.quit()
 	case keymap.Undo:
 		return m.undo()
 	case keymap.Redo:

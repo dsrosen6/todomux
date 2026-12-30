@@ -65,6 +65,8 @@ type Environment struct {
 	Stdin     io.Reader
 	Stdout    io.Writer
 	Stderr    io.Writer
+	// StdinTerminal says that Stdin is a terminal, and not a pipe or a file.
+	StdinTerminal bool
 	// Terminal describes the terminal that Stdout is, or is nil (as its
 	// result may be) when Stdout isn't one, but a pipe or a file.
 	Terminal func() *Terminal
@@ -105,6 +107,9 @@ type TUIOptions struct {
 	// About says which todomux this is, and where its settings and the
 	// tasks the app shows now are.
 	About func() About
+	// Backup copies the local database to a dated file beside it, and
+	// returns that file's path.
+	Backup func(ctx context.Context) (string, error)
 	// Update updates todomux on this machine, or is nil when it can't
 	// here.
 	Update *Updater
@@ -175,7 +180,7 @@ func NewRootCmd(env Environment, runTUI TUIRunner) *cobra.Command {
 	root.PersistentFlags().String("config", "", "config file (default $XDG_CONFIG_HOME/todomux/config.json)")
 	root.PersistentFlags().String("db", "", "local database file to use, even if a server is configured; only the app and serve create a missing one (default $XDG_DATA_HOME/todomux/todomux.db)")
 
-	root.AddCommand(newAddCmd(env), newShowCmd(env), newConfigCmd(env), newServeCmd(env), newMCPCmd(env), newUpdateCmd(env), newVersionCmd(), newCompletionCmd())
+	root.AddCommand(newAddCmd(env), newShowCmd(env), newBackupCmd(env), newConfigCmd(env), newServeCmd(env), newMCPCmd(env), newUpdateCmd(env), newVersionCmd(), newCompletionCmd())
 
 	// Cobra falls back to os.Args when args are nil.
 	args := env.Args
@@ -241,6 +246,7 @@ func runApp(cmd *cobra.Command, env Environment, runTUI TUIRunner) (err error) {
 		Connections: conns,
 		Assistant:   func() (AssistantSetup, error) { return assistantSetup(env, l) },
 		About:       conns.about,
+		Backup:      func(ctx context.Context) (string, error) { return conns.backup(ctx, "", false) },
 		RememberCanvas: func(name string) error {
 			return updateState(l.paths.State, func(s *state) { s.LastCanvas = name })
 		},

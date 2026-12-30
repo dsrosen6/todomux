@@ -23,29 +23,52 @@ type newTask struct {
 	opts todo.QueryOptions
 }
 
-// addTo adds n to c.
-func (n newTask) addTo(ctx context.Context, svc todo.Service, c todo.Collection) error {
-	var custom []todo.Column
-	if len(n.sets) > 0 {
-		var err error
-		if custom, err = svc.ListColumns(ctx, c.ID); err != nil {
-			return err
-		}
-	}
-	t, noBody, err := n.task(c, custom)
+// addTo adds n to the collection named name, making Inbox first if there is
+// none yet and n has no mistake in it.
+func (n newTask) addTo(ctx context.Context, svc todo.Service, name string) error {
+	d, err := destinationOf(ctx, svc, name)
 	if err != nil {
 		return err
 	}
-	added, err := svc.CreateTask(ctx, t, n.opts)
+	if _, _, err := n.task(d.Collection, d.custom); err != nil {
+		return err
+	}
+	if d, err = d.made(ctx, svc, name); err != nil {
+		return err
+	}
+	t, noBody, err := n.task(d.Collection, d.custom)
 	if err != nil {
 		return err
+	}
+	added, err := n.create(ctx, svc, d.Collection, t, noBody)
+	if added && err != nil {
+		return fmt.Errorf("the task was added, but %w", err)
+	}
+	return err
+}
+
+// create adds t to c. noBody is as [newTask.task] returns it. added says that
+// the task was added, even if there is an error, which then says what is
+// wrong with it.
+func (n newTask) create(ctx context.Context, svc todo.Service, c todo.Collection, t todo.Task, noBody bool) (added bool, err error) {
+	made, err := svc.CreateTask(ctx, t, n.opts)
+	if err != nil {
+		return false, err
 	}
 	// CreateTask takes an empty body for one that wasn't given, and starts
 	// it as the collection's default.
-	if noBody && added.Body != "" {
-		if _, err := svc.UpdateTask(ctx, added.ID, todo.TaskPatch{Body: new("")}, n.opts); err != nil {
-			return fmt.Errorf("the task was added, but %q may still have the text new tasks start with: %w", oneLine(c.Body().Name), err)
+	if noBody && made.Body != "" {
+		if _, err := svc.UpdateTask(ctx, made.ID, todo.TaskPatch{Body: new("")}, n.opts); err != nil {
+			return true, fmt.Errorf("%q may still have the text new tasks start with: %w", oneLine(c.Body().Name), err)
 		}
+	}
+	return true, nil
+}
+
+// checkTitle fails for a title with nothing in it to show.
+func checkTitle(title string) error {
+	if strings.TrimSpace(clean(title)) == "" {
+		return errors.New("task title is empty")
 	}
 	return nil
 }
@@ -57,8 +80,8 @@ func (n newTask) task(c todo.Collection, custom []todo.Column) (t todo.Task, noB
 	t = todo.Task{CollectionID: c.ID, Title: n.title, Values: map[todo.ColumnID]todo.Value{}}
 	var mistakes []string
 	wrong := func(err error) { mistakes = append(mistakes, clean(err.Error())) }
-	if strings.TrimSpace(clean(n.title)) == "" {
-		wrong(errors.New("task title is empty"))
+	if err := checkTitle(n.title); err != nil {
+		wrong(err)
 	}
 	now := time.Now()
 	if n.opts.Zone != nil {

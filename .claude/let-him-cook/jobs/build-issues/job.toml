@@ -12,7 +12,7 @@ keep_logs_days = 30
 
 # By day and by night: by day it leaves more of the usage for the maintainer's own work.
 [[schedule]]
-start = "*-*-* 08..21:00/30"
+start = "*-*-* 08..21:00/15"
 stop = "22:00"
 max_5h = 50
 max_week = 70

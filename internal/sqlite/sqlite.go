@@ -15,7 +15,6 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
-	"syscall"
 	"time"
 
 	"github.com/pressly/goose/v3"
@@ -189,12 +188,8 @@ func MakePrivate(path string) error {
 // OpenExisting is [Open] for a database that must be there already. Where
 // there is no file, it creates nothing and the error wraps [ErrNoDatabase].
 func OpenExisting(ctx context.Context, path string) (*Store, error) {
-	if err := CheckPath(path); err != nil {
+	if err := checkExisting(path); err != nil {
 		return nil, err
-	}
-	// Any other failure is left to open, which words it.
-	if _, err := os.Stat(path); errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ENOTDIR) {
-		return nil, fmt.Errorf("%w at %s", ErrNoDatabase, path)
 	}
 	return open(ctx, path, migrations)
 }
@@ -359,21 +354,16 @@ func backupPrefix(path string) string {
 // latest is kept.
 func backup(ctx context.Context, db *sql.DB, path string, version int64) error {
 	dst := backupPrefix(path) + strconv.FormatInt(version, 10)
-	// VACUUM INTO refuses to overwrite. A backup already at this version is
-	// from an earlier failed upgrade of the same, still intact, database.
+	// A backup already at this version is from an earlier failed upgrade of
+	// the same, still intact, database.
 	if err := os.Remove(dst); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return fmt.Errorf("removing stale backup: %w", err)
 	}
-	// An empty file it does write to, and keeps that one's permissions.
 	f, err := os.OpenFile(dst, os.O_WRONLY|os.O_CREATE|os.O_EXCL, ownerOnly)
 	if err == nil {
-		err = f.Close()
+		err = copyInto(ctx, db, f)
 	}
 	if err != nil {
-		return fmt.Errorf("backing up to %s: %w", dst, err)
-	}
-	if _, err := db.ExecContext(ctx, "VACUUM INTO ?", dst); err != nil {
-		os.Remove(dst) // or it could be taken for a backup
 		return fmt.Errorf("backing up to %s: %w", dst, err)
 	}
 

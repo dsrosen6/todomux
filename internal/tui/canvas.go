@@ -175,24 +175,29 @@ type canvasSave struct {
 func (m *Model) loadCanvas(target canvasTarget) tea.Cmd {
 	env, moves := m.env, m.moves
 	fail := func(err error) tea.Msg { return canvasLoadFailedMsg{target: target, err: err} }
-	return func() tea.Msg {
-		canvases, err := env.Service.ListCanvases(env.Ctx)
-		if err != nil {
-			return fail(fmt.Errorf("loading canvases: %w", err))
-		}
-		if len(canvases) == 0 {
-			c, err := todo.CreateFirstCanvas(env.Ctx, env.Service)
-			if err != nil {
-				return fail(err)
-			}
-			canvases = []todo.Canvas{c}
-		}
+	load := func(canvases []todo.Canvas) tea.Msg {
 		c := target.pick(canvases)
 		views, err := loadViews(env, c.Root)
 		if err != nil {
 			return fail(fmt.Errorf("loading canvas %s: %w", c.Name, err))
 		}
 		return canvasLoadedMsg{canvas: c, views: views, list: refs(canvases), moves: moves}
+	}
+	return func() tea.Msg {
+		canvases, err := env.Service.ListCanvases(env.Ctx)
+		if err != nil {
+			return fail(fmt.Errorf("loading canvases: %w", err))
+		}
+		if len(canvases) > 0 {
+			return load(canvases)
+		}
+		return env.Saving(func() (tea.Msg, error) {
+			c, err := todo.CreateFirstCanvas(env.Ctx, env.Service)
+			if err != nil {
+				return fail(err), err
+			}
+			return load([]todo.Canvas{c}), nil
+		})()
 	}
 }
 
@@ -327,10 +332,14 @@ func (m *Model) saveCanvas() tea.Cmd {
 func (m *Model) startSave(s canvasSave) tea.Cmd {
 	m.saving = true
 	env := m.env
-	return func() tea.Msg {
+	return env.Saving(func() (tea.Msg, error) {
 		_, err := env.Service.SaveCanvas(env.Ctx, s.canvas)
-		return canvasSavedMsg{canvasSave: s, err: err}
-	}
+		msg := canvasSavedMsg{canvasSave: s, err: err}
+		if errors.Is(err, todo.ErrNotFound) {
+			err = nil // deleted elsewhere, which [Model.saved] says if it matters
+		}
+		return msg, err
+	})
 }
 
 // saved handles the end of a canvas save: it starts the next waiting
@@ -355,6 +364,7 @@ func (m *Model) saved(msg canvasSavedMsg) tea.Cmd {
 		}
 		m.queued = nil
 	case msg.err != nil && !gone: // a canvas deleted elsewhere is followed, not an error
+		m.stay(msg.err)
 		m.status = "saving canvas: " + m.env.WithUnlock(msg.err)
 		if open && errors.Is(msg.err, todo.ErrLocked) {
 			undone = m.layoutLocked()
