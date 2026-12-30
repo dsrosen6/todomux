@@ -363,7 +363,8 @@ the config file: then the first `esc` saves and closes.
   the start of the line while you type, and moves half a page only in lists.
 - **Quitting**: `q` and `ctrl+c` quit todomux from the canvas only, in both keymaps. In a window or a
   menu they go back, as `esc` does. Changes still being saved are finished first, and if one fails
-  todomux stays open and says why. A second `q` doesn't wait.
+  todomux stays open and says why. It also stays open to ask a question it was still preparing, such as
+  whether to delete a column. A second `q` doesn't wait.
 - **Search**: `/` keeps every task on screen, highlights the matches and goes to the first. After
   `enter`, `n` and `N` go to the next and the previous one, and `esc` clears the highlights. Lists
   of anything but tasks, such as canvases, collections, a column's options, the Settings menu and the

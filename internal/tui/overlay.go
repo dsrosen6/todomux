@@ -14,6 +14,7 @@ import (
 	"github.com/dsrosen6/todomux/internal/tui/keymap"
 	"github.com/dsrosen6/todomux/internal/tui/layout"
 	"github.com/dsrosen6/todomux/internal/tui/reorder"
+	"github.com/dsrosen6/todomux/internal/tui/statusedit"
 	"github.com/dsrosen6/todomux/internal/tui/taskpage"
 	"github.com/dsrosen6/todomux/internal/tui/viewsettings"
 	"github.com/dsrosen6/todomux/internal/tui/widget"
@@ -276,6 +277,18 @@ func (m *Model) overlayMsg(msg overlayMsg) tea.Cmd {
 	if o == nil || o.gen != msg.gen {
 		if lostText(msg.msg) != "" {
 			m.keepUnsaved(msg.from, msg.msg)
+		}
+		if !m.quitting {
+			return nil
+		}
+		// Quitting waits for a question, whose window opens again for it.
+		if q, ok := msg.msg.(widget.ConfirmMsg); ok {
+			open := m.showOverlay(msg.from, 0)
+			m.ask(q.Prompt, m.toOverlay(q.Yes))
+			return open
+		}
+		if cmd, ok := statusedit.Update(msg.msg); ok {
+			return widget.Tag(cmd, func(inner tea.Msg) tea.Msg { return overlayMsg{gen: msg.gen, msg: inner, from: msg.from} })
 		}
 		return nil
 	}

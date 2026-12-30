@@ -18,6 +18,7 @@ import (
 	"github.com/dsrosen6/todomux/internal/tui/connection"
 	"github.com/dsrosen6/todomux/internal/tui/keymap"
 	"github.com/dsrosen6/todomux/internal/tui/layout"
+	"github.com/dsrosen6/todomux/internal/tui/statusedit"
 	"github.com/dsrosen6/todomux/internal/tui/taskpage"
 	"github.com/dsrosen6/todomux/internal/tui/textfield"
 	"github.com/dsrosen6/todomux/internal/tui/widget"
@@ -34,6 +35,8 @@ type Model struct {
 	leaving *departure
 	// quitting is set while quitting waits for changes to be saved: see quit.go.
 	quitting bool
+	// stayed is why quitting was called off, until the next key, nil otherwise.
+	stayed *reason
 
 	env widget.Env
 	// opts are the options the app was started with, as since changed in
@@ -257,6 +260,10 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if !ok {
 		return m, nil // it is about a service the app has left
 	}
+	switch msg.(type) {
+	case tea.KeyPressMsg, tea.MouseClickMsg, tea.PasteMsg:
+		m.stayed = nil
+	}
 	for saved, ok := msg.(widget.SavedMsg); ok; saved, ok = msg.(widget.SavedMsg) {
 		m.env.Saves.Add(-1)
 		if saved.Err != nil {
@@ -277,6 +284,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if again := m.followSettings(); again != nil {
 		cmd = tea.Batch(cmd, again)
 	}
+	m.keepReason()
 	m.endSelections()
 	m.setModes()
 	m.sayNews()
@@ -432,6 +440,12 @@ func (m *Model) leafMsg(msg leafMsg) tea.Cmd {
 	if l == nil { // the widget has gone
 		if text := lostText(msg.msg); text != "" {
 			m.orphaned(text)
+		}
+		wrap := func(cmd tea.Cmd) tea.Cmd { return m.toLeaf(msg.leaf, cmd) }
+		if q, ok := msg.msg.(widget.ConfirmMsg); ok && m.quitting {
+			m.ask(q.Prompt, wrap(q.Yes))
+		} else if cmd, ok := statusedit.Update(msg.msg); ok {
+			return wrap(cmd)
 		}
 		return nil
 	}

@@ -853,9 +853,12 @@ Product rules the maintainer chose or approved. Change one only with their say-s
   from the canvas, and `esc` cancels or closes but never quits. Changes still being saved are the exception
   (`Model.quit`), as they take a while on a server, and those made during a long paste wait for it: quitting
   waits for all of them, undos included, and the footer says so. If one fails the app stays open and says
-  why. The lines of a paste that weren't added are then back in the field, as is what was typed when the
-  connection was lost; a single typed task that can't be added for another reason isn't. Quitting again
-  doesn't wait, and the command then says that not everything was saved.
+  why until the next key, whatever finishes meanwhile (`Model.keepReason`). The lines of a paste that
+  weren't added are then back in the field, as is what was typed when the connection was lost; a single
+  typed task that can't be added for another reason isn't. The app stays open as well to ask a question
+  that was still being prepared, such as one that counts what deleting a column loses, and opens the
+  window it is from again if that has closed. Quitting again doesn't wait, and the command then says that
+  not everything was saved.
 - **`q` and `ctrl+c` quit from the canvas only**, in both keymaps. In a window, and in a widget's menu
   such as a Table's column menu or an option picker, they do what `esc` does there: stop an attempt,
   clear a search, go back a step or close. In a text field, on the canvas too, `ctrl+c` cancels

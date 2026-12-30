@@ -554,7 +554,7 @@ func (e *Editor) near(r row) followed {
 }
 
 // commitLater is commit, run when a confirm is answered yes: the host
-// passes the message it returns to [Editor.Update].
+// passes the message it returns to [Update].
 func (e *Editor) commitLater(cats []todo.Category, f followed) tea.Cmd {
 	return func() tea.Msg {
 		return commitMsg{editor: e, cats: cats, follow: f}
@@ -603,23 +603,20 @@ func (e *Editor) merged(m mergeMsg) tea.Cmd {
 	case m.err != nil:
 		return widget.ErrorCmd(m.err)
 	case m.prompt != "":
-		return widget.Confirm(m.prompt, e.commitLater(m.cats, m.follow))
+		return e.env.Asking(widget.Confirm(m.prompt, e.commitLater(m.cats, m.follow)))
 	}
 	return e.commit(m.cats, m.follow)
 }
 
-// Update handles the editor's own messages, reporting whether msg was
-// one.
-func (e *Editor) Update(msg tea.Msg) (tea.Cmd, bool) {
+// Update handles the editors' own messages, reporting whether msg was
+// one. An editor's are handled even if it has closed since: its question may be
+// answered only then.
+func Update(msg tea.Msg) (tea.Cmd, bool) {
 	switch m := msg.(type) {
 	case commitMsg:
-		if m.editor == e {
-			return e.commit(m.cats, m.follow), true
-		}
+		return m.editor.commit(m.cats, m.follow), true
 	case mergeMsg:
-		if m.editor == e {
-			return e.merged(m), true
-		}
+		return m.editor.merged(m), true
 	}
 	return nil, false
 }

@@ -1301,15 +1301,13 @@ func (m *Model) OpenField() textfield.Editor {
 
 // Update handles the page's own results and service events.
 func (m *Model) Update(msg tea.Msg) tea.Cmd {
-	if m.status != nil {
-		if cmd, ok := m.status.Update(msg); ok {
-			return cmd
-		}
+	if cmd, ok := statusedit.Update(msg); ok {
+		return cmd
 	}
 	switch msg := msg.(type) {
 	case statusSavedMsg:
 		if m.status == nil || m.status.Column().ID != msg.col.ID && msg.err == nil {
-			return m.load()
+			return tea.Batch(widget.ErrorCmd(msg.err), m.load())
 		}
 		if msg.err != nil {
 			m.status.Failed()

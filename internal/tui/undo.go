@@ -230,7 +230,11 @@ func (m *Model) doWaiting() tea.Cmd {
 	for len(m.queue) > 0 && !m.occupied() {
 		do := m.queue[0]
 		m.queue = m.queue[1:]
+		said := m.status
 		cmds = append(cmds, do())
+		if m.stayed != nil {
+			m.status = said // not that there is nothing to undo
+		}
 	}
 	return tea.Batch(cmds...)
 }

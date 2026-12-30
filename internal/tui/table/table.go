@@ -23,6 +23,7 @@ import (
 	"github.com/dsrosen6/todomux/internal/tui/keymap"
 	"github.com/dsrosen6/todomux/internal/tui/optionpicker"
 	"github.com/dsrosen6/todomux/internal/tui/search"
+	"github.com/dsrosen6/todomux/internal/tui/statusedit"
 	"github.com/dsrosen6/todomux/internal/tui/textfield"
 	"github.com/dsrosen6/todomux/internal/tui/values"
 	"github.com/dsrosen6/todomux/internal/tui/widget"
@@ -790,10 +791,8 @@ func (m *Model) dragged() widget.Rows {
 
 // Update implements [widget.Widget].
 func (m *Model) Update(msg tea.Msg) tea.Cmd {
-	if mu := m.menu; mu != nil && mu.stage == statuses {
-		if cmd, ok := mu.status.Update(msg); ok {
-			return cmd
-		}
+	if cmd, ok := statusedit.Update(msg); ok {
+		return cmd
 	}
 	switch msg := msg.(type) {
 	case statusSavedMsg:

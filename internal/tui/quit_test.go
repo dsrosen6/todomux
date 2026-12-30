@@ -707,3 +707,217 @@ func TestQuitSaysWhyOnceTheWindowHasClosed(t *testing.T) {
 		}
 	})
 }
+
+// What finishes after the change that failed doesn't replace the reason.
+func TestQuitKeepsSayingWhy(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		arrange func(h *harness)
+		do      func(h *harness)
+		opts    []tui.Option
+		want    []string
+	}{
+		{"tick", nil, func(h *harness) { h.press("space") }, nil, []string{"x Milk", "Oats"}},
+		{"delete", nil, func(h *harness) { h.press("d") }, nil, []string{"Oats"}},
+		{"undo", func(h *harness) { h.press("space") }, func(h *harness) { h.press("u") }, nil, []string{"Milk", "Oats"}},
+		// Of two tasks, as it has to start before the other change and end after it.
+		{"redo", func(h *harness) {
+			h.press("s", "down", "space", "esc")
+			wait(h, 3*time.Second)
+			h.press("u")
+		}, func(h *harness) { h.press("ctrl+r") }, nil, []string{"x Milk", "x Oats"}},
+		{"put", func(h *harness) { h.press("y", "y") }, func(h *harness) { h.press("p") },
+			[]tui.Option{withVim()}, []string{"Milk", "Milk", "Oats"}},
+		{"nothing more to undo", func(h *harness) { h.press("space") }, func(h *harness) { h.press("u", "u") }, nil, []string{"Milk", "Oats"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			inBothSlowly(t, func(t *testing.T, h *harness, v todo.View) {
+				mustSaveView(t, h.svc, todo.View{Name: "Taken", Type: todo.ViewTable, Collection: v.Collection})
+				if tc.arrange != nil {
+					tc.arrange(h)
+					wait(h, 3*time.Second)
+				}
+				rename := func(h *harness) { // which fails after a second
+					h.press("v")
+					h.toRow("Name")
+					h.press("enter", "ctrl+u")
+					h.typeText("Taken")
+					h.press("enter", "esc", "esc")
+				}
+				first, second := rename, tc.do
+				if tc.name == "redo" { // changing the name leaves nothing to redo
+					first, second = tc.do, rename
+				}
+				first(h)
+				wait(h, 500*time.Millisecond)
+				second(h)
+				h.press("q")
+				h.wantFooter(quitting)
+				for range 12 {
+					if wait(h, 100*time.Millisecond); !strings.Contains(h.footer(), quitting) {
+						break
+					}
+				}
+				why := h.footer()
+				if !strings.Contains(why, "Taken") || !h.m.Unfinished() {
+					t.Fatalf("footer = %q, want it to say why while the other change is being saved", why)
+				}
+				wait(h, 3*time.Second)
+				if got := h.footer(); h.quit || got != why {
+					t.Errorf("quit = %v, footer = %q, want it open with %q", h.quit, got, why)
+				}
+				h.wantTasks(v, tc.want...)
+				h.press("down")
+				if got := h.footer(); strings.Contains(got, "Taken") {
+					t.Errorf("footer = %q, want the reason gone with the next key", got)
+				}
+			}, tc.opts...)
+		})
+	}
+	t.Run("a title, then a delete", func(t *testing.T) {
+		inBothSlowly(t, func(t *testing.T, h *harness, v todo.View) {
+			h.press("e", "ctrl+u")
+			h.typeText("Bad")
+			h.press("enter", "esc")
+			wait(h, 300*time.Millisecond)
+			h.press("end", "d", "q")
+			h.wantFooter(quitting)
+			wait(h, 5*time.Second)
+			if h.quit {
+				t.Error("it quit although the title wasn't saved")
+			}
+			h.wantFooter("disk full")
+			h.wantTasks(v, "Milk")
+		})
+	})
+}
+
+// failedRestores is a service that can't restore anything.
+type failedRestores struct{ slowSaves }
+
+func (s failedRestores) Restore(context.Context, todo.TrashRef) (todo.TrashEntry, error) {
+	time.Sleep(time.Second)
+	return todo.TrashEntry{}, errors.New("disk full")
+}
+
+// Neither does an undo that waited for the one that failed.
+func TestQuitKeepsSayingWhyAnUndoFailed(t *testing.T) {
+	test(t, func(t *testing.T) {
+		svc := localtest.New(t)
+		arrangeChecklist(t, svc, "Milk", "Oats")
+		h := start(t, failedRestores{slowSaves{slowAdds{svc}}}, 80, 24)
+		h.press("d")
+		wait(h, 2*time.Second)
+		h.press("u", "u", "q")
+		wait(h, 3*time.Second)
+		if h.quit {
+			t.Error("it quit although the undo failed")
+		}
+		h.wantFooter(`restoring "Milk": disk full`)
+	})
+}
+
+// slowCounts is a service that takes a while to count what a change would lose.
+type slowCounts struct {
+	todo.Service
+	slow *bool
+}
+
+func (s slowCounts) QueryCollection(ctx context.Context, id todo.CollectionID, opts todo.QueryOptions) (todo.ViewResult, error) {
+	if *s.slow {
+		time.Sleep(time.Second)
+	}
+	return s.Service.QueryCollection(ctx, id, opts)
+}
+
+func (s slowCounts) ListCollections(ctx context.Context) ([]todo.Collection, error) {
+	if *s.slow {
+		time.Sleep(time.Second)
+	}
+	return s.Service.ListCollections(ctx)
+}
+
+// A question that is still being prepared is asked before the app quits, even if
+// the window it is from has been closed, and answering it does what it says.
+func TestQuitWaitsForAQuestion(t *testing.T) {
+	column := func(h *harness, v todo.View, name string) *todo.Column {
+		for _, c := range h.columns(v.Collection) {
+			if c.Name == name {
+				return &c
+			}
+		}
+		return nil
+	}
+	for _, tc := range []struct {
+		name string
+		open func(h *harness)
+		do   func(h *harness)
+		asks string
+		// done reports whether it has been done.
+		done func(h *harness, v todo.View) bool
+	}{
+		{"delete a column", func(h *harness) { h.press("right", "right", "right", "right", "m", "down", "down", "down") },
+			func(h *harness) { h.press("enter") }, `Delete column "Priority"?`,
+			func(h *harness, v todo.View) bool { return column(h, v, "Priority") == nil }},
+		{"delete a column in Collection settings", func(h *harness) { h.press("C"); h.toColumn("Priority") },
+			func(h *harness) { h.press("d") }, `Delete column "Priority"?`,
+			func(h *harness, v todo.View) bool { return column(h, v, "Priority") == nil }},
+		{"delete an option", func(h *harness) { h.press("right", "right", "right", "right", "m", "down", "down", "enter") },
+			func(h *harness) { h.press("d") }, `Delete option "Low"?`,
+			func(h *harness, v todo.View) bool { return len(column(h, v, "Priority").Options) == 2 }},
+		{"delete an option in Collection settings", func(h *harness) { h.openOptions("Priority") },
+			func(h *harness) { h.press("d") }, `Delete option "Low"?`,
+			func(h *harness, v todo.View) bool { return len(column(h, v, "Priority").Options) == 2 }},
+		{"delete a status", func(h *harness) { h.openOptions("Stage"); h.toRow("  Doing") },
+			func(h *harness) { h.press("d") }, `Delete status "Doing"?`,
+			func(h *harness, v todo.View) bool { return len(column(h, v, "Stage").Statuses()) == 3 }},
+		{"merge a category", func(h *harness) { h.openOptions("Stage"); h.toRow("Complete"); h.press("d") },
+			func(h *harness) { h.press("enter") }, `Delete category "Complete" and move`,
+			func(h *harness, v todo.View) bool { return len(column(h, v, "Stage").Categories) == 2 }},
+		{"change a column's type", func(h *harness) { h.press("C"); h.toColumn("Memo"); h.press("t", "down") },
+			func(h *harness) { h.press("enter") }, `Change "Memo" from Text to `,
+			func(h *harness, v todo.View) bool { return column(h, v, "Memo").Type != todo.TypeText }},
+	} {
+		for _, answer := range []string{"y", "n"} {
+			t.Run(tc.name+", "+answer, func(t *testing.T) {
+				test(t, func(t *testing.T) {
+					svc, slow := localtest.New(t), false
+					v := arrangePage(t, svc)
+					for _, c := range mustColumns(t, svc, v.Collection) {
+						if c.Name == "Stage" { // merging asks only when a Done when goes
+							v.Check = todo.Check{Column: c.ID, Category: c.Categories[2].ID}
+						}
+					}
+					v = mustSaveView(t, svc, v)
+					h := start(t, slowCounts{svc, &slow}, 120, 40)
+					h.svc = svc
+					tc.open(h)
+					slow = true
+					tc.do(h)
+					for range 5 { // the first ones may close a window or a menu
+						if h.press("q"); strings.Contains(h.footer(), quitting) {
+							break
+						}
+					}
+					h.wantFooter(quitting)
+					wait(h, 5*time.Second)
+					if h.quit {
+						t.Fatal("it quit without asking")
+					}
+					h.wantConfirm(tc.asks)
+					if strings.Contains(h.footer(), "Quitting") {
+						t.Errorf("footer = %q, want it not to say that it quits", h.footer())
+					}
+					h.press(answer)
+					wait(h, 5*time.Second)
+					if got := tc.done(h, v); got != (answer == "y") {
+						t.Errorf("after %s, done = %v", answer, got)
+					}
+					if h.quit {
+						t.Error("it quit once the question was answered")
+					}
+				})
+			})
+		}
+	}
+}
