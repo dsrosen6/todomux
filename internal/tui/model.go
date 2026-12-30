@@ -18,6 +18,7 @@ import (
 	"github.com/dsrosen6/todomux/internal/tui/connection"
 	"github.com/dsrosen6/todomux/internal/tui/keymap"
 	"github.com/dsrosen6/todomux/internal/tui/layout"
+	"github.com/dsrosen6/todomux/internal/tui/statusedit"
 	"github.com/dsrosen6/todomux/internal/tui/taskpage"
 	"github.com/dsrosen6/todomux/internal/tui/textfield"
 	"github.com/dsrosen6/todomux/internal/tui/widget"
@@ -32,6 +33,10 @@ type Model struct {
 	session *session
 	// leaving is set once the app is changing to another service.
 	leaving *departure
+	// quitting is set while quitting waits for changes to be saved: see quit.go.
+	quitting bool
+	// stayed is why quitting was called off, until the next key, nil otherwise.
+	stayed *reason
 
 	env widget.Env
 	// opts are the options the app was started with, as since changed in
@@ -137,6 +142,8 @@ type Model struct {
 	// good news, and failed what the last change to fail for want of the
 	// server said, cleared by the next key.
 	status, lostStatus, notice, failed string
+	// partly is how many of several tasks were added, when the rest couldn't be.
+	partly partly
 	// settingsDue is set while a change of the settings made outside the
 	// app waits to be applied. settingsProblem is what is wrong with them,
 	// until the footer can say so, and problemStatus the last it said.
@@ -189,6 +196,7 @@ func newModel(ctx context.Context, svc todo.Service, o options) *Model {
 		session: s,
 		opts:    o,
 		env: widget.Env{
+			Saves:         new(connection.Saves),
 			Ctx:           ctx,
 			Waits:         waits,
 			Service:       svc,
@@ -217,8 +225,14 @@ func newModel(ctx context.Context, svc todo.Service, o options) *Model {
 	return m
 }
 
-// Err returns the error that ended the app, if any.
-func (m *Model) Err() error { return m.err }
+// Err returns the error that ended the app, if any, and says so if it ended
+// before everything was saved.
+func (m *Model) Err() error {
+	if m.unfinished() {
+		return errors.Join(m.err, errUnsaved)
+	}
+	return m.err
+}
 
 // leafMsg is a message produced by a widget's command, tagged with the
 // leaf of the widget that asked for it.
@@ -246,6 +260,17 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if !ok {
 		return m, nil // it is about a service the app has left
 	}
+	switch msg.(type) {
+	case tea.KeyPressMsg, tea.MouseClickMsg, tea.PasteMsg:
+		m.stayed = nil
+	}
+	for saved, ok := msg.(widget.SavedMsg); ok; saved, ok = msg.(widget.SavedMsg) {
+		m.env.Saves.Add(-1)
+		if saved.Err != nil {
+			m.stay(saved.Err)
+		}
+		msg = saved.Msg
+	}
 	var cmd tea.Cmd
 	if msg != nil {
 		_, cmd = m.update(msg)
@@ -259,6 +284,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if again := m.followSettings(); again != nil {
 		cmd = tea.Batch(cmd, again)
 	}
+	m.keepReason()
 	m.endSelections()
 	m.setModes()
 	m.sayNews()
@@ -268,7 +294,13 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	cmd = m.session.track(cmd)
 	apart := m.apart
 	m.apart = nil
-	if m.leaving != nil && m.session.idle() {
+	switch {
+	case m.quitting && !m.unfinished():
+		cmd = tea.Quit
+	case m.quitting:
+		m.status = m.quitStatus()
+	}
+	if m.leaving != nil && !m.quitting && m.session.idle() {
 		cmd = m.arrive()
 	}
 	if len(apart) > 0 {
@@ -305,11 +337,11 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.KeyPressMsg:
 		return m, m.key(msg)
 	case tea.MouseMsg:
-		if m.opts.mouse && m.leaving == nil {
+		if m.opts.mouse && m.leaving == nil && !m.quitting {
 			return m, m.mouse(msg)
 		}
 	case tea.PasteMsg:
-		if m.leaving != nil {
+		if m.leaving != nil || m.quitting || m.confirm != nil {
 			return m, nil
 		}
 		if m.help != nil {
@@ -409,6 +441,12 @@ func (m *Model) leafMsg(msg leafMsg) tea.Cmd {
 		if text := lostText(msg.msg); text != "" {
 			m.orphaned(text)
 		}
+		wrap := func(cmd tea.Cmd) tea.Cmd { return m.toLeaf(msg.leaf, cmd) }
+		if q, ok := msg.msg.(widget.ConfirmMsg); ok && m.quitting {
+			m.ask(q.Prompt, wrap(q.Yes))
+		} else if cmd, ok := statusedit.Update(msg.msg); ok {
+			return wrap(cmd)
+		}
 		return nil
 	}
 	switch inner := msg.msg.(type) {
@@ -439,6 +477,9 @@ func (m *Model) tasksRequest(msg tea.Msg, wrap func(tea.Cmd) tea.Cmd) (cmd tea.C
 		return m.edit(msg, wrap), true
 	case widget.AddMsg:
 		return m.add(msg, wrap), true
+	case widget.FoundMsg:
+		m.found(msg)
+		return nil, true
 	case widget.DeleteMsg:
 		return m.delete(msg, wrap), true
 	case widget.PutMsg:
@@ -484,25 +525,7 @@ func (m *Model) broadcast(msg tea.Msg) tea.Cmd {
 // toLeaf tags cmd's result (each result, for a batch) with the leaf whose
 // widget returned it, so it comes back to that widget.
 func (m *Model) toLeaf(id layout.LeafID, cmd tea.Cmd) tea.Cmd {
-	return tag(cmd, func(msg tea.Msg) tea.Msg { return leafMsg{leaf: id, msg: msg} })
-}
-
-// tag wraps cmd's result (each result, for a batch) with wrap.
-func tag(cmd tea.Cmd, wrap func(tea.Msg) tea.Msg) tea.Cmd {
-	if cmd == nil {
-		return nil
-	}
-	return func() tea.Msg {
-		msg := cmd()
-		if batch, ok := msg.(tea.BatchMsg); ok {
-			cmds := make(tea.BatchMsg, len(batch))
-			for i, c := range batch {
-				cmds[i] = tag(c, wrap)
-			}
-			return cmds
-		}
-		return wrap(msg)
-	}
+	return widget.Tag(cmd, func(msg tea.Msg) tea.Msg { return leafMsg{leaf: id, msg: msg} })
 }
 
 // endSelections ends the selections of widgets that don't have the focus.
@@ -563,17 +586,19 @@ var canvasStack = []keymap.Context{keymap.Canvas, keymap.Base, keymap.Global}
 // key resolves a key press through the keymap.
 func (m *Model) key(msg tea.KeyPressMsg) tea.Cmd {
 	stack := m.stack()
-	if m.leaving != nil && m.canvas == nil { // from a launch, with nothing to go back to
+	// From a launch there is nothing to go back to, and a field that opens
+	// while quitting takes no keys.
+	if m.leaving != nil && m.canvas == nil || m.quitting {
 		stack = canvasStack
 	}
-	if m.leaving == nil && m.fieldTakes(msg) {
+	if m.leaving == nil && !m.quitting && m.fieldTakes(msg) {
 		m.status, m.failed = "", ""
 		return tea.Batch(m.text(msg), m.copyTyped(), m.leaveUpOrDown(stack))
 	}
 	res := m.resolver.Feed(msg.String(), stack, time.Now())
-	if m.leaving != nil { // which takes a moment, and starts nothing new
+	if m.leaving != nil || m.quitting { // which takes a moment, and starts nothing new
 		if res.Outcome == keymap.Resolved && res.Action == keymap.Quit {
-			return tea.Quit
+			return m.quit()
 		}
 		return nil
 	}
@@ -637,7 +662,7 @@ func (m *Model) action(a keymap.Action, count int) tea.Cmd {
 	}
 	switch a {
 	case keymap.Quit:
-		return tea.Quit
+		return m.quit()
 	case keymap.Help:
 		m.openHelp()
 		return nil

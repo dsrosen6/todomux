@@ -24,17 +24,17 @@ import (
 
 // A change is what one key did here that Undo takes back: a delete of one
 // thing or of several tasks, a put of tasks, an edit of one value of a task or of
-// several, or a task added.
+// several, or a task or several added.
 type change struct {
 	// things are what was deleted, put, edited or added.
 	things []widget.Thing
 	// edits are what an edit changed, one for each of things, none for anything
-	// else, and added is set for a task added. collection is the tasks', for both.
+	// else, and added is set for tasks added. collection is the tasks', for both.
 	edits      []*edit
 	added      bool
 	collection todo.CollectionID
-	// unsure is set for a task added when undoing or redoing that may have been
-	// carried out before, the connection having been lost.
+	// unsure is set for tasks added when undoing or redoing that may have been
+	// carried out before for some of them, the connection having been lost.
 	unsure bool
 	// put is how they were put, nil for anything but a put.
 	put *putting
@@ -93,14 +93,14 @@ func (m *Model) delete(msg widget.DeleteMsg, wrap func(tea.Cmd) tea.Cmd) tea.Cmd
 		m.register = register{things: msg.Things, collection: msg.Collection, deleted: d}
 	}
 	env, before := m.env, m.several
-	return func() tea.Msg {
+	return env.Saving(func() (tea.Msg, error) {
 		waitFor(env.Ctx, before) // else it would edit what is in the Trash
 		things, err := deleteThings(env, msg.Things)
 		return tea.BatchMsg{
 			func() tea.Msg { return deletedMsg{change: d, things: things, err: err} },
 			wrap(func() tea.Msg { return msg.Done(err) }),
-		}
-	}
+		}, err
+	})
 }
 
 // deleteThings moves things to the Trash, up to one that can't be, and
@@ -230,7 +230,11 @@ func (m *Model) doWaiting() tea.Cmd {
 	for len(m.queue) > 0 && !m.occupied() {
 		do := m.queue[0]
 		m.queue = m.queue[1:]
+		said := m.status
 		cmds = append(cmds, do())
+		if m.stayed != nil {
+			m.status = said // not that there is nothing to undo
+		}
 	}
 	return tea.Batch(cmds...)
 }
@@ -271,26 +275,30 @@ func (m *Model) undo() tea.Cmd {
 	env := m.quietly()
 	switch {
 	case len(d.edits) > 0 || d.added:
-		return func() tea.Msg { return revert(env, d, false) }
+		return env.Saving(func() (tea.Msg, error) { return revert(env, d, false) })
 	case d.put != nil:
-		return func() tea.Msg { return takeAway(env, d) }
+		return env.Saving(func() (tea.Msg, error) {
+			msg := takeAway(env, d)
+			return msg, msg.err
+		})
 	}
 	if d.fresh == 0 || m.canvas.id != d.fresh {
-		return func() tea.Msg {
-			return restoreThings(env, d)
-		}
+		return env.Saving(func() (tea.Msg, error) {
+			msg := restoreThings(env, d)
+			return msg, msg.err
+		})
 	}
 	was := m.canvas
 	m.keepSearches()
 	m.canvas, m.drag = nil, nil
-	return m.whenSaved(func() tea.Msg {
+	return m.whenSaved(m.env.Saving(func() (tea.Msg, error) {
 		msg := restoreThings(env, d)
 		if msg.err == nil {
 			msg.entry.Name = replaceFresh(env, d, msg.entry)
 		}
 		msg.was = was
-		return msg
-	})
+		return msg, msg.err
+	}))
 }
 
 // redo does again what Undo last took back, unless something else has been
@@ -318,19 +326,19 @@ func (m *Model) redo() tea.Cmd {
 	m.remembers(d)
 	all := d.things
 	if len(d.edits) > 0 || d.added {
-		return func() tea.Msg { return revert(env, d, true) }
+		return env.Saving(func() (tea.Msg, error) { return revert(env, d, true) })
 	}
 	if d.put != nil {
-		return func() tea.Msg {
+		return env.Saving(func() (tea.Msg, error) {
 			msg := putAgain(env, d)
 			msg.all = all
-			return msg
-		}
+			return msg, msg.err
+		})
 	}
-	return func() tea.Msg {
+	return env.Saving(func() (tea.Msg, error) {
 		things, err := deleteThings(env, all)
-		return deletedMsg{change: d, things: things, err: err, all: all}
-	}
+		return deletedMsg{change: d, things: things, err: err, all: all}, err
+	})
 }
 
 // redoFailed reports that redoing d failed. all is what it was of: those of

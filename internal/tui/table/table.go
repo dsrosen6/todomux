@@ -23,6 +23,7 @@ import (
 	"github.com/dsrosen6/todomux/internal/tui/keymap"
 	"github.com/dsrosen6/todomux/internal/tui/optionpicker"
 	"github.com/dsrosen6/todomux/internal/tui/search"
+	"github.com/dsrosen6/todomux/internal/tui/statusedit"
 	"github.com/dsrosen6/todomux/internal/tui/textfield"
 	"github.com/dsrosen6/todomux/internal/tui/values"
 	"github.com/dsrosen6/todomux/internal/tui/widget"
@@ -198,13 +199,19 @@ type savedMsg struct {
 	focus todo.TaskID
 	tasks []todo.Task
 	edit  *editor
-	// several is set for an edit of several tasks at once.
+	// several is set for an edit of several tasks at once, or the adding of
+	// pasted ones.
 	several bool
-	err     error
+	// left are the pasted lines that weren't added.
+	left []todo.TitleLine
+	err  error
 }
 
 // LostText implements [widget.LostText].
 func (s savedMsg) LostText() string {
+	if len(s.left) > 0 {
+		return todo.JoinTitles(s.left)
+	}
 	if s.edit == nil || !connection.Lost(s.err) {
 		return ""
 	}
@@ -488,7 +495,7 @@ func (m *Model) action(a keymap.Action, count int) (tea.Cmd, bool) {
 		if m.search.Reveal() {
 			m.narrow()
 		}
-		return widget.Put(m.view, m.tasks, m.row, a == keymap.PutAbove, m.query()), true
+		return m.env.Put(m.view, m.tasks, m.row, a == keymap.PutAbove, m.query()), true
 	case keymap.ColumnMenu:
 		m.menu = newMenu(m.columns[m.col])
 		m.menu.fixed = m.fixed
@@ -583,7 +590,7 @@ func (m *Model) patch(t todo.Task, c todo.Column, p todo.TaskPatch, e *editor) t
 	if i := m.index(t.ID); i >= 0 {
 		m.tasks, m.row = m.search.Replace(m.tasks[i].Apply(p), m.tasks, m.row)
 	}
-	return widget.Edit(t, c, p, func(saved todo.Task, err error) tea.Msg {
+	return m.env.Edit(t, c, p, func(saved todo.Task, err error) tea.Msg {
 		return savedMsg{tasks: []todo.Task{saved}, edit: e, err: err}
 	})
 }
@@ -625,7 +632,7 @@ func (m *Model) flipAll(tasks []todo.Task, c todo.Column, ticked func(todo.Task)
 	}
 	m.tasks, m.row = m.search.ReplaceAll(flipped, m.tasks, m.row)
 	m.saving++
-	return tea.Batch(m.linger.Start(m.env.Waits, m.env.DoneLinger, flipped...), widget.EditAll(edits, c, func(saved []todo.Task, err error) tea.Msg {
+	return tea.Batch(m.linger.Start(m.env.Waits, m.env.DoneLinger, flipped...), m.env.EditAll(edits, c, func(saved []todo.Task, err error) tea.Msg {
 		return savedMsg{tasks: saved, several: true, err: err}
 	}))
 }
@@ -654,7 +661,7 @@ func (m *Model) delete(tasks []todo.Task) tea.Cmd {
 		m.linger.Forget(t.ID)
 		m.tasks, m.row = m.search.Remove(t.ID, m.tasks, m.row)
 	}
-	return widget.DeleteTasks(tasks, func(err error) tea.Msg { return savedMsg{err: err} })
+	return m.env.DeleteTasks(tasks, func(err error) tea.Msg { return savedMsg{err: err} })
 }
 
 // Text implements [widget.Widget].
@@ -784,10 +791,8 @@ func (m *Model) dragged() widget.Rows {
 
 // Update implements [widget.Widget].
 func (m *Model) Update(msg tea.Msg) tea.Cmd {
-	if mu := m.menu; mu != nil && mu.stage == statuses {
-		if cmd, ok := mu.status.Update(msg); ok {
-			return cmd
-		}
+	if cmd, ok := statusedit.Update(msg); ok {
+		return cmd
 	}
 	switch msg := msg.(type) {
 	case statusSavedMsg:
@@ -822,6 +827,9 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 			m.saving = max(0, m.saving-1) // the widget may be newer than the edit
 		}
 		m.saved(msg.tasks)
+		if len(msg.left) > 0 {
+			return m.notAdded(msg)
+		}
 		// Reload whatever happened: on failure, this undoes the change
 		// already shown, and nothing lingers.
 		if connection.Lost(msg.err) {
@@ -834,7 +842,7 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 		}
 		m.follow = msg.focus
 		if msg.focus != 0 {
-			return tea.Batch(m.query(), m.env.SayIfLeftOut(m.view, msg.tasks[0]))
+			return tea.Batch(m.query(), m.env.SayIfLeftOut(m.view, msg.tasks))
 		}
 		return m.query()
 	case columnSavedMsg:
@@ -852,6 +860,12 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 		}
 		m.follow = msg.First(r.Result.Tasks)
 		return tea.Batch(m.Update(r), msg.SayIfLeftOut(r.Result))
+	case pastedMsg:
+		e := msg.edit
+		if m.edit != e { // it was saved, or gave way to another, meanwhile
+			e = m.newEditor(m.row+1, false)
+		}
+		return m.addPasted(e, msg.lines)
 	case tea.PasteMsg:
 		switch {
 		case m.menu != nil && m.menu.stage == statuses:
@@ -865,7 +879,7 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 			m.picker.viewport.Follow()
 			m.picker.Paste(msg.Content)
 		case m.edit != nil:
-			m.edit.field.Paste(msg.Content)
+			return m.paste(msg.Content)
 		case m.search.Typing():
 			m.search.Paste(msg.Content)
 			m.narrow()
@@ -1009,6 +1023,11 @@ func (m *Model) HintLabel(a keymap.Action) string {
 		}
 	}
 	adding := m.menu == nil && m.edit != nil && m.edit.draft != nil
+	if adding && len(m.edit.draft.lines) > 0 {
+		if l := widget.PendingHint(a, len(m.edit.draft.lines)); l != "" {
+			return l
+		}
+	}
 	if adding && a == keymap.SaveEditNext {
 		return "next cell"
 	}
@@ -1032,6 +1051,9 @@ func (m *Model) Hints() []keymap.Action {
 	case m.picker != nil:
 		return m.picker.Hints()
 	case m.edit != nil:
+		if m.edit.draft != nil && len(m.edit.draft.lines) > 0 {
+			return []keymap.Action{keymap.SaveEdit, keymap.LeaveEdit, keymap.CancelEdit}
+		}
 		if m.edit.draft != nil {
 			return []keymap.Action{keymap.SaveEdit, keymap.SaveEditNext, keymap.LeaveEdit, keymap.CancelEdit}
 		}
@@ -1070,7 +1092,7 @@ type editor struct {
 
 // dirty reports whether there is typed text to lose.
 func (e *editor) dirty() bool {
-	return e.field.Value() != e.start || e.draft != nil && e.draft.task.Title != ""
+	return e.field.Value() != e.start || e.draft != nil && (e.draft.task.Title != "" || len(e.draft.lines) > 0)
 }
 
 // draft is a new task being filled in. It is created when the user saves
@@ -1084,6 +1106,11 @@ type draft struct {
 	// maybe is set when the task may have been created, the connection
 	// having been lost.
 	maybe bool
+	// with is the last task added before that one as one, 0 for none.
+	with todo.TaskID
+	// lines are pasted lines that couldn't be added, on the draft whose title is
+	// the first of them: saving that adds them all.
+	lines []todo.TitleLine
 }
 
 // newDraft returns the draft of a new task at row at, starting with the
@@ -1104,7 +1131,12 @@ func (m *Model) add() {
 		at = m.row + 1
 	}
 	m.col = titleIndex(m.columns)
-	m.edit = &editor{col: m.col, draft: m.newDraft(at, false)}
+	m.edit = m.newEditor(at, false)
+}
+
+// newEditor returns the title field of a [Model.newDraft].
+func (m *Model) newEditor(at int, after bool) *editor {
+	return &editor{col: titleIndex(m.columns), draft: m.newDraft(at, after)}
 }
 
 // editCell starts editing the cell under the cursor: typing for Title,
@@ -1186,7 +1218,8 @@ const (
 // save stores the cell being edited and goes on as then says. A draft is created when editing ends, and
 // the next task's draft opens below it, so the user can add task after
 // task; a draft with an empty title is discarded instead, which stops
-// adding.
+// adding. A draft with pasted lines waiting adds them all, less its own if that
+// is empty.
 //
 // A value that doesn't parse, or an empty title for an existing task,
 // leaves the field open and says so.
@@ -1196,6 +1229,15 @@ func (m *Model) save(then after) tea.Cmd {
 	if !ok {
 		m.edit = nil // the task has gone
 		return nil
+	}
+	if e.draft != nil && len(e.draft.lines) > 0 {
+		m.edit = nil
+		lines := slices.Clone(e.draft.lines)
+		lines[0].Title = strings.TrimSpace(e.field.Value())
+		if lines[0].Title == "" {
+			lines = lines[1:]
+		}
+		return m.createAll(e, lines)
 	}
 	c := m.columns[e.col]
 	e.key = c.key()
@@ -1235,7 +1277,7 @@ func (m *Model) save(then after) tea.Cmd {
 		cmd := m.create(e)
 		if cmd != nil && then != leaveEdit {
 			m.col = titleIndex(m.columns)
-			m.edit = &editor{col: m.col, draft: m.newDraft(m.row+1, true)}
+			m.edit = m.newEditor(m.row+1, true)
 		}
 		return cmd
 	}
@@ -1261,20 +1303,26 @@ func (m *Model) create(e *editor) tea.Cmd {
 	if d.task.Title == "" {
 		return nil
 	}
-	m.tasks, m.row = m.search.Insert(d.at, d.task)
+	return m.env.Add(m.insert(d.at, d.task), func(created todo.Task, err error) tea.Msg {
+		return savedMsg{focus: created.ID, tasks: []todo.Task{created}, edit: e, err: err}
+	})
+}
+
+// insert shows the drafted task at row at, with the cursor on it, and returns
+// it as the service is to add it.
+func (m *Model) insert(at int, drafted todo.Task) todo.Task {
+	m.tasks, m.row = m.search.Insert(at, drafted)
 	// The task is created as drafted: a column whose default was cleared,
 	// by the user or the view's filter, is sent empty, so that the service doesn't apply it again, and a
 	// value of a column deleted meanwhile is dropped.
-	t := d.task
+	t := drafted
 	t.Values = map[todo.ColumnID]todo.Value{}
 	for _, c := range m.all {
-		if v, ok := d.task.Values[c.ID]; ok {
+		if v, ok := drafted.Values[c.ID]; ok {
 			t.Values[c.ID] = v
 		} else if _, ok := m.collection.Defaults[c.ID]; ok {
 			t.Values[c.ID] = nil
 		}
 	}
-	return widget.Add(t, func(created todo.Task, err error) tea.Msg {
-		return savedMsg{focus: created.ID, tasks: []todo.Task{created}, edit: e, err: err}
-	})
+	return t
 }

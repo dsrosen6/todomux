@@ -106,8 +106,8 @@ func (m *Model) guard(ctx context.Context, svc todo.Service) {
 	}
 	changes := new(atomic.Int64)
 	m.changes = changes
-	m.env.Service = connection.Guard(svc, m.source, failed, func(delta int64) { changes.Add(delta) })
-	m.quiet = connection.Guard(svc, m.source, failed, nil)
+	m.env.Service = connection.Guard(svc, m.source, m.env.Saves, failed, func(delta int64) { changes.Add(delta) })
+	m.quiet = connection.Guard(svc, m.source, m.env.Saves, failed, nil)
 }
 
 // report shows err in the footer. A read that failed for want of the
@@ -121,6 +121,7 @@ func (m *Model) report(err error) {
 	switch {
 	case !ok && m.leaving != nil && errors.Is(err, context.Canceled):
 		m.cutShort()
+	case ok && m.partly.covers(m.status, save):
 	case ok && save.Unsent:
 		m.offlineStatus(save.Error())
 	case ok && strings.HasPrefix(m.status, orphanStatus):
@@ -336,6 +337,9 @@ const orphanStatus = "lost the connection: "
 // orphaned says in the footer what was typed, when the widget it was
 // typed in has gone before it could be saved.
 func (m *Model) orphaned(text string) {
+	if m.partly.said != "" && m.status == m.partly.said {
+		return // how many were added is there
+	}
 	text, _, more := strings.Cut(text, "\n")
 	if more {
 		text += " …"

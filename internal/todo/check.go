@@ -180,6 +180,16 @@ func (r ViewResult) ToggleCheck(t Task) (p TaskPatch, ok bool) {
 	return TaskPatch{Set: map[ColumnID]Value{c.ID: Status(to)}}, true
 }
 
+// Tick returns t as ticking its check off leaves it: as it is when it is
+// checked already or the view has no check.
+func (r ViewResult) Tick(t Task) Task {
+	if r.Checked(t) {
+		return t
+	}
+	p, _ := r.ToggleCheck(t)
+	return t.Apply(p)
+}
+
 // uncheckedDefault returns the default status of the view's collection
 // for Status column c when the view's check doesn't count it as checked,
 // else 0.

@@ -79,7 +79,8 @@ func (m *Model) saved(tasks []todo.Task) {
 
 // added looks for the task a draft may have created when the connection was
 // lost, among tasks that weren't there before. If it is there, the draft
-// moves below it, so that they are seen together, and the footer says so.
+// moves below it, so that they are seen together, and the footer says so. Where
+// more pasted lines wait, the draft goes on to the next of them.
 func (m *Model) added(before []todo.Task) tea.Cmd {
 	if m.edit == nil || m.edit.draft == nil || !m.edit.draft.maybe {
 		return nil
@@ -91,6 +92,13 @@ func (m *Model) added(before []todo.Task) tea.Cmd {
 	if i < 0 {
 		return nil
 	}
-	d.at, d.maybe = i+1, false
-	return widget.ErrorCmd(widget.AlreadyAdded(d.task.Title))
+	said, found := widget.AlreadyAdded(d.task.Title), widget.Found(m.tasks[i], d.with)
+	d.at, d.maybe, d.with = i+1, false, 0
+	if len(d.lines) > 1 {
+		said = widget.OnlyAdded(d.task.Title)
+		e := m.newEditor(d.at, false)
+		e.hold(d.lines[1:])
+		m.edit, m.col = e, e.col
+	}
+	return tea.Batch(widget.ErrorCmd(said), found)
 }

@@ -391,10 +391,10 @@ func (p *Picker) add(env widget.Env, text string) (tea.Cmd, Outcome) {
 	}
 	p.busy = true
 	col := p.Column
-	return func() tea.Msg {
+	return env.Saving(func() (tea.Msg, error) {
 		c, err := addOption(env, col, label)
-		return AddedMsg{Err: err, picker: p, column: c, label: label}
-	}, Open
+		return AddedMsg{Err: err, picker: p, column: c, label: label}, err
+	}), Open
 }
 
 // addOption adds an option to column col as the service has it now, so

@@ -278,7 +278,7 @@ func (m *Model) move(it item, step int) tea.Cmd {
 	}
 	list, cmd := m.moves.Move(m.collections, m.cursor, shown[i], m.saveMove())
 	m.list(list)
-	return cmd
+	return m.env.Saving(cmd)
 }
 
 // saveMove returns what saves a move.
@@ -298,7 +298,7 @@ func (m *Model) moved(msg reorder.SavedMsg) tea.Cmd {
 	list, next := m.moves.Saved(msg, m.collections, m.saveMove())
 	m.list(list)
 	if next != nil || connection.Lost(msg.Err) { // then it is read again after reconnecting
-		return next
+		return m.env.Saving(next)
 	}
 	return m.Init()
 }
@@ -311,10 +311,10 @@ func (m *Model) startNew() {
 	m.selected() // settles the cursor there
 	env := m.env
 	m.edit = &editor{field: textfield.New(""), on: item{kind: newCollectionItem}.id(), done: func(name string) tea.Cmd {
-		return func() tea.Msg {
+		return env.Saving(func() (tea.Msg, error) {
 			_, err := env.Service.CreateCollection(env.Ctx, name)
-			return doneMsg{err: err}
-		}
+			return doneMsg{err: err}, err
+		})
 	}}
 }
 
@@ -327,10 +327,10 @@ func (m *Model) startRename(it item) bool {
 	env, id := m.env, it.collection.ID
 	m.search.Hold(it.id())
 	m.edit = &editor{field: textfield.New(it.collection.Name), on: it.id(), done: func(name string) tea.Cmd {
-		return func() tea.Msg {
+		return env.Saving(func() (tea.Msg, error) {
 			_, err := env.Service.RenameCollection(env.Ctx, id, name)
-			return doneMsg{err: err}
-		}
+			return doneMsg{err: err}, err
+		})
 	}}
 	return true
 }

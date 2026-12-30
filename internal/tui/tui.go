@@ -394,7 +394,7 @@ func Run(ctx context.Context, svc todo.Service, opts ...Option) error {
 		if strings.HasPrefix(err.Error(), "bubbletea: error opening TTY") {
 			return errors.New("todomux needs a terminal to open in: without one, `todomux add` adds a task and `todomux show` prints a view")
 		}
-		return err
+		return errors.Join(err, m.Err())
 	}
 	return m.Err()
 }

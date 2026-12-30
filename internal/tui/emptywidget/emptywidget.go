@@ -246,7 +246,7 @@ func (m *Model) selectRow() tea.Cmd {
 		views := m.viewsOf(m.chosen)
 		if m.cursor < len(views) {
 			view := views[m.cursor]
-			return func() tea.Msg { return widget.AssignViewMsg{View: view} }
+			return m.env.Asking(func() tea.Msg { return widget.AssignViewMsg{View: view} })
 		}
 		m.goTo(choosingType, 0)
 	case choosingType:
@@ -300,13 +300,13 @@ func (m *Model) namingAction(a keymap.Action) (tea.Cmd, bool) {
 // next.
 func (m *Model) createCollection(name string) tea.Cmd {
 	env := m.env
-	return func() tea.Msg {
+	return env.Saving(func() (tea.Msg, error) {
 		c, err := env.Service.CreateCollection(env.Ctx, name)
 		if err != nil {
-			return createFailedMsg{err: err}
+			return createFailedMsg{err: err}, err
 		}
-		return collectionCreatedMsg{collection: c}
-	}
+		return collectionCreatedMsg{collection: c}, nil
+	})
 }
 
 // createView makes a view of type typ of collection c (see
@@ -314,13 +314,13 @@ func (m *Model) createCollection(name string) tea.Cmd {
 func (m *Model) createView(c todo.Collection, typ todo.ViewType) tea.Cmd {
 	m.busy = true
 	env := m.env
-	return func() tea.Msg {
+	return env.Saving(func() (tea.Msg, error) {
 		v, err := widget.NewView(env, c, typ)
 		if err != nil {
-			return createFailedMsg{err: err}
+			return createFailedMsg{err: err}, err
 		}
-		return createdMsg{view: v}
-	}
+		return createdMsg{view: v}, nil
+	})
 }
 
 // Text implements [widget.Widget].
@@ -390,7 +390,7 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 	case createdMsg:
 		m.busy = false
 		m.goTo(choosingCollection, m.collectionCursor)
-		return func() tea.Msg { return widget.AssignViewMsg{View: msg.view} }
+		return m.env.Asking(func() tea.Msg { return widget.AssignViewMsg{View: msg.view} })
 	case createFailedMsg:
 		m.busy = false
 		return widget.ErrorCmd(msg.err)

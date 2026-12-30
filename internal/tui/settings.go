@@ -350,9 +350,10 @@ func (s *settingsMenu) changeable() (Setting, tea.Cmd, bool) {
 func (s *settingsMenu) save(key, value string) tea.Cmd {
 	s.saving = true
 	settings := s.settings
-	return func() tea.Msg {
-		return settingSavedMsg{err: settings.Set(key, value)}
-	}
+	return s.env.Saving(func() (tea.Msg, error) {
+		err := settings.Set(key, value)
+		return settingSavedMsg{err: err}, err
+	})
 }
 
 // Text types a key into the search.

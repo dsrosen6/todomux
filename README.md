@@ -149,6 +149,13 @@ To delete, copy or tick several tasks at once, press `s` on the first, move to t
 mouse from the first task to the last. Hold it past the top or bottom of the list to scroll on,
 faster the further out it is.
 
+To add a whole list, copy it and paste it while you type the title of a new task: each line becomes a
+task, and the first joins what you have typed. Blank lines are skipped, and list marks (`- `, `* `, `1. `,
+`- [ ]` and `- [x]`) are taken off. A `- [x]` line is added as done, if the view has a **Done when**. More
+than 20 tasks are added only once you say yes. One `u` takes them all back. If some can't be added, the
+bottom line says how many were, and the first of the rest is back in the field: `enter` adds them all, and
+`ctrl+c` drops them.
+
 `u` undoes your last change to a task: a title, a value, a tick, its text, or adding it. Then it undoes
 the one before, wherever that task is now. It also undoes deletes, and puts of tasks
 ([`p` in the vim keymap](#vim-keys)). `ctrl+r` redoes what `u` undid. Both cover what you did in this
@@ -355,7 +362,9 @@ the config file: then the first `esc` saves and closes.
   new, such as a column's name, have no modes, and `esc` or `ctrl+c` cancels. `ctrl+u` deletes back to
   the start of the line while you type, and moves half a page only in lists.
 - **Quitting**: `q` and `ctrl+c` quit todomux from the canvas only, in both keymaps. In a window or a
-  menu they go back, as `esc` does.
+  menu they go back, as `esc` does. Changes still being saved are finished first, and if one fails
+  todomux stays open and says why. It also stays open to ask a question it was still preparing, such as
+  whether to delete a column. A second `q` doesn't wait.
 - **Search**: `/` keeps every task on screen, highlights the matches and goes to the first. After
   `enter`, `n` and `N` go to the next and the previous one, and `esc` clears the highlights. Lists
   of anything but tasks, such as canvases, collections, a column's options, the Settings menu and the

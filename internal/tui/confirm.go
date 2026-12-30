@@ -30,8 +30,11 @@ var confirmStack = []keymap.Context{keymap.Confirm, keymap.Global}
 
 // ask opens a confirm: yes runs if the user answers yes. It replaces any
 // confirm already open. Every question is about a change, so none is asked
-// while the server is out of reach.
+// while the server is out of reach. Quitting is called off for it.
 func (m *Model) ask(prompt string, yes tea.Cmd) {
+	if m.quitting {
+		m.quitting, m.status = false, ""
+	}
 	if m.refuse(cantChange) {
 		return
 	}
@@ -53,7 +56,7 @@ func (m *Model) answer(a keymap.Action) tea.Cmd {
 		}
 		yes := m.confirm.yes
 		m.confirm = nil
-		return yes
+		return m.env.Asking(yes)
 	case keymap.ConfirmNo, keymap.Cancel:
 		m.confirm = nil
 	}

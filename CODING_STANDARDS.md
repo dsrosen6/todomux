@@ -466,15 +466,22 @@ here updates the rule in the same commit, or doesn't break it.
 - **Everything the app deletes goes through `widget.Delete`**, never straight to the service, so that
   the root can say so and undo it (`undo.go`). What is deleted leaves its list at once, so that a key
   pressed again is for the next thing, and comes back if the delete fails. Tasks deleted by one key
-  (`3dd`, `d3j`) go in one `widget.DeleteTasks`, which one `u` undoes.
-- **Every edit of a task and every task typed goes through `widget.Edit` and `widget.Add`** likewise
+  (`3dd`, `d3j`) go in one `Env.DeleteTasks`, which one `u` undoes.
+- **Every edit of a task and every task typed goes through `Env.Edit` and `Env.Add`** likewise
   (`edit.go`), one message for each saved field or toggle, with the task as it was shown before; several
-  tasks toggled by one key go in one `widget.EditAll`, which one `u` undoes. An undo
+  tasks toggled by one key go in one `Env.EditAll`, and the lines of one paste in one `Env.AddAll`,
+  which one `u` undoes. An undo
   or redo writes the one value back with `TaskPatch.If`, so that the service checks in one step that
   nobody has changed it since. What can't be undone any more is forgotten and the footer says why
   (`cantError`); what only failed can be tried again.
+- **Every change is made through `Env.Saving`**, and a command that asks the root for one through
+  `Env.Asking`, or quitting doesn't wait for it (`quit.go`). Both count from then on, so a command that may
+  never run isn't one of them: what a question runs on yes is an `Env.SavingLater`. A change returns why it
+  couldn't be made in the end, which keeps the app open, and not a refusal it dealt with itself, such as a
+  name that was taken. The test harness fails a test that makes a change while none is counted, or that
+  leaves one counted.
 - **What was last copied or deleted is put by the root** (`put.go`), which alone remembers it
-  (`Model.register`): a list of tasks asks with `widget.Put`, and shows what came of it on a
+  (`Model.register`): a list of tasks asks with `Env.Put`, and shows what came of it on a
   `widget.PutShownMsg`. Which rows `d` and `y` cover is `widget.Covered`'s to say.
 - **Undoing and redoing use `Model.quietly`'s service, and everything else `Env.Service`**, whose guard
   counts the changes, from when each starts: when there are more, there is nothing left to redo. A change in
@@ -843,7 +850,15 @@ here updates the rule in the same commit, or doesn't break it.
 Product rules the maintainer chose or approved. Change one only with their say-so.
 
 - **Nothing asks before quitting.** Everything saves as it happens: `q` and `ctrl+c` quit at once
-  from the canvas, and `esc` cancels or closes but never quits.
+  from the canvas, and `esc` cancels or closes but never quits. Changes still being saved are the exception
+  (`Model.quit`), as they take a while on a server, and those made during a long paste wait for it: quitting
+  waits for all of them, undos included, and the footer says so. If one fails the app stays open and says
+  why until the next key, whatever finishes meanwhile (`Model.keepReason`). The lines of a paste that
+  weren't added are then back in the field, as is what was typed when the connection was lost; a single
+  typed task that can't be added for another reason isn't. The app stays open as well to ask a question
+  that was still being prepared, such as one that counts what deleting a column loses, and opens the
+  window it is from again if that has closed. Quitting again doesn't wait, and the command then says that
+  not everything was saved.
 - **`q` and `ctrl+c` quit from the canvas only**, in both keymaps. In a window, and in a widget's menu
   such as a Table's column menu or an option picker, they do what `esc` does there: stop an attempt,
   clear a search, go back a step or close. In a text field, on the canvas too, `ctrl+c` cancels
@@ -883,7 +898,7 @@ Product rules the maintainer chose or approved. Change one only with their say-s
   last, under a heading of their own, and can't be removed either; they too open the window.
 - **A change whose fate is unknown "may not have been saved"**, and is never made again by itself.
   A new task's draft stays open, saying to check first, and if the task turns out to have been
-  added, the draft moves below it and the footer says so.
+  added, the draft moves below it and the footer says so; `u` then takes that task back too.
 - **Deleting a task, view, canvas, collection or column moves it to the Trash for 30 days**, and
   the footer offers `u to undo`. Tasks, views and canvases go without a question. Collections and
   columns ask, with counts of what goes with them, in words that don't suggest the loss is final.
@@ -892,7 +907,7 @@ Product rules the maintainer chose or approved. Change one only with their say-s
   task's title, body and values, toggles, added tasks, puts, and deletes of anything. It undoes nothing
   else: no change to a column, view, canvas, collection or setting but its delete, and nothing another
   window, machine or assistant did. One saved field or toggle is one step, as is toggling the
-  selected tasks; what failed or changed nothing is none. It works wherever the task is, shown or not,
+  selected tasks, or adding the lines of one paste; what failed or changed nothing is none. It works wherever the task is, shown or not,
   leaves the cursor on its task, and the footer
   names the value and the task (`Undid Status of "Milk"`). Undoing an edit puts back that value alone. If
   it isn't what the edit left there any more, or can't be put back, as its option, column or task has
@@ -1316,6 +1331,16 @@ Product rules the maintainer chose or approved. Change one only with their say-s
   `Added "X" · not shown: this view's filter leaves it out`; it says nothing about a task that only a
   search hides. `todomux add`, assistants and the collection browser add to a collection, not a view,
   so no filter has a say there.
+- **Pasting several lines in the title of a new task adds a task for each**, in a Checklist, a Table and the
+  collection browser, in every Vim mode, and closes the field (`todo.TitleLines` reads the lines, for
+  whatever else takes a list of titles). The first goes in at the text cursor, as any paste does, and the
+  cursor ends on the last. Blank lines are skipped, and one list mark at the start of a line, indented or
+  not, is taken off: `- `, `* ` or `1. `, with `[ ]` or `[x]` after it or not. A ticked line's task is
+  ticked as `space` would (`todo.ViewResult.Tick`), where the view has a Done when. A paste with a single
+  line that isn't blank goes in the field as it is, as does every paste in another field, and with no field
+  open a paste does nothing. More than 20 tasks (`widget.PasteLimit`) ask first, and no leaves the field
+  as it was. The first line that can't be added keeps the rest from being added: the footer says how many
+  were, and a draft opens with that line, where `enter` adds it and the rest and `ctrl+c` drops them.
 - **Status labels are unique across the whole column.** Filters name statuses by label; checks by
   ID, so a rename or move keeps them.
 - **Date words are English**: a bare weekday is the next one, today included, and "next fri" is 7

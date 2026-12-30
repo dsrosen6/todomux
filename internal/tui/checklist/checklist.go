@@ -102,10 +102,15 @@ type editor struct {
 	// maybe is set on a draft whose task may have been created, when the
 	// connection was lost.
 	maybe bool
+	// with is the last task added before that one as one, 0 for none.
+	with todo.TaskID
+	// lines are pasted lines that couldn't be added, on the draft that holds
+	// the first of them: saving it adds them all.
+	lines []todo.TitleLine
 }
 
 // dirty reports whether there is typed text to lose.
-func (e *editor) dirty() bool { return e.field.Value() != e.start }
+func (e *editor) dirty() bool { return e.field.Value() != e.start || len(e.lines) > 0 }
 
 var (
 	_ widget.Widget   = (*Model)(nil)
@@ -144,13 +149,26 @@ type savedMsg struct {
 	focus todo.TaskID
 	tasks []todo.Task
 	edit  *editor
-	// several is set for an edit of several tasks at once.
+	// several is set for an edit of several tasks at once, or the adding of
+	// pasted ones.
 	several bool
-	err     error
+	// left are the pasted lines that weren't added.
+	left []todo.TitleLine
+	err  error
+}
+
+// pastedMsg is the answer that the pasted lines are to be added, more of them
+// than are without asking. edit is the draft they were pasted in.
+type pastedMsg struct {
+	edit  *editor
+	lines []todo.TitleLine
 }
 
 // LostText implements [widget.LostText].
 func (s savedMsg) LostText() string {
+	if len(s.left) > 0 {
+		return todo.JoinTitles(s.left)
+	}
 	if s.edit == nil || !connection.Lost(s.err) {
 		return ""
 	}
@@ -310,7 +328,7 @@ func (m *Model) action(a keymap.Action, count int) (tea.Cmd, bool) {
 		if m.search.Reveal() {
 			m.narrow()
 		}
-		return widget.Put(m.view, m.tasks, m.cursor, a == keymap.PutAbove, m.env.Query(m.view.ID)), true
+		return m.env.Put(m.view, m.tasks, m.cursor, a == keymap.PutAbove, m.env.Query(m.view.ID)), true
 	default:
 		if op, from, to, ok := widget.Covered(a, count, m.cursor, len(m.tasks)); ok {
 			one := a == keymap.Copy && count <= 1
@@ -365,11 +383,21 @@ func (m *Model) editAction(a keymap.Action) (tea.Cmd, bool) {
 // one's draft below it, so the user can add task after task; saving an
 // empty draft discards it and stops adding. An existing task can't be
 // given an empty title, so the field stays open and says so; an unchanged
-// title just closes it. With leave, the field always closes: no draft opens, and an
+// title just closes it. A draft with pasted lines waiting adds them all, less
+// its own if that is empty, and closes. With leave, the field always closes: no draft opens, and an
 // empty title leaves the one there was.
 func (m *Model) save(leave bool) tea.Cmd {
 	e := m.edit
 	title := strings.TrimSpace(e.field.Value())
+	if len(e.lines) > 0 {
+		m.edit = nil
+		lines := slices.Clone(e.lines)
+		lines[0].Title = title
+		if title == "" {
+			lines = lines[1:]
+		}
+		return m.createAll(e, lines)
+	}
 	if e.task == 0 {
 		m.edit = nil
 		if title == "" {
@@ -395,7 +423,7 @@ func (m *Model) save(leave bool) tea.Cmd {
 	}
 	was, p := m.tasks[i], todo.TaskPatch{Title: &title}
 	m.tasks, m.cursor = m.search.Replace(was.Apply(p), m.tasks, m.cursor)
-	return widget.Edit(was, m.collection.Title(), p, func(t todo.Task, err error) tea.Msg {
+	return m.env.Edit(was, m.collection.Title(), p, func(t todo.Task, err error) tea.Msg {
 		return savedMsg{tasks: []todo.Task{t}, edit: e, err: err}
 	})
 }
@@ -405,13 +433,102 @@ func (m *Model) save(leave bool) tea.Cmd {
 // the draft's row until the view reloads, and then the cursor follows it to
 // wherever the view puts it.
 func (m *Model) create(title string, e *editor) tea.Cmd {
-	t := todo.Task{CollectionID: m.view.Collection, Title: title}
-	given := m.view.Filter.NewTaskValues(m.columns, time.Now(), m.env.QueryOptions.WeekStart)
-	m.tasks, m.cursor = m.search.Insert(e.at, t.Apply(todo.TaskPatch{Set: given}))
-	t.Values = given // the empty ones too, which keep a default out
-	return widget.Add(t, func(created todo.Task, err error) tea.Msg {
+	t := m.insert(e.at, todo.TitleLine{Title: title})
+	return m.env.Add(t, func(created todo.Task, err error) tea.Msg {
 		return savedMsg{focus: created.ID, tasks: []todo.Task{created}, edit: e, err: err}
 	})
+}
+
+// insert shows a new task for l at row at, with the cursor on it, and returns
+// it as the service is to add it. With l done it is ticked as space would.
+func (m *Model) insert(at int, l todo.TitleLine) todo.Task {
+	now, weekStart := time.Now(), m.env.QueryOptions.WeekStart
+	t := todo.Task{CollectionID: m.view.Collection, Title: l.Title}
+	given := m.view.Filter.NewTaskValues(m.columns, now, weekStart)
+	if c, ok := m.checks().CheckColumn(); ok && l.Done {
+		full := todo.Task{Values: m.collection.ResolveDefaults(now, weekStart)}.Apply(todo.TaskPatch{Set: given})
+		if v, ok := m.checks().Tick(full).Values[c.ID]; ok {
+			if given == nil {
+				given = map[todo.ColumnID]todo.Value{}
+			}
+			given[c.ID] = v
+		}
+	}
+	m.tasks, m.cursor = m.search.Insert(at, t.Apply(todo.TaskPatch{Set: given}))
+	t.Values = given // the empty ones too, which keep a default out
+	return t
+}
+
+// paste puts text in the open field. Several lines that aren't blank, pasted in
+// a draft, add a task each and close it: the first at the text cursor, so that
+// it joins what was typed. Many are asked about first, which leaves the field
+// as it is until then.
+func (m *Model) paste(text string) tea.Cmd {
+	e := m.edit
+	lines := todo.TitleLines(text)
+	if e.task != 0 || len(lines) < 2 {
+		e.field.Paste(text)
+		return nil
+	}
+	if n := len(lines) + max(0, len(e.lines)-1); n > widget.PasteLimit {
+		return widget.ConfirmPaste(n, pastedMsg{edit: e, lines: lines})
+	}
+	return m.addPasted(e, lines)
+}
+
+// addPasted adds a task for each of lines, pasted in the draft e, and closes
+// it.
+func (m *Model) addPasted(e *editor, lines []todo.TitleLine) tea.Cmd {
+	if m.edit == e {
+		m.edit = nil
+	}
+	e.field.Paste(lines[0].Title)
+	lines[0].Title = strings.TrimSpace(e.field.Value())
+	if len(e.lines) > 0 {
+		lines[0].Done = lines[0].Done || e.lines[0].Done
+		lines = append(lines, e.lines[1:]...)
+	}
+	return m.createAll(e, lines)
+}
+
+// createAll adds a task for each of lines as one, from the draft e's row on.
+// The cursor ends on the last.
+func (m *Model) createAll(e *editor, lines []todo.TitleLine) tea.Cmd {
+	if len(lines) == 0 {
+		return nil
+	}
+	tasks := make([]todo.Task, len(lines))
+	for i, l := range lines {
+		tasks[i] = m.insert(e.at+i, l)
+	}
+	m.saving++
+	return m.env.AddAll(tasks, func(added []todo.Task, err error) tea.Msg {
+		msg := savedMsg{tasks: added, edit: e, several: true, left: lines[len(added):], err: err}
+		if n := len(added); n > 0 {
+			msg.focus = added[n-1].ID
+		}
+		return msg
+	})
+}
+
+// notAdded takes back the pasted lines that weren't added: a draft opens with
+// the first of them, below the last that was, and saving it adds them all. The
+// canvas has said how many were added, unless there was only one.
+func (m *Model) notAdded(msg savedMsg) tea.Cmd {
+	e := msg.edit
+	e.lines, e.field, e.start = msg.left, textfield.New(msg.left[0].Title), ""
+	if msg.focus != 0 {
+		e.maybe, e.with, m.follow = false, msg.focus, msg.focus
+	}
+	m.lost(msg)
+	if msg.focus != 0 {
+		e.at, e.after = m.cursor+1, true
+	}
+	cmd := m.env.Query(m.view.ID)
+	if len(msg.tasks)+len(msg.left) == 1 {
+		return tea.Batch(widget.ErrorCmd(msg.err), cmd)
+	}
+	return cmd
 }
 
 // checks is what the view's check needs to read and toggle tasks: the
@@ -452,7 +569,7 @@ func (m *Model) toggle() tea.Cmd {
 	c, _ := checks.CheckColumn()
 	ticked := t.Apply(p)
 	m.tasks, m.cursor = m.search.Replace(ticked, m.tasks, m.cursor)
-	return tea.Batch(m.linger.Start(m.env.Waits, m.env.DoneLinger, ticked), widget.Edit(t, c.Column, p, func(saved todo.Task, err error) tea.Msg {
+	return tea.Batch(m.linger.Start(m.env.Waits, m.env.DoneLinger, ticked), m.env.Edit(t, c.Column, p, func(saved todo.Task, err error) tea.Msg {
 		return savedMsg{tasks: []todo.Task{saved}, err: err}
 	}))
 }
@@ -491,7 +608,7 @@ func (m *Model) flipAll(tasks []todo.Task, c todo.Column, ticked func(todo.Task)
 	}
 	m.tasks, m.cursor = m.search.ReplaceAll(flipped, m.tasks, m.cursor)
 	m.saving++
-	return tea.Batch(m.linger.Start(m.env.Waits, m.env.DoneLinger, flipped...), widget.EditAll(edits, c, func(saved []todo.Task, err error) tea.Msg {
+	return tea.Batch(m.linger.Start(m.env.Waits, m.env.DoneLinger, flipped...), m.env.EditAll(edits, c, func(saved []todo.Task, err error) tea.Msg {
 		return savedMsg{tasks: saved, several: true, err: err}
 	}))
 }
@@ -518,7 +635,7 @@ func (m *Model) delete(tasks []todo.Task) tea.Cmd {
 		m.linger.Forget(t.ID)
 		m.tasks, m.cursor = m.search.Remove(t.ID, m.tasks, m.cursor)
 	}
-	return widget.DeleteTasks(tasks, func(err error) tea.Msg { return savedMsg{err: err} })
+	return m.env.DeleteTasks(tasks, func(err error) tea.Msg { return savedMsg{err: err} })
 }
 
 // index returns the position of the task with the given ID, or -1.
@@ -578,7 +695,8 @@ func (m *Model) saved(tasks []todo.Task) {
 
 // added looks for the task a draft may have created when the connection was
 // lost, among tasks that weren't there before. If it is there, the draft
-// moves below it, so that they are seen together, and the footer says so.
+// moves below it, so that they are seen together, and the footer says so. Where
+// more pasted lines wait, the draft goes on to the next of them.
 func (m *Model) added(before []todo.Task) tea.Cmd {
 	if m.edit == nil || !m.edit.maybe {
 		return nil
@@ -588,8 +706,14 @@ func (m *Model) added(before []todo.Task) tea.Cmd {
 	if i < 0 {
 		return nil
 	}
-	m.edit.at, m.edit.maybe = i+1, false
-	return widget.ErrorCmd(widget.AlreadyAdded(title))
+	e, said := m.edit, widget.AlreadyAdded(title)
+	found := widget.Found(m.tasks[i], e.with)
+	e.at, e.maybe, e.with = i+1, false, 0
+	if len(e.lines) > 1 {
+		e.lines = e.lines[1:]
+		e.field, said = textfield.New(e.lines[0].Title), widget.OnlyAdded(title)
+	}
+	return tea.Batch(widget.ErrorCmd(said), found)
 }
 
 // Text implements [widget.Widget].
@@ -717,6 +841,9 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 			m.saving = max(0, m.saving-1) // the widget may be newer than the edit
 		}
 		m.saved(msg.tasks)
+		if len(msg.left) > 0 {
+			return m.notAdded(msg)
+		}
 		// Reload whatever happened: on failure, this undoes the change
 		// already shown, and nothing lingers.
 		if connection.Lost(msg.err) {
@@ -729,7 +856,7 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 		}
 		m.follow = msg.focus
 		if msg.focus != 0 {
-			return tea.Batch(m.env.Query(m.view.ID), m.env.SayIfLeftOut(m.view, msg.tasks[0]))
+			return tea.Batch(m.env.Query(m.view.ID), m.env.SayIfLeftOut(m.view, msg.tasks))
 		}
 		return m.env.Query(m.view.ID)
 	case widget.PutShownMsg:
@@ -739,10 +866,16 @@ func (m *Model) Update(msg tea.Msg) tea.Cmd {
 		}
 		m.follow = msg.First(r.Result.Tasks)
 		return tea.Batch(m.Update(r), msg.SayIfLeftOut(r.Result))
+	case pastedMsg:
+		e := msg.edit
+		if m.edit != e { // it was saved, or gave way to another, meanwhile
+			e = &editor{at: m.cursor + 1}
+		}
+		return m.addPasted(e, msg.lines)
 	case tea.PasteMsg:
 		switch {
 		case m.edit != nil:
-			m.edit.field.Paste(msg.Content)
+			return m.paste(msg.Content)
 		case m.search.Typing():
 			m.search.Paste(msg.Content)
 			m.narrow()
@@ -816,6 +949,11 @@ func (m *Model) HintLabel(a keymap.Action) string {
 	}
 	if l := m.checks().CheckLabel(); l != "" && a == keymap.ToggleCheck {
 		return "toggle " + l
+	}
+	if m.adding() && len(m.edit.lines) > 0 {
+		if l := widget.PendingHint(a, len(m.edit.lines)); l != "" {
+			return l
+		}
 	}
 	return widget.AddingHint(a, m.adding())
 }
