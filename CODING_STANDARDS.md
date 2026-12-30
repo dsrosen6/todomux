@@ -293,9 +293,10 @@ here updates the rule in the same commit, or doesn't break it.
 - **A feature isn't done until assistants have it.** `parity_test.go` fails for a `todo.Service`
   method, a field of a `todo` type or a Settings menu setting without an entry: name the tool, or
   the reason there is none. `later(…)` is only for what an open issue brings. Never open to an
-  assistant: running the server, connecting to one or disconnecting, driving an open app, and
-  updating todomux (`todomux update`, the app's Update todomux), a deliberate exception to parity:
-  an assistant doesn't replace todomux's binary or restart its server.
+  assistant: running the server, connecting to one or disconnecting, driving an open app, and two
+  deliberate exceptions to parity. One is updating todomux (`todomux update`, the app's Update todomux):
+  an assistant doesn't replace todomux's binary or restart its server. The other is backing up the
+  database (`todomux backup`, the app's Back up database), which is about the machine, not the tasks.
 - **A tool speaks in names** and takes back the values it gives. Look names up through `names.go`,
   whose errors list what would be valid, and put values through `values.go`. A wrong argument is
   an error that says what to send instead. `todomux add --set` shares both (`ColumnNamed`,
@@ -419,6 +420,11 @@ here updates the rule in the same commit, or doesn't break it.
   whose migrations were squashed), and before upgrading one that has data writes `<db>.bak-v<old>`
   with `VACUUM INTO`, keeping only the latest. Restoring that file is the rollback. A test needing another schema uses
   `sqlite.OpenWithMigrations` (`export_test.go`); close a Store before reopening its file.
+- **`todomux backup` and the app's Back up database go through `sqlite.Copy`**, which opens the database
+  without `Open`'s upgrade and changes nothing in it. It never writes over the database or a file SQLite
+  keeps beside it, `--force` or not, and refuses the names that `Open` cleans up (`<db>.bak-v…`), and
+  a file with a `-wal`, `-shm` or `-journal` beside it, which SQLite would apply to the copy. On a
+  client both refuse, and say to do it on the server.
 
 ## Events and sync
 

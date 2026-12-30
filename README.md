@@ -102,6 +102,7 @@ todomux add "Buy milk"        # add a task without opening it
 todomux add -c Work "Invoice" # the same, when there are several collections
 todomux add "Report" --set Due=friday # with a value for a column
 todomux show "Due this week"  # print a view without opening it
+todomux backup                # make a safe copy of your tasks (see Backing up)
 ```
 
 `--set` gives the new task a value for a column, by the column's name, and can be given again for others:
@@ -685,13 +686,21 @@ with `--db`, `db` or `TODOMUX_DB`, keeps the permissions it has, so you can shar
 ### Backing up
 
 While todomux or its server is running, don't copy the database file: recent changes may be in
-another file beside it, and the copy could be incomplete or damaged. Let SQLite make the copy, with
-its `sqlite3` command (a package of its own on most systems, such as `sqlite3` with apt or
-Homebrew), which is safe at any time:
+another file beside it, and the copy could be incomplete or damaged. Let todomux make the copy, which
+is safe at any time:
 
 ```sh
-sqlite3 ~/.local/share/todomux/todomux.db ".backup 'todomux-backup.db'"
+todomux backup                   # a dated file beside the database
+todomux backup ~/tasks.db        # a file you name
 ```
+
+It prints where the copy is, which only you can read. It doesn't replace a file that exists unless you
+add `--force`, and even then not one that is open, nor the database itself. **Back up database** in the
+app's `:` palette makes the dated copy too. On a client your tasks are on the server, so run
+`todomux backup` there.
+
+todomux never deletes these copies. The one it makes by itself before a new version changes the
+database's format, `todomux.db.bak-v` and a number, is replaced by the next of its kind.
 
 To restore a backup, close todomux and stop the server (`systemctl --user stop todomux` if it is
 installed as a service). Delete any `todomux.db-wal` and `todomux.db-shm` beside the database, and
