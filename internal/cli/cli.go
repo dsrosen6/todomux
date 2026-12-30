@@ -65,6 +65,8 @@ type Environment struct {
 	Stdin     io.Reader
 	Stdout    io.Writer
 	Stderr    io.Writer
+	// StdinTerminal says that Stdin is a terminal, and not a pipe or a file.
+	StdinTerminal bool
 	// Terminal describes the terminal that Stdout is, or is nil (as its
 	// result may be) when Stdout isn't one, but a pipe or a file.
 	Terminal func() *Terminal

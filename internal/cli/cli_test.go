@@ -42,6 +42,10 @@ type harness struct {
 	// that need them.
 	stdin io.Reader
 	host  *daemon.Host
+	// stdinTerminal says that stdin is a terminal.
+	stdinTerminal bool
+	// ctx is what a signal ends, or nil for the test's.
+	ctx context.Context
 	// releases is the address of the releases, or empty for none.
 	releases string
 	// terminal is the one stdout is, or nil for a pipe.
@@ -69,6 +73,8 @@ func (h *harness) run(args ...string) result {
 
 		Releases: h.releases,
 
+		StdinTerminal: h.stdinTerminal,
+
 		Terminal: func() *cli.Terminal { return h.terminal },
 	}
 	runTUI := func(_ context.Context, _ todo.Service, opts cli.TUIOptions) error {
@@ -78,7 +84,11 @@ func (h *harness) run(args ...string) result {
 		}
 		return nil
 	}
-	code := cli.Execute(h.t.Context(), env, runTUI)
+	ctx := h.ctx
+	if ctx == nil {
+		ctx = h.t.Context()
+	}
+	code := cli.Execute(ctx, env, runTUI)
 	return result{code, stdout.String(), stderr.String()}
 }
 

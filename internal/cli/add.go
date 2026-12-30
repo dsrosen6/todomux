@@ -21,8 +21,8 @@ func newAddCmd(env Environment) *cobra.Command {
 	var collection string
 	var sets []string
 	cmd := &cobra.Command{
-		Use:   "add <title>",
-		Short: "Add a task to a collection",
+		Use:   "add <title> | -",
+		Short: "Add a task to a collection, or one for each line of standard input",
 		Long: `Add a task to a collection without opening the app.
 
 -c is optional when at most one collection exists. Collection names are
@@ -44,11 +44,20 @@ Put what has spaces in it in quotes:
 With nothing after the =, the column is left empty, even if new tasks start
 with a value there. With a mistake in any of them, no task is added.
 
+With - as the title, each line of standard input adds a task, in order, and
+--set gives its values to all of them. Blank lines are skipped, and list marks
+at the start of a line ("- ", "* ", "1. ", "- [ ]") are taken off. A line that
+starts with "- [x]" adds its task as done, if the collection has a Done when,
+whatever --set says. A line that can't be added doesn't stop the others. If the
+server is lost, the lines after that aren't tried. Either way, the lines that
+weren't added are listed at the end, and the command fails.
+
 When there are no collections yet, the first task makes one called Inbox,
 with the view and canvas that opening the app for the first time makes. A
 database chosen with --db or the "db" setting must exist already.`,
 		Example: `  todomux add "Buy milk"
-  todomux add -c Work "Send the invoice" --set Due=friday --set Status=Doing --set Tags=money,client`,
+  todomux add -c Work "Send the invoice" --set Due=friday --set Status=Doing --set Tags=money,client
+  cat groceries.txt | todomux add -c Groceries -`,
 		Args: func(_ *cobra.Command, args []string) error {
 			switch len(args) {
 			case 1:
@@ -61,11 +70,10 @@ database chosen with --db or the "db" setting must exist already.`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return withService(cmd, env, createMissing, func(svc todo.Service, l *loaded) error {
 				n := newTask{title: args[0], sets: sets, opts: l.cfg.QueryOptions()}
-				c, err := collectionToAddTo(cmd.Context(), svc, collection, n)
-				if err != nil {
-					return err
+				if n.title == fromStdin {
+					return addLines(cmd, env, svc, collection, n)
 				}
-				return n.addTo(cmd.Context(), svc, c)
+				return n.addTo(cmd.Context(), svc, collection)
 			})
 		},
 	}
@@ -77,35 +85,56 @@ database chosen with --db or the "db" setting must exist already.`,
 	return cmd
 }
 
-// collectionToAddTo finds the collection named name for n (see
-// [pickCollection]). When there are no collections, and name is empty or
-// Inbox, it first makes what the app's first launch does, unless n has a
-// mistake in it.
-func collectionToAddTo(ctx context.Context, svc todo.Service, name string, n newTask) (todo.Collection, error) {
+// A destination is the collection that tasks are added to.
+type destination struct {
+	// Collection has no ID while it is the Inbox that is still to be made.
+	todo.Collection
+	custom []todo.Column
+}
+
+// destinationOf finds the collection named name (see [pickCollection]). When
+// there are no collections, and name is empty or Inbox, it is the Inbox that
+// [destination.made] makes.
+func destinationOf(ctx context.Context, svc todo.Service, name string) (destination, error) {
 	cs, err := svc.ListCollections(ctx)
 	if err != nil {
-		return todo.Collection{}, err
+		return destination{}, err
 	}
 	if len(cs) == 0 {
 		if name := strings.TrimSpace(name); name != "" && !strings.EqualFold(name, todo.FirstCollection) {
 			if err := inTrash(ctx, svc, todo.TrashCollection, name); err != nil {
-				return todo.Collection{}, err
+				return destination{}, err
 			}
-			return todo.Collection{}, errOnlyInbox
+			return destination{}, errOnlyInbox
 		}
-		// Checked against the columns Inbox will have, before it is made.
-		inbox := todo.Collection{Name: todo.FirstCollection}
-		if _, _, err := n.task(inbox, []todo.Column{{ID: 1, Name: todo.DoneColumn, Type: todo.TypeCheckbox}}); err != nil {
-			return todo.Collection{}, err
-		}
-		if err := firstStart(ctx, svc); err != nil {
-			return todo.Collection{}, err
-		}
-		if cs, err = svc.ListCollections(ctx); err != nil {
-			return todo.Collection{}, err
-		}
+		return destination{
+			Collection: todo.Collection{Name: todo.FirstCollection},
+			custom:     []todo.Column{{ID: 1, Name: todo.DoneColumn, Type: todo.TypeCheckbox}},
+		}, nil
 	}
-	return pickCollection(ctx, svc, cs, name)
+	c, err := pickCollection(ctx, svc, cs, name)
+	if err != nil {
+		return destination{}, err
+	}
+	custom, err := svc.ListColumns(ctx, c.ID)
+	return destination{c, custom}, err
+}
+
+// made returns d as it is in the service. For an Inbox still to be made it
+// first makes what the app's first launch does, unless another client has made
+// a collection since.
+func (d destination) made(ctx context.Context, svc todo.Service, name string) (destination, error) {
+	if d.ID != 0 {
+		return d, nil
+	}
+	d, err := destinationOf(ctx, svc, name)
+	if err != nil || d.ID != 0 {
+		return d, err
+	}
+	if err := firstStart(ctx, svc); err != nil {
+		return destination{}, err
+	}
+	return destinationOf(ctx, svc, name)
 }
 
 // firstStart makes what the app's first launch does where there are no
