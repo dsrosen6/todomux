@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io"
 	"maps"
-	"slices"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -40,10 +39,8 @@ func addLines(cmd *cobra.Command, env Environment, svc todo.Service, name string
 	if len(lines) == 0 {
 		return errors.New("there are no titles on standard input: give one task per line")
 	}
-	if slices.ContainsFunc(lines, func(l todo.TaskLine) bool { return checkTitle(l.Title) == nil }) {
-		if d, err = d.made(ctx, svc, name); err != nil {
-			return err
-		}
+	if d, err = d.made(ctx, svc, name); err != nil {
+		return err
 	}
 	t, noBody, err := n.task(d.Collection, d.custom)
 	if err != nil {
@@ -59,10 +56,6 @@ func addLines(cmd *cobra.Command, env Environment, svc todo.Service, name string
 		}
 		if stopped || ctx.Err() != nil {
 			problem("wasn't added: todomux stopped before it")
-			continue
-		}
-		if err := checkTitle(l.Title); err != nil {
-			problem("wasn't added: %v", err)
 			continue
 		}
 		task := t

@@ -1338,8 +1338,8 @@ Product rules the maintainer chose or approved. Change one only with their say-s
   search hides. `todomux add`, assistants and the collection browser add to a collection, not a view,
   so no filter has a say there.
 - **Pasting several lines in the title of a new task adds a task for each**, in a Checklist, a Table and the
-  collection browser, in every Vim mode, and closes the field (`todo.TitleLines` reads the lines, for
-  whatever else takes a list of titles). The first goes in at the text cursor, as any paste does, and the
+  collection browser, in every Vim mode, and closes the field (`todo.TaskLines` reads the lines, as
+  for `todomux add -`). The first goes in at the text cursor, as any paste does, and the
   cursor ends on the last. Blank lines are skipped, and one list mark at the start of a line, indented or
   not, is taken off: `- `, `* ` or `1. `, with `[ ]` or `[x]` after it or not. A ticked line's task is
   ticked as `space` would (`todo.ViewResult.Tick`), where the view has a Done when. A paste with a single
@@ -1373,7 +1373,8 @@ Product rules the maintainer chose or approved. Change one only with their say-s
   (`mcpserver.ReadValue`), dates in ISO form whatever `date_format` says. It never adds an option, and
   with any mistake, all of them reported at once, no task is added and no Inbox made.
 - **`todomux add -` adds a task for each line of standard input**, read by `todo.TaskLines`, the one place
-  that knows list marks and blank lines: whatever else takes a list of tasks as text uses it too. A
+  that knows list marks, blank lines and the control characters to take out: whatever else takes a list
+  of tasks as text uses it too, as a paste in the app does. A
   mistake in `--set` or the collection's name is reported before anything is read, and input without a
   title makes nothing, no Inbox either. A line that fails leaves the others be; losing the server ends
   it. A `- [x]` line's Done when beats `--set`. The lines that weren't added are one error, a line for each.

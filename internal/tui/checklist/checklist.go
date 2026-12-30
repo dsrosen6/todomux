@@ -106,7 +106,7 @@ type editor struct {
 	with todo.TaskID
 	// lines are pasted lines that couldn't be added, on the draft that holds
 	// the first of them: saving it adds them all.
-	lines []todo.TitleLine
+	lines []todo.TaskLine
 }
 
 // dirty reports whether there is typed text to lose.
@@ -153,7 +153,7 @@ type savedMsg struct {
 	// pasted ones.
 	several bool
 	// left are the pasted lines that weren't added.
-	left []todo.TitleLine
+	left []todo.TaskLine
 	err  error
 }
 
@@ -161,7 +161,7 @@ type savedMsg struct {
 // than are without asking. edit is the draft they were pasted in.
 type pastedMsg struct {
 	edit  *editor
-	lines []todo.TitleLine
+	lines []todo.TaskLine
 }
 
 // LostText implements [widget.LostText].
@@ -433,7 +433,7 @@ func (m *Model) save(leave bool) tea.Cmd {
 // the draft's row until the view reloads, and then the cursor follows it to
 // wherever the view puts it.
 func (m *Model) create(title string, e *editor) tea.Cmd {
-	t := m.insert(e.at, todo.TitleLine{Title: title})
+	t := m.insert(e.at, todo.TaskLine{Title: title})
 	return m.env.Add(t, func(created todo.Task, err error) tea.Msg {
 		return savedMsg{focus: created.ID, tasks: []todo.Task{created}, edit: e, err: err}
 	})
@@ -441,7 +441,7 @@ func (m *Model) create(title string, e *editor) tea.Cmd {
 
 // insert shows a new task for l at row at, with the cursor on it, and returns
 // it as the service is to add it. With l done it is ticked as space would.
-func (m *Model) insert(at int, l todo.TitleLine) todo.Task {
+func (m *Model) insert(at int, l todo.TaskLine) todo.Task {
 	now, weekStart := time.Now(), m.env.QueryOptions.WeekStart
 	t := todo.Task{CollectionID: m.view.Collection, Title: l.Title}
 	given := m.view.Filter.NewTaskValues(m.columns, now, weekStart)
@@ -465,7 +465,7 @@ func (m *Model) insert(at int, l todo.TitleLine) todo.Task {
 // as it is until then.
 func (m *Model) paste(text string) tea.Cmd {
 	e := m.edit
-	lines := todo.TitleLines(text)
+	lines := todo.TaskLines(text)
 	if e.task != 0 || len(lines) < 2 {
 		e.field.Paste(text)
 		return nil
@@ -478,7 +478,7 @@ func (m *Model) paste(text string) tea.Cmd {
 
 // addPasted adds a task for each of lines, pasted in the draft e, and closes
 // it.
-func (m *Model) addPasted(e *editor, lines []todo.TitleLine) tea.Cmd {
+func (m *Model) addPasted(e *editor, lines []todo.TaskLine) tea.Cmd {
 	if m.edit == e {
 		m.edit = nil
 	}
@@ -493,7 +493,7 @@ func (m *Model) addPasted(e *editor, lines []todo.TitleLine) tea.Cmd {
 
 // createAll adds a task for each of lines as one, from the draft e's row on.
 // The cursor ends on the last.
-func (m *Model) createAll(e *editor, lines []todo.TitleLine) tea.Cmd {
+func (m *Model) createAll(e *editor, lines []todo.TaskLine) tea.Cmd {
 	if len(lines) == 0 {
 		return nil
 	}

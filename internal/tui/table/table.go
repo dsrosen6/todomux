@@ -203,7 +203,7 @@ type savedMsg struct {
 	// pasted ones.
 	several bool
 	// left are the pasted lines that weren't added.
-	left []todo.TitleLine
+	left []todo.TaskLine
 	err  error
 }
 
@@ -1110,7 +1110,7 @@ type draft struct {
 	with todo.TaskID
 	// lines are pasted lines that couldn't be added, on the draft whose title is
 	// the first of them: saving that adds them all.
-	lines []todo.TitleLine
+	lines []todo.TaskLine
 }
 
 // newDraft returns the draft of a new task at row at, starting with the
