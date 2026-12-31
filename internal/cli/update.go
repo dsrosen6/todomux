@@ -493,26 +493,24 @@ func replace(target string, archive []byte) (err error) {
 func (u *Updater) servers(ctx context.Context, target, version string) ([]string, error) {
 	var notes []string
 	service := 0 // the service's process, or -1 when it runs but can't be told
-	if u.host.OS == "linux" {
-		cmd := &cobra.Command{}
-		cmd.SetOut(u.out)
-		cmd.SetErr(u.errOut)
-		cmd.SetContext(ctx)
-		s, err := findService(ctx, cmd, u.env)
-		switch {
-		case errors.Is(err, daemon.ErrUnsupported):
-			// No service manager, so no service.
-		case err != nil:
-			notes = append(notes, fmt.Sprintf("Whether a service runs it can't be told: %v.", err))
-		default:
-			note, pid, err := u.restart(ctx, s, target, version)
-			if err != nil {
-				return notes, err
-			}
-			service = pid
-			if note != "" {
-				notes = append(notes, note)
-			}
+	cmd := &cobra.Command{}
+	cmd.SetOut(u.out)
+	cmd.SetErr(u.errOut)
+	cmd.SetContext(ctx)
+	s, err := findService(ctx, cmd, u.env)
+	switch {
+	case errors.Is(err, daemon.ErrUnsupported):
+		// No service manager, so no service.
+	case err != nil:
+		notes = append(notes, fmt.Sprintf("Whether a service runs it can't be told: %v.", err))
+	default:
+		note, pid, err := u.restart(ctx, s, target, version)
+		if err != nil {
+			return notes, err
+		}
+		service = pid
+		if note != "" {
+			notes = append(notes, note)
 		}
 	}
 	for _, p := range u.byHand(ctx, service, target) {

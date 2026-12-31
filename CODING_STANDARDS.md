@@ -162,26 +162,38 @@ here updates the rule in the same commit, or doesn't break it.
 
 ## Running as a service
 
-- **`internal/daemon` knows the operating system's service manager** (systemd's user services so
-  far), and the CLI uses it through its own `serviceManager` interface, which another system's
-  goes behind too.
+- **`internal/daemon` knows the operating system's service manager** (systemd's user services on
+  Linux, a launchd agent on macOS), and the CLI uses it through its own `serviceManager` interface,
+  which another system's goes behind too. `userServices` alone chooses one.
 - **Everything asked of the machine goes through `daemon.Host`**: systemctl, loginctl, journalctl,
-  ps, the address list, the terminal and the running binary. Only `main.go` makes the real one,
+  launchctl, lsof, ps, the address list, the terminal and the running binary. Only `main.go` makes the real one,
   the service commands and `todomux update` refuse to work without one, and the real one runs
   nothing in a test binary (`testing.Testing`), so no test can reach the real service manager. Only
   `main.go` gives the address of the real releases either (`cli.Releases`), without which there is no
   updating, so no test can reach GitHub.
 - **The service must use the config and database that todomux run the same way uses**, though its
-  environment isn't the shell's: what came from a flag or a variable goes into the unit as an
+  environment isn't the shell's: what came from a flag or a variable goes into the unit or plist as an
   argument, a `db` in the file stays the file's to change, and `service.plan` reads the result back
-  as the service will, refusing if it differs. The token never goes in the unit, its arguments or
-  its environment.
+  as the service will, refusing if it differs. The token never goes in the unit or plist, its arguments or
+  its environment. systemd unsets `TODOMUX_DB` and `TODOMUX_TOKEN`; launchd can't, so the plist sets
+  `TODOMUX_SERVICE`, for which `todomux serve` ignores them (`daemon.WithoutSession`).
 - **The unit is `Type=notify`**, so systemd calls the service up only once it listens
   (`daemon.Ready`): that the installed service is the one answering follows from it. It retries
   for ever, every 5 seconds, since an address it is to listen on can come up long after boot.
-- **"Older than the installed binary" compares the files**, `/proc/<pid>/exe` with the unit's
-  binary, because two builds can share a version: every untagged build is `dev`.
-- **`todomux update` restarts the service only when its unit's binary is the file just replaced**,
+- **launchd isn't told when the server listens**, so on macOS install and restart ask `lsof` which
+  process answers on the address, once one does, and fail unless it is the service's
+  (`Launchd.Serves`). A Mac lets one server listen on every address beside another on just one.
+- **On macOS a service starts at login, never at boot, and that is no failure** (`ErrOnlyAtLogin`,
+  `State.AtLogin`): no message there speaks of the machine starting, or offers a way to change it. Its
+  label, `com.github.dsrosen6.todomux`, never changes, or installed services would be lost.
+- **`launchctl bootout` returns before the service is gone**, and a `bootstrap` then fails, so
+  `Launchd.Restart` waits for the one and tries the other again. `launchctl print` is no interface:
+  only the process, state, exit code and file are read from it.
+- **"Older than the installed binary" compares the files**, because two builds can share a version:
+  every untagged build is `dev`. On Linux it is `/proc/<pid>/exe` with the unit's binary. macOS has
+  none, so there it is the inode that `lsof` gives for the running program, and the same build copied
+  there again counts as newer (`Host.Replaced`).
+- **`todomux update` restarts the service only when its unit's or plist's binary is the file just replaced**,
   the two compared as resolved paths, not files, as the new file isn't the old one. A service running
   another path, and a `todomux serve` started by hand (found with `ps`), are named and left alone. It
   downloads the version that `/releases/latest` named, not the latest again, so it installs what it
@@ -226,7 +238,7 @@ here updates the rule in the same commit, or doesn't break it.
   `serve restart` and `todomux update` refuse both before anything is stopped.
 - **`serve status` exits 0 for a running service**, answering or not, and 1 for a stopped one or none.
 - **Install changes nothing until everything it can check is right**, asks again after an address that
-  can't be used where there is a terminal to ask on, replaces a unit todomux didn't
+  can't be used where there is a terminal to ask on, replaces a unit or agent todomux didn't
   write only when told to, and says the service starts at boot only when lingering is on.
   Uninstall leaves the database, the config file and lingering as they are.
 

@@ -39,30 +39,37 @@ const (
 	answerRetry   = 200 * time.Millisecond
 )
 
-// A serviceManager is what runs `todomux serve` as a service: systemd, on
-// Linux. Another system's goes behind it too.
+// A serviceManager is what runs `todomux serve` as a service: systemd on
+// Linux, and launchd on macOS. Another system's goes behind it too, chosen in
+// [userServices].
 type serviceManager interface {
+	// Defined reports whether there is a definition with the service's name,
+	// todomux's or not, without asking anything of a manager that may be out
+	// of reach.
+	Defined() bool
 	// Check fails, saying why, when there can be no service here.
 	Check(context.Context) error
 	State(context.Context) (daemon.State, error)
 	// Install writes the service's definition, without starting it.
 	Install(context.Context, daemon.Spec) error
 	// Restart starts the service anew, returning once it is up or has
-	// failed.
+	// failed, where the manager can tell.
 	Restart(context.Context) error
+	// Serves fails unless the service itself is what answers at an address
+	// of this machine where a server does.
+	Serves(ctx context.Context, addr string) error
 	// Remove stops the service and deletes its definition. The note says
 	// what it left as it was.
 	Remove(context.Context) (note string, err error)
 	// StartAtBoot has the service start with the machine. If it can't,
-	// the error is a [daemon.BootError].
+	// the error is a [daemon.BootError], or [daemon.ErrOnlyAtLogin] where no
+	// service can.
 	StartAtBoot(context.Context) error
 	// Log returns the last lines the service logged, up to n.
 	Log(ctx context.Context, since time.Time, n int) []string
 	// LogCommand is the command that shows the whole log.
 	LogCommand() string
 }
-
-var _ serviceManager = (*daemon.Systemd)(nil)
 
 // A service is the installed, or to be installed, `todomux serve`.
 type service struct {
@@ -82,18 +89,18 @@ func newService(cmd *cobra.Command, env Environment) (*service, error) {
 // findService is [newService] with the context of its own to check in.
 func findService(ctx context.Context, cmd *cobra.Command, env Environment) (*service, error) {
 	const instead = "run `todomux serve` yourself instead"
-	h := env.Host
-	if h == nil || h.OS != "linux" {
-		return nil, fmt.Errorf("%w: so far it knows only systemd, on Linux; %s", daemon.ErrUnsupported, instead)
+	manager, err := userServices(env)
+	if errors.Is(err, daemon.ErrUnsupported) {
+		return nil, fmt.Errorf("%w; %s", err, instead)
 	}
+	h := env.Host
 	if h.UID == 0 {
 		return nil, errors.New("run this as yourself, without sudo: the service runs as the user who installs it, on that user's tasks (to serve root's own, run `todomux serve` instead)")
 	}
-	systemd, err := userSystemd(env)
 	if err != nil {
 		return nil, err
 	}
-	s := &service{serviceManager: systemd, env: env, host: h, cmd: cmd}
+	s := &service{serviceManager: manager, env: env, host: h, cmd: cmd}
 	if env.Stdin != nil {
 		s.in = bufio.NewReader(env.Stdin)
 	}
@@ -106,18 +113,33 @@ func findService(ctx context.Context, cmd *cobra.Command, env Environment) (*ser
 	return s, nil
 }
 
-// userSystemd is the systemd of env's user, which may not be there: see
-// [daemon.Systemd.Check].
-func userSystemd(env Environment) (*daemon.Systemd, error) {
-	dirs, err := xdgDirs(env.LookupEnv)
-	if err != nil {
-		return nil, err
+// userServices is the service manager of env's user on this operating
+// system, which may not be there: see its Check. It is the one place that
+// chooses.
+func userServices(env Environment) (serviceManager, error) {
+	system := ""
+	if env.Host != nil {
+		system = env.Host.OS
 	}
-	homes := []string{dirs.config}
-	if home, _ := env.LookupEnv("HOME"); home != "" {
-		homes = append(homes, filepath.Join(home, ".config"))
+	home, _ := env.LookupEnv("HOME")
+	switch system {
+	case "linux":
+		dirs, err := xdgDirs(env.LookupEnv)
+		if err != nil {
+			return nil, err
+		}
+		homes := []string{dirs.config}
+		if home != "" {
+			homes = append(homes, filepath.Join(home, ".config"))
+		}
+		return daemon.NewSystemd(env.Host, homes...), nil
+	case "darwin":
+		if home == "" {
+			return nil, errors.New("finding your services: $HOME isn't set")
+		}
+		return daemon.NewLaunchd(env.Host, home), nil
 	}
-	return daemon.NewSystemd(env.Host, homes...), nil
+	return nil, fmt.Errorf("%w: so far it knows only systemd, on Linux, and launchd, on macOS", daemon.ErrUnsupported)
 }
 
 // printf prints a message on standard output, its commands quoted.
@@ -130,9 +152,11 @@ func newInstallCmd(env Environment) *cobra.Command {
 	var force bool
 	cmd := &cobra.Command{
 		Use:   "install",
-		Short: "Set the server up as a service that starts by itself (Linux)",
-		Long: `Set 'todomux serve' up as a systemd service of your own user, which starts
-with the machine and again after a crash.
+		Short: "Set the server up as a service that starts by itself (Linux, macOS)",
+		Long: `Set 'todomux serve' up as a service of your own user, which starts by itself
+and again after a crash. On Linux it is a systemd service and starts with the
+machine. On macOS it is a launchd agent, which starts when you log in and stops
+when you log out.
 
 It asks where other machines can reach the server, makes a token if there is
 none, starts the service, checks that it answers, and prints the connection
@@ -155,7 +179,7 @@ machines stay connected.`,
 		},
 	}
 	cmd.Flags().StringVar(&listen, "listen", "", listenUsage+", instead of asking")
-	cmd.Flags().BoolVar(&force, "force", false, "replace a todomux.service that todomux didn't write, without asking")
+	cmd.Flags().BoolVar(&force, "force", false, "replace a service of the same name that todomux didn't write, without asking")
 	return cmd
 }
 
@@ -317,18 +341,22 @@ func (s *service) install(ctx context.Context, listen string, force bool) error 
 
 	err = s.StartAtBoot(ctx)
 	noBoot, _ := errors.AsType[*daemon.BootError](err)
-	if err != nil && noBoot == nil {
+	atLogin := errors.Is(err, daemon.ErrOnlyAtLogin)
+	if err != nil && noBoot == nil && !atLogin {
 		return err
 	}
 	if err := s.start(ctx, listen, l.paths.Certificate, string(token), ""); err != nil {
-		if errors.Is(err, todo.ErrRefused) {
-			return err // it runs, and won't change its mind
+		if errors.Is(err, todo.ErrRefused) || errors.Is(err, daemon.ErrNotLoaded) {
+			return err // it runs, and won't change its mind, or nothing tries
 		}
 		return fmt.Errorf("%w; it is installed and keeps trying: put that right, or remove it with `todomux serve uninstall`", err)
 	}
-	if noBoot == nil {
+	switch {
+	case atLogin:
+		s.printf("\nThe server is running. It starts by itself when you log in to this Mac, and\nstops when you log out.\n")
+	case noBoot == nil:
 		s.printf("\nThe server is running, and starts by itself with this machine.\n")
-	} else {
+	default:
 		s.printf("\nThe server is running.\n")
 		fmt.Fprint(s.cmd.ErrOrStderr(), quoted(fmt.Sprintf("\nIt will NOT start at boot, and stops when you log out, until you run:\n\n  %s\n\n(Doing that for you failed: %v.)\n", noBoot.Fix, noBoot.Err)))
 	}
@@ -483,6 +511,11 @@ func (s *service) start(ctx context.Context, listen, certFile, token, version st
 	if e, ok := errors.AsType[*httpclient.VersionError](err); ok && version != "" && e.App == version {
 		err = nil
 	}
+	if err == nil || errors.Is(err, todo.ErrRefused) {
+		if e := s.Serves(ctx, localAddress(listen)); e != nil {
+			err = e // whatever another server says
+		}
+	}
 	if err != nil && ctx.Err() == nil {
 		s.printLog(ctx, began, 15)
 	}
@@ -590,8 +623,8 @@ func (s *service) reload(ctx context.Context, st daemon.State, version string) (
 		return "", fmt.Errorf("the service's todomux is gone: run `todomux serve install` again (%w)", err)
 	}
 	if err := s.start(ctx, listen, l.paths.Certificate, string(l.cfg.Token), version); err != nil {
-		if errors.Is(err, todo.ErrRefused) {
-			return "", err // it runs, and won't change its mind
+		if errors.Is(err, todo.ErrRefused) || errors.Is(err, daemon.ErrNotLoaded) {
+			return "", err // it runs, and won't change its mind, or nothing tries
 		}
 		return "", fmt.Errorf("%w; the service keeps trying", err)
 	}
@@ -633,9 +666,14 @@ func (s *service) status(ctx context.Context) error {
 	}
 	tw := tabwriter.NewWriter(quoting{s.cmd.OutOrStdout()}, 0, 0, 2, ' ', 0)
 	fmt.Fprintf(tw, "Installed:\tyes, %s\n", st.File)
-	if st.AtBoot {
+	switch {
+	case st.AtBoot:
 		fmt.Fprintf(tw, "At boot:\tstarts by itself\n")
-	} else {
+	case st.AtLogin:
+		fmt.Fprintf(tw, "At login:\tstarts by itself, and stops when you log out\n")
+	case st.TurnedOff:
+		fmt.Fprintf(tw, "At login:\tdoesn't start, as it is turned off in launchd (`todomux serve restart` turns it on)\n")
+	default:
 		fmt.Fprintf(tw, "At boot:\tdoesn't start until you log in (`todomux serve install` sets that up)\n")
 	}
 	if st.Running {
@@ -662,7 +700,13 @@ func (s *service) status(ctx context.Context) error {
 	}
 	fmt.Fprintf(tw, "Address:\t%s\n", address)
 	if st.Running {
-		switch err := answers(ctx, listen, l.paths.Certificate, string(l.cfg.Token), statusTimeout); {
+		err := answers(ctx, listen, l.paths.Certificate, string(l.cfg.Token), statusTimeout)
+		if err == nil || errors.Is(err, todo.ErrRefused) {
+			if e := s.Serves(ctx, localAddress(listen)); e != nil {
+				err = e
+			}
+		}
+		switch {
 		case err == nil:
 			fmt.Fprintf(tw, "Answering:\tyes\n")
 		case errors.Is(err, fs.ErrNotExist):
@@ -673,7 +717,7 @@ func (s *service) status(ctx context.Context) error {
 			fmt.Fprintf(tw, "Answering:\tno, %v\n", err)
 		}
 	}
-	fmt.Fprintf(tw, "Version:\t%s\n", s.versionStatus(st))
+	fmt.Fprintf(tw, "Version:\t%s\n", s.versionStatus(ctx, st))
 	fmt.Fprintf(tw, "Config:\t%s\n", l.paths.Config)
 	badPath := sqlite.CheckPath(l.cfg.DB)
 	if badPath != nil {
@@ -703,14 +747,14 @@ func notRunning(ready bool) error {
 }
 
 // versionStatus compares the running server with the installed todomux.
-func (s *service) versionStatus(st daemon.State) string {
+func (s *service) versionStatus(ctx context.Context, st daemon.State) string {
 	if _, err := os.Stat(st.Spec.Binary); err != nil {
 		return st.Spec.Binary + " is gone: run `todomux serve install` again"
 	}
 	if !st.Running {
 		return "runs " + st.Spec.Binary
 	}
-	replaced, err := s.host.Replaced(st.PID, st.Spec.Binary)
+	replaced, err := s.host.Replaced(ctx, st.PID, st.Spec.Binary)
 	switch {
 	case err != nil:
 		return fmt.Sprintf("can't tell (%v)", err)

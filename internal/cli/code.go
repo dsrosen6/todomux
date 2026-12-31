@@ -143,6 +143,12 @@ func printCode(cmd *cobra.Command, env Environment, listen string) error {
 // it listens on, or nil if there is no service, or can't be one here.
 func installedConfig(ctx context.Context, cmd *cobra.Command, env Environment) (*loaded, string, error) {
 	s, err := newService(cmd, env)
+	if errors.Is(err, daemon.ErrNoLogin) {
+		// There may be one all the same, which can't be asked about.
+		if m, e := userServices(env); e == nil && m.Defined() {
+			return nil, "", fmt.Errorf("%w, or give this command the server's --listen", err)
+		}
+	}
 	if err != nil {
 		return nil, "", nil
 	}

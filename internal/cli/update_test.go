@@ -381,22 +381,6 @@ func TestUpdateServiceStateLost(t *testing.T) {
 	}
 }
 
-func TestUpdateOnMacOS(t *testing.T) {
-	m := newUpdatable(t, "v0.1.0", "v0.1.1")
-	m.harness.host.OS = "darwin"
-	r := m.run("update")
-	wantSuccess(t, r)
-	if r.stdout != "v0.1.0 → v0.1.1\nDownloading v0.1.1, which may take a minute.\nInstalled "+m.binary()+".\n" {
-		t.Errorf("stdout = %q", r.stdout)
-	}
-	if got := m.published.downloads; !slices.Equal(got, []string{"todomux_darwin_amd64.tar.gz"}) {
-		t.Errorf("downloaded %v", got)
-	}
-	if slices.ContainsFunc(m.calls, func(c string) bool { return strings.HasPrefix(c, "systemctl") }) {
-		t.Errorf("systemd was asked: %v", m.calls)
-	}
-}
-
 func TestUpdateDevelopmentBuild(t *testing.T) {
 	m := newUpdatable(t, "dev", "v0.1.1")
 	wantFailure(t, m.run("update"), "this replaces a development build of todomux with v0.1.1, the latest release; to install v0.1.1 anyway, run 'todomux update --yes'")

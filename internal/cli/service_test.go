@@ -26,7 +26,7 @@ import (
 	"github.com/dsrosen6/todomux/internal/wire"
 )
 
-// machine is a pretend Linux machine. Its systemd has only todomux's unit,
+// machine is a pretend Linux machine, or a Mac (see newMac). Its systemd has only todomux's unit,
 // in the harness's home, and starting that runs the `todomux serve` in it
 // for real, with the environment a service would have.
 type machine struct {
@@ -58,6 +58,8 @@ type machine struct {
 	// apis are the API versions that the releases downloaded speak. One
 	// that isn't here can't say.
 	apis map[string]int
+	// mac is its launchd, or nil for a Linux machine.
+	mac *launchd
 	// restarted, if set, runs once systemd has restarted the service.
 	restarted func()
 }
@@ -88,6 +90,9 @@ func newMachine(t *testing.T) *machine {
 
 func (m *machine) binary() string { return filepath.Join(m.home, "bin", "todomux") }
 func (m *machine) unit() string {
+	if m.mac != nil {
+		return filepath.Join(m.home, "Library", "LaunchAgents", "com.github.dsrosen6.todomux.plist")
+	}
 	return filepath.Join(m.home, ".config", "systemd", "user", "todomux.service")
 }
 func (m *machine) configFile() string {
@@ -131,6 +136,8 @@ func (m *machine) command(_ context.Context, c daemon.Command) ([]byte, error) {
 			return fmt.Appendf(nil, `{"api":%d,"app":%q,"more":true}`, api, version), nil
 		}
 		return nil, errors.New("unknown flag: --json")
+	case m.mac != nil && line != "ps -axww -o pid=,uid=,args=":
+		return m.launchd(c, line)
 	case c.Name == "systemctl" && m.busErr != nil:
 		return nil, m.busErr
 	case line == "systemctl --user show --property=Version":
@@ -194,6 +201,10 @@ func (m *machine) command(_ context.Context, c daemon.Command) ([]byte, error) {
 }
 
 func (m *machine) start() {
+	if m.mac != nil {
+		m.startAgent()
+		return
+	}
 	unit := readFile(m.t, m.unit())
 	// A client's settings in the environment are none of its business.
 	env := map[string]string{"HOME": m.home, "TODOMUX_SERVER": "http://127.0.0.1:1"}
@@ -208,6 +219,11 @@ func (m *machine) start() {
 			env[k] = v
 		}
 	}
+	m.runs(args, env)
+}
+
+// runs has the service run args with the environment env.
+func (m *machine) runs(args []string, env map[string]string) {
 	m.pid = 100 + len(m.calls)
 	m.running = filepath.Join(m.home, fmt.Sprintf("running-%d", m.pid))
 	if err := os.Link(args[0], m.running); err != nil {
@@ -1134,7 +1150,7 @@ func TestServiceUnsupported(t *testing.T) {
 		want  string
 	}{
 		{"no host", func(m *machine) { m.harness.host = nil }, "run 'todomux serve' yourself instead"},
-		{"macOS", func(m *machine) { m.harness.host.OS = "darwin" }, "only systemd, on Linux; run 'todomux serve' yourself instead"},
+		{"another system", func(m *machine) { m.harness.host.OS = "freebsd" }, "only systemd, on Linux, and launchd, on macOS; run 'todomux serve' yourself instead"},
 		{"root", func(m *machine) { m.harness.host.UID = 0 }, "run this as yourself, without sudo"},
 		{"no systemctl", func(m *machine) { m.busErr = exec.ErrNotFound }, "this machine doesn't run systemd; run 'todomux serve' yourself instead"},
 		{"another init", func(m *machine) {

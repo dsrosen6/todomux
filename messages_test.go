@@ -18,7 +18,8 @@ var unmarkedCommand = regexp.MustCompile(`\brun todomux\b|\btodomux (serve|updat
 
 // notMessages are constants that name a command in what isn't a message.
 var notMessages = map[string]bool{
-	"unitMark": true, // a line of the unit file
+	"unitMark":  true, // a line of the unit file
+	"plistMark": true, // and of the agent
 }
 
 // TestCommandsInMessagesAreMarked keeps every command a message names

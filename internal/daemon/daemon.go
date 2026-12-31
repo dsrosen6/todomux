@@ -1,5 +1,6 @@
 // Package daemon runs `todomux serve` as a background service of the
-// operating system: systemd's, on Linux (see [Systemd]).
+// operating system: systemd's on Linux (see [Systemd]), and launchd's on
+// macOS (see [Launchd]).
 //
 // Everything it and its callers ask of the machine goes through a [Host],
 // so tests never reach the real service manager.
@@ -19,8 +20,10 @@ import (
 	"regexp"
 	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/charmbracelet/x/term"
 )
@@ -59,6 +62,12 @@ type State struct {
 	// AtBoot says that the service starts with the machine, before
 	// anyone logs in.
 	AtBoot bool
+	// AtLogin says that the service starts when its user logs in, where
+	// that is all a service can do.
+	AtLogin bool
+	// TurnedOff says that the user has had the service manager leave the
+	// service out at login.
+	TurnedOff bool
 }
 
 // A BootError means that a service won't start with the machine.
@@ -103,7 +112,8 @@ type Host struct {
 	// Addrs lists the machine's network addresses.
 	Addrs func() ([]Addr, error)
 	// ExePath is a path to the file that process pid runs. It must work
-	// even when that file has since been replaced.
+	// even when that file has since been replaced. macOS has no such path:
+	// see [Host.Replaced].
 	ExePath func(pid int) string
 }
 
@@ -128,7 +138,7 @@ func ThisMachine() *Host {
 		Arch:     runtime.GOARCH,
 		UID:      os.Getuid(),
 		Invoked:  os.Args[0],
-		TempDirs: []string{os.TempDir(), "/tmp", "/var/tmp", "/dev/shm", "/run"},
+		TempDirs: []string{os.TempDir(), "/tmp", "/var/tmp", "/dev/shm", "/run", "/private/tmp", "/private/var/tmp"},
 		Terminal: term.IsTerminal(os.Stdin.Fd()) && term.IsTerminal(os.Stdout.Fd()),
 		Run:      run,
 		Addrs:    addrs,
@@ -244,8 +254,12 @@ func (h *Host) temporary(path string) bool {
 // Replaced reports whether process pid runs another build than the one at
 // path. Version strings can't tell, as every untagged build says "dev", so it
 // compares the files themselves: the system keeps a running process's file
-// readable even once another has taken its place.
-func (h *Host) Replaced(pid int, path string) (bool, error) {
+// readable even once another has taken its place. macOS doesn't: see
+// [Host.replacedOnMac].
+func (h *Host) Replaced(ctx context.Context, pid int, path string) (bool, error) {
+	if h.OS == "darwin" {
+		return h.replacedOnMac(ctx, pid, path)
+	}
 	running, installed := h.ExePath(pid), path
 	a, err := os.Stat(running)
 	if err != nil {
@@ -271,4 +285,72 @@ func (h *Host) Replaced(pid int, path string) (bool, error) {
 		return false, err
 	}
 	return !bytes.Equal(x, y), nil
+}
+
+// replacedOnMac is [Host.Replaced] by the inode of the file that the process
+// runs, which macOS still knows once another file has taken its place. What
+// was in it is gone by then, so the same build copied there again counts as
+// another. A file that was written over keeps its inode, and tells by when
+// that was.
+func (h *Host) replacedOnMac(ctx context.Context, pid int, path string) (bool, error) {
+	info, err := os.Stat(path)
+	if err != nil {
+		return false, err
+	}
+	out, err := h.Run(ctx, Command{Name: "/usr/bin/stat", Args: []string{"-L", "-f", "%i", path}})
+	if err != nil {
+		return false, err
+	}
+	installed := strings.TrimSpace(string(out))
+	// The program and the libraries it has loaded.
+	id := strconv.Itoa(pid)
+	out, err = h.Run(ctx, Command{Name: lsof, Args: []string{"-w", "-a", "-p", id, "-d", "txt", "-Fi"}})
+	var inodes []string
+	for line := range strings.Lines(string(out)) {
+		if i, ok := strings.CutPrefix(strings.TrimSpace(line), "i"); ok {
+			inodes = append(inodes, i)
+		}
+	}
+	switch {
+	case len(inodes) == 0 && err != nil:
+		return false, err
+	case len(inodes) == 0 || installed == "":
+		return false, errors.New("macOS doesn't say which file it runs")
+	case !slices.Contains(inodes, installed):
+		return true, nil
+	}
+	out, err = h.Run(ctx, Command{Name: "ps", Args: []string{"-o", "etime=", "-p", id}})
+	if err != nil {
+		return false, err
+	}
+	up, err := parseElapsed(strings.TrimSpace(string(out)))
+	if err != nil {
+		return false, err
+	}
+	return info.ModTime().After(time.Now().Add(-up)), nil
+}
+
+// parseElapsed reads how long ps says a process has run, as
+// [[days-]hours:]minutes:seconds.
+func parseElapsed(s string) (time.Duration, error) {
+	days, clock, ok := strings.Cut(s, "-")
+	if !ok {
+		days, clock = "0", s
+	}
+	n, err := strconv.Atoi(days)
+	total := time.Duration(n) * 24 * time.Hour
+	parts := strings.Split(clock, ":")
+	if err != nil || len(parts) < 2 || len(parts) > 3 {
+		return 0, fmt.Errorf("can't read how long it has run: %q", s)
+	}
+	unit := time.Second
+	for _, p := range slices.Backward(parts) {
+		n, err := strconv.Atoi(p)
+		if err != nil {
+			return 0, fmt.Errorf("can't read how long it has run: %q", s)
+		}
+		total += time.Duration(n) * unit
+		unit *= 60
+	}
+	return total, nil
 }

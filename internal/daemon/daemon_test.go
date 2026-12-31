@@ -91,11 +91,11 @@ func TestReplaced(t *testing.T) {
 		{"same size", writeFile(t, filepath.Join(dir, "two"), "build 2"), true},
 		{"another size", writeFile(t, filepath.Join(dir, "ten"), "build 10"), true},
 	} {
-		if got, err := h.Replaced(1, tt.path); err != nil || got != tt.want {
+		if got, err := h.Replaced(t.Context(), 1, tt.path); err != nil || got != tt.want {
 			t.Errorf("%s: Replaced = %v, %v; want %v", tt.name, got, err, tt.want)
 		}
 	}
-	if _, err := h.Replaced(1, filepath.Join(dir, "gone")); err == nil {
+	if _, err := h.Replaced(t.Context(), 1, filepath.Join(dir, "gone")); err == nil {
 		t.Error("no error for a missing file")
 	}
 }

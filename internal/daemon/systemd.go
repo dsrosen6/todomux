@@ -233,6 +233,10 @@ func (s *Systemd) lingers(ctx context.Context) bool {
 	return err == nil && strings.TrimSpace(string(out)) == "yes"
 }
 
+// Serves has nothing to ask: systemd calls the service up only once it
+// listens itself (see [Ready]).
+func (s *Systemd) Serves(context.Context, string) error { return nil }
+
 // Log returns up to n of the last lines the service logged since then. It
 // is empty when they can't be read.
 func (s *Systemd) Log(ctx context.Context, since time.Time, n int) []string {

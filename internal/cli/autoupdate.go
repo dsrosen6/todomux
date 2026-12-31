@@ -160,18 +160,19 @@ func (u *Updater) untouched() bool {
 // update replaces, whether or not it is running now. When that can't be told
 // it is taken to.
 func (u *Updater) serves(ctx context.Context) bool {
-	if u.host.OS != "linux" || u.host.UID == 0 {
+	manager, err := userServices(u.env)
+	if errors.Is(err, daemon.ErrUnsupported) || u.host.UID == 0 {
 		return false // where there is no service: see [findService]
 	}
-	systemd, err := userSystemd(u.env)
 	if err != nil {
 		return true
 	}
-	if err := systemd.Check(ctx); errors.Is(err, daemon.ErrUnsupported) {
-		// Without systemd, or out of its reach, as after a su.
-		return systemd.Defined()
+	if err := manager.Check(ctx); errors.Is(err, daemon.ErrUnsupported) {
+		// Without systemd, or out of its reach, as after a su, or on a Mac
+		// with no login session.
+		return manager.Defined()
 	}
-	st, err := systemd.State(ctx)
+	st, err := manager.State(ctx)
 	switch {
 	case err != nil, st.Foreign != "":
 		return true

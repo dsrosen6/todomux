@@ -194,7 +194,7 @@ A network whose addresses aren't on the internet, such as a home network or a VP
 _Avoid_: LAN (which a VPN isn't), intranet, tailnet
 
 **Service**:
-A server that the operating system keeps running, set up with `todomux serve install`: it starts with the machine and again after a crash, under its user's own account.
+A server that the operating system keeps running, set up with `todomux serve install`, under its user's own account. It starts again after a crash, and by itself: with the machine on Linux, and when its user logs in on macOS, where it stops when they log out.
 _Avoid_: Daemon, unit, agent, background process
 
 **Update**:

@@ -530,7 +530,7 @@ as the one at home or a VPN: **never expose it to the internet**, with a forward
 
 ### On the server
 
-On Linux with systemd, one command sets the server up and keeps it running:
+On Linux with systemd, and on macOS, one command sets the server up and keeps it running:
 
 ```sh
 todomux serve install
@@ -545,8 +545,11 @@ The first choice, every private network, suits most machines: the server can the
 each private network the machine is on, those it joins later included, and refuses connections from
 anywhere else.
 
-The service starts with the machine, before anyone logs in, and again after a crash. If that needs a
-permission install can't get, it prints the command to run.
+The service starts again after a crash. On Linux it also starts with the machine, before anyone logs
+in; if that needs a permission install can't get, it prints the command to run. On macOS it is a
+launchd agent: it starts when you log in and stops when you log out, and it can only be set up or
+changed while you are logged in at the Mac's screen, though also over SSH then. If the macOS firewall
+is on, allow todomux to accept incoming connections. While the Mac sleeps, nothing reaches the server.
 
 ```sh
 todomux serve code       # print the connection code again
@@ -562,8 +565,10 @@ To change where it can be reached, run `todomux serve install` again: the token 
 script, answer its question with `--listen private:8636` for every private network, or with one
 address, such as `--listen 192.168.1.5:8636`.
 
-The server's log is in `journalctl --user -u todomux`. It says which addresses sent a wrong token, at
-most once a minute for each, and which connected without being a todomux client.
+The server's log is in `journalctl --user -u todomux` on Linux, and in `~/Library/Logs/todomux.log`
+on macOS, where `serve install` and `serve restart` start a new file once it is over 10 MB. It says
+which addresses sent a wrong token, at most once a minute for each, and which connected without being
+a todomux client.
 
 A bare port, as in `--listen :8636`, is refused, and so are `0.0.0.0:8636` and `[::]:8636`: the
 server would then listen on every network the machine is on, public ones included.
@@ -573,7 +578,7 @@ if you lose that file they all need a new code.
 
 #### By hand
 
-To try the server out, or on a system without systemd, such as macOS, start it yourself:
+To try the server out, or on a Linux without systemd, start it yourself:
 
 1. Make a token, a long random string (todomux warns about one of fewer than 16 characters):
 
@@ -683,7 +688,8 @@ The server starts from its own database, so to bring along the tasks on one of y
 that machine's database to the server before the first `todomux serve install` or `todomux serve`:
 
 1. Close todomux on both machines. If the service is installed already, stop it on the server with
-   `systemctl --user stop todomux`.
+   `systemctl --user stop todomux`, or on macOS
+   `launchctl bootout gui/$(id -u)/com.github.dsrosen6.todomux`.
 2. Copy the database file (`todomux config path` on each machine says where it is) to the server's
    place for it. For example, from the machine with the tasks:
 
@@ -726,7 +732,7 @@ todomux never deletes these copies. The one it makes by itself before a new vers
 database's format, `todomux.db.bak-v` and a number, is replaced by the next of its kind.
 
 To restore a backup, close todomux and stop the server (`systemctl --user stop todomux` if it is
-installed as a service). Delete any `todomux.db-wal` and `todomux.db-shm` beside the database, and
+installed as a service, or on macOS `launchctl bootout gui/$(id -u)/com.github.dsrosen6.todomux`). Delete any `todomux.db-wal` and `todomux.db-shm` beside the database, and
 put the backup in its place. Then start the server again, with `todomux serve restart` for the
 service.
 

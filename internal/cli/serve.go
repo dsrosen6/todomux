@@ -37,12 +37,13 @@ token, and what they know it by. Everything between them is encrypted.
 
 It always serves the local database, whatever "server" is set to.
 
-On Linux, 'todomux serve install' makes a token, starts the server and keeps it
-running as a service, without a login.`,
+'todomux serve install' makes a token, starts the server and keeps it running as
+a service: on Linux without a login, and on macOS while you are logged in.`,
 		Example: `  todomux serve --listen ` + privateListen + `
   todomux serve --listen 192.168.1.5:8636`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
+			env.LookupEnv = daemon.WithoutSession(env.LookupEnv)
 			l, err := loadAndWarn(env, cmd)
 			if err != nil {
 				return err
