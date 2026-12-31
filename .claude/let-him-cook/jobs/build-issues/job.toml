@@ -15,7 +15,7 @@ keep_logs_days = 30
 start = "*-*-* 08..21:00/15"
 stop = "22:00"
 max_5h = 50
-max_week = 10
+max_week = 70
 
 [[schedule]]
 start = "*-*-* 22,23,00..05:00"
