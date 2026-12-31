@@ -19,11 +19,6 @@ hosts = ["proxy.golang.org", "storage.googleapis.com"]
 # /usr/bin/gcc.
 env = { PATH = "/usr/local/go/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin" }
 
-# Left as it is on 2026-12-27: the older cook (.claude/cook/) stays, builds issues
-# with the same ready label, and has rules of its own in CODING_STANDARDS.md. Only
-# one of the two may be building at a time. instructions.md has sessions ignore
-# those rules.
-
 [labels]
 ready = "ready-for-agent"
 in_progress = "in-progress"
